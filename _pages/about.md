@@ -773,7 +773,7 @@ Postboks 7802<br>
 <ol class="pub-list" reversed markdown="1">
 
 <li markdown="1">
-<span class="publication-title">Capacity Disruptions and Pricing: Evidence from U.S. Airlines<span class="status status--review">Resubmission invited, AEJ Micro</span></span>
+<span class="publication-title">Capacity Disruptions and Pricing: Evidence from U.S. Airlines<span class="status status--review">Revise & Resubmit, AEJ Microeconomics</span></span>
 <span class="authors">with [Paula Navarro](https://sites.google.com/view/paulanavarro/home)</span>
 <span class="dates">Latest version: September 2026 · First version: May 2024</span>
 
