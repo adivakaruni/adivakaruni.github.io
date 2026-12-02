@@ -773,6 +773,18 @@ Postboks 7802<br>
 <ol class="pub-list" reversed markdown="1">
 
 <li markdown="1">
+<span class="publication-title">The Value of Artificial Intelligence: Automation versus Augmentation</span>
+<span class="dates">First version: December 2026</span>
+
+<details class="publication-abstract">
+  <summary>Abstract</summary>
+  <p>How do financial markets price generative AI’s capacity to perform work directly (automation) and to assist workers (augmentation)? We measure each worker’s automation and augmentation exposure from their skills reported before ChatGPT’s release and aggregate these measures to firms, preserving differences among workers in the same occupation. Around the release, a one standard deviation increase in a firm’s automation exposure corresponds to 1.59 pp lower abnormal returns, whereas an equivalent increase in augmentation exposure corresponds to 0.98 pp higher returns, holding the other fixed. The automation discount is concentrated in activities central to the firm’s business and precedes weaker revenues and gross profits despite lower operating costs. Firms with greater augmentation exposure begin recruiting for generative AI earlier and allocate a larger share of vacancies to such roles. Greater automation exposure predicts lower hiring by firms but fewer exits and more promotions among incumbent workers, whereas augmentation exposure predicts more exits. These findings demonstrate that distinguishing automation from augmentation is central to valuing generative AI for firms, and that gains or losses for shareholders need not align with the career trajectories of exposed workers.</p>
+</details>
+
+<span class="pub-links">[Latest version](https://adivakaruni.github.io/files/AI_Value.pdf)</span>
+</li>
+
+<li markdown="1">
 <span class="publication-title">Capacity Disruptions and Pricing: Evidence from U.S. Airlines<span class="status status--review">Revise & Resubmit, AEJ Microeconomics</span></span>
 <span class="authors">with [Paula Navarro](https://sites.google.com/view/paulanavarro/home)</span>
 <span class="dates">Latest version: September 2026 · First version: May 2024</span>
