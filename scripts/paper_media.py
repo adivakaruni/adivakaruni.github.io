@@ -1,8 +1,8 @@
 """Pull the key figures and main tables out of each paper's PDF for the home page.
 
 For every paper in _data/papers.yml whose PDF is on this site, the script finds the
-numbered figures and tables, picks the ones the paper leans on most (up to four of
-each), crops them from the PDF, saves them as images in images/papers/, and records
+numbered figures and tables, takes the first ten figures and first five tables in
+the paper's order, crops them from the PDF, saves them as images in images/papers/, and records
 them in _data/paper_media.yml. The home page shows them as a looping slideshow behind
 each paper's "Figures" and "Tables" buttons. It runs on GitHub after every push that
 touches files/ or _data/papers.yml (.github/workflows/paper-media.yml), and can be run
@@ -12,11 +12,9 @@ Which PDF: the paper's `pdf:` field if it has one, else the first of its links t
 points to a PDF in files/, else any PDF in files/ whose first page carries the paper's
 title (a draft much older than the paper's latest version is skipped).
 
-Which figures and tables: tables cited most often in the text, skipping tables of
-descriptive statistics, variables or samples; figures scored on citations, words
-shared with the abstract and whether the caption describes a result. To choose
-yourself, add e.g. `key_figures: [5, 6]` or `key_tables: [3]` to the paper in
-_data/papers.yml; `key_figures: none` shows no figures.
+Which figures and tables: Figures 1-10 and Tables 1-5 (appendix figures and tables
+are left out). To choose yourself, add e.g. `key_figures: [5, 6]` or `key_tables: [3]`
+to the paper in _data/papers.yml; `key_figures: none` shows no figures.
 """
 import hashlib
 import io
@@ -34,9 +32,9 @@ PAPERS = os.path.join(ROOT, "_data", "papers.yml")
 OUT_DATA = os.path.join(ROOT, "_data", "paper_media.yml")
 OUT_DIR = os.path.join(ROOT, "images", "papers")
 SITE_HOSTS = ("adivakaruni.github.io",)
-MAX_FIGURES = 4   # how many key figures to show per paper
-MAX_TABLES = 4    # how many main tables
-VERSION = 10  # bump to regenerate every image after changing the method
+MAX_FIGURES = 10  # the first ten figures of each paper
+MAX_TABLES = 5    # and its first five tables
+VERSION = 12  # bump to regenerate every image after changing the method
 
 CAPTION = re.compile(r"^(Figure|FIGURE|Fig\.|Table|TABLE)\s+(\d+)\s*(?:[:.—–]|-\s|$)")
 MENTION = re.compile(r"\b(Figure|Fig\.|Table)s?\s+(\d+)\b")
@@ -206,29 +204,13 @@ def parse_override(value):
 
 
 def choose(captions, mentions, kind, abstract, override, limit):
-    """The key figures (or main tables) of a paper, most important first."""
-    keys = [k for k in captions if k[0] == kind]
-    if not keys:
-        return []
+    """The paper's first figures (or tables) in the paper's own order, unless the paper's
+    entry lists the ones to show."""
+    keys = sorted(k for k in captions if k[0] == kind)
     wanted = parse_override(override)
     if wanted is not None:
         return [(kind, n) for n in wanted if (kind, n) in captions]
-    absw = words(abstract or "")
-    scored, descriptive = [], []
-    for k in keys:
-        title = caption_title(kind, k[1], captions[k][2])[1]
-        if kind == "T":
-            score = mentions[k]
-            if DESCRIPTIVE_TABLE.search(title):
-                descriptive.append((-score, k[1], k))
-                continue
-        else:
-            score = mentions[k] + len(words(title) & absw)
-            score += 3 if RESULT_WORDS.search(title) else 0
-            score -= 3 if DESCRIPTIVE_FIG.search(title) else 0
-        scored.append((-score, k[1], k))
-    ranked = [k for _, _, k in sorted(scored)] or [k for _, _, k in sorted(descriptive)]
-    return ranked[:limit]
+    return keys[:limit]
 
 
 PARAGRAPH_WORDS = 30
@@ -293,12 +275,14 @@ def figure_region(page, cap_rect):
     graphics = [g for g in graphics if g.y0 > 36 and g.y1 < h - 36 and (g.width > 2 or g.height > 2)]
     if not graphics:
         return None
-    below = [g for g in graphics if g.y0 >= cap_rect.y1 - 2]
-    above = [g for g in graphics if g.y1 <= cap_rect.y0 + 2]
+    # A graphic belongs below the caption if its middle is below it (pictures can be
+    # larger than the page and overlap their own caption).
+    below = [g for g in graphics if (g.y0 + g.y1) / 2 >= cap_rect.y1]
+    above = [g for g in graphics if (g.y0 + g.y1) / 2 <= cap_rect.y0]
     if len(below) >= len(above) and below:
         top = cap_rect.y1 + 3
         # The caption's own description paragraph sits between caption and graphic.
-        first_graphic = min(g.y0 for g in below)
+        first_graphic = max(min(g.y0 for g in below), cap_rect.y1)
         for r, t, _ in blocks:
             if top <= r.y0 < first_graphic and is_body_text(t):
                 top = max(top, r.y1 + 2)
@@ -317,7 +301,6 @@ def figure_region(page, cap_rect):
             bottom = min(bottom, edge + 6)
     elif above:
         bottom = cap_rect.y0 - 3
-        last_graphic = max(g.y1 for g in above)
         top = 40
         for r, t, _ in sorted(blocks, key=lambda x: -x[0].y1):
             if r.y1 < min(g.y0 for g in above) and (is_body_text(t) or CAPTION.match(t)):
