@@ -60,20 +60,63 @@
     });
   });
 
-  /* ---------- Key figures: shown while the pointer is on the "Key figure" button,
-     or pinned open by a click or tap. Only that button triggers it. ---------- */
+  /* ---------- Figures and tables: a looping slideshow, shown while the pointer is on
+     the "Figures" or "Tables" button (or on the slideshow), on keyboard focus, or pinned
+     by a click or tap. Only those buttons open it. ---------- */
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var openFig = null;
+
+  function Show(pop) {
+    this.pop = pop;
+    this.slides = $$('.slide', pop);
+    this.dots = $$('.dot', pop);
+    this.at = 0;
+    this.timer = null;
+    this.ms = pop.classList.contains('figpop--tables') ? 6000 : 4500;
+    pop.style.setProperty('--slide-ms', this.ms + 'ms');
+    var self = this;
+    $$('[data-step]', pop).forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); self.go(self.at + Number(b.getAttribute('data-step'))); self.play(); });
+    });
+    this.dots.forEach(function (d) {
+      d.addEventListener('click', function (e) { e.stopPropagation(); self.go(Number(d.getAttribute('data-go'))); self.play(); });
+    });
+    pop.addEventListener('pointerenter', function () { self.pause(); });
+    pop.addEventListener('pointerleave', function () { if (pop.classList.contains('is-open')) self.play(); });
+  }
+  Show.prototype.go = function (i) {
+    var n = this.slides.length;
+    this.at = ((i % n) + n) % n;
+    var at = this.at;
+    this.slides.forEach(function (s, k) { s.classList.toggle('is-current', k === at); });
+    this.dots.forEach(function (d, k) { d.classList.toggle('is-current', k === at); });
+    var c = $('.figpop__at', this.pop);
+    if (c) c.textContent = String(at + 1);
+  };
+  Show.prototype.play = function () {
+    this.pause();
+    if (reduce || this.slides.length < 2) return;
+    var self = this;
+    this.pop.classList.remove('is-playing'); void this.pop.offsetWidth; this.pop.classList.add('is-playing');
+    this.timer = setInterval(function () {
+      self.go(self.at + 1);
+      self.pop.classList.remove('is-playing'); void self.pop.offsetWidth; self.pop.classList.add('is-playing');
+    }, this.ms);
+  };
+  Show.prototype.pause = function () {
+    clearInterval(this.timer); this.timer = null;
+    this.pop.classList.remove('is-playing');
+  };
+
   function placeFig(btn, pop) {
     var li = pop.offsetParent || pop.parentNode;
     var liBox = li.getBoundingClientRect();
     var popW = pop.offsetWidth, popH = pop.offsetHeight;
-    var left = btn.offsetLeft;
-    var maxLeft = window.innerWidth - 12 - liBox.left - popW;
-    left = Math.max(12 - liBox.left, Math.min(left, maxLeft));
-    var below = btn.offsetTop + btn.offsetHeight + 8;
-    var btnBottomOnScreen = btn.getBoundingClientRect().bottom;
-    var top = (btnBottomOnScreen + 8 + popH > window.innerHeight && btn.getBoundingClientRect().top - popH - 8 > 0)
-      ? btn.offsetTop - popH - 8 : below;
+    var left = Math.max(12 - liBox.left, Math.min(btn.offsetLeft, window.innerWidth - 12 - liBox.left - popW));
+    var b = btn.getBoundingClientRect();
+    var fitsBelow = b.bottom + 8 + popH <= window.innerHeight;
+    var fitsAbove = b.top - popH - 8 >= 0;
+    var top = (!fitsBelow && fitsAbove) ? btn.offsetTop - popH - 8 : btn.offsetTop + btn.offsetHeight + 8;
     pop.style.left = left + 'px';
     pop.style.top = top + 'px';
   }
@@ -81,21 +124,23 @@
     var pop = document.getElementById(btn.getAttribute('aria-controls'));
     if (!pop) return;
     if (openFig && openFig.btn !== btn) hideFig(true);
+    var already = openFig && openFig.btn === btn;
     pop.classList.add('is-open');
     btn.setAttribute('aria-expanded', 'true');
     placeFig(btn, pop);
-    var img = pop.querySelector('img');
-    if (img && !img.complete) img.addEventListener('load', function () { if (pop.classList.contains('is-open')) placeFig(btn, pop); }, { once: true });
-    openFig = { btn: btn, pop: pop, pinned: !!pinned || (openFig && openFig.btn === btn && openFig.pinned) };
+    if (!pop._show) pop._show = new Show(pop);
+    if (!already) { pop._show.go(0); pop._show.play(); }
+    openFig = { btn: btn, pop: pop, pinned: !!pinned || (already && openFig.pinned) };
   }
   function hideFig(force) {
     if (!openFig || (openFig.pinned && !force)) return;
     openFig.pop.classList.remove('is-open');
+    if (openFig.pop._show) openFig.pop._show.pause();
     openFig.btn.setAttribute('aria-expanded', 'false');
     openFig = null;
   }
   var hideTimer = null;
-  function soon() { clearTimeout(hideTimer); hideTimer = setTimeout(function () { hideFig(false); }, 160); }
+  function soon() { clearTimeout(hideTimer); hideTimer = setTimeout(function () { hideFig(false); }, 200); }
   function keep() { clearTimeout(hideTimer); }
   $$('.fig-toggle').forEach(function (btn) {
     var pop = document.getElementById(btn.getAttribute('aria-controls'));
@@ -114,14 +159,21 @@
       showFig(btn, true);
     });
     btn.addEventListener('focus', function () { if (!openFig || openFig.btn !== btn) showFig(btn, false); });
-    btn.addEventListener('blur', function () { soon(); });
+    btn.addEventListener('blur', function () { if (!pop.contains(document.activeElement)) soon(); });
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideFig(true); });
+  document.addEventListener('keydown', function (e) {
+    if (!openFig) return;
+    if (e.key === 'Escape') { var b = openFig.btn; hideFig(true); b.focus(); }
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      var sh = openFig.pop._show;
+      if (sh) { sh.go(sh.at + (e.key === 'ArrowRight' ? 1 : -1)); sh.play(); }
+    }
+  });
   document.addEventListener('click', function (e) {
     if (openFig && !openFig.pop.contains(e.target) && !openFig.btn.contains(e.target)) hideFig(true);
   });
   window.addEventListener('resize', function () { if (openFig) placeFig(openFig.btn, openFig.pop); });
-  // A tab switch hides whatever was open.
   $$('.tabs [role="tab"]').forEach(function (t) { t.addEventListener('click', function () { hideFig(true); }); });
 
   /* ---------- Live figure on the IPO monitor widget ---------- */
