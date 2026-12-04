@@ -1,0 +1,52 @@
+name: Key figures and tables
+
+# When a paper's PDF or the paper list changes, pull a key figure and a main table out
+# of each PDF and save them for the home page (scripts/paper_media.py).
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'files/**.pdf'
+      - '_data/papers.yml'
+      - 'scripts/paper_media.py'
+      - '.github/workflows/paper-media.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paper-media
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PDF tools
+        run: pip install pymupdf pillow pyyaml
+
+      - name: Extract figures and tables
+        run: python scripts/paper_media.py
+
+      - name: Commit if anything changed
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A images/papers _data/paper_media.yml
+          if git diff --staged --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore: update key figures and tables [skip ci]"
+            git pull --rebase
+            git push
+          fi

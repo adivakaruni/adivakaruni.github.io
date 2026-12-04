@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+{% include site-head.html %}
+</head>
+<body class="home">
+{% include icons.html %}
+<a class="skip" href="#main">Skip to the papers</a>
+
+<div class="shell">
+
+  {% include profile-card.html %}
+
+  <div class="stage">
+
+    <main id="main" class="sheet" tabindex="-1">
+      {% assign tabs = "publications|Publications,working_papers|Working papers,in_progress|In progress" | split: ',' %}
+      <div class="tabs">
+        <div class="tabs__list" role="tablist" aria-label="Research">
+          {% for t in tabs %}{% assign kv = t | split: '|' %}{% assign key = kv[0] %}{% assign list = site.data.papers[key] %}{% assign tid = key | replace: '_', '-' %}
+          {% if list and list.size > 0 %}<a class="tab" role="tab" id="tab-{{ tid }}" href="#{{ tid }}" aria-controls="{{ tid }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}">{{ kv[1] }}<span class="tab__count">{{ list.size }}</span></a>{% endif %}
+          {% endfor %}
+          <a class="tab" role="tab" id="tab-about" href="#about" aria-controls="about" aria-selected="false">About</a>
+        </div>
+      </div>
+
+      {% for t in tabs %}{% assign kv = t | split: '|' %}{% assign key = kv[0] %}{% assign list = site.data.papers[key] %}{% assign tid = key | replace: '_', '-' %}
+      {% if list and list.size > 0 %}
+      <section class="panel" id="{{ tid }}" role="tabpanel" aria-labelledby="tab-{{ tid }}">
+        <h2 class="panel__title">{{ kv[1] }}</h2>
+        {% if key == 'in_progress' %}
+        <ul class="pub-list pub-list--plain">
+          {% for p in list %}<li>
+            <span class="publication-title">{{ p.title | escape }}</span>
+            {% if p.coauthors %}<span class="meta"><span class="authors">with {% for c in p.coauthors %}{% if forloop.last and forloop.length > 1 %} and {% elsif forloop.index > 1 %}, {% endif %}{% if c.url %}<a href="{{ c.url }}">{{ c.name | escape }}</a>{% else %}{{ c.name | escape }}{% endif %}{% endfor %}</span></span>{% endif %}
+          </li>{% endfor %}
+        </ul>
+        {% else %}
+        <ol class="pub-list" reversed>
+          {% for p in list %}{% include paper.html paper=p %}{% endfor %}
+        </ol>
+        {% endif %}
+      </section>
+      {% endif %}
+      {% endfor %}
+
+      <section class="panel" id="about" role="tabpanel" aria-labelledby="tab-about">
+        <h2 class="panel__title">About</h2>
+        <div class="prose">
+          {{ content }}
+        </div>
+      </section>
+    </main>
+
+    <aside class="widgets" aria-label="Tools and contact">
+      {% assign m = page.tools.monitor %}
+      <section class="widget widget--stat">
+        <p class="widget__kicker"><span class="widget__badge">Live</span>US and European IPOs</p>
+        <h2 class="widget__title"><a href="{{ m.url | relative_url }}">{{ m.title }}</a></h2>
+        <div class="stat" id="monitorStat" hidden>
+          <p class="stat__value"><span id="statValue"></span></p>
+          <p class="stat__label">of US IPOs since 2021 priced inside their filed range</p>
+          <p class="stat__note" id="statNote"></p>
+        </div>
+        <p class="widget__desc">{{ m.text }}</p>
+        <a class="widget__go" href="{{ m.url | relative_url }}">Open the monitor</a>
+      </section>
+
+      {% assign d = page.tools.dissector %}
+      <section class="widget">
+        <p class="widget__kicker"><span class="widget__badge">Tool</span>{{ d.subtitle }}</p>
+        <h2 class="widget__title"><a href="{{ d.url | relative_url }}">{{ d.title }}</a></h2>
+        <p class="widget__desc">{{ d.text }}</p>
+        <p class="widget__try">Try it on {% for e in d.examples %}{% if forloop.last and forloop.length > 1 %} or {% elsif forloop.index > 1 %}, {% endif %}<a href="{{ e.url | relative_url }}">{{ e.label }}</a>{% endfor %}</p>
+        <a class="widget__go" href="{{ d.url | relative_url }}">Open the Dissector</a>
+      </section>
+
+      <section class="widget widget--contact">
+        <p class="widget__kicker">Contact</p>
+        <a class="widget__email" href="mailto:{{ site.author.email }}">{{ site.author.email }}</a>
+        <p class="address">{% for line in page.address %}{{ line }}{% unless forloop.last %}<br>{% endunless %}{% endfor %}</p>
+      </section>
+    </aside>
+
+  </div>
+</div>
+
+<script src="{{ '/assets/js/site.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
+</body>
+</html>
