@@ -72,7 +72,7 @@
     this.dots = $$('.dot', pop);
     this.at = 0;
     this.timer = null;
-    this.ms = pop.classList.contains('figpop--tables') ? 6000 : 4500;
+    this.ms = 3000; // every slide, figures and tables alike
     pop.style.setProperty('--slide-ms', this.ms + 'ms');
     var self = this;
     $$('[data-step]', pop).forEach(function (b) {
