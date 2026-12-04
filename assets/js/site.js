@@ -63,7 +63,6 @@
   /* ---------- Figures and tables: a looping slideshow, shown while the pointer is on
      the "Figures" or "Tables" button (or on the slideshow), on keyboard focus, or pinned
      by a click or tap. Only those buttons open it. ---------- */
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var openFig = null;
 
   function Show(pop) {
@@ -81,8 +80,6 @@
     this.dots.forEach(function (d) {
       d.addEventListener('click', function (e) { e.stopPropagation(); self.go(Number(d.getAttribute('data-go'))); self.play(); });
     });
-    pop.addEventListener('pointerenter', function () { self.pause(); });
-    pop.addEventListener('pointerleave', function () { if (pop.classList.contains('is-open')) self.play(); });
   }
   Show.prototype.go = function (i) {
     var n = this.slides.length;
@@ -95,7 +92,7 @@
   };
   Show.prototype.play = function () {
     this.pause();
-    if (reduce || this.slides.length < 2) return;
+    if (this.slides.length < 2) return;  // keeps looping while open, whatever the pointer does
     var self = this;
     this.pop.classList.remove('is-playing'); void this.pop.offsetWidth; this.pop.classList.add('is-playing');
     this.timer = setInterval(function () {
