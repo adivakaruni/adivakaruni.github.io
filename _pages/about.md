@@ -42,7 +42,7 @@ lede: >-
 # Tool widgets (right-hand column)
 tools:
   dissector:
-    title: Filings Dissector
+    title: SEC Filings Dissector
     subtitle: IPOs and company reports
     url: /s1-dissector/
     text: >-
