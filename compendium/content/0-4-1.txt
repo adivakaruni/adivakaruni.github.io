@@ -1,5 +1,5 @@
 :::summary
-Most asset pricing theories deliver moment conditions rather than complete probability models: an Euler equation says that pricing errors have mean zero and are unpredictable, without specifying their distribution. The generalized method of moments (GMM) estimates parameters by making sample averages of such conditions as close to zero as possible, weighting them by the inverse of their covariance, and tests the model by asking whether the remaining conditions are close enough to zero. Because financial data are serially correlated and heteroskedastic, the covariance that matters is the long-run variance of the moment conditions, which heteroskedasticity- and autocorrelation-consistent (HAC) estimators such as Newey–West approximate by a weighted sum of autocovariances. With persistent data, naive standard errors can be too small by a factor of two, and even HAC intervals undercover in samples of typical length, a problem that fixed-bandwidth asymptotics address.
+Most asset pricing theories deliver moment conditions rather than complete probability models: an Euler equation says that pricing errors have mean zero and are unpredictable, without specifying their distribution. The generalized method of moments (GMM) estimates parameters by making sample averages of such conditions as close to zero as possible, weighting them by the inverse of their covariance, and tests the model by asking whether the remaining conditions are close enough to zero. Because financial data are serially correlated and heteroskedastic, the relevant covariance is the long-run variance of the moment conditions, which heteroskedasticity- and autocorrelation-consistent (HAC) estimators such as Newey–West approximate by a weighted sum of autocovariances. With persistent data, naive standard errors can be too small by a factor of two, and even HAC intervals undercover in samples of typical length, a problem that fixed-bandwidth asymptotics address.
 :::
 
 ## Motivation {layer=A}
@@ -8,7 +8,7 @@ Hansen (1982) introduced GMM, and Hansen and Singleton (1982) used it to estimat
 
 ## Mechanism {layer=A}
 
-A model with $k$ parameters that implies $r \ge k$ moment conditions can make at most $k$ of them hold exactly in a sample; the rest are left over. GMM chooses the parameters to make a weighted average of the squared sample moments as small as possible. Weighting matters because moments are measured with different precision: a condition whose sample average is very noisy should count for less than one that is measured precisely, and two conditions that move together carry less information than two independent ones. Weighting by the inverse of their covariance matrix is optimal for both reasons. The leftover conditions then provide a test: if the model is right, their weighted squared size should be no larger than sampling noise would produce.
+A model with $k$ parameters that implies $r \ge k$ moment conditions can make at most $k$ of them hold exactly in a sample; the rest are left over. GMM chooses the parameters to make a weighted average of the squared sample moments as small as possible. The weights are important because moments are measured with different precision. A condition whose sample average is very noisy should count for less than one that is measured precisely, and two conditions that move together carry less information than two independent ones; weighting by the inverse of their covariance matrix is optimal for both reasons. The leftover conditions then provide a test: if the model is right, their weighted squared size should be no larger than sampling noise would produce.
 
 Serial correlation changes how precisely a sample mean is measured. When positive values tend to follow positive values, a sample of $T$ observations contains less independent information than $T$ draws, and the variance of the mean is the long-run variance, the sum of all autocovariances, rather than the variance of one observation. Ignoring this makes standard errors too small, and t-statistics too large, by the square root of the ratio of the two variances.
 
@@ -76,14 +76,14 @@ $$ = \sigma^2\Big(1 + \frac{2\rho}{1 - \rho}\Big) = \sigma^2\frac{1 + \rho}{1 - 
 The Bartlett-kernel estimator $\hat S = \hat\Gamma_0 + \sum_{j=1}^L\big(1 - \frac{j}{L + 1}\big)(\hat\Gamma_j + \hat\Gamma_j')$ with sample autocovariances $\hat\Gamma_j$ is positive semidefinite, and it is consistent for $S$ when $L \to \infty$ with $L/T^{1/2} \to 0$ (Newey and West 1987). Andrews (1991) shows that the mean-squared-error-optimal bandwidth for the Bartlett kernel grows like $T^{1/3}$ and, for an AR(1) approximation with coefficient $\rho$, equals $1.1447\big(\alpha T\big)^{1/3}$ with $\alpha = 4\rho^2/((1 - \rho)^2(1 + \rho)^2)$.
 :::
 
-The Bartlett weights trade bias against variance: truncating at $L$ omits autocovariances beyond the bandwidth and downweights those within it, which biases $\hat S$ downward when the data are persistent, while including more lags adds sampling noise. In samples of typical length, the bias and the noise in $\hat S$ make HAC t-statistics too large; Kiefer and Vogelsang (2005) derive nonstandard critical values that account for both by holding the ratio $b = L/T$ fixed in the asymptotics, and Lazarus, Lewis, Stock and Watson (2018) recommend larger bandwidths with those critical values.
+The Bartlett weights trade bias against variance, since truncating at $L$ omits autocovariances beyond the bandwidth and downweights those within it, which biases $\hat S$ downward when the data are persistent, while including more lags adds sampling noise. In samples of typical length, the bias and the noise in $\hat S$ make HAC t-statistics too large; Kiefer and Vogelsang (2005) derive nonstandard critical values that account for both by holding the ratio $b = L/T$ fixed in the asymptotics, and Lazarus, Lewis, Stock and Watson (2018) recommend larger bandwidths with those critical values.
 
 :::keyresult
 GMM estimates parameters from moment conditions with the sandwich variance @eq:sandwich, which is minimized by weighting with the inverse long-run variance of the moments; the J-statistic tests overidentifying restrictions against $\chi^2_{r-k}$. With serially correlated moments the long-run variance exceeds the variance by $(1 + \rho)/(1 - \rho)$ for an AR(1), and Newey–West estimation with an Andrews bandwidth corrects most, but not all, of the resulting understatement of uncertainty.
 :::
 
 :::confusion
-White standard errors correct for heteroskedasticity, not for autocorrelation. In time-series regressions with persistent regressors and errors, or with overlapping returns, they are no better than ordinary standard errors, as the simulation below shows; the correction for autocorrelation must come from a HAC estimator or from the structure of the problem, as in the Hansen–Hodrick (1980) correction for overlapping observations.
+White standard errors correct for heteroskedasticity but not for autocorrelation. In time-series regressions with persistent regressors and errors, or with overlapping returns, they are no better than ordinary standard errors, as the simulation below shows; the correction for autocorrelation must come from a HAC estimator or from the structure of the problem, as in the Hansen–Hodrick (1980) correction for overlapping observations.
 :::
 
 ## Computation {layer=B}
@@ -147,38 +147,38 @@ Js = [gmm(*simulate(1000))[2] for _ in range(200)]
 print(round(np.mean(np.array(Js) > chi2.ppf(0.95, 4)), 3))       # 0.025
 ```
 
-Ordinary and White intervals cover the true slope only 64 and 63 percent of the time, exactly as the long-run variance ratio of the score predicts; Newey–West with the Andrews bandwidth raises coverage to 88 percent, short of 95 percent because the HAC estimate is itself noisy and biased downward in a sample of 250. In the Euler-equation example, the estimates lie within their standard errors of the truth, but the standard error of risk aversion is above one: with smooth consumption, the moments contain little information about curvature, which is the weak identification that Stock and Wright (2000) document for the consumption CAPM. The J-test rejects in 2.5 percent of samples at the 5 percent level, slightly undersized, as is common for two-step GMM in moderate samples.
+Ordinary and White intervals cover the true slope only 64 and 63 percent of the time, as the long-run variance ratio of the score predicts; Newey–West with the Andrews bandwidth raises coverage to 88 percent, short of 95 percent because the HAC estimate is itself noisy and biased downward in a sample of 250. In the Euler-equation example, the estimates lie within their standard errors of the truth, but the standard error of risk aversion is above one, because with smooth consumption the moments contain little information about curvature, the weak identification that Stock and Wright (2000) document for the consumption CAPM. The J-test rejects in 2.5 percent of samples at the 5 percent level, slightly undersized, as is common for two-step GMM in moderate samples.
 
 ## Evidence {layer=B}
 
-The finite-sample behaviour of GMM has been studied extensively because the asymptotic approximations can be poor in exactly the settings finance cares about. Tauchen (1986) and Hansen, Heaton and Yaron (1996) find that two-step estimates of Euler-equation parameters are biased and that their t-tests overreject, and that the continuously updated estimator, which re-estimates the weighting matrix with the parameters, has better properties in some designs. For inference with persistent regressors, Ferson, Sarkissian and Simin (2003) show that spurious predictability in returns regressions is common when HAC corrections are omitted or bandwidths are short, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) show that standard Newey–West tests overreject substantially when autocorrelation is strong, which motivates fixed-$b$ critical values and larger bandwidths in empirical finance ([[V.4.1]]).
+The finite-sample behavior of GMM has been studied extensively because the asymptotic approximations can be poor in the settings common in finance. Tauchen (1986) and Hansen, Heaton and Yaron (1996) find that two-step estimates of Euler-equation parameters are biased and that their t-tests overreject, and that the continuously updated estimator, which re-estimates the weighting matrix with the parameters, has better properties in some designs. For inference with persistent regressors, Ferson, Sarkissian and Simin (2003) show that spurious predictability in returns regressions is common when HAC corrections are omitted or bandwidths are short, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) show that standard Newey–West tests overreject substantially when autocorrelation is strong, which motivates fixed-$b$ critical values and larger bandwidths in empirical finance ([[V.4.1]]).
 
 :::validation
 **Data needed:** quarterly real per capita consumption of nondurables and services, the CRSP value-weighted return and the three-month Treasury bill, 1960 onwards. **Tests:** estimate $\beta$ and $\gamma$ in the Euler equation for the two returns with instruments a constant and lagged consumption growth and returns, by two-step and continuously updated GMM; report the J-statistic, standard errors with Newey–West and fixed-$b$ critical values, and the sensitivity of the estimates to the instrument set.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | G1 stationarity | Laws of large numbers and CLTs | Unit roots and trends invalidate standard asymptotics | [[V.4.1]] |
 | G2 full-rank $G$ | Identification and normality | Weak identification gives nonnormal estimates and size distortions | Stock and Wright (2000) |
 | G2 finite long-run variance | HAC inference | Long memory or near unit roots make $S$ huge or undefined | Müller (2014) |
 | $r$ small relative to $T$ | Reliable estimation of $S^{-1}$ | Many moments make the optimal weighting matrix poorly estimated | Prespecified weights, [[V.2.3]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Continuously updated GMM, weak identification and fixed-b inference"}
-**Continuously updated GMM.** Hansen, Heaton and Yaron (1996) let the weighting matrix depend on the parameter being estimated, which removes the dependence on the first-step estimate and has the same invariance properties as maximum likelihood; it is the starting point of identification-robust tests.
+The continuously updated GMM estimator of Hansen, Heaton and Yaron (1996) lets the weighting matrix depend on the parameter being estimated, which removes the dependence on the first-step estimate and has the same invariance properties as maximum likelihood; it is the starting point of identification-robust tests.
 
-**Weak identification.** When $G$ is close to rank-deficient, as in consumption-based models, Stock and Wright (2000) and Kleibergen (2005) propose tests whose size does not depend on the strength of identification and confidence sets obtained by inverting them ([[V.2.4]]).
+When $G$ is close to rank-deficient, as in consumption-based models, identification is weak, and Stock and Wright (2000) and Kleibergen (2005) propose tests whose size does not depend on the strength of identification and confidence sets obtained by inverting them ([[V.2.4]]).
 
-**Fixed-b and long-run variance.** Kiefer and Vogelsang (2005) derive the distribution of HAC t-statistics when the bandwidth is a fixed fraction of the sample, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) propose low-frequency and equal-weighted cosine estimators with better size properties in persistent data.
+In long-run variance estimation, Kiefer and Vogelsang (2005) derive the fixed-b distribution of HAC t-statistics, obtained when the bandwidth is a fixed fraction of the sample, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) propose low-frequency and equal-weighted cosine estimators with better size properties in persistent data.
 :::
 
 ## Exercises {layer=B}
 
-::::exercise{level=1 title="How much do naive standard errors understate?"}
+::::exercise{level=1 title="Understatement of naive standard errors"}
 Monthly excess returns are regressed on a dividend yield; the product of the regressor and the residual has first-order autocorrelation 0.9, approximately AR(1). By what factor are ordinary standard errors too small?
 
 :::solution
@@ -202,6 +202,6 @@ The overlapping series has autocorrelations $1 - j/12$ for $j < 12$ and zero aft
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Pearson (1894) proposed the method of moments, and Sargan (1958) developed instrumental-variable estimation and its overidentification test. Hansen (1982) introduced GMM, Hansen and Singleton (1982) applied it to Euler equations, White (1980) gave heteroskedasticity-robust standard errors, and Newey and West (1987) and Andrews (1991) HAC estimators and bandwidth rules. Hansen, Heaton and Yaron (1996) studied finite-sample performance, Stock and Wright (2000) weak identification, and Kiefer and Vogelsang (2005) fixed-$b$ inference.

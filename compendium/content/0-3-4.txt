@@ -8,7 +8,7 @@ Brennan and Schwartz (1977, 1978) introduced finite-difference methods to financ
 
 ## Mechanism {layer=A}
 
-The pricing equation says how the value of a claim changes as time to maturity increases: it diffuses, because the underlying is uncertain, drifts with the underlying, and is discounted. On a grid, the diffusion term becomes a weighted average of each point with its neighbours. The explicit scheme applies this averaging using values that are already known, which is cheap but fragile: if the time step is too long, a point's new value overshoots its neighbours, the overshoot is amplified at the next step, and the solution oscillates and explodes. The implicit scheme applies the averaging to the unknown new values, which requires solving a linear system but damps every error.
+The pricing equation says how the value of a claim changes as time to maturity increases: it diffuses, because the underlying is uncertain, drifts with the underlying, and is discounted. On a grid, the diffusion term becomes a weighted average of each point with its neighbors. The explicit scheme applies this averaging using values that are already known, which is cheap but fragile, since if the time step is too long a point's new value overshoots its neighbors, the overshoot is amplified at the next step, and the solution oscillates and explodes. The implicit scheme applies the averaging to the unknown new values, which requires solving a linear system but damps every error.
 
 Accuracy and stability are separate properties. A scheme converges when it is consistent, so that its local error vanishes as the grid is refined, and stable, so that errors do not grow; this is the Lax equivalence theorem. Crank–Nicolson has the best local accuracy of the three, but its damping of high-frequency errors is weak, so the kink in an option payoff, which is a high-frequency feature, rings through the solution and shows up as oscillations in the second derivative, the option's gamma.
 
@@ -16,7 +16,7 @@ Accuracy and stability are separate properties. A scheme converges when it is co
 
 :::assumptions
 - **F1 (Pricing equation).** With $x = \ln S$ and time to maturity $\tau$, the value $V(x, \tau)$ satisfies $V_\tau = \tfrac12\sigma^2V_{xx} + (r - \tfrac12\sigma^2)V_x - rV$ with $V(x, 0) = \text{payoff}(e^x)$, under the Black–Scholes assumptions ([[III.1.2]]).
-- **F2 (Grid).** A uniform grid $x_i = x_0 + i\Delta x$ on a truncated interval, time steps $\Delta\tau$, and boundary values given by the asymptotic behaviour of the claim.
+- **F2 (Grid).** A uniform grid $x_i = x_0 + i\Delta x$ on a truncated interval, time steps $\Delta\tau$, and boundary values given by the asymptotic behavior of the claim.
 - **F3 (Early exercise).** For American claims, $V \ge \text{payoff}$ everywhere, with the pricing equation holding where the inequality is strict.
 :::
 
@@ -57,7 +57,7 @@ $$ \theta = 0:\ |g| \le 1 \iff 1 - 2\lambda \ge -1 \iff \lambda \le 1; \qquad \t
 > The highest-frequency mode, $s = 1$, binds for the explicit scheme; for $\theta \ge \frac12$ the denominator always dominates.
 :::
 
-The derivation also explains Crank–Nicolson's weakness. For $\theta = \tfrac12$ and large $\lambda$, the highest-frequency mode has $g = (1 - \lambda)/(1 + \lambda) \approx -1$: it is not amplified, but neither is it damped, and its sign alternates each step. The kink of a call payoff contains such modes, which survive into the solution and make the second difference oscillate. Starting with a few fully implicit steps, for which $g \to 0$ at high frequencies, damps them (Rannacher 1984).
+The derivation also explains Crank–Nicolson's weakness. For $\theta = \tfrac12$ and large $\lambda$, the highest-frequency mode has $g = (1 - \lambda)/(1 + \lambda) \approx -1$, so it is neither amplified nor damped, and its sign alternates each step. The kink of a call payoff contains such modes, which survive into the solution and make the second difference oscillate. Starting with a few fully implicit steps, for which $g \to 0$ at high frequencies, damps them (Rannacher 1984).
 
 :::proposition{#prop:lax title="Lax equivalence"}
 For a well-posed linear problem, a consistent finite-difference scheme converges if and only if it is stable, and then the global error has the order of the truncation error.
@@ -78,13 +78,13 @@ The θ-scheme is consistent of order $\Delta\tau + \Delta x^2$, or $\Delta\tau^2
 :::
 
 :::confusion
-Unconditional stability does not mean that any time step is accurate. With $\theta = 1$ and large $\Delta\tau$, the scheme is stable but its first-order time error can dominate; with Crank–Nicolson and large $\Delta\tau$ the price may look fine while the gamma oscillates. Stability prevents explosions, not inaccuracy.
+Unconditional stability does not mean that any time step is accurate. With $\theta = 1$ and large $\Delta\tau$, the scheme is stable but its first-order time error can dominate; with Crank–Nicolson and large $\Delta\tau$ the price may look fine while the gamma oscillates.
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="theta-gamma"}
-The panel solves the Black–Scholes equation for a one-year at-the-money call with the θ-scheme and plots the gamma computed from the grid against the exact gamma. With Crank–Nicolson, 20 time steps and 400 space intervals on each side of the current price ($\lambda \approx 142$), the computed gamma oscillates wildly around the strike, with errors up to 55 times the peak gamma; adding four implicit Rannacher steps removes the oscillation, and switching to the explicit scheme at the same step sizes makes the solution explode.
+The panel solves the Black–Scholes equation for a one-year at-the-money call with the θ-scheme and plots the gamma computed from the grid against the exact gamma. With Crank–Nicolson, 20 time steps and 400 space intervals on each side of the current price ($\lambda \approx 142$), the computed gamma oscillates around the strike, with errors up to 55 times the peak gamma; adding four implicit Rannacher steps removes the oscillation, and switching to the explicit scheme at the same step sizes makes the solution diverge.
 :::
 
 The code prices the call with each scheme on successively finer grids, shows the explicit scheme's instability, measures the gamma error of Crank–Nicolson with and without Rannacher smoothing, and prices the American put with the projection method.
@@ -142,23 +142,23 @@ Finite-difference methods are judged by how their prices and hedge ratios compar
 **Data needed:** daily quotes on American puts and European options on the same index or on a non-dividend stock, with interest rates and implied volatilities. **Tests:** price both with Crank–Nicolson plus Rannacher at the market's implied volatility, estimate the early-exercise premium as the difference between American and European model prices, and compare it with the difference in market implied volatilities across the two contract types; report how the premium varies with moneyness and maturity.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | F1 one state variable | Tridiagonal systems | Two or three states need ADI or operator splitting | Craig and Sneyd (1988) |
 | F1 constant coefficients | Simple stability analysis | Local volatility changes $\lambda$ across the grid | [[III.2.3]] |
 | F2 truncated domain | A finite grid | Boundaries too close contaminate the solution | Wider grids, asymptotic boundary conditions |
 | Diffusion-dominated | Central differences are monotone | Strong drifts need upwinding to stay monotone | [[0.2.5]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Multi-factor problems, jumps and nonlinear equations"}
-**Alternating direction methods.** Craig and Sneyd (1988) and Hundsdorfer and Verwer (2003) split multi-dimensional operators into one-dimensional pieces that can each be solved by tridiagonal systems, which makes two- and three-factor problems such as stochastic volatility models practical ([[III.2.1]]).
+The alternating direction methods of Craig and Sneyd (1988) and Hundsdorfer and Verwer (2003) split multi-dimensional operators into one-dimensional pieces that can each be solved by tridiagonal systems, which makes two- and three-factor problems such as stochastic volatility models practical ([[III.2.1]]).
 
-**Jumps.** Jump-diffusions add an integral term to the pricing equation; implicit-explicit schemes treat the local part implicitly and the integral explicitly, often with fast Fourier transforms (Cont and Voltchkova 2005; [[0.1.5]]).
+Jump-diffusions add an integral term to the pricing equation; implicit-explicit schemes treat the local part implicitly and the integral explicitly, often with fast Fourier transforms (Cont and Voltchkova 2005; [[0.1.5]]).
 
-**Nonlinear equations.** HJB equations, uncertain-volatility models and pricing with transaction costs are nonlinear; monotone schemes converge to their viscosity solutions (Barles and Souganidis 1991), and policy iteration solves each time step ([[0.2.5]]).
+HJB equations, uncertain-volatility models and pricing with transaction costs are nonlinear; monotone schemes converge to their viscosity solutions (Barles and Souganidis 1991), and policy iteration solves each time step ([[0.2.5]]).
 :::
 
 ## Exercises {layer=B}
@@ -167,7 +167,7 @@ Finite-difference methods are judged by how their prices and hedge ratios compar
 With $\sigma = 0.3$ and a log-price grid of 600 intervals over $[-2, 2]$, what is the largest stable explicit time step, and how many steps does a one-year option require?
 
 :::solution
-$\Delta x = 4/600 = 0.00667$, so $\Delta\tau \le \Delta x^2/\sigma^2 = 4.94\times10^{-4}$, about 2,025 steps for one year. Doubling the space resolution quadruples the number of steps, which is why implicit schemes are preferred.
+$\Delta x = 4/600 = 0.00667$, so $\Delta\tau \le \Delta x^2/\sigma^2 = 4.94\times10^{-4}$, about 2,025 steps for one year. Doubling the space resolution quadruples the number of steps, and for this reason implicit schemes are preferred.
 :::
 ::::
 
@@ -180,13 +180,13 @@ $g = (1 - \lambda)/(1 + \lambda) = -49/51 = -0.96$. After 20 steps the mode reta
 ::::
 
 ::::exercise{level=3 title="Upwinding"}
-For $V_\tau = \mu V_x + \frac12\sigma^2V_{xx}$ with $\sigma$ small, show that central differences give negative weights on a neighbour when $|\mu|\Delta x > \sigma^2$, and that one-sided differences in the direction of the drift restore nonnegative weights.
+For $V_\tau = \mu V_x + \frac12\sigma^2V_{xx}$ with $\sigma$ small, show that central differences give negative weights on a neighbor when $|\mu|\Delta x > \sigma^2$, and that one-sided differences in the direction of the drift restore nonnegative weights.
 
 :::solution
 The central-difference weight on $V_{i-1}$ is $\frac{\sigma^2}{2\Delta x^2} - \frac{\mu}{2\Delta x}$, negative when $\mu\Delta x > \sigma^2$. With $\mu > 0$ and a forward difference for $V_x$, the weights are $\frac{\sigma^2}{2\Delta x^2}$ on $V_{i-1}$ and $\frac{\sigma^2}{2\Delta x^2} + \frac{\mu}{\Delta x}$ on $V_{i+1}$, both positive, so the scheme is monotone at the cost of first-order accuracy in space; this is the upwind scheme of [[0.2.5]].
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Courant, Friedrichs and Lewy (1928) identified the stability condition for explicit schemes, Crank and Nicolson (1947) proposed their scheme, von Neumann's Fourier analysis of stability appeared in the late 1940s, and Lax and Richtmyer (1956) proved the equivalence theorem. Brennan and Schwartz (1977, 1978) brought finite differences to finance, Rannacher (1984) introduced implicit start-up steps, and Wilmott, Howison and Dewynne (1995) and Duffy (2006) are standard references for financial applications.

@@ -1,5 +1,5 @@
 :::summary
-Many traded options pay off according to the path of the underlying price rather than only its final value: Asian options on an average price, barrier options that vanish or appear when a level is crossed, and Bermudan or American options that can be exercised early. Their prices are still discounted risk-neutral expectations, but they rarely have closed forms, so they are computed by simulation. Monte Carlo is slow to converge, with error falling with the square root of the number of paths, so its practical power comes from variance reduction and from regression methods for early exercise. In our examples, using the geometric-average option as a control variate cuts the variance of an arithmetic Asian option's price estimate by a factor of about 1,300; monitoring a barrier at 50 dates rather than continuously raises a down-and-out call's value from 8.67 to about 9.15, which a simple continuity correction captures; and the Longstaff–Schwartz regression method prices an American put at 6.08, close to the binomial value.
+Many traded options pay off according to the path of the underlying price rather than only its final value: Asian options on an average price, barrier options that vanish or appear when a level is crossed, and Bermudan or American options that can be exercised early. Their prices are still discounted risk-neutral expectations, but they rarely have closed forms, so they are computed by simulation. Monte Carlo is slow to converge, with error falling with the square root of the number of paths, so in practice it relies on variance reduction and on regression methods for early exercise. Using the geometric-average option as a control variate cuts the variance of an arithmetic Asian option's price estimate by a factor of about 1,300; monitoring a barrier at 50 dates rather than continuously raises a down-and-out call's value from 8.67 to about 9.15, which a simple continuity correction captures; and the Longstaff–Schwartz regression method prices an American put at 6.08, close to the binomial value.
 :::
 
 ## Motivation {layer=A}
@@ -8,7 +8,7 @@ Exotic options are common in structured products, foreign-exchange and commodity
 
 ## Mechanism {layer=A}
 
-Monte Carlo pricing simulates many paths of the underlying under the risk-neutral measure, computes the payoff on each, and averages the discounted payoffs. The estimate's error shrinks slowly with the number of paths, but it can be cut dramatically by subtracting a correlated quantity whose expectation is known: the payoff of an option on the geometric average, which has a closed form, moves closely with the payoff on the arithmetic average. Discrete monitoring of barriers matters because the price can cross a barrier between monitoring dates without being detected, which makes knock-out options more valuable than their continuous counterparts. For early exercise, the holder must compare exercise with the expected value of continuing, which simulation alone does not provide; regressing realized future cash flows on current prices across paths estimates it.
+Monte Carlo pricing simulates many paths of the underlying under the risk-neutral measure, computes the payoff on each, and averages the discounted payoffs. The estimate's error shrinks slowly with the number of paths, but it can be reduced greatly by subtracting a correlated quantity whose expectation is known, such as the payoff of an option on the geometric average, which has a closed form and moves closely with the payoff on the arithmetic average. Discrete monitoring makes knock-out options more valuable than their continuous counterparts, because the price can cross a barrier between monitoring dates without being detected. For early exercise, the holder must compare exercise with the expected value of continuing, which simulation alone does not provide; regressing realized future cash flows on current prices across paths estimates it.
 
 ## Environment {layer=B}
 
@@ -59,11 +59,11 @@ $$ V_k = g(S_{t_k})\,\mathbb 1\{g > \hat C_k\} + e^{-r\Delta t}V_{k+1}\,\mathbb 
 :::
 
 :::keyresult
-Path-dependent options are priced as risk-neutral expectations by simulation, made practical by variance reduction, which exploits closed-form prices of related payoffs, and by regression methods that estimate continuation values for early exercise. How a contract is monitored matters: discrete barrier monitoring raises knock-out values materially, and corrections are needed when continuous formulas are used.
+Path-dependent options are priced as risk-neutral expectations by simulation, made practical by variance reduction, which exploits closed-form prices of related payoffs, and by regression methods that estimate continuation values for early exercise. The monitoring schedule written into a contract also affects its value, since discrete barrier monitoring raises knock-out values materially and requires a correction when continuous formulas are used.
 :::
 
 :::confusion
-Monte Carlo error is statistical, not numerical: doubling accuracy requires four times as many paths, and reporting a price without its standard error hides the uncertainty. Nor is the control variate a model approximation: the estimator remains unbiased for the arithmetic option, and the geometric option's closed form only reduces the noise. Finally, discrete and continuous barriers are different contracts, not approximations to each other; the continuity correction of Broadie, Glasserman and Kou (1997) shifts the barrier in the continuous formula to approximate the discretely monitored price, which is what most contracts specify.
+Monte Carlo error is statistical rather than numerical, so doubling accuracy requires four times as many paths, and a price reported without its standard error hides the uncertainty. The control variate is also not a model approximation, since the estimator remains unbiased for the arithmetic option and the geometric option's closed form only reduces the noise. Discrete and continuous barriers define different contracts rather than approximations to each other, and the continuity correction of Broadie, Glasserman and Kou (1997) shifts the barrier in the continuous formula to approximate the discretely monitored price, which is what most contracts specify.
 :::
 
 ## Computation {layer=B}
@@ -101,11 +101,11 @@ lsm = float(np.exp(-r * dt) * cf.mean())
 print('Longstaff-Schwartz American put (50 exercise dates) and its standard error:', round(lsm, 4), round(float(np.exp(-r * dt) * cf.std() / np.sqrt(M)), 4))   # Longstaff-Schwartz American put (50 exercise dates) and its standard error: 6.0815 0.0227
 ```
 
-The arithmetic Asian call is worth 5.857: plain Monte Carlo gives 5.851 with a standard error of 0.026, and the control variate gives 5.857 with a standard error of 0.0007, a variance reduction by a factor of about 1,300. The down-and-out call is worth 8.666 with continuous monitoring, but 9.145 with a standard error of 0.047 when the barrier is checked on 50 dates; the continuity-corrected formula gives 9.182, within one standard error, while the vanilla call is worth 10.451. The Longstaff–Schwartz Bermudan put is worth 6.082 with a standard error of 0.023, close to the 6.09 of the continuously exercisable American put of [[III.1.4]].
+The arithmetic Asian call is worth 5.857; plain Monte Carlo gives 5.851 with a standard error of 0.026, whereas the control variate gives 5.857 with a standard error of 0.0007, a variance reduction by a factor of about 1,300. The down-and-out call is worth 8.666 with continuous monitoring, but 9.145 with a standard error of 0.047 when the barrier is checked on 50 dates; the continuity-corrected formula gives 9.182, within one standard error, while the vanilla call is worth 10.451. The Longstaff–Schwartz Bermudan put is worth 6.082 with a standard error of 0.023, close to the 6.09 of the continuously exercisable American put of [[III.1.4]].
 
 ## Evidence {layer=B}
 
-The methods discussed here have become industry standards. Longstaff and Schwartz (2001) showed that least-squares Monte Carlo priced American options and path-dependent securities, including swaptions in multi-factor term structure models, accurately and quickly, and the method is now standard for callable products and for computing exposure in counterparty risk measurement. Broadie and Glasserman (2004) developed stochastic-mesh and duality-based upper bounds that, combined with regression-based lower bounds, bracket the true price.
+Simulation with variance reduction and regression is now routine in the industry. Longstaff and Schwartz (2001) showed that least-squares Monte Carlo priced American options and path-dependent securities, including swaptions in multi-factor term structure models, accurately and quickly, and the method is now standard for callable products and for computing exposure in counterparty risk measurement. Broadie and Glasserman (2004) developed stochastic-mesh and duality-based upper bounds that, combined with regression-based lower bounds, bracket the true price.
 
 Exotic option markets also provide evidence on investor preferences and product design. Henderson and Pearson (2011) found that a popular structured product sold to retail investors was overpriced by about 8 percent on average relative to the value of its embedded options, suggesting that complexity allows issuers to charge high markups, a concern echoed by Célérier and Vallée (2017), who found that structured products with more complex payoffs carried higher markups.
 
@@ -113,24 +113,24 @@ Exotic option markets also provide evidence on investor preferences and product 
 **Data needed:** structured product terms and prices, option prices for calibration. **Tests:** compute model values of embedded options by simulation and compare with issue prices; relate overpricing to product complexity; compare discrete and continuous barrier pricing errors.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
-| Lognormal dynamics | Closed-form controls | Smile requires richer models | [[III.2.1]], [[III.2.3]] |
+| Lognormal dynamics | Closed-form controls | Smile requires more general models | [[III.2.1]], [[III.2.3]] |
 | Exact simulation of increments | No discretization bias | Euler schemes need small steps | Glasserman (2003) |
 | Polynomial basis | Simple regression | Basis choice affects accuracy | Clément, Lamberton and Protter (2002) |
 | Independent paths | Standard errors valid | Quasi-random sequences change error rates | [[0.3.3]] |
 | No counterparty risk | Pure option values | Credit and funding adjustments | [[III.4.2]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Quasi-Monte Carlo, duality and machine learning"}
-**Quasi-Monte Carlo.** Low-discrepancy sequences, such as Sobol points, reduce error rates toward $1/M$ for smooth problems, and Brownian bridge constructions concentrate variance in the first dimensions ([[0.3.3]]).
+In quasi-Monte Carlo methods, low-discrepancy sequences, such as Sobol points, reduce error rates toward $1/M$ for smooth problems, and Brownian bridge constructions concentrate variance in the first dimensions ([[0.3.3]]).
 
-**Upper bounds.** Rogers (2002) and Haugh and Kogan (2004) showed that the American option price is the infimum over martingales of an expected pathwise maximum, which yields upper bounds that complement the Longstaff–Schwartz lower bound.
+Rogers (2002) and Haugh and Kogan (2004) showed that the American option price is the infimum over martingales of an expected pathwise maximum, which yields upper bounds that complement the Longstaff–Schwartz lower bound.
 
-**Machine learning.** Neural networks replace polynomial bases in high-dimensional regression and can learn exercise policies directly, as in Becker, Cheridito and Jentzen (2019), extending the method to dozens of underlying assets ([[0.3.6]]).
+Neural networks replace polynomial bases in high-dimensional regression and can learn exercise policies directly, as in Becker, Cheridito and Jentzen (2019), extending the method to dozens of underlying assets ([[0.3.6]]).
 :::
 
 ## Exercises {layer=B}
@@ -139,7 +139,7 @@ Exotic option markets also provide evidence on investor preferences and product 
 The plain Monte Carlo standard error of the Asian call is 0.026 with 100,000 paths. How many paths would reach the control-variate standard error of 0.0007 without a control?
 
 :::solution
-The error falls with $\sqrt M$, so the number of paths must rise by $(0.026/0.0007)^2 \approx 1{,}380$, to about 138 million paths, which is why variance reduction matters.
+The error falls with $\sqrt M$, so the number of paths must rise by $(0.026/0.0007)^2 \approx 1{,}380$, to about 138 million paths.
 :::
 ::::
 
@@ -147,11 +147,11 @@ The error falls with $\sqrt M$, so the number of paths must rise by $(0.026/0.00
 Explain why the geometric Asian call is worth less than the arithmetic one.
 
 :::solution
-By the inequality of arithmetic and geometric means, $G \le A$ on every path, so $(G - K)^+ \le (A - K)^+$ and the geometric call's value is lower; the two averages are highly correlated, which is why the geometric call is an excellent control.
+By the inequality of arithmetic and geometric means, $G \le A$ on every path, so $(G - K)^+ \le (A - K)^+$ and the geometric call's value is lower; the high correlation between the two averages makes the geometric call an effective control.
 :::
 ::::
 
-::::exercise{level=3 title="Why discrete barriers are worth more"}
+::::exercise{level=3 title="The continuity correction for discrete barriers"}
 Explain the sign and approximate size of the continuity correction $H \to He^{-0.5826\sigma\sqrt{\Delta t}}$ for a down barrier.
 
 :::solution
@@ -159,6 +159,6 @@ With discrete monitoring, a path can dip below the barrier between dates and rec
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Boyle (1977) introduced Monte Carlo option pricing; Merton (1973) and Reiner and Rubinstein (1991) priced barrier options; Kemna and Vorst (1990) used the geometric Asian option as a control variate; Broadie, Glasserman and Kou (1997) derived the continuity correction; Longstaff and Schwartz (2001) introduced least-squares Monte Carlo; Glasserman (2003) synthesized the field.

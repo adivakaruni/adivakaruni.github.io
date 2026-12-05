@@ -4,9 +4,9 @@ Continuous-time finance rests on four results about Brownian motion. Brownian mo
 
 ## Motivation {layer=A}
 
-Bachelier (1900) modeled stock prices as Brownian motion, and Merton (1969, 1971) and Black and Scholes (1973) showed that continuous trading turns portfolio choice and option pricing into tractable problems, because with continuous paths a stock and a bond can replicate an option exactly. The price of that tractability is a calculus in which ordinary rules fail: Brownian paths have no derivative, and their wiggles are large enough that second-order terms survive in the limit.
+Bachelier (1900) modeled stock prices as Brownian motion, and Merton (1969, 1971) and Black and Scholes (1973) showed that continuous trading turns portfolio choice and option pricing into tractable problems, because with continuous paths a stock and a bond can replicate an option exactly. Tractability comes at the cost of a calculus in which ordinary rules fail, since Brownian paths have no derivative and their wiggles are large enough that second-order terms survive in the limit.
 
-The four results in this entry are the minimum needed to read continuous-time finance. They underlie the Black–Scholes formula ([[III.1.2]]), Merton's portfolio problem ([[I.4.2]]), the intertemporal CAPM ([[II.4.2]]), term-structure models ([[III.3.3]]) and the macro-finance models of [[VIII.3.4]].
+Quadratic variation, Itô's lemma, Girsanov's theorem and the Feynman–Kac formula are the minimum needed to read continuous-time finance. They underlie the Black–Scholes formula ([[III.1.2]]), Merton's portfolio problem ([[I.4.2]]), the intertemporal CAPM ([[II.4.2]]), term-structure models ([[III.3.3]]) and the macro-finance models of [[VIII.3.4]].
 
 ## Mechanism {layer=A}
 
@@ -76,7 +76,7 @@ Apply @eq:ito to $f(S) = \ln S$: $f_S = 1/S$ and $f_{SS} = -1/S^2$, so $d\ln S =
 ### Girsanov's theorem
 
 :::proposition{#prop:girsanov title="Girsanov's theorem"}
-Under B1–B3, let $\xi_T = \exp\!\big(-\int_0^T\lambda_s\,dW_s - \tfrac12\int_0^T\lambda_s^2\,ds\big)$ and define $\Q$ by $d\Q/d\Prob = \xi_T$. Then $W^{\Q}_t = W_t + \int_0^t\lambda_s\,ds$ is a standard Brownian motion under $\Q$. An Itô process $dX = \mu\,dt + \sigma\,dW$ becomes $dX = (\mu - \sigma\lambda)\,dt + \sigma\,dW^{\Q}$: the drift changes and the volatility does not.
+Under B1–B3, let $\xi_T = \exp\!\big(-\int_0^T\lambda_s\,dW_s - \tfrac12\int_0^T\lambda_s^2\,ds\big)$ and define $\Q$ by $d\Q/d\Prob = \xi_T$. Then $W^{\Q}_t = W_t + \int_0^t\lambda_s\,ds$ is a standard Brownian motion under $\Q$. An Itô process $dX = \mu\,dt + \sigma\,dW$ becomes $dX = (\mu - \sigma\lambda)\,dt + \sigma\,dW^{\Q}$, so the drift changes while the volatility does not.
 :::
 
 :::proof
@@ -104,13 +104,13 @@ Brownian motion has quadratic variation $t$, so Itô's lemma adds $\tfrac12\sigm
 :::
 
 :::confusion
-The $-\tfrac12\sigma^2$ in the drift of $\ln S$ is not a cost or a risk premium. It is a property of compounding: the arithmetic expected return is $\mu$, but the expected log return, which governs the long-run growth of a single investor's wealth, is lower by half the variance. Comparing strategies by average returns rather than by log returns overstates the value of volatile ones.
+The $-\tfrac12\sigma^2$ in the drift of $\ln S$ is a property of compounding rather than a cost or a risk premium. The arithmetic expected return is $\mu$, whereas the expected log return, which governs the long-run growth of a single investor's wealth, is lower by half the variance. Comparing strategies by average returns rather than by log returns overstates the value of volatile ones.
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="gbm-fan"}
-Lines show the mean, median and 5th and 95th percentiles of a stock price following geometric Brownian motion. With an expected return of 8 percent and volatility of 20 percent, the mean grows at 8 percent and the median at 6 percent; after 20 years the median is 33 percent below the mean, and the probability of ending below the starting price is 9 percent. Raise volatility to 40 percent and the median stops growing, even though the mean is unchanged.
+The lines show the mean, median and 5th and 95th percentiles of a stock price following geometric Brownian motion. With an expected return of 8 percent and volatility of 20 percent, the mean grows at 8 percent and the median at 6 percent; after 20 years the median is 33 percent below the mean, and the probability of ending below the starting price is 9 percent. At a volatility of 40 percent the median stops growing, although the mean is unchanged.
 :::
 
 The code checks quadratic variation and the Itô isometry by simulation, checks @eq:gbm, verifies Girsanov's theorem by reweighting simulated paths, and prices a call by Monte Carlo under the risk-neutral measure, comparing it with the Black–Scholes formula that solves @eq:fkpde.
@@ -146,15 +146,15 @@ print(round(mc, 2), round(bs, 2))                    # 9.4 9.41
 
 Brownian motion is an approximation, and its main empirical shortcomings are well documented. Daily stock returns have fat tails and volatility clustering, so log returns are not normal with constant variance, and large price moves occur far more often than geometric Brownian motion implies ([[0.1.5]], [[III.2.1]]). Option prices reflect this through the implied volatility smile, which would be flat if Black–Scholes held ([[III.2.3]]). At high frequencies, however, the quadratic variation of log prices is estimated precisely by realized variance, the sum of squared intraday returns, as Proposition 1 suggests, and Andersen, Bollerslev, Diebold and Labys (2003) show that realized variance is a reliable measure of daily volatility that improves forecasts.
 
-The volatility drag of Corollary 1 is visible in long-run data: the geometric average return of the US stock market over the past century is about 2 percentage points below its arithmetic average, close to half the variance of annual returns, which is why long-horizon forecasts must specify which average they use.
+The volatility drag of Corollary 1 is visible in long-run data, in which the geometric average return of the US stock market over the past century is about 2 percentage points below its arithmetic average, close to half the variance of annual returns, so long-horizon forecasts must specify which average they use.
 
 :::validation
 **Data needed:** five-minute returns on the S&P 500 index (or an ETF) for realized variance; daily and annual index returns from 1926. **Tests:** compute daily realized variance and compare its average with squared daily returns; compare arithmetic and geometric average annual returns with half the sample variance; test normality of daily log returns standardized by realized volatility, which removes much but not all of the fat tails.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | B1 continuous paths | Replication by continuous trading | Jumps make markets incomplete | [[0.1.5]] |
 | B1 normal increments | Closed forms such as @eq:gbm | Fat tails and skewness | [[III.2.2]] |
@@ -162,14 +162,14 @@ The volatility drag of Corollary 1 is visible in long-run data: the geometric av
 | B3 Novikov's condition | $\xi$ is a true martingale | Strict local martingales and bubbles | [[VI.6.2]] |
 | B3 smoothness of $f$ | Classical Itô's lemma | Kinks (option payoffs) need local time or viscosity solutions | Karatzas and Shreve (1991) |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Multidimensional calculus, local time and rough volatility"}
-**Several Brownian motions.** With correlated Brownian motions, $dW^idW^j = \rho_{ij}\,dt$ and Itô's lemma adds cross-derivative terms; this is the calculus of the multi-asset and multi-factor models of [[II.4.2]] and [[III.3.4]].
+With correlated Brownian motions, $dW^idW^j = \rho_{ij}\,dt$ and Itô's lemma adds cross-derivative terms; this is the calculus of the multi-asset and multi-factor models of [[II.4.2]] and [[III.3.4]].
 
-**Local time.** Functions with kinks, such as $\max(S - K, 0)$, are handled by the Tanaka formula, which adds a local-time term at the kink; it explains the stop-loss start-gain paradox in hedging.
+Functions with kinks, such as $\max(S - K, 0)$, are handled by the Tanaka formula, which adds a local-time term at the kink; it explains the stop-loss start-gain paradox in hedging.
 
-**Rough volatility.** Gatheral, Jaisson and Rosenbaum (2018) find that log realized volatility behaves like fractional Brownian motion with a Hurst exponent near 0.1, much rougher than a diffusion, which changes option-pricing models at short maturities.
+Gatheral, Jaisson and Rosenbaum (2018) find that log realized volatility behaves like fractional Brownian motion with a Hurst exponent near 0.1, much rougher than a diffusion, which changes option-pricing models at short maturities.
 :::
 
 ## Exercises {layer=B}
@@ -198,6 +198,6 @@ By @eq:ito, $dV = (V_t + \mu SV_S + \tfrac12\sigma^2S^2V_{SS})dt + \sigma SV_S\,
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Bachelier (1900) introduced Brownian motion as a model of prices, Wiener (1923) constructed it rigorously, and Itô (1944, 1951) developed the stochastic integral and the chain rule that bears his name. Girsanov (1960) proved the change-of-measure theorem, and Feynman (1948) and Kac (1949) linked expectations of path functionals to differential equations. Samuelson (1965) replaced Bachelier's arithmetic process with geometric Brownian motion, and Merton (1969, 1971, 1973) and Black and Scholes (1973) made the calculus the language of modern finance; Karatzas and Shreve (1991) and Shreve (2004) are the standard references.

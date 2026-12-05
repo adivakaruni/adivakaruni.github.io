@@ -1,16 +1,16 @@
 :::summary
-News articles, filings, earnings calls and social media contain information about firms that prices may not yet reflect, and text-as-data methods turn that information into numbers. Early work measured the tone of text by counting words from general-purpose dictionaries, until Loughran and McDonald (2011) showed that almost three-quarters of the words such dictionaries classify as negative are not negative in financial contexts, and built finance-specific word lists. Later work learns which words matter from returns themselves, and large language models now read text with an understanding of context: Lopez-Lira and Tang (2023) find that sentiment scores from ChatGPT predict next-day stock returns. Two results organize the field: the familiar net-tone ratio is the maximum likelihood estimate of sentiment in a simple topic model, and misclassified words dilute the signal like classical measurement error. In our simulation, a generic dictionary contaminated with neutral words loses a quarter of the predictive correlation of a correct one, while words selected by their correlation with returns recover almost all of it.
+News articles, filings, earnings calls and social media contain information about firms that prices may not yet reflect, and text-as-data methods turn that information into numbers. Early work measured the tone of text by counting words from general-purpose dictionaries, until Loughran and McDonald (2011) showed that almost three-quarters of the words such dictionaries classify as negative are not negative in financial contexts, and built finance-specific word lists. Later work learns from returns which words carry information, and large language models now read text in context; Lopez-Lira and Tang (2023) find that sentiment scores from ChatGPT predict next-day stock returns. Two results underlie these methods. The familiar net-tone ratio is the maximum likelihood estimate of sentiment in a simple topic model, and misclassified words dilute the signal like classical measurement error. In a simulated corpus, a generic dictionary contaminated with neutral words loses a quarter of the predictive correlation of a correct one, while words selected by their correlation with returns recover almost all of it.
 :::
 
 ## Motivation {layer=A}
 
-Most information about firms arrives as language rather than numbers, and the efficient-markets question of how quickly prices incorporate public information applies to it as much as to earnings ([[V.1.1]], [[V.1.3]]). Text also offers measures of investor beliefs, attention and uncertainty that are otherwise unobservable, which makes it central to behavioural finance ([[VI.5.5]]). Early studies such as Tetlock (2007) showed that the tone of financial news predicts market returns and volume, and text measures have since been used to classify industries, measure policy uncertainty, detect changes in disclosures and predict returns at horizons from minutes to months. The methods have moved from word counting to supervised learning on word frequencies and to large language models, paralleling the move from linear to flexible return prediction ([[V.5.1]]).
+Most information about firms arrives as language rather than numbers, and the efficient-markets question of how quickly prices incorporate public information applies to it as much as to earnings ([[V.1.1]], [[V.1.3]]). Text also offers measures of investor beliefs, attention and uncertainty that are otherwise unobservable, which makes it central to behavioral finance ([[VI.5.5]]). Early studies such as Tetlock (2007) showed that the tone of financial news predicts market returns and volume, and text measures have since been used to classify industries, measure policy uncertainty, detect changes in disclosures and predict returns at horizons from minutes to months. The methods have moved from word counting to supervised learning on word frequencies and to large language models, paralleling the move from linear to flexible return prediction ([[V.5.1]]).
 
 ## Mechanism {layer=A}
 
-A document's words are a noisy signal of its content. Positive news makes words such as "growth" and "exceeded" more frequent and words such as "impairment" and "decline" less frequent, so a count of positive minus negative words, scaled by the number of sentiment words, measures tone. The measure is only as good as its word lists. If a list contains words that are neutral in finance, their counts add noise without signal, and if it omits words that carry sentiment, it discards signal. Because a typical article contains few sentiment-charged words, each misclassified word matters.
+A document's words are a noisy signal of its content. Positive news makes words such as "growth" and "exceeded" more frequent and words such as "impairment" and "decline" less frequent, so a count of positive minus negative words, scaled by the number of sentiment words, measures tone. The quality of the measure depends on its word lists. If a list contains words that are neutral in finance, their counts add noise without signal, and if it omits words that carry sentiment, it discards signal. Because a typical article contains few sentiment-charged words, each misclassified word has a large effect.
 
-Supervised methods learn the word lists from data by asking which words' frequencies are correlated with subsequent returns, and then score new documents with the learned words. Large language models go further: having been trained on vast amounts of text, they interpret words in context, handle negation and recognize which entity a sentence is about. Their use raises new problems, notably that a model trained on text from a period cannot provide a genuinely out-of-sample test within that period, because it may have absorbed what happened next.
+Supervised methods learn the word lists from data by asking which words' frequencies are correlated with subsequent returns, and then score new documents with the learned words. Large language models, trained on vast amounts of text, go further by interpreting words in context, handling negation and recognizing which entity a sentence is about. Their use raises new problems, in particular that a model trained on text from a period cannot provide an out-of-sample test within that period, because it may have absorbed what happened next.
 
 ## Environment {layer=B}
 
@@ -63,11 +63,11 @@ $$ \rho(k) = \frac{mhq}{\sqrt{m^2h^2q^2 + (m + k)q/n}} = \frac{mh}{\sqrt{m^2h^2 
 :::
 
 :::keyresult
-The net-tone ratio used with dictionaries is the maximum likelihood estimate of sentiment when positive and negative words are distinct, and supervised methods generalize it by weighting words by their estimated informativeness. Misclassified words act as classical measurement error: they add counting noise without signal and lower the correlation with sentiment and returns, which is why domain-specific or learned word lists outperform general dictionaries.
+The net-tone ratio used with dictionaries is the maximum likelihood estimate of sentiment when positive and negative words are distinct, and supervised methods generalize it by weighting words by their estimated informativeness. Misclassified words act as classical measurement error, adding counting noise without signal and lowering the correlation with sentiment and returns, so domain-specific or learned word lists outperform general dictionaries.
 :::
 
 :::confusion
-Predictive power of text in a backtest is not evidence of a tradable signal if the text was not available, or not processable, at the assumed time, or if the model used to read it was trained on later data. Large language models trained on text through a given date may encode knowledge of subsequent events, so evaluations within their training period suffer from look-ahead bias; Glasserman and Lin (2023) document this risk and show that anonymizing firms in the text changes measured predictability. Clean tests use models whose training data end before the evaluation period.
+Predictive power of text in a backtest is not evidence of a tradable signal if the text was not available, or not processable, at the assumed time, or if the model used to read it was trained on later data. Large language models trained on text through a given date may encode knowledge of subsequent events, so evaluations within their training period suffer from look-ahead bias; Glasserman and Lin (2023) document this risk and show that anonymizing firms in the text changes measured predictability. Valid tests use models whose training data end before the evaluation period.
 :::
 
 ## Computation {layer=B}
@@ -117,9 +117,9 @@ Tetlock (2007) found that high pessimism in a Wall Street Journal column predict
 **Data needed:** firm news headlines or articles with time stamps, 10-K filings, the Loughran–McDonald and Harvard dictionaries, and daily returns. **Tests:** compute tone with both dictionaries and compare information coefficients; estimate supervised word weights in a training period and evaluate them out of sample; score text with a language model whose training data end before the test period; test whether predictability is concentrated in small stocks, around negative news, or in the first minutes after publication.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | Bag of words | Counting and likelihoods | Context, negation and entities are lost | Large language models |
 | Disjoint word lists | Net tone as maximum likelihood | Overlap requires word weights | Ke, Kelly and Xiu (2019) |
@@ -127,14 +127,14 @@ Tetlock (2007) found that high pessimism in a Wall Street Journal column predict
 | Text available at its time stamp | Valid backtests | Delays and revisions overstate predictability | [[V.1.2]] |
 | Model trained before the test period | No look-ahead bias | Language models may know the future | Glasserman and Lin (2023) |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Embeddings, alternative data and economic mechanisms"}
-**Embeddings and fine-tuning.** Representing documents as vectors from language models and using them as predictors in the machine-learning framework of [[V.5.1]] combines the strengths of text understanding and regularized estimation, at the cost of interpretability.
+Representing documents as embedding vectors from language models and using them as predictors in the machine-learning framework of [[V.5.1]] combines the strengths of text understanding and regularized estimation, at the cost of interpretability.
 
-**Alternative data.** Satellite images, credit-card transactions, web traffic and job postings provide high-frequency measures of firm activity; their value to investors depends on how widely they are available, which links the literature to the economics of information acquisition ([[VI.1.2]]).
+Satellite images, credit-card transactions, web traffic and job postings provide high-frequency measures of firm activity; their value to investors depends on how widely they are available, which links the literature to the economics of information acquisition ([[VI.1.2]]).
 
-**Mechanisms.** Text measures are most informative when they reveal what investors attend to or believe: news-based measures of disaster concerns (Manela and Moreira 2017) and of uncertainty have been used to test theories of time-varying risk premia ([[IV.2.3]]).
+Text measures are most informative when they reveal what investors attend to or believe, and news-based measures of disaster concerns (Manela and Moreira 2017) and of uncertainty have been used to test theories of time-varying risk premia ([[IV.2.3]]).
 :::
 
 ## Exercises {layer=B}
@@ -143,7 +143,7 @@ Tetlock (2007) found that high pessimism in a Wall Street Journal column predict
 An article contains 6 positive and 2 negative dictionary words. Compute $\hat p$ and net tone, and explain why an article with 60 positive and 20 negative words carries more information about sentiment even though its tone is the same.
 
 :::solution
-$\hat p = 6/8 = 0.75$ and $\tau = 0.5$. The longer article has the same point estimate, but with 80 rather than 8 sentiment words its estimate is far more precise: the binomial standard error of $\hat p$ falls from $\sqrt{0.75\times0.25/8} = 0.15$ to $0.05$.
+$\hat p = 6/8 = 0.75$ and $\tau = 0.5$. The longer article has the same point estimate, but with 80 rather than 8 sentiment words its estimate is far more precise, since the binomial standard error of $\hat p$ falls from $\sqrt{0.75\times0.25/8} = 0.15$ to $0.05$.
 :::
 ::::
 
@@ -163,6 +163,6 @@ Under the null, a sample correlation has a standard error of about $1/\sqrt{10{,
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Stone's Harvard General Inquirer supplied the first dictionaries, Tetlock (2007) brought media tone to asset pricing, and Loughran and McDonald (2011) developed finance-specific word lists. Jegadeesh and Wu (2013) and Ke, Kelly and Xiu (2019) learned word weights from returns, Gentzkow, Kelly and Taddy (2019) surveyed text as data ([[0.4.7]]), and Lopez-Lira and Tang (2023) and Chen, Kelly and Xiu (2022) applied large language models to return prediction.

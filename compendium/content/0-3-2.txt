@@ -1,18 +1,18 @@
 :::summary
-Projection and perturbation are the two standard ways of approximating an unknown policy or pricing function. Projection writes the function as a combination of known basis functions, usually Chebyshev polynomials, and chooses the coefficients so that the model's equilibrium condition holds exactly at a set of nodes; because Chebyshev interpolation of a smooth function converges geometrically in the degree, a polynomial of modest degree can be accurate to many digits over the whole state space. Perturbation instead takes a Taylor expansion around the deterministic steady state, in the state and in the size of the shocks; it is fast and scales to models with many state variables, but its accuracy falls away from the steady state. A first-order perturbation is certainty-equivalent: it sets every risk premium to zero, a second-order one adds a constant risk correction, and only third-order terms let risk premia vary over time, which matters for any application in asset pricing.
+Projection and perturbation are the two standard ways of approximating an unknown policy or pricing function. Projection writes the function as a combination of known basis functions, usually Chebyshev polynomials, and chooses the coefficients so that the model's equilibrium condition holds exactly at a set of nodes; because Chebyshev interpolation of a smooth function converges geometrically in the degree, a polynomial of modest degree can be accurate to many digits over the whole state space. Perturbation instead takes a Taylor expansion around the deterministic steady state, in the state and in the size of the shocks; it is fast and scales to models with many state variables, but its accuracy falls away from the steady state. A first-order perturbation is certainty-equivalent and sets every risk premium to zero, a second-order perturbation adds a constant risk correction, and only third-order terms let risk premia vary over time, a limitation that affects any application in asset pricing.
 :::
 
 ## Motivation {layer=A}
 
 Discretizing the state space, as in [[0.3.1]], works well in one or two dimensions, but the number of grid points grows exponentially with the number of states. Judd (1992, 1998) brought projection methods from numerical analysis to economics, using smooth global approximations that need far fewer coefficients than a grid needs points. Perturbation methods, systematized for economic models by Judd and Guu (1997), Schmitt-Grohé and Uribe (2004) and the Dynare software, are the standard way of solving medium-scale macroeconomic models and are increasingly used for macro-finance models with many shocks.
 
-The choice between the two matters for asset pricing. Risk premia are determined by the curvature of policy and pricing functions and by how that curvature interacts with shock volatility, exactly what low-order perturbations discard. Models of the equity premium and the term structure ([[IV.2.2]], [[III.3.4]]) are therefore solved either globally or with higher-order perturbations.
+The choice between the two methods is consequential in asset pricing, because risk premia are determined by the curvature of policy and pricing functions and by how that curvature interacts with shock volatility, which low-order perturbations discard. Models of the equity premium and the term structure ([[IV.2.2]], [[III.3.4]]) are therefore solved either globally or with higher-order perturbations.
 
 ## Mechanism {layer=A}
 
-A projection method converts a functional equation into a finite system. Guessing that the policy is a polynomial of degree $n$ leaves $n + 1$ unknown coefficients; requiring the Euler equation to hold exactly at $n + 1$ points gives $n + 1$ equations, which Newton's method solves. Where the points are placed matters: equally spaced points make high-degree polynomials oscillate wildly near the edges of the interval, while Chebyshev points, which cluster near the edges, spread the approximation error evenly and make it shrink geometrically as the degree rises.
+A projection method converts a functional equation into a finite system. Guessing that the policy is a polynomial of degree $n$ leaves $n + 1$ unknown coefficients; requiring the Euler equation to hold exactly at $n + 1$ points gives $n + 1$ equations, which Newton's method solves. The placement of the points determines accuracy. Equally spaced points make high-degree polynomials oscillate wildly near the edges of the interval, whereas Chebyshev points, which cluster near the edges, spread the approximation error evenly and make it shrink geometrically as the degree rises.
 
-A perturbation method expands the solution around a point where it is known, the deterministic steady state, in which shocks are switched off. Differentiating the equilibrium conditions once gives a system for the first derivatives of the policy, which is the familiar linearization; differentiating twice gives a linear system for the second derivatives, and so on. Shocks enter through a scale parameter $\sigma$. Because the first derivative of the policy with respect to $\sigma$ is zero, risk matters only through second-order terms, which shift policies by a constant, and third-order terms, which make the effect of risk depend on the state.
+A perturbation method expands the solution around a point where it is known, the deterministic steady state, in which shocks are switched off. Differentiating the equilibrium conditions once gives a system for the first derivatives of the policy, which is the familiar linearization; differentiating twice gives a linear system for the second derivatives, and so on. Shocks enter through a scale parameter $\sigma$. Because the first derivative of the policy with respect to $\sigma$ is zero, risk enters only through second-order terms, which shift policies by a constant, and third-order terms, which make the effect of risk depend on the state.
 
 ## Environment {layer=B}
 
@@ -42,7 +42,7 @@ If $f$ is analytic inside an ellipse with foci $\pm1$ and semi-axes summing to $
 For any interpolating polynomial, $f(x) - p_n(x) = \frac{f^{(n+1)}(\xi)}{(n + 1)!}\prod_i(x - x_i)$ for some $\xi$. With Chebyshev nodes, $\prod_i(x - x_i) = 2^{-n}T_{n+1}(x)$, whose maximum absolute value $2^{-n}$ is the smallest possible for a monic polynomial of degree $n + 1$ on $[-1, 1]$. The geometric rate for analytic functions follows from the decay of Chebyshev coefficients (Trefethen 2013).
 :::
 
-With equally spaced nodes the node polynomial is much larger near the ends of the interval, and for functions such as $1/(1 + 25x^2)$ the interpolation error grows without bound as $n$ rises, Runge's phenomenon. This is why projection methods use Chebyshev nodes.
+With equally spaced nodes the node polynomial is much larger near the ends of the interval, and for functions such as $1/(1 + 25x^2)$ the interpolation error grows without bound as $n$ rises, which is Runge's phenomenon and the reason projection methods use Chebyshev nodes.
 
 ### Collocation
 
@@ -50,7 +50,7 @@ With equally spaced nodes the node polynomial is much larger near the ends of th
 Under P1, choosing $\theta \in \mathbb R^{n+1}$ so that $\mathcal R(\hat c_\theta)(k_i) = 0$ at the $n + 1$ nodes is a system of $n + 1$ equations in $n + 1$ unknowns. If the residual is smooth in $\theta$ and the true solution is analytic, the Euler residual of the collocation solution over the whole interval falls geometrically in $n$.
 :::
 
-The second statement is the practical one, and the code below shows it: each increase of four in the degree removes more than one further digit of Euler error.
+The code below illustrates the second statement, since each increase of four in the degree removes more than one further digit of Euler error.
 
 ### Perturbation in the state
 
@@ -84,7 +84,7 @@ $$ g(x, \sigma) \approx \bar y + g_x(x - \bar x) + \tfrac12(x - \bar x)'g_{xx}(x
 Differentiating $\E_tF = 0$ with respect to $\sigma$ at $\sigma = 0$ gives a homogeneous linear system in $(g_\sigma, h_\sigma)$, because every term involving the shock is multiplied by $\E[\varepsilon] = 0$; under the Blanchard–Kahn condition the system has the unique solution zero. Differentiating with respect to $x$ and $\sigma$ gives another homogeneous system with the same conclusion. Differentiating twice with respect to $\sigma$ brings in $\E[\varepsilon\varepsilon'] = I$, which makes the system inhomogeneous (Schmitt-Grohé and Uribe 2004).
 :::
 
-For asset pricing the consequences are stark. In a first-order approximation all expected returns equal the riskless rate. In a second-order approximation, risk premia are constant, because the only effect of risk is the constant $\tfrac12g_{\sigma\sigma}\sigma^2$. Time-varying risk premia require the third-order terms $g_{x\sigma\sigma}$ (Rudebusch and Swanson 2012), or a global method.
+These results have direct consequences for asset pricing. In a first-order approximation all expected returns equal the riskless rate. In a second-order approximation, risk premia are constant, because the only effect of risk is the constant $\tfrac12g_{\sigma\sigma}\sigma^2$. Time-varying risk premia require the third-order terms $g_{x\sigma\sigma}$ (Rudebusch and Swanson 2012), or a global method.
 
 :::keyresult
 Chebyshev collocation turns a functional equation into a finite root-finding problem whose solution converges geometrically in the degree for smooth problems. Perturbation computes Taylor coefficients of the solution at the deterministic steady state by solving a sequence of linear systems; it is certainty-equivalent at first order, gives constant risk corrections at second order, and needs third order for time-varying risk premia.
@@ -97,7 +97,7 @@ A higher-order perturbation is not always more accurate in simulation. Simulatin
 ## Computation {layer=B}
 
 :::widget{type="runge"}
-The panel interpolates $f(x) = 1/(1 + ax^2)$ on $[-1, 1]$ with a polynomial of degree $n$, at equally spaced nodes and at Chebyshev nodes. With $a = 25$ and $n = 14$, the equally spaced interpolant oscillates with errors of about 7 near the edges, while the Chebyshev interpolant's error is about 0.05; as $n$ rises the first error explodes and the second shrinks geometrically.
+The panel interpolates $f(x) = 1/(1 + ax^2)$ on $[-1, 1]$ with a polynomial of degree $n$, at equally spaced nodes and at Chebyshev nodes. With $a = 25$ and $n = 14$, the equally spaced interpolant oscillates with errors of about 7 near the edges, while the Chebyshev interpolant's error is about 0.05; as $n$ rises the first error grows without bound and the second shrinks geometrically.
 :::
 
 The code solves the deterministic growth model with $\alpha = 0.33$, $\beta = 0.96$, $\delta = 0.1$ and $\gamma = 2$ by Chebyshev collocation on $[0.5\bar k, 1.5\bar k]$ at several degrees, and by first- and second-order perturbation, and reports the largest Euler errors in base-ten logarithms.
@@ -158,23 +158,23 @@ Comparisons of solution methods on common models give a consistent picture. Aruo
 **Data needed:** none for the numerical checks; quarterly consumption and returns to calibrate the macro-finance application. **Tests:** solve a calibrated long-run-risk or habit model by Chebyshev collocation and by second- and third-order perturbation; compare the implied mean and time variation of the equity premium and the Euler errors along simulated paths, and report where the perturbation solutions break down.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | P1 smooth solution | Geometric convergence of Chebyshev approximations | Kinks from borrowing constraints slow convergence; use splines or grids | [[0.3.1]] |
 | P1 low dimension | Tensor-product bases are affordable | Many states need sparse grids or neural networks | [[0.3.6]] |
 | P3 smooth $F$ near the steady state | Taylor coefficients exist | Occasionally binding constraints are not smooth | Guerrieri and Iacoviello (2015) |
 | P3 a deterministic steady state | A point to expand around | Models with risky steady states or regime changes need other anchors | Coeurdacier, Rey and Winant (2011) |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Sparse grids, risky steady states and solution methods for asset pricing"}
-**Sparse grids.** Smolyak's construction keeps only the products of basis functions whose total degree is low, so that the number of coefficients grows polynomially rather than exponentially in the number of states (Krueger and Kubler 2004; Judd, Maliar, Maliar and Valero 2014).
+Smolyak's sparse-grid construction keeps only the products of basis functions whose total degree is low, so that the number of coefficients grows polynomially rather than exponentially in the number of states (Krueger and Kubler 2004; Judd, Maliar, Maliar and Valero 2014).
 
-**Risky steady states.** Expanding around the point where agents expect risk to persist, rather than around the deterministic steady state, improves accuracy for portfolio problems, in which portfolio shares are not determined at the deterministic steady state (Devereux and Sutherland 2011; Coeurdacier, Rey and Winant 2011).
+Expanding around the risky steady state, the point where agents expect risk to persist, rather than around the deterministic steady state, improves accuracy for portfolio problems, in which portfolio shares are not determined at the deterministic steady state (Devereux and Sutherland 2011; Coeurdacier, Rey and Winant 2011).
 
-**Asset pricing with perturbation.** For models whose risk premia depend on state variables, third-order perturbation with pruning delivers time-varying premia at low cost, while global solutions remain the benchmark for checking them ([[IV.2.2]]).
+For models whose risk premia depend on state variables, third-order perturbation with pruning delivers time-varying premia at low cost, while global solutions remain the benchmark for checking them ([[IV.2.2]]).
 :::
 
 ## Exercises {layer=B}
@@ -199,10 +199,10 @@ The gap shrinks by the factor $h_1$ per year, so the half-life is $\ln0.5/\ln0.9
 In a one-equation model $\E_t[F(y_{t+1}, y_t)] = 0$ with $y_{t+1} = g(\sigma) + \sigma\varepsilon_{t+1}$ and constant $y_t = g(\sigma)$, show that $g'(0) = 0$ and derive $g''(0)$.
 
 :::solution
-Define $\Phi(\sigma) = \E[F(g(\sigma) + \sigma\varepsilon, g(\sigma))] = 0$. Then $\Phi'(0) = (F_1 + F_2)g'(0) + F_1\E[\varepsilon] = (F_1 + F_2)g'(0) = 0$, so $g'(0) = 0$ when $F_1 + F_2 \ne 0$. Differentiating again and using $g'(0) = 0$ and $\E[\varepsilon^2] = 1$, $\Phi''(0) = (F_1 + F_2)g''(0) + F_{11} = 0$, so $g''(0) = -F_{11}/(F_1 + F_2)$: the curvature of $F$ in the future variable, a precautionary term, determines the risk correction.
+Define $\Phi(\sigma) = \E[F(g(\sigma) + \sigma\varepsilon, g(\sigma))] = 0$. Then $\Phi'(0) = (F_1 + F_2)g'(0) + F_1\E[\varepsilon] = (F_1 + F_2)g'(0) = 0$, so $g'(0) = 0$ when $F_1 + F_2 \ne 0$. Differentiating again and using $g'(0) = 0$ and $\E[\varepsilon^2] = 1$, $\Phi''(0) = (F_1 + F_2)g''(0) + F_{11} = 0$, so $g''(0) = -F_{11}/(F_1 + F_2)$, and the curvature of $F$ in the future variable, a precautionary term, determines the risk correction.
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Chebyshev (1854) and Runge (1901) laid the foundations of polynomial approximation, and Smolyak (1963) introduced sparse grids. Judd (1992, 1998) developed projection methods for economics, Judd and Guu (1997) and Schmitt-Grohé and Uribe (2004) developed perturbation, and Kim, Kim, Schaumburg and Sims (2008) introduced pruning. Krueger and Kubler (2004) and Judd, Maliar, Maliar and Valero (2014) brought Smolyak methods to economics, and Trefethen (2013) is the modern reference on Chebyshev approximation.

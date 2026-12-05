@@ -1,14 +1,14 @@
 :::summary
-The absence of arbitrage implies that a single stochastic discount factor prices every asset conditionally on all available information. Chen, Pelger and Zhu (2024) estimate that discount factor directly with deep neural networks: one network maps firm characteristics and macroeconomic states into the discount factor's portfolio weights, and a second, adversarial network searches for the portfolios that the current discount factor prices worst, so that estimation is a game between pricing and testing. Their estimated discount factor achieves an out-of-sample annual Sharpe ratio of about 2.6 and explains individual stock returns better than prediction-based and linear benchmarks. The key ideas, conditional moments as unconditional moments of managed portfolios and the choice of test assets as a search for pricing errors, can be shown without neural networks. In our simulation, a discount factor linear in a characteristic earns an out-of-sample Sharpe ratio of 0.32 and leaves a convex test portfolio with a pricing-error $t$-statistic above five, while a discount factor flexible enough to price that portfolio reaches 1.01.
+The absence of arbitrage implies that a single stochastic discount factor prices every asset conditionally on all available information. Chen, Pelger and Zhu (2024) estimate that discount factor directly with deep neural networks: one network maps firm characteristics and macroeconomic states into the discount factor's portfolio weights, and a second, adversarial network searches for the portfolios that the current discount factor prices worst, so that estimation is a game between pricing and testing. Their estimated discount factor achieves an out-of-sample annual Sharpe ratio of about 2.6 and explains individual stock returns better than prediction-based and linear benchmarks. Two of its ideas, treating conditional moments as unconditional moments of managed portfolios and choosing test assets by searching for pricing errors, can be illustrated without neural networks. When expected returns are convex in a simulated characteristic, a discount factor linear in it earns an out-of-sample Sharpe ratio of 0.32 and leaves a convex test portfolio with a pricing-error $t$-statistic above five, while a discount factor flexible enough to price that portfolio reaches 1.01.
 :::
 
 ## Motivation {layer=A}
 
-Machine-learning forecasts of returns ([[V.5.1]]) estimate conditional means asset by asset; they do not impose that a common discount factor prices all assets, which is the core restriction of asset pricing theory ([[II.1.4]]). Linear factor models with characteristic-based loadings ([[V.5.2]]) and shrinkage estimators of the discount factor ([[V.5.3]]) impose the restriction but limit how characteristics can enter. Chen, Pelger and Zhu combine the two: they let the discount factor's weights be a flexible nonlinear function of characteristics and macroeconomic states, and they estimate it from the no-arbitrage moment conditions rather than from return forecasts. The approach also addresses an old problem in asset pricing tests, the arbitrary choice of test assets ([[V.2.3]]), by letting the data choose the portfolios that are hardest to price.
+Machine-learning forecasts of returns ([[V.5.1]]) estimate conditional means asset by asset; they do not impose that a common discount factor prices all assets, which is the core restriction of asset pricing theory ([[II.1.4]]). Linear factor models with characteristic-based loadings ([[V.5.2]]) and shrinkage estimators of the discount factor ([[V.5.3]]) impose the restriction but limit how characteristics can enter. Chen, Pelger and Zhu combine the two by letting the discount factor's weights be a flexible nonlinear function of characteristics and macroeconomic states and by estimating it from the no-arbitrage moment conditions rather than from return forecasts. The approach also addresses an old problem in asset pricing tests, the arbitrary choice of test assets ([[V.2.3]]), by letting the data choose the portfolios that are hardest to price.
 
 ## Mechanism {layer=A}
 
-A discount factor prices an asset conditionally if the expected product of the discount factor and the asset's excess return is zero given today's information. That conditional statement is equivalent to an infinite set of unconditional statements: for every way of weighting stocks by their current information, the resulting managed portfolio must also be priced. A discount factor estimated to price only a few such portfolios can therefore look perfect on those and fail badly on others.
+A discount factor prices an asset conditionally if the expected product of the discount factor and the asset's excess return is zero given today's information. That conditional statement is equivalent to an infinite set of unconditional statements, which require that every managed portfolio formed by weighting stocks on their current information also be priced. A discount factor estimated to price only a few such portfolios can therefore look perfect on those and fail badly on others.
 
 The adversarial approach turns this into an estimation strategy. Given a candidate discount factor, one network searches over weighting functions for the managed portfolio with the largest pricing error; the discount factor network then adjusts to price that portfolio too. The game ends when no weighting function produces a large pricing error, which is the defining property of a valid conditional discount factor. Because the weights depend on characteristics nonlinearly and on the macroeconomic state through a recurrent network that summarizes long histories, the resulting discount factor can capture interactions and time variation that linear models miss.
 
@@ -46,7 +46,7 @@ $$ \E\big[(1 - b'x_{t+1})\,x_{t+1}\big] = \mu_x - (\Sigma_x + \mu_x\mu_x')b = 0 
 ### Choosing test assets adversarially
 
 :::proposition{#prop:minimax title="the adversary finds the largest pricing error"}
-Let the discount factor be built from a subset $S$ of the managed portfolios and the adversary choose any unit-norm combination $g$ of all of them. The adversary's best response is the portfolio $g^* \propto \Sigma_x^{-1/2}\alpha$, where $\alpha$ are the alphas of the managed portfolios relative to the discount-factor portfolio, and the maximal squared pricing error in Sharpe-ratio units equals
+Let the discount factor be built from a subset $S$ of the managed portfolios and the adversary choose any unit-norm combination $g$ of all of them. The adversary's best response is the portfolio $g^* \propto \Sigma_\varepsilon^{-1}\alpha$, where $\alpha$ are the alphas of the managed portfolios relative to the discount-factor portfolio and $\Sigma_\varepsilon$ is the covariance matrix of their residuals, and the maximal squared pricing error in Sharpe-ratio units equals
 $$ \alpha'\Sigma_\varepsilon^{-1}\alpha = SR^2_{\max}(x) - SR^2_{\max}(x_S), $$ {#eq:gap}
 the squared Sharpe ratio that the discount factor leaves on the table. The game ends only when $S$ spans the tangency portfolio of all test assets.
 :::
@@ -65,13 +65,13 @@ Conditional no-arbitrage is equivalent to pricing every portfolio whose weights 
 :::
 
 :::confusion
-A high out-of-sample Sharpe ratio for an estimated discount factor is not, by itself, evidence of a better economic model; it is evidence of a better estimate of the tangency portfolio of the test assets. Whether that portfolio reflects compensation for risk, mispricing or frictions is a separate question, and its practical value depends on turnover and trading costs, since nonlinear weights on many stocks can imply large rebalancing. Chen, Pelger and Zhu show that their model performs well after excluding small and illiquid stocks, which addresses part of this concern ([[V.5.1]]).
+A high out-of-sample Sharpe ratio for an estimated discount factor is evidence of a better estimate of the tangency portfolio of the test assets, which is not by itself evidence of a better economic model. Whether that portfolio reflects compensation for risk, mispricing or frictions is a separate question, and its practical value depends on turnover and trading costs, since nonlinear weights on many stocks can imply large rebalancing. Chen, Pelger and Zhu show that their model performs well after excluding small and illiquid stocks, which addresses part of this concern ([[V.5.1]]).
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="sdf-nonlin"}
-The panel plots the annualized Sharpe ratio of a discount factor that is linear in a characteristic and of one that also prices the convex portfolio $z^2 - 1$, against the size of the convex component of expected returns. The gap between them is the square root of @eq:gap; the readout reports the share of the attainable squared Sharpe ratio that the linear discount factor misses.
+The panel plots the annualized Sharpe ratio of a discount factor that is linear in a characteristic and of one that also prices the convex portfolio $z^2 - 1$, against the size of the convex component of expected returns. The difference between their squared Sharpe ratios is @eq:gap; the readout reports the share of the attainable squared Sharpe ratio that the linear discount factor misses.
 :::
 
 The code simulates A3. For each replication it builds the three managed portfolios, estimates the discount factor from the first half of the sample with the linear basis only and with all three, and in the second half reports the discount factor portfolio's Sharpe ratio, the largest absolute alpha $t$-statistic among the test assets, and, for the linear discount factor, how often the worst-priced test asset is the convex portfolio.
@@ -102,19 +102,19 @@ print('linear SDF   ', round(float(o[:, 0].mean()), 2), round(float(o[:, 1].mean
 print('nonlinear SDF', round(float(o[:, 3].mean()), 2), round(float(o[:, 4].mean()), 2))   # nonlinear SDF 1.01 1.57
 ```
 
-The discount factor that is linear in the characteristic earns an out-of-sample Sharpe ratio of 0.32, and the convex managed portfolio has an alpha with an average $t$-statistic of 5.3 against it; in every replication the convex portfolio is the worst-priced test asset, which is exactly the portfolio an adversary would choose. Adding the convex and cubic portfolios to the discount factor raises its Sharpe ratio to 1.01, close to the theoretical maximum of about 1.08, and the largest remaining alpha $t$-statistic falls to 1.6, consistent with estimation noise.
+The discount factor that is linear in the characteristic earns an out-of-sample Sharpe ratio of 0.32, and the convex managed portfolio has an alpha with an average $t$-statistic of 5.3 against it; in every replication the convex portfolio is the worst-priced test asset, which is the portfolio an adversary would choose. Adding the convex and cubic portfolios to the discount factor raises its Sharpe ratio to 1.01, close to the theoretical maximum of about 1.08, and the largest remaining alpha $t$-statistic falls to 1.6, consistent with estimation noise.
 
 ## Evidence {layer=B}
 
-Chen, Pelger and Zhu (2024) estimated their model on U.S. stocks from 1967 to 2016 with 46 firm characteristics and 178 macroeconomic time series summarized by recurrent (LSTM) networks, and found that the discount factor portfolio achieved an annual Sharpe ratio of about 2.6 over the 1992–2016 test period and explained more of the variation in individual stock returns and smaller pricing errors than linear models, return-forecasting networks and IPCA. They found that nonlinearities and interactions among characteristics matter, that price trends, especially short-term reversal and momentum, are the most important characteristics, that macroeconomic states enter through a small number of slowly moving hidden states, and that the results are robust to the network architecture. Gu, Kelly and Xiu (2021) found gains from nonlinear loadings in a conditional autoencoder ([[V.5.2]]), and Kelly, Malamud and Zhou (2024) show that heavily parameterized but regularized models can be optimal for portfolio construction ([[V.5.5]]).
+Chen, Pelger and Zhu (2024) estimated their model on US stocks from 1967 to 2016 with 46 firm characteristics and 178 macroeconomic time series summarized by recurrent (LSTM) networks, and found that the discount factor portfolio achieved an annual Sharpe ratio of about 2.6 over the 1992–2016 test period and explained more of the variation in individual stock returns and smaller pricing errors than linear models, return-forecasting networks and IPCA. They found that nonlinearities and interactions among characteristics matter, that price trends, especially short-term reversal and momentum, are the most important characteristics, that macroeconomic states enter through a small number of slowly moving hidden states, and that the results are robust to the network architecture. Gu, Kelly and Xiu (2021) found gains from nonlinear loadings in a conditional autoencoder ([[V.5.2]]), and Kelly, Malamud and Zhou (2024) show that heavily parameterized but regularized models can be optimal for portfolio construction ([[V.5.5]]).
 
 :::validation
 **Data needed:** a monthly panel of stock returns and characteristics and a large set of macroeconomic predictors (for example FRED-MD). **Tests:** estimate linear and nonlinear discount factors with the same moment conditions; compare out-of-sample Sharpe ratios, pricing errors on characteristic-sorted and adversarially chosen portfolios, and explained variation; measure turnover and performance net of trading costs; examine the estimated weight function for interactions and its dependence on macroeconomic states.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | A common weight function for all firms | Pooled estimation across stocks | Firm-specific pricing needs more structure | Chen, Pelger and Zhu (2024) |
 | Linear discount factor in returns | Tangency-portfolio interpretation | Nonlinear payoffs (options) need other forms | [[III.2.6]] |
@@ -122,14 +122,14 @@ Chen, Pelger and Zhu (2024) estimated their model on U.S. stocks from 1967 to 20
 | Stationary relation | Validation on the past | Regime changes alter the weights | [[V.3.5]] |
 | No trading costs | Gross Sharpe ratios | Turnover reduces net performance | [[V.3.4]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Hidden states, conditional test assets and economic interpretation"}
-**Macroeconomic hidden states.** Recurrent networks compress long histories of macroeconomic series into a few state variables that shift the discount factor's weights, an empirical counterpart to the state variables of intertemporal models ([[II.4.2]]).
+Recurrent networks compress long histories of macroeconomic series into a few state variables that shift the discount factor's weights, an empirical counterpart to the state variables of intertemporal models ([[II.4.2]]).
 
-**Endogenous test assets.** Choosing test assets to maximize pricing errors generalizes the use of managed portfolios in conditional tests and connects to the literature on how test-asset choice affects model evaluation ([[V.2.5]]).
+Choosing test assets to maximize pricing errors generalizes the use of managed portfolios in conditional tests and connects to the literature on how test-asset choice affects model evaluation ([[V.2.5]]).
 
-**Interpretation.** Decomposing the estimated weight function into contributions from characteristics, or projecting it on known factors, helps relate the machine-learned discount factor to economic mechanisms ([[V.5.2]], [[V.5.3]]).
+Decomposing the estimated weight function into contributions from characteristics, or projecting it on known factors, helps relate the machine-learned discount factor to economic mechanisms ([[V.5.2]], [[V.5.3]]).
 :::
 
 ## Exercises {layer=B}
@@ -158,6 +158,6 @@ Return forecasting minimizes squared forecast errors, which weights each stock's
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Hansen and Richard (1987) and Cochrane (1996) related conditional moments to managed portfolios, Gibbons, Ross and Shanken (1989) linked alphas to Sharpe ratios, and Goodfellow et al. (2014) introduced generative adversarial networks. Kelly, Pruitt and Su (2019) and Kozak, Nagel and Santosh (2020) estimated characteristic-based discount factors with linear structure, and Chen, Pelger and Zhu (2024) combined adversarial estimation, recurrent macroeconomic states and nonlinear weights.

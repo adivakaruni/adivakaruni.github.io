@@ -1,5 +1,5 @@
 :::summary
-Automatic differentiation computes exact derivatives of a function written as a computer program by applying the chain rule to each elementary operation, so it has neither the truncation error nor the round-off trade-off of finite differences. Forward mode carries a derivative along with each value and costs one pass per input direction; reverse mode records the computation and propagates sensitivities backward from the output, delivering the gradient with respect to every input for a small multiple of the cost of evaluating the function, whatever the number of inputs. That property is what makes it practical to compute hundreds of Greeks of a derivatives book, to estimate models by gradient-based optimization, and to train the neural networks of [[0.3.6]]. JAX combines automatic differentiation with compilation and vectorization for graphics processors, so that the same few lines of code price, differentiate and parallelize. Differentiating a simulation gives unbiased pathwise sensitivities only when payoffs are continuous; for digital and barrier payoffs other estimators are needed.
+Automatic differentiation computes exact derivatives of a function written as a computer program by applying the chain rule to each elementary operation, so it has neither the truncation error nor the round-off trade-off of finite differences. Forward mode carries a derivative along with each value and costs one pass per input direction; reverse mode records the computation and propagates sensitivities backward from the output, delivering the gradient with respect to every input for a small multiple of the cost of evaluating the function, whatever the number of inputs. This property makes it practical to compute hundreds of Greeks of a derivatives book, to estimate models by gradient-based optimization, and to train the neural networks of [[0.3.6]]. JAX combines automatic differentiation with compilation and vectorization for graphics processors, so that the same few lines of code price, differentiate and parallelize. Differentiating a simulation gives unbiased pathwise sensitivities only when payoffs are continuous; for digital and barrier payoffs other estimators are needed.
 :::
 
 ## Motivation {layer=A}
@@ -10,7 +10,7 @@ Derivatives of model outputs with respect to inputs are needed throughout financ
 
 Any program that computes a number from inputs is a sequence of elementary operations, such as additions, multiplications, exponentials and the normal distribution function, each with a known derivative. The chain rule then gives the derivative of the whole program exactly, up to floating-point rounding. There are two orders in which to apply it. Forward mode starts from one input, carries the derivative of each intermediate quantity with respect to that input along with its value, and reaches the output with one derivative; it needs one pass per input. Reverse mode first evaluates the program and records the intermediate values, then starts from the output and works backward, accumulating the sensitivity of the output to each intermediate quantity; it reaches all the inputs in one backward pass. A derivatives book has one output, its value, and many inputs, so reverse mode is the right choice.
 
-Graphics processors run thousands of simple arithmetic operations in parallel. Monte Carlo paths, grid points of a value function and options in a book are independent computations of the same kind, so writing the computation for one item and vectorizing it across items exposes exactly the parallelism a graphics processor exploits.
+Graphics processors run thousands of simple arithmetic operations in parallel. Monte Carlo paths, grid points of a value function and options in a book are independent computations of the same kind, so writing the computation for one item and vectorizing it across items exposes the parallelism that a graphics processor exploits.
 
 ## Environment {layer=B}
 
@@ -66,7 +66,7 @@ so differentiating the simulation path by path gives an unbiased estimator. If i
 For Lipschitz $\Pi$, the difference quotients $[\Pi(X(\theta + h)) - \Pi(X(\theta))]/h$ are dominated by an integrable variable, so dominated convergence allows the derivative to pass inside the expectation (Broadie and Glasserman 1996). For the likelihood-ratio form, differentiate $\int\Pi(x)p(x;\theta)\,dx$ under the integral and write $\partial_\theta p = p\,\partial_\theta\ln p$.
 :::
 
-For a digital option, $\Pi(x) = \one\{x > K\}$ has derivative zero almost everywhere, so the pathwise estimator is identically zero even though the true delta is positive: the payoff jumps at a point of probability zero, and that jump is where all of the sensitivity lies. Automatic differentiation of the simulation code reproduces this failure faithfully, which is why smoothing, conditional expectations or likelihood-ratio weights are used for discontinuous payoffs.
+For a digital option, $\Pi(x) = \one\{x > K\}$ has derivative zero almost everywhere, so the pathwise estimator is identically zero even though the true delta is positive, because the payoff jumps at a point of probability zero and all of the sensitivity lies in that jump. Automatic differentiation of the simulation code reproduces this failure, so smoothing, conditional expectations or likelihood-ratio weights are used for discontinuous payoffs.
 
 ### Finite differences for comparison
 
@@ -79,13 +79,13 @@ Automatic differentiation applies the chain rule to the operations of a program 
 :::
 
 :::confusion
-Automatic differentiation is not symbolic differentiation. It never forms an expression for the derivative, so it does not suffer from expression swell, and it differentiates loops, branches and simulations, but it differentiates the program as written: if the code branches on a value, the derivative is that of the branch taken, and a discontinuity in the code is invisible to it.
+Automatic differentiation differs from symbolic differentiation. It never forms an expression for the derivative, so it does not suffer from expression swell, and it differentiates loops, branches and simulations; it does, however, differentiate the program as written, so if the code branches on a value, the derivative is that of the branch taken, and a discontinuity in the code is invisible to it.
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="fd-vs-ad"}
-The panel computes the delta of a one-year at-the-money call by forward and central differences with relative bump sizes from $10^{-13}$ to $10^{-1}$, and by dual numbers, and plots the base-ten logarithm of the error against the logarithm of the bump. The finite-difference errors trace the V-shape of Proposition 4, with the smallest errors, about $10^{-9}$ for the forward difference and $10^{-12}$ for the central difference, at bumps near $\sqrt{\varepsilon_m}$ and $\varepsilon_m^{1/3}$; the dual-number delta is exact to rounding error, about $10^{-16}$, at no cost in tuning.
+The panel computes the delta of a one-year at-the-money call by forward and central differences with relative bump sizes from $10^{-13}$ to $10^{-1}$, and by dual numbers, and plots the base-ten logarithm of the error against the logarithm of the bump. The finite-difference errors trace the V-shape of Proposition 4, with the smallest errors, about $10^{-9}$ for the forward difference and $10^{-12}$ for the central difference, at bumps near $\sqrt{\varepsilon_m}$ and $\varepsilon_m^{1/3}$; the dual-number delta is exact to rounding error, about $10^{-16}$, and requires no choice of bump size.
 :::
 
 The code uses JAX to compute Black–Scholes Greeks by reverse mode, differentiates a Monte Carlo pricer to obtain pathwise delta and vega, shows that the pathwise delta of a digital option is zero while the likelihood-ratio estimator is correct, computes 500 vegas of an option book in one reverse pass and checks them against forward mode, and vectorizes and compiles the delta for 100,000 stock prices.
@@ -142,23 +142,23 @@ The value of these tools is measured in speed and accuracy on real problems. Gil
 **Data needed:** an option book with strikes, maturities and implied volatilities, or a set of model parameters to estimate. **Tests:** compute the book's vegas and deltas by bumping and by reverse-mode differentiation and compare accuracy and run time as the number of positions grows; for a Monte Carlo pricer, compare pathwise, likelihood-ratio and finite-difference Greeks for calls, digitals and barrier options against closed forms, reporting bias and standard error.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | A1 differentiable operations | Exact chain-rule derivatives | Kinks and branches give one-sided or zero derivatives | Smoothing, Proposition 3 |
 | A1 memory for the tape | One reverse sweep | Long simulations exhaust memory | Checkpointing (Griewank and Walther 2008) |
 | A2 parameter-free random inputs | Pathwise differentiation | Rejection sampling and discrete events depend on parameters | Likelihood-ratio and measure-valued derivatives |
 | A2 Lipschitz payoff | Unbiased pathwise Greeks | Digital and barrier payoffs give biased or zero estimates | Likelihood-ratio method |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Implicit differentiation, sensitivities of equilibria and differentiable programming"}
-**Implicit differentiation.** When an output solves an equation, such as a calibrated parameter or a fixed point, its derivative follows from the implicit function theorem without differentiating through the solver's iterations; JAX supports this directly, which is how gradients of equilibrium objects are obtained in estimation.
+When an output solves an equation, such as a calibrated parameter or a fixed point, its derivative follows from the implicit function theorem without differentiating through the solver's iterations; JAX supports this directly, which is how gradients of equilibrium objects are obtained in estimation.
 
-**Sequence-space Jacobians.** Auclert, Bardóczy, Rognlie and Straub (2021) compute the Jacobians of heterogeneous-agent models with respect to whole paths of prices with a fake-news algorithm that exploits the structure of the problem, which makes models with aggregate shocks fast to solve and estimate ([[0.2.5]]).
+Auclert, Bardóczy, Rognlie and Straub (2021) compute the sequence-space Jacobians of heterogeneous-agent models with respect to whole paths of prices with a fake-news algorithm that exploits the structure of the problem, which makes models with aggregate shocks fast to solve and estimate ([[0.2.5]]).
 
-**Differentiable programming.** Writing whole models, including their solution and simulation, as differentiable programs allows end-to-end estimation by gradient methods and is the basis of the neural-network methods of [[0.3.6]].
+Writing whole models, including their solution and simulation, as differentiable programs allows end-to-end estimation by gradient methods and is the basis of the neural-network methods of [[0.3.6]].
 :::
 
 ## Exercises {layer=B}
@@ -171,7 +171,7 @@ $(1 + \epsilon)^2 = 1 + 2\epsilon$ and $e^{1 + \epsilon} = e + e\epsilon$, so $f
 :::
 ::::
 
-::::exercise{level=2 title="Forward or reverse?"}
+::::exercise{level=2 title="Choice of forward or reverse mode"}
 A model maps 3 parameters into the prices of 2,000 options. Which mode computes the full Jacobian more cheaply, and how many passes does each need?
 
 :::solution
@@ -187,6 +187,6 @@ Write the density of $\ln S_T$ as normal with mean $\ln S_0 + (r - \frac12\sigma
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
-Wengert (1964) introduced forward-mode automatic differentiation, Linnainmaa (1970) and Speelpenning (1980) the reverse mode, and Griewank and Walther (2008) wrote the standard reference. Rumelhart, Hinton and Williams (1986) popularized reverse mode as backpropagation for neural networks. Broadie and Glasserman (1996) analysed pathwise and likelihood-ratio Greeks, Giles and Glasserman (2006) brought adjoint methods to finance, and Bradbury et al. (2018) released JAX.
+Wengert (1964) introduced forward-mode automatic differentiation, Linnainmaa (1970) and Speelpenning (1980) the reverse mode, and Griewank and Walther (2008) wrote the standard reference. Rumelhart, Hinton and Williams (1986) popularized reverse mode as backpropagation for neural networks. Broadie and Glasserman (1996) analyzed pathwise and likelihood-ratio Greeks, Giles and Glasserman (2006) brought adjoint methods to finance, and Bradbury et al. (2018) released JAX.

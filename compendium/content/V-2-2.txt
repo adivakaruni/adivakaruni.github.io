@@ -1,5 +1,5 @@
 :::summary
-Cross-sectional regressions estimate the price of risk of a factor by regressing average returns across assets on their betas. Fama and MacBeth (1973) run the regression separately in each period and use the time series of the estimated slopes to compute standard errors, a simple procedure that accounts for cross-sectional correlation in returns and has become the workhorse of empirical asset pricing. Because the betas are themselves estimated in a first-pass time-series regression, the second-pass slopes suffer from errors in variables: they are biased toward zero and their Fama–MacBeth standard errors are too small. Shanken (1992) derived the correction, which matters when the factor's price of risk is large relative to its volatility, as for macroeconomic factors. In our simulation of a consumption-like factor, Fama–MacBeth confidence intervals cover the true price of risk only 83 percent of the time instead of 95, the Shanken correction raises coverage to 90 percent, and the estimate is attenuated by five percent.
+Cross-sectional regressions estimate the price of risk of a factor by regressing average returns across assets on their betas. Fama and MacBeth (1973) run the regression separately in each period and use the time series of the estimated slopes to compute standard errors, a simple procedure that accounts for cross-sectional correlation in returns and has become a standard tool of empirical asset pricing. Because the betas are themselves estimated in a first-pass time-series regression, the second-pass slopes suffer from errors in variables, so they are biased toward zero and their Fama–MacBeth standard errors are too small. Shanken (1992) derived the correction, which is large when the factor's price of risk is large relative to its volatility, as for macroeconomic factors. For a simulated consumption-like factor, Fama–MacBeth confidence intervals cover the true price of risk only 83 percent of the time instead of 95, the Shanken correction raises coverage to 90 percent, and the estimate is attenuated by five percent.
 :::
 
 ## Motivation {layer=A}
@@ -10,7 +10,7 @@ Beta-pricing models say that expected returns are linear in betas, $\E[R^e_i] = 
 
 The first pass estimates each asset's beta from a time-series regression of its returns on the factor. The second pass regresses each period's cross-section of returns on these betas, which produces a period-by-period estimate of the reward for bearing a unit of beta; averaging over periods gives the price of risk, and the variability of the period estimates gives its standard error. Because all assets' returns in a period are used together, correlation across assets in that period is automatically reflected in the variability of the slopes.
 
-The weakness is that the regressors are estimated. Betas measured with error make the slope too flat, the classical attenuation bias, and the period-by-period variability of the slopes does not reflect the uncertainty in the betas, which is common to all periods. The second problem is severe when the factor's price of risk is large relative to its volatility, because then a small error in betas translates into a large error in the implied premium. For a stock-market factor this ratio is small and the problem minor; for a macroeconomic factor such as consumption growth, whose volatility is small and whose implied premium is large, it can be first order.
+The procedure's weakness is that its regressors are estimated. Betas measured with error make the slope too flat, the classical attenuation bias, and the period-by-period variability of the slopes does not reflect the uncertainty in the betas, which is common to all periods. The second problem is severe when the factor's price of risk is large relative to its volatility, because then a small error in betas translates into a large error in the implied premium. For a stock-market factor this ratio is small and the problem minor; for a macroeconomic factor such as consumption growth, whose volatility is small and whose implied premium is large, it can be first order.
 
 ## Environment {layer=B}
 
@@ -54,11 +54,11 @@ $$ \bar R^e_i = \beta_i\lambda + \beta_i\bar f + \bar\varepsilon_i = \hat\beta_i
 $$ \hat\lambda - \lambda \approx \bar f + \frac{\sum_i(\hat\beta_i - \bar{\hat\beta})\big[\bar\varepsilon_i - (\hat\beta_i - \beta_i)\lambda\big]}{\sum_i(\hat\beta_i - \bar{\hat\beta})^2} $$
 > The second-pass slope error has three parts: the factor mean, average residuals and beta error times $\lambda$; the Fama–MacBeth variance captures the first two.
 $$ \var\big[(\hat\beta_i - \beta_i)\lambda\big] = \frac{\lambda^2}{\sigma_f^2}\cdot\frac{\sigma_\varepsilon^2}T $$
-> The beta-error term has the same structure as the residual term scaled by $\lambda^2/\sigma_f^2$, which is why the residual part of the variance is multiplied by $1 + \lambda'\Sigma_f^{-1}\lambda$ in @eq:shanken.
+> The beta-error term has the same structure as the residual term scaled by $\lambda^2/\sigma_f^2$, so the residual part of the variance is multiplied by $1 + \lambda'\Sigma_f^{-1}\lambda$ in @eq:shanken.
 :::
 
 :::keyresult
-Fama–MacBeth regressions estimate prices of risk as the average of period-by-period cross-sectional slopes and give standard errors robust to cross-sectional correlation. With estimated betas, the standard errors must be inflated by $1 + \lambda'\Sigma_f^{-1}\lambda$ on the non-factor part of the variance, which matters when a factor's price of risk is large relative to its volatility, and the estimates are attenuated.
+Fama–MacBeth regressions estimate prices of risk as the average of period-by-period cross-sectional slopes and give standard errors robust to cross-sectional correlation. With estimated betas, the standard errors must be inflated by $1 + \lambda'\Sigma_f^{-1}\lambda$ on the non-factor part of the variance, a correction that is large when a factor's price of risk is large relative to its volatility, and the estimates are attenuated.
 :::
 
 :::confusion
@@ -68,7 +68,7 @@ A high cross-sectional $R^2$ does not validate a factor. With test assets that h
 ## Computation {layer=B}
 
 :::widget{type="shanken"}
-The panel plots the coverage of nominal 95 percent Fama–MacBeth confidence intervals against the factor's squared Sharpe ratio $\lambda^2/\sigma_f^2$, using @eq:shanken with the stated volatilities, number of assets and beta dispersion. Coverage is close to 95 percent for stock-market factors and falls sharply for factors with high prices of risk per unit of volatility.
+The panel plots the coverage of nominal 95 percent Fama–MacBeth confidence intervals against the factor's squared Sharpe ratio $\lambda^2/\sigma_f^2$, using @eq:shanken with the stated volatilities, number of assets and beta dispersion. Coverage is close to 95 percent for stock-market factors but falls steeply for factors with high prices of risk per unit of volatility.
 :::
 
 The code simulates 2,000 samples for each of the two cases in F3, runs the two-pass procedure, and reports the mean estimate relative to the true price of risk, the factor's squared Sharpe ratio $\lambda^2/\sigma_f^2$, and the coverage of 95 percent confidence intervals based on Fama–MacBeth and on Shanken-corrected standard errors.
@@ -100,9 +100,9 @@ Fama and MacBeth (1973) found a positive relation between average returns and ma
 **Data needed:** test portfolios across several dimensions (size, value, industry, momentum, profitability), factors including non-traded macro factors, and firm-level characteristics. **Tests:** estimate prices of risk by two-pass regressions with Fama–MacBeth and Shanken standard errors; report $R^2$ with confidence intervals and test assets beyond size–value portfolios; compare OLS and GLS second passes; check the stability of estimated prices of risk across subperiods.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | Constant betas | Single first pass | Rolling betas add noise and timing issues | Fama–MacBeth (1973) |
 | Independence over time | Simple FM standard errors | Autocorrelated slopes need Newey–West | [[0.4.1]] |
@@ -110,14 +110,14 @@ Fama and MacBeth (1973) found a positive relation between average returns and ma
 | Correctly specified model | Interpretable $\lambda$ | Misspecification changes the variance | Kan–Robotti–Shanken (2013) |
 | Strong factors | Identified prices of risk | Weak or useless factors invalidate inference | [[V.2.4]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Misspecification, GLS and characteristics"}
-**Misspecification-robust standard errors.** Kan, Robotti and Shanken (2013) derive the distribution of two-pass estimates when the model is misspecified, which adds a term reflecting pricing errors and can change conclusions about which factors are priced.
+Kan, Robotti and Shanken (2013) derive the distribution of two-pass estimates when the model is misspecified, which adds a term reflecting pricing errors and can change conclusions about which factors are priced.
 
-**GLS second pass.** Using the inverse residual covariance in the second pass makes the estimator efficient and connects it to the time-series test: with traded factors, GLS cross-sectional estimates of $\lambda$ equal the factor means ([[V.2.1]]).
+A GLS second pass, which uses the inverse residual covariance, makes the estimator efficient and connects it to the time-series test, since with traded factors the GLS cross-sectional estimates of $\lambda$ equal the factor means ([[V.2.1]]).
 
-**Characteristics and machine learning.** Fama–MacBeth regressions on many characteristics are linear forecasting models of the cross-section; modern methods replace them with shrinkage, instrumented principal components and neural networks ([[V.5.1]], [[V.5.2]]).
+Fama–MacBeth regressions on many characteristics are linear forecasting models of the cross-section; modern methods replace them with shrinkage, instrumented principal components and neural networks ([[V.5.1]], [[V.5.2]]).
 :::
 
 ## Exercises {layer=B}
@@ -134,7 +134,7 @@ Market: $(0.006/0.045)^2 = 0.018$, a 1.8 percent increase in the non-factor vari
 Explain why using characteristics rather than estimated betas in the second pass avoids errors in variables, and what interpretation the slopes then have.
 
 :::solution
-Characteristics such as size or book-to-market are observed without estimation error from returns, so there is no first-pass measurement error. The slopes measure the average return associated with a unit of the characteristic, controlling for the others, which is a predictive relation, not a price of risk; whether it reflects risk depends on whether the characteristic proxies for a factor loading.
+Characteristics such as size or book-to-market are observed without estimation error from returns, so there is no first-pass measurement error. The slopes measure the average return associated with a unit of the characteristic, controlling for the others, which is a predictive relation rather than a price of risk; whether it reflects risk depends on whether the characteristic proxies for a factor loading.
 :::
 ::::
 
@@ -146,6 +146,6 @@ With classical measurement error $u_i$ of variance $\sigma_u^2 = \sigma_\varepsi
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Black, Jensen and Scholes (1972) and Fama and MacBeth (1973) introduced two-pass tests of the CAPM, Shanken (1992) derived the errors-in-variables correction, and Jagannathan and Wang (1998) generalized the asymptotic theory. Kan and Zhang (1999) studied useless factors, Lewellen, Nagel and Shanken (2010) criticized cross-sectional $R^2$, and Kan, Robotti and Shanken (2013) provided misspecification-robust inference.

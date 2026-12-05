@@ -1,16 +1,16 @@
 :::summary
-Three algorithms solve most dynamic programs in finance. Value function iteration applies the Bellman operator repeatedly and converges at the rate of the discount factor, which is reliable but slow when agents are patient. Policy iteration alternates between valuing a fixed policy exactly, by solving a linear system, and improving it; it is Newton's method applied to the Bellman equation and typically converges in a handful of steps. The endogenous grid method solves consumption–savings problems by working backward from a grid of end-of-period assets: inverting the Euler equation gives consumption at each grid point without any root-finding, and the cash-on-hand that would make that choice optimal follows by adding consumption to assets. On the standard income fluctuation problem it is both faster and several orders of magnitude more accurate than value iteration with a discrete choice, as measured by the error in the Euler equation.
+Three algorithms solve most dynamic programs in finance. Value function iteration applies the Bellman operator repeatedly and converges at the rate of the discount factor, which is reliable but slow when agents are patient. Policy iteration alternates between valuing a fixed policy exactly, by solving a linear system, and improving it; it is Newton's method applied to the Bellman equation and typically converges in a handful of steps. The endogenous grid method solves consumption–savings problems by working backward from a grid of end-of-period assets, where inverting the Euler equation gives consumption at each grid point without any root-finding and adding consumption to assets gives the cash-on-hand at which that choice is optimal. On the standard income fluctuation problem it is both faster and several orders of magnitude more accurate than value iteration with a discrete choice, as measured by the error in the Euler equation.
 :::
 
 ## Motivation {layer=A}
 
-The theory of [[0.2.2]] guarantees that the Bellman equation has a unique solution; computing it is a separate problem, and the method chosen determines whether a model can be solved once in a second or estimated thousands of times inside a likelihood or a method-of-moments criterion ([[0.4.5]]). Howard (1960) introduced policy iteration for Markov decision processes, Puterman and Brumelle (1979) showed that it is Newton's method, Coleman (1990) solved models by iterating on the Euler equation instead of the value function, and Carroll (2006) found the endogenous grid method, which removes the costly root-finding step from Euler-equation iteration. These methods underlie the buffer-stock savings models of [[I.5.1]], the life-cycle portfolio models of [[I.5.2]] and the heterogeneous-agent models of [[0.2.5]].
+The theory of [[0.2.2]] guarantees that the Bellman equation has a unique solution; computing it is a separate problem, and the method chosen determines whether a model can be solved once in a second or estimated thousands of times inside a likelihood or a method-of-moments criterion ([[0.4.5]]). Howard (1960) introduced policy iteration for Markov decision processes, Puterman and Brumelle (1979) showed that it is Newton's method, Coleman (1990) solved models by iterating on the Euler equation instead of the value function, and Carroll (2006) introduced the endogenous grid method, which removes the costly root-finding step from Euler-equation iteration. These methods underlie the buffer-stock savings models of [[I.5.1]], the life-cycle portfolio models of [[I.5.2]] and the heterogeneous-agent models of [[0.2.5]].
 
 ## Mechanism {layer=A}
 
-Value iteration improves the guess of the value function by one step of discounting at a time, so with a discount factor of 0.96 each iteration removes only 4 percent of the remaining error, and hundreds of iterations are needed. Policy iteration instead asks, for the current policy, what it would be worth to follow it forever, which is a linear equation that can be solved exactly; the improved policy is then greedy with respect to that value. Because each step uses the exact value of a whole policy, it captures the effect of the future in one move, just as Newton's method uses the slope of a function to jump close to its root.
+Value iteration improves the guess of the value function by one step of discounting at a time, so with a discount factor of 0.96 each iteration removes only 4 percent of the remaining error, and hundreds of iterations are needed. Policy iteration instead computes, for the current policy, the value of following it forever, which solves a linear equation exactly; the improved policy is then greedy with respect to that value. Because each step uses the exact value of a whole policy, it captures the effect of the future in one move, just as Newton's method uses the slope of a function to jump close to its root.
 
-The endogenous grid method exploits the structure of savings problems. Choosing consumption given cash-on-hand requires solving the Euler equation for consumption, a nonlinear equation at every grid point. Choosing the grid in end-of-period assets instead makes the problem trivial: tomorrow's cash-on-hand depends only on today's savings and tomorrow's shock, so expected marginal utility tomorrow can be computed directly, and the Euler equation gives today's consumption in closed form. Cash-on-hand today is then assets plus consumption, so the grid of cash-on-hand is determined endogenously.
+The endogenous grid method exploits the structure of savings problems. Choosing consumption given cash-on-hand requires solving the Euler equation for consumption, a nonlinear equation at every grid point. Placing the grid on end-of-period assets instead removes this step, because tomorrow's cash-on-hand depends only on today's savings and tomorrow's shock, so expected marginal utility tomorrow can be computed directly and the Euler equation gives today's consumption in closed form. Cash-on-hand today is then assets plus consumption, so the grid of cash-on-hand is determined endogenously.
 
 ## Environment {layer=B}
 
@@ -34,7 +34,7 @@ For a consumption function $\sigma$, the Coleman (time-iteration) operator $K$ r
 In a finite Markov decision problem, let $v_\sigma$ be the value of policy $\sigma$ and let $\sigma'$ be $v_\sigma$-greedy. Then $v_{\sigma'} \ge v_\sigma$, with equality only if $\sigma$ is optimal. Policy iteration, which alternates evaluation $v_\sigma = (I - \beta P_\sigma)^{-1}r_\sigma$ and improvement, terminates at an optimal policy in finitely many steps.
 :::
 
-:::derivation{title="Why improvement never lowers value"}
+:::derivation{title="Monotonicity of policy improvement"}
 $$ T_{\sigma'}v_\sigma = Tv_\sigma \ge T_\sigma v_\sigma = v_\sigma $$
 > $\sigma'$ is greedy, so it attains the maximum, which is at least the value under $\sigma$.
 $$ T_{\sigma'}^nv_\sigma \ge v_\sigma \quad \text{for all } n $$
@@ -90,23 +90,23 @@ The method costs one evaluation of expected marginal utility per grid point, aga
 For a smooth, strictly concave problem, the error in the value of following an approximate policy $\hat c$ instead of the optimal one is of the order of the square of the sup norm of its Euler equation errors (Santos 2000). An Euler error of $10^{-3}$, one dollar per thousand of consumption, is therefore a negligible error in welfare.
 :::
 
-The intuition is the envelope theorem: at the optimum the value is flat in the policy, so a first-order mistake in the policy costs only a second-order amount of value.
+The reason is the envelope theorem. At the optimum the value is flat in the policy, so a first-order mistake in the policy costs only a second-order amount of value.
 
 :::keyresult
 Value iteration converges at rate $\beta$; policy iteration is Newton's method on the Bellman equation and converges in a few steps; time iteration on the Euler equation is a contraction for the income fluctuation problem, and the endogenous grid method performs each step in closed form by inverting the Euler equation on a grid of end-of-period assets. Accuracy is measured by Euler equation errors, whose square bounds the welfare loss.
 :::
 
 :::confusion
-A fast method is not an accurate one. Value iteration with a discrete choice of savings converges to the exact solution of the discretized problem, whose policy can differ from the true policy by a grid step; refining the state grid does not help unless the choice grid is refined too. Euler errors expose such discretization error, while the change between iterations does not.
+A method can converge quickly and still be inaccurate. Value iteration with a discrete choice of savings converges to the exact solution of the discretized problem, whose policy can differ from the true policy by a grid step; refining the state grid does not help unless the choice grid is refined too. Euler errors expose such discretization error, while the change between iterations does not.
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="egm-buffer"}
-The panel solves the buffer-stock problem by the endogenous grid method and plots the consumption function together with the 45-degree line, along which the agent consumes all cash-on-hand, and the locus on which expected cash-on-hand next period equals cash-on-hand today. With $\beta = 0.96$, $R = 1.03$, $\gamma = 2$ and income volatility of 20 percent, the agent consumes everything below cash-on-hand of 0.88, and wealth gravitates toward a target of 1.39, where the marginal propensity to consume is 0.15. Raising income risk raises the target, the signature of precautionary saving ([[I.5.1]]).
+The panel solves the buffer-stock problem by the endogenous grid method and plots the consumption function together with the 45-degree line, along which the agent consumes all cash-on-hand, and the locus on which expected cash-on-hand next period equals cash-on-hand today. With $\beta = 0.96$, $R = 1.03$, $\gamma = 2$ and income volatility of 20 percent, the agent consumes everything below cash-on-hand of 0.88, and wealth moves toward a target of 1.39, where the marginal propensity to consume is 0.15. Higher income risk raises the target, as precautionary saving implies ([[I.5.1]]).
 :::
 
-The code solves the same problem three ways and compares iterations and accuracy.
+The code solves the same problem by value iteration, policy iteration and the endogenous grid method, and compares their iteration counts and accuracy.
 
 ```python
 import numpy as np
@@ -173,34 +173,34 @@ Value iteration needs hundreds of iterations and policy iteration fewer than ten
 
 ## Evidence {layer=B}
 
-Numerical accuracy matters for empirical conclusions. Aruoba, Fernández-Villaverde and Rubio-Ramírez (2006) compare solution methods for the stochastic growth model and show that their accuracy, measured by Euler errors, differs by orders of magnitude and that the differences affect simulated moments. In estimation, approximation error in the solution becomes bias in the estimates: Fernández-Villaverde, Rubio-Ramírez and Santos (2006) show that likelihood functions built on approximate solutions converge to the exact likelihood only as the approximation error vanishes at a sufficient rate. For the consumption models of [[I.5.1]], Gourinchas and Parker (2002) estimated a life-cycle buffer-stock model on household data by simulated moments, solving it backward from Euler equations at every trial parameter value; the endogenous grid method makes each such solution far cheaper.
+Numerical accuracy affects empirical conclusions. Aruoba, Fernández-Villaverde and Rubio-Ramírez (2006) compare solution methods for the stochastic growth model and show that their accuracy, measured by Euler errors, differs by orders of magnitude and that the differences affect simulated moments. In estimation, approximation error in the solution becomes bias in the estimates: Fernández-Villaverde, Rubio-Ramírez and Santos (2006) show that likelihood functions built on approximate solutions converge to the exact likelihood only as the approximation error vanishes at a sufficient rate. For the consumption models of [[I.5.1]], Gourinchas and Parker (2002) estimated a life-cycle buffer-stock model on household data by simulated moments, solving it backward from Euler equations at every trial parameter value; the endogenous grid method makes each such solution far cheaper.
 
 :::validation
 **Data needed:** none for the numerical checks; for an empirical application, household income panels (PSID or Norwegian registers) to estimate the income process. **Tests:** report Euler errors on a fine test grid for each method and grid size, and the time to solution; estimate $\beta$ and $\gamma$ from the wealth-to-income profile with the method of simulated moments and compare estimates obtained with value iteration and with the endogenous grid method.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | N1 one continuous choice | Euler inversion in closed form | Several continuous choices need generalized EGM | Iskhakov, Jørgensen, Rust and Schjerning (2017) |
 | N1 concave problem | A single-valued Euler inverse | Discrete choices create non-concave regions and multiple solutions | Iskhakov et al. (2017) |
 | N2 power utility | An explicit inverse of marginal utility | Other utilities need a numerical inverse once per grid point | Carroll (2006) |
 | N3 linear interpolation | Shape preservation | Higher-order splines can be more accurate but may oscillate | [[0.3.2]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Discrete–continuous choice, many states and acceleration"}
-**Discrete and continuous choices.** With a retirement, default or durable-purchase decision, the value function is not concave and the Euler equation has several solutions. Iskhakov, Jørgensen, Rust and Schjerning (2017) combine the endogenous grid method with an upper envelope over its candidate solutions and with taste shocks that smooth the discrete choice.
+When a discrete choice, such as a retirement, default or durable-purchase decision, is added to the continuous one, the value function is not concave and the Euler equation has several solutions. Iskhakov, Jørgensen, Rust and Schjerning (2017) combine the endogenous grid method with an upper envelope over its candidate solutions and with taste shocks that smooth the discrete choice.
 
-**Multiple continuous states.** With two endogenous states, such as liquid and illiquid wealth, the endogenous grid points no longer lie on a rectangular grid; Druedahl and Jørgensen (2017) use triangulation to interpolate on them.
+With two endogenous states, such as liquid and illiquid wealth, the endogenous grid points no longer lie on a rectangular grid; Druedahl and Jørgensen (2017) use triangulation to interpolate on them.
 
-**Acceleration.** Anderson acceleration and multigrid methods speed up value iteration, and many problems are now solved with vectorized code on graphics processors ([[0.3.5]]), or, in high dimensions, with neural networks ([[0.3.6]]).
+Anderson acceleration and multigrid methods speed up value iteration, and many problems are now solved with vectorized code on graphics processors ([[0.3.5]]), or, in high dimensions, with neural networks ([[0.3.6]]).
 :::
 
 ## Exercises {layer=B}
 
-::::exercise{level=1 title="How many iterations?"}
+::::exercise{level=1 title="Iterations for a target accuracy"}
 Value iteration with $\beta = 0.96$ starts with an error of 100 utils. How many iterations reduce it below $10^{-6}$?
 
 :::solution
@@ -208,7 +208,7 @@ The error after $n$ iterations is at most $0.96^n\times100$, so $n \ge \ln(10^{-
 :::
 ::::
 
-::::exercise{level=2 title="The kink"}
+::::exercise{level=2 title="The borrowing-constraint kink"}
 Show that the endogenous grid method gives the cash-on-hand below which the agent consumes everything as $\bar m = (\beta R\,\E[u'(\sigma(y'))])^{-1/\gamma}$, and explain why this is positive and finite.
 
 :::solution
@@ -220,10 +220,10 @@ At $a = 0$, @eq:egm gives $c_0 = (\beta R\E[u'(\sigma(y'))])^{-1/\gamma}$ and $m
 For a two-state, two-action problem, write out one policy iteration step and verify that the new value is the Newton step on $F(v) = Tv - v$.
 
 :::solution
-With the current greedy policy $\sigma$, $T v = r_\sigma + \beta P_\sigma v$ near $v$, so $F(v) = r_\sigma + (\beta P_\sigma - I)v$ is linear and the Newton step solves $F(v_{\rm new}) = 0$, giving $v_{\rm new} = (I - \beta P_\sigma)^{-1}r_\sigma$, which is exactly the value of $\sigma$ computed in the evaluation step.
+With the current greedy policy $\sigma$, $T v = r_\sigma + \beta P_\sigma v$ near $v$, so $F(v) = r_\sigma + (\beta P_\sigma - I)v$ is linear and the Newton step solves $F(v_{\rm new}) = 0$, giving $v_{\rm new} = (I - \beta P_\sigma)^{-1}r_\sigma$, which is the value of $\sigma$ computed in the evaluation step.
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Bellman (1957) introduced value iteration and Howard (1960) policy iteration; Puterman and Brumelle (1979) identified policy iteration with Newton's method and Puterman (1994) wrote the standard treatment of Markov decision processes. Coleman (1990) proposed time iteration on the Euler equation, Judd (1992) and Santos (2000) developed Euler-error measures of accuracy, Carroll (2006) introduced the endogenous grid method, and Iskhakov, Jørgensen, Rust and Schjerning (2017) extended it to discrete–continuous choice.

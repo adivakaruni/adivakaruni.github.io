@@ -1,5 +1,5 @@
 :::summary
-Text turns documents such as filings, earnings calls, news and central-bank statements into numbers that can enter regressions and forecasts. The standard representation counts how often each word or phrase appears in each document, which yields a very wide, sparse matrix; methods then reduce it to a few measures. Dictionary methods count words from a prespecified list and work well only when the list fits the domain: general-purpose negative-word lists misclassify words like "liability" or "tax" that are neutral in finance. Supervised methods learn which words predict an outcome, unsupervised methods such as topic models find recurring themes, and embeddings and large language models represent meaning beyond single words. Whatever the method, a text measure is a noisy estimate of the concept it targets, and that noise attenuates regression coefficients and must be accounted for in inference.
+Text turns documents such as filings, earnings calls, news and central-bank statements into numbers that can enter regressions and forecasts. The standard representation counts how often each word or phrase appears in each document, which yields a very wide, sparse matrix; methods then reduce it to a few measures. Dictionary methods count words from a prespecified list and work well only when the list fits the domain, and general-purpose negative-word lists misclassify words like "liability" or "tax" that are neutral in finance. Supervised methods learn which words predict an outcome, unsupervised methods such as topic models find recurring themes, and embeddings and large language models represent meaning beyond single words. Whatever the method, a text measure is a noisy estimate of the concept it targets, and that noise attenuates regression coefficients and must be accounted for in inference.
 :::
 
 ## Motivation {layer=A}
@@ -8,9 +8,9 @@ Much of the information that moves prices arrives as text. Tetlock (2007) showed
 
 ## Mechanism {layer=A}
 
-A document's words are a noisy signal of the quantities a researcher cares about, such as the firm's prospects, the tone of management or the topic of a speech. The statistical problem is to aggregate thousands of weak signals, one per word, into a measure. A dictionary fixes the aggregation weights in advance, which avoids overfitting but works only if the weights are right for the domain; when many words are misclassified, the measure mixes the concept with irrelevant variation. Supervised methods estimate the weights from an outcome, which adapts them to the domain at the cost of possible overfitting and of measuring only the part of the text that predicts that outcome. Unsupervised methods find structure, such as topics, without an outcome, and their output must then be interpreted.
+A document's words are a noisy signal of the quantities a researcher wants to measure, such as the firm's prospects, the tone of management or the topic of a speech. The statistical problem is to aggregate thousands of weak signals, one per word, into a measure. A dictionary fixes the aggregation weights in advance, which avoids overfitting but works only if the weights are right for the domain; when many words are misclassified, the measure mixes the concept with irrelevant variation. Supervised methods estimate the weights from an outcome, which adapts them to the domain at the cost of possible overfitting and of measuring only the part of the text that predicts that outcome. Unsupervised methods find structure, such as topics, without an outcome, and their output must then be interpreted.
 
-Every resulting measure contains error, because finite documents contain finite information and because the method is imperfect. When such a measure is used as a regressor, the error behaves like classical measurement error: the coefficient is attenuated toward zero in proportion to the share of the measure's variance that is noise, which understates the economic effect of the underlying concept.
+Every resulting measure contains error, because finite documents contain finite information and because the method is imperfect. When such a measure is used as a regressor, the error behaves like classical measurement error, attenuating the coefficient toward zero in proportion to the share of the measure's variance that is noise and so understating the economic effect of the underlying concept.
 
 ## Environment {layer=B}
 
@@ -28,7 +28,7 @@ For positive and negative word lists $\mathcal P$ and $\mathcal N$, the tone of 
 
 ## Derivations and results {layer=B}
 
-### What a dictionary measures
+### Dictionary tone
 
 :::proposition{#prop:dict title="dictionary tone under the multinomial model"}
 Under T1–T2 with small loadings, a dictionary's tone is approximately
@@ -72,16 +72,16 @@ Dictionary tone tracks the target only if the dictionary's words load on it in t
 :::
 
 :::confusion
-A text measure that predicts returns has not necessarily captured sentiment. A supervised score learns whatever in the text predicts returns, which may be industry, firm size or the timing of filings; checking what the selected words are, and whether the score survives controls for known predictors, is part of the analysis, not an afterthought.
+A text measure that predicts returns has not necessarily captured sentiment. A supervised score learns whatever in the text predicts returns, which may be industry, firm size or the timing of filings; checking what the selected words are, and whether the score survives controls for known predictors, is part of the analysis rather than an afterthought.
 :::
 
 ## Computation {layer=B}
 
 :::widget{type="dict-noise"}
-The panel generates 1,000 documents of a few hundred words from the multinomial model, in which 30 words load positively and 30 negatively on a latent sentiment, and measures tone with the domain-correct dictionary to which a growing number of frequent neutral words are added as "negative". With 300-word documents and no misclassified words, tone is correlated 0.93 with true sentiment; adding the ten most frequent neutral words to the negative list cuts the correlation to 0.75, and adding rarer ones changes little. With documents four times longer the two correlations are 0.97 and 0.88: in this model misclassified words carry no signal but only sampling noise, which length averages away.
+The panel generates 1,000 documents of a few hundred words from the multinomial model, in which 30 words load positively and 30 negatively on a latent sentiment, and measures tone with the domain-correct dictionary to which a growing number of frequent neutral words are added as "negative". With 300-word documents and no misclassified words, tone is correlated 0.93 with true sentiment; adding the ten most frequent neutral words to the negative list cuts the correlation to 0.75, and adding rarer ones changes little. With documents four times longer the two correlations are 0.97 and 0.88, since in this model misclassified words carry sampling noise but no signal, and length averages the noise away.
 :::
 
-The code builds a corpus of 4,000 documents from the model T2, with a vocabulary of 500 terms with Zipf frequencies, and an outcome equal to half of sentiment plus noise. It compares three measures on held-out documents: a dictionary of the 60 truly loading terms, a general dictionary with half of the true positive and a third of the true negative terms plus 40 frequent neutral terms counted as negative, and a ridge regression of the outcome on term frequencies trained on the other half. It reports each measure's correlation with true sentiment, its $R^2$ for the outcome against the attainable 0.2, and the attenuation of the regression slope.
+The code builds a corpus of 4,000 documents from the model T2, with a vocabulary of 500 terms with Zipf frequencies, and an outcome equal to half of sentiment plus noise. It compares three measures on held-out documents: a dictionary of the 60 terms that actually load on sentiment, a general dictionary with half of the true positive and a third of the true negative terms plus 40 frequent neutral terms counted as negative, and a ridge regression of the outcome on term frequencies trained on the other half. It reports each measure's correlation with true sentiment, its $R^2$ for the outcome against the attainable 0.2, and the attenuation of the regression slope.
 
 ```python
 import numpy as np
@@ -109,33 +109,33 @@ z = (finance - finance[tr].mean()) / finance[tr].std()            # attenuation:
 print(round(float(np.polyfit(z[te], r[te], 1)[0]), 3), round(float(0.5 * np.corrcoef(finance[te], s[te])[0, 1]), 3))   # 0.49 0.466
 ```
 
-The domain dictionary is correlated 0.93 with true sentiment and explains 17 percent of the outcome's variance, close to the attainable 20 percent. The general dictionary, dominated by frequent neutral words, is correlated only 0.29 with sentiment and explains almost nothing. Ridge regression on all 500 term frequencies learns weights from 2,000 training documents and reaches a correlation of 0.88 and an $R^2$ of 15 percent without being told which words matter. The slope on the standardized domain measure is close to $0.5\times0.93$, the attenuation predicted by Proposition 3.
+The domain dictionary is correlated 0.93 with true sentiment and explains 17 percent of the outcome's variance, close to the attainable 20 percent. The general dictionary, dominated by frequent neutral words, is correlated only 0.29 with sentiment and explains almost nothing. Ridge regression on all 500 term frequencies learns weights from 2,000 training documents and reaches a correlation of 0.88 and an $R^2$ of 15 percent without being told which words carry tone. The slope on the standardized domain measure is close to $0.5\times0.93$, the attenuation predicted by Proposition 3.
 
 ## Evidence {layer=B}
 
-The finance literature documents both the power and the pitfalls of text measures. Loughran and McDonald (2011) find that almost three-quarters of the words classified as negative by the Harvard General Inquirer are not negative in 10-K filings, and that their own word lists are more strongly related to filing-period returns, volume and volatility. Tetlock (2007) finds that high media pessimism predicts downward pressure on prices followed by reversal, consistent with noise-trader sentiment, and Tetlock, Saar-Tsechansky and Macskassy (2008) find that negative words in firm-specific news predict low earnings and returns. Ke, Kelly and Xiu (2019) estimate a supervised sentiment model on news articles and find that it predicts returns better than dictionary measures, with predictability that decays over a few days. Lopez-Lira and Tang (2023) report that large language model ratings of news headlines predict next-day returns, especially for small stocks, raising the question of whether such predictability survives trading costs and broad adoption ([[V.5.6]]).
+The finance literature documents both the usefulness and the pitfalls of text measures. Loughran and McDonald (2011) find that almost three-quarters of the words classified as negative by the Harvard General Inquirer are not negative in 10-K filings, and that their own word lists are more strongly related to filing-period returns, volume and volatility. Tetlock (2007) finds that high media pessimism predicts downward pressure on prices followed by reversal, consistent with noise-trader sentiment, and Tetlock, Saar-Tsechansky and Macskassy (2008) find that negative words in firm-specific news predict low earnings and returns. Ke, Kelly and Xiu (2019) estimate a supervised sentiment model on news articles and find that it predicts returns better than dictionary measures, with predictability that decays over a few days. Lopez-Lira and Tang (2023) report that large language model ratings of news headlines predict next-day returns, especially for small stocks, raising the question of whether such predictability survives trading costs and broad adoption ([[V.5.6]]).
 
 :::validation
 **Data needed:** 10-K filings from EDGAR, 1994 onwards, with filing-date returns, and the Loughran–McDonald word lists. **Tests:** compute tone with the Harvard and Loughran–McDonald negative lists and a supervised score trained on filing returns in a rolling window; compare their correlations with filing-period abnormal returns out of sample, inspect the words driving each measure, and estimate each measure's reliability by splitting filings into halves.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | T1 bag of words | A count matrix and simple models | Word order, negation and context are lost | Phrases, embeddings, language models |
 | T2 one latent attribute | A sufficient projection | Several attributes need multi-dimensional inverse regression or topics | Blei, Ng and Jordan (2003) |
 | T3 classical measurement error | Attenuation toward zero | Error correlated with the outcome or controls can bias in either direction | Validation samples, instruments |
 | Stable language | Weights learned in one period apply later | Language and its meaning drift over time | Rolling estimation |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Topic models, embeddings and large language models"}
-**Topic models.** Latent Dirichlet allocation represents each document as a mixture of topics, each a distribution over words (Blei, Ng and Jordan 2003); Bybee, Kelly, Manela and Xiu (2024) estimate topics in Wall Street Journal articles and show that news attention to topics tracks economic activity and asset prices.
+Latent Dirichlet allocation represents each document as a mixture of topics, each a distribution over words (Blei, Ng and Jordan 2003); Bybee, Kelly, Manela and Xiu (2024) estimate topics in Wall Street Journal articles and show that news attention to topics tracks economic activity and asset prices.
 
-**Embeddings and language models.** Word embeddings place words in a vector space where similarity reflects usage, and transformer language models produce document representations that capture negation and context; fine-tuned or prompted models now classify financial text with accuracy close to human annotators.
+Word embeddings place words in a vector space where similarity reflects usage, and transformer language models produce document representations that capture negation and context; fine-tuned or prompted models now classify financial text with accuracy close to human annotators.
 
-**Inference with generated variables.** When variables are produced by models, errors are not classical and can be correlated with other variables; recent work proposes using a small hand-labelled validation sample to debias estimates that rely on machine-generated measures ([[0.4.6]]).
+When variables are produced by models, errors are not classical and can be correlated with other variables; recent work proposes using a small hand-labeled validation sample to debias estimates that rely on machine-generated measures ([[0.4.6]]).
 :::
 
 ## Exercises {layer=B}
@@ -144,7 +144,7 @@ The finance literature documents both the power and the pitfalls of text measure
 A term appears 6 times in a 2,000-word filing and in 100 of 10,000 filings. Compute its tf-idf weight, and that of a term appearing 20 times but in all filings.
 
 :::solution
-The first has $(6/2000)\ln(10000/100) = 0.003\times4.61 = 0.0138$. The second has $(20/2000)\ln1 = 0$: a term present everywhere carries no information for distinguishing documents.
+The first has $(6/2000)\ln(10000/100) = 0.003\times4.61 = 0.0138$. The second has $(20/2000)\ln1 = 0$, since a term present everywhere carries no information for distinguishing documents.
 :::
 ::::
 
@@ -164,6 +164,6 @@ Use $\hat s^{(2)}$ as an instrument for $\hat s^{(1)}$: the instrument is correl
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Mosteller and Wallace (1964) attributed the disputed Federalist papers with word frequencies, and Salton and colleagues developed tf-idf for information retrieval. Blei, Ng and Jordan (2003) introduced topic models and Taddy (2013) multinomial inverse regression. Tetlock (2007), Loughran and McDonald (2011), Hoberg and Phillips (2016) and Baker, Bloom and Davis (2016) established text in finance and economics, Gentzkow, Kelly and Taddy (2019) surveyed the methods, and Ke, Kelly and Xiu (2019) developed supervised sentiment for returns.

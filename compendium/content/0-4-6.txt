@@ -8,9 +8,9 @@ Finance has many more potential predictors than observations: hundreds of firm c
 
 ## Mechanism {layer=A}
 
-Out-of-sample prediction error has three parts: irreducible noise, squared bias and variance. With many predictors, least squares has no bias but enormous variance, because each coefficient is estimated from limited data and the errors add up across coefficients. Shrinking coefficients toward zero introduces bias but cuts variance, and when most predictors matter little, the trade is very favourable. Ridge shrinks every coefficient proportionally, which suits problems in which many predictors each matter a little; the lasso subtracts a fixed amount and sets small coefficients to zero, which suits problems in which a few predictors matter a lot. Trees capture interactions and nonlinearities by splitting the data repeatedly, and averaging many trees fitted to resampled data, a random forest, reduces their variance.
+Out-of-sample prediction error has three parts: irreducible noise, squared bias and variance. With many predictors, least squares has no bias but enormous variance, because each coefficient is estimated from limited data and the errors add up across coefficients. Shrinking coefficients toward zero introduces bias but cuts variance, and when most predictors have little effect, the trade is very favorable. Ridge shrinks every coefficient proportionally, which suits problems in which many predictors each have small effects; the lasso subtracts a fixed amount and sets small coefficients to zero, which suits problems in which a few predictors have large effects. Trees capture interactions and nonlinearities by splitting the data repeatedly, and averaging many trees fitted to resampled data, a random forest, reduces their variance.
 
-Using such predictions to estimate a causal coefficient creates a new problem. If the controls' effect on the outcome is estimated with shrinkage, part of the controls' true effect is left in the residual, and if the treatment is correlated with the controls, that leftover is attributed to the treatment. Double machine learning removes the problem by partialling the controls out of both the outcome and the treatment: errors in either fit then affect the estimate only through their product, which vanishes quickly. Fitting the nuisance functions on one part of the sample and computing residuals on the other prevents overfitting from contaminating the residuals.
+Using such predictions to estimate a causal coefficient creates a new problem. If the controls' effect on the outcome is estimated with shrinkage, part of the controls' true effect is left in the residual, and if the treatment is correlated with the controls, that leftover is attributed to the treatment. Double machine learning removes the problem by partialling the controls out of both the outcome and the treatment, so that errors in either fit affect the estimate only through their product, which vanishes quickly. Fitting the nuisance functions on one part of the sample and computing residuals on the other prevents overfitting from contaminating the residuals.
 
 ## Environment {layer=B}
 
@@ -44,10 +44,10 @@ $$ \E(\tilde\beta_j - \beta_j)^2 = \frac{s^2 + \lambda^2\beta_j^2}{(1 + \lambda)
 $$ \frac{d}{d\lambda}\frac{ps^2 + \lambda^2B}{(1 + \lambda)^2} = 0 \ \Rightarrow\ \lambda^* = \frac{ps^2}{B}, \qquad B = \|\beta\|^2 $$
 > Sum over coefficients and differentiate: $2\lambda B(1 + \lambda) = 2(ps^2 + \lambda^2B)$.
 $$ \text{risk}(\lambda^*) = \frac{ps^2B}{B + ps^2} < ps^2 $$
-> Substituting: the James–Stein phenomenon, in which shrinkage dominates least squares whenever $p \ge 3$.
+> Substituting shows that ridge with the best penalty has lower risk than least squares for every $p$; when the amount of shrinkage is estimated from the data, the James–Stein estimator still dominates least squares whenever $p \ge 3$.
 :::
 
-Ridge risk depends on $\beta$ only through $\|\beta\|^2$, so it cannot exploit sparsity. The lasso can: with a threshold of order $s\sqrt{2\ln p}$, its risk is close to that of an oracle who knows which coefficients are nonzero, up to a logarithmic factor (Donoho and Johnstone 1994), so it dominates ridge when few coefficients are large and is dominated when many are small.
+Ridge risk depends on $\beta$ only through $\|\beta\|^2$, so it cannot exploit sparsity, whereas the lasso can. With a threshold of order $s\sqrt{2\ln p}$, the lasso's risk is close to that of an oracle who knows which coefficients are nonzero, up to a logarithmic factor (Donoho and Johnstone 1994), so it dominates ridge when few coefficients are large and is dominated when many are small.
 
 ### Trees and forests
 
@@ -55,7 +55,7 @@ Ridge risk depends on $\beta$ only through $\|\beta\|^2$, so it cannot exploit s
 If $B$ predictors each have variance $v$ and pairwise correlation $c$, their average has variance $cv + (1 - c)v/B$. Bagging and random forests average trees fitted to bootstrap samples, and random forests further lower $c$ by restricting each split to a random subset of predictors (Breiman 2001).
 :::
 
-Trees fit interactions and thresholds automatically, which is why they perform well with characteristics whose effects on returns are nonlinear, such as size and momentum interacting ([[V.5.1]]); gradient boosting builds trees sequentially, each fitted to the residuals of the previous ones, and with shrinkage of each step is often the best off-the-shelf learner for tabular data.
+Trees fit interactions and thresholds automatically and therefore perform well with characteristics whose effects on returns are nonlinear, such as size and momentum interacting ([[V.5.1]]); gradient boosting builds trees sequentially, each fitted to the residuals of the previous ones, and with shrinkage of each step is often the best off-the-shelf learner for tabular data.
 
 ### Double machine learning
 
@@ -63,7 +63,7 @@ Trees fit interactions and thresholds automatically, which is why they perform w
 Under H3, the estimator that regresses the cross-fitted residual $Y - \hat\ell(X)$, with $\ell_0(X) = \E[Y \mid X]$, on $D - \hat m(X)$ satisfies $\sqrt n(\hat\theta - \theta_0) \Rightarrow N(0, \E[v^2\varepsilon^2]/\E[v^2]^2)$ if $\|\hat\ell - \ell_0\|\cdot\|\hat m - m_0\| = o_p(n^{-1/2})$ (Chernozhukov et al. 2018).
 :::
 
-:::derivation{title="Why errors in the nuisance functions drop out to first order"}
+:::derivation{title="First-order insensitivity to nuisance errors"}
 $$ \psi(W; \theta, \ell, m) = \big(Y - \ell(X) - \theta(D - m(X))\big)\big(D - m(X)\big) $$
 > The score whose mean is zero at the truth: the residualized outcome is orthogonal to the residualized treatment.
 $$ \frac{\partial}{\partial r}\E\big[\psi(W; \theta_0, \ell_0 + rh, m_0)\big]\Big|_{r=0} = -\E[h(X)\,v] = 0, \qquad \frac{\partial}{\partial r}\E\big[\psi(W; \theta_0, \ell_0, m_0 + rh)\big]\Big|_{r=0} = \theta_0\E[h(X)\,v] - \E[h(X)\,\varepsilon] = 0 $$
@@ -77,11 +77,11 @@ $$ \sqrt n\cdot o_p(n^{-1/2}) \to 0 \ \Rightarrow\ \sqrt n(\hat\theta - \theta_0
 Without orthogonality, the error in $\hat g$ enters linearly and, because regularized learners converge more slowly than $n^{-1/2}$, biases the estimate by more than its standard error. Without cross-fitting, overfitted nuisance estimates correlate with the noise in the same observations and bias the residuals.
 
 :::keyresult
-Shrinkage trades bias for variance: ridge has risk below least squares whenever there are at least three predictors and suits dense signals, while the lasso approaches oracle risk for sparse ones. For a causal parameter with many controls, double machine learning residualizes both outcome and treatment with cross-fitted learners, so that nuisance errors enter only through their product, and delivers asymptotically normal estimates with standard errors computed as if the nuisances were known.
+Shrinkage trades bias for variance. Ridge has risk below least squares whenever there are at least three predictors and suits dense signals, while the lasso approaches oracle risk for sparse ones. For a causal parameter with many controls, double machine learning residualizes both outcome and treatment with cross-fitted learners, so that nuisance errors enter only through their product, and delivers asymptotically normal estimates with standard errors computed as if the nuisances were known.
 :::
 
 :::confusion
-Variables selected by the lasso are not the true predictors, and their post-selection coefficients and standard errors do not have their usual meaning: with correlated predictors, the lasso picks one of a correlated group almost arbitrarily. Interpreting which characteristics a machine-learning model uses requires care and stability checks across samples and tuning parameters.
+Variables selected by the lasso are not the true predictors, and their post-selection coefficients and standard errors do not have their usual meaning, because with correlated predictors the lasso picks one of a correlated group almost arbitrarily. Interpreting which characteristics a machine-learning model uses requires care and stability checks across samples and tuning parameters.
 :::
 
 ## Computation {layer=B}
@@ -90,7 +90,7 @@ Variables selected by the lasso are not the true predictors, and their post-sele
 The panel shows the risk of optimally tuned ridge and lasso, relative to least squares, for 100 coefficients whose total squared size is fixed and spread evenly over the $k$ nonzero ones, under an orthonormal design. With the signal's total size equal to the total sampling variance of least squares, ridge's relative risk is one half whatever $k$, while the lasso's is far lower when few coefficients are nonzero and higher than ridge's when many are.
 :::
 
-The code first compares least squares, ridge and the lasso, with penalties chosen by cross-validation, on 200 observations of 100 predictors of which five matter, reporting out-of-sample $R^2$ on 5,000 new observations, the number of predictors the lasso keeps, and the best attainable $R^2$. It then simulates a partially linear model with nonlinear confounding, $Y = 0.5D + g(X) + \varepsilon$ and $D = m(X) + v$, and compares least squares with linear controls against double machine learning with random forests and two-fold cross-fitting, reporting bias, standard deviation and the coverage of 95 percent intervals over 80 samples of 1,000.
+The code first compares least squares, ridge and the lasso, with penalties chosen by cross-validation, on 200 observations of 100 predictors of which five are relevant, reporting out-of-sample $R^2$ on 5,000 new observations, the number of predictors the lasso keeps, and the best attainable $R^2$. It then simulates a partially linear model with nonlinear confounding, $Y = 0.5D + g(X) + \varepsilon$ and $D = m(X) + v$, and compares least squares with linear controls against double machine learning with random forests and two-fold cross-fitting, reporting bias, standard deviation and the coverage of 95 percent intervals over 80 samples of 1,000.
 
 ```python
 import numpy as np
@@ -140,23 +140,23 @@ Machine-learning methods have measurably improved prediction in finance while le
 **Data needed:** monthly CRSP returns and a set of 50 to 100 firm characteristics, such as those in the Jensen, Kelly and Pedersen (2023) global factor database. **Tests:** train ridge, lasso, random forests and gradient-boosted trees on rolling windows with validation-based tuning; report out-of-sample $R^2$, the Sharpe ratios of decile spreads before and after transaction costs, and the stability of the characteristics each method relies on across windows.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | H1 stationarity of $f$ | Past fits predict the future | Structural breaks and adaptive markets erode predictability | Rolling and expanding windows |
 | H2 orthonormal design | Closed-form shrinkage | Correlated predictors make lasso selection unstable | Elastic net (Zou and Hastie 2005) |
 | H3 fast nuisance rates | $\sqrt n$-normal $\hat\theta$ | Slow learners leave bias of the order of the standard error | Belloni, Chernozhukov and Hansen (2014) |
 | H3 unconfoundedness given $X$ | Causal interpretation | Unobserved confounders bias any method | [[0.4.4]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Overparameterized models, interpretability and inference on predictions"}
-**Overparameterization.** Models with far more parameters than observations, fitted with tiny ridge penalties, can predict well despite interpolating the data, a phenomenon called double descent; Kelly, Malamud and Zhou (2024) argue that such complex models predict returns better than simple ones ([[V.5.5]]).
+Models with far more parameters than observations, fitted with tiny ridge penalties, can predict well despite interpolating the data, a phenomenon called double descent; Kelly, Malamud and Zhou (2024) argue that such complex models predict returns better than simple ones ([[V.5.5]]).
 
-**Interpretability.** Shapley values and partial-dependence plots attribute predictions to inputs, and economically motivated restrictions, such as requiring the stochastic discount factor to be linear in characteristic-sorted portfolios, make machine-learned asset pricing models interpretable ([[V.5.2]], [[V.5.4]]).
+Shapley values and partial-dependence plots attribute predictions to inputs, and economically motivated restrictions, such as requiring the stochastic discount factor to be linear in characteristic-sorted portfolios, make machine-learned asset pricing models interpretable ([[V.5.2]], [[V.5.4]]).
 
-**Inference on predictions.** Prediction-powered inference and debiasing methods correct for errors in machine-learned measurements, such as text-based sentiment, when they are used as variables in subsequent regressions ([[0.4.7]]).
+Prediction-powered inference and debiasing methods correct for errors in machine-learned measurements, such as text-based sentiment, when they are used as variables in subsequent regressions ([[0.4.7]]).
 :::
 
 ## Exercises {layer=B}
@@ -178,13 +178,13 @@ For $b > 0$, the first-order condition gives $b = \hat\beta - \lambda$, valid if
 ::::
 
 ::::exercise{level=3 title="The bias of a non-orthogonal estimator"}
-Suppose one estimates $\theta$ by regressing $Y - \hat g(X)$ on $D$ without residualizing $D$. Show that an error $\Delta(X) = \hat g(X) - g_0(X)$ biases $\hat\theta$ by $\E[m_0(X)\Delta(X)]/\E[D^2]$ to first order, and explain why this is of larger order than $n^{-1/2}$ for regularized learners.
+Suppose one estimates $\theta$ by regressing $Y - \hat g(X)$ on $D$ without residualizing $D$. Show that an error $\Delta(X) = \hat g(X) - g_0(X)$ biases $\hat\theta$ by $-\E[m_0(X)\Delta(X)]/\E[D^2]$ to first order, and explain why this is of larger order than $n^{-1/2}$ for regularized learners.
 
 :::solution
 $\hat\theta = \sum D_i(Y_i - \hat g(X_i))/\sum D_i^2 = \theta_0 + \sum D_i(\varepsilon_i - \Delta(X_i))/\sum D_i^2$. The term $-\sum D_i\Delta(X_i)/\sum D_i^2$ converges to $-\E[m_0(X)\Delta(X)]/\E[D^2]$, which is of the order of the learner's error. Regularized learners converge more slowly than $n^{-1/2}$, so this bias dominates the sampling error and invalidates inference; residualizing $D$ replaces $m_0(X)$ by $v$, whose mean given $X$ is zero.
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Hoerl and Kennard (1970) introduced ridge regression, James and Stein (1961) showed that shrinkage dominates least squares, and Tibshirani (1996) introduced the lasso. Breiman (2001) developed random forests and Friedman (2001) gradient boosting. Robinson (1988) proposed partialling out in partially linear models, Belloni, Chernozhukov and Hansen (2014) inference after selection, and Chernozhukov et al. (2018) double machine learning. Gu, Kelly and Xiu (2020) brought these methods to asset pricing.

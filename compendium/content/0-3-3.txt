@@ -1,18 +1,18 @@
 :::summary
-Expectations are the basic objects of finance, and most cannot be computed in closed form. Three families of methods approximate them. Gaussian quadrature replaces an expectation by a weighted sum over a few well-chosen points and is exact for polynomials of high degree, so it is extremely accurate for smooth integrands in low dimensions but loses its edge when the integrand has a kink, such as an option payoff. Monte Carlo averages over random draws; its error shrinks only with the square root of the number of draws, but that rate does not depend on the dimension, and variance-reduction techniques (antithetic draws, control variates and importance sampling) can cut the required number of draws by large factors. Quasi-Monte Carlo replaces random draws with low-discrepancy sequences that fill space evenly and, for the smooth, effectively low-dimensional integrands common in option pricing, converges close to the rate $1/N$ rather than $1/\sqrt N$.
+Expectations are the basic objects of finance, and most cannot be computed in closed form. Three families of methods approximate them. Gaussian quadrature replaces an expectation by a weighted sum over a few well-chosen points and is exact for polynomials of high degree, so it is extremely accurate for smooth integrands in low dimensions but loses its advantage when the integrand has a kink, such as an option payoff. Monte Carlo averages over random draws; its error shrinks only with the square root of the number of draws, but that rate does not depend on the dimension, and variance-reduction techniques (antithetic draws, control variates and importance sampling) can cut the required number of draws by large factors. Quasi-Monte Carlo replaces random draws with low-discrepancy sequences that fill space evenly and, for the smooth, effectively low-dimensional integrands common in option pricing, converges close to the rate $1/N$ rather than $1/\sqrt N$.
 :::
 
 ## Motivation {layer=A}
 
-Expectations appear everywhere in this compendium: in Bellman equations ([[0.2.2]]), in prices as discounted expected payoffs under a risk-neutral measure ([[II.1.4]]), in moment conditions for estimation ([[0.4.1]], [[0.4.5]]) and in risk measures. Boyle (1977) introduced Monte Carlo simulation to option pricing, and Glasserman (2004) systematized the methods used in financial engineering; Judd (1998) and Stroud and Secrest (1966) are the references for quadrature, and Niederreiter (1992) and Owen's work for quasi-Monte Carlo. The choice of method trades accuracy against dimension and against the smoothness of the integrand.
+Expectations appear throughout finance, in Bellman equations ([[0.2.2]]), in prices as discounted expected payoffs under a risk-neutral measure ([[II.1.4]]), in moment conditions for estimation ([[0.4.1]], [[0.4.5]]) and in risk measures. Boyle (1977) introduced Monte Carlo simulation to option pricing, and Glasserman (2004) systematized the methods used in financial engineering; Judd (1998) and Stroud and Secrest (1966) are the references for quadrature, and Niederreiter (1992) and Owen's work for quasi-Monte Carlo. The choice of method trades accuracy against dimension and against the smoothness of the integrand.
 
 ## Mechanism {layer=A}
 
-Quadrature exploits smoothness. A rule with $n$ nodes has $2n$ free parameters, the nodes and the weights, so it can be chosen to integrate every polynomial of degree up to $2n - 1$ exactly; any function that a polynomial approximates well is then integrated accurately with very few nodes. A kink, such as $\max(S - K, 0)$, cannot be approximated well by a polynomial, and the advantage disappears.
+Gaussian quadrature relies on smoothness. A rule with $n$ nodes has $2n$ free parameters, the nodes and the weights, so it can be chosen to integrate every polynomial of degree up to $2n - 1$ exactly; any function that a polynomial approximates well is then integrated accurately with very few nodes. A kink, such as $\max(S - K, 0)$, cannot be approximated well by a polynomial, and the advantage disappears.
 
-Monte Carlo exploits the law of large numbers. The average of $N$ independent draws has a standard error of $\sigma/\sqrt N$, whatever the dimension of the integral, because the variance of the integrand, not the geometry of the space, governs the error. Variance reduction lowers $\sigma$: antithetic draws pair each draw with its mirror image, control variates subtract a correlated quantity with a known mean, and importance sampling draws more often from the region that matters and reweights by the likelihood ratio.
+Monte Carlo rests instead on the law of large numbers. The average of $N$ independent draws has a standard error of $\sigma/\sqrt N$, whatever the dimension of the integral, because the error depends on the variance of the integrand rather than on the geometry of the space. Variance reduction lowers $\sigma$: antithetic draws pair each draw with its mirror image, control variates subtract a correlated quantity with a known mean, and importance sampling draws more often from the region that contributes most to the integral and reweights by the likelihood ratio.
 
-Quasi-Monte Carlo exploits evenness. Random points cluster and leave gaps; a low-discrepancy sequence places each new point in the largest remaining gap, so that every box in the unit cube receives close to its fair share of points. For integrands of bounded variation the error is bounded by the discrepancy, which falls almost like $1/N$.
+Quasi-Monte Carlo replaces randomness with evenness. Random points cluster and leave gaps; a low-discrepancy sequence places each new point in the largest remaining gap, so that every box in the unit cube receives close to its fair share of points. For integrands of bounded variation the error is bounded by the discrepancy, which falls almost like $1/N$.
 
 ## Environment {layer=B}
 
@@ -63,7 +63,7 @@ $$ \var\big(f - b^*(X - \mu_X)\big) = \sigma_f^2 - \frac{\cov(f, X)^2}{\var(X)} 
 > Substitute; the variance falls by the share of $f$'s variance explained by $X$.
 :::
 
-Importance sampling with a mean shift is the discrete analogue of Girsanov's theorem ([[0.1.4]]): it changes the drift of the simulated process and corrects with the density ratio. For deep out-of-the-money options, almost all plain Monte Carlo draws pay nothing, and shifting the draws towards the strike reduces the variance by orders of magnitude.
+Importance sampling with a mean shift is the discrete analogue of Girsanov's theorem ([[0.1.4]]): it changes the drift of the simulated process and corrects with the density ratio. For deep out-of-the-money options, almost all plain Monte Carlo draws pay nothing, and shifting the draws toward the strike reduces the variance by orders of magnitude.
 
 ### Quasi-Monte Carlo
 
@@ -80,7 +80,7 @@ Gauss–Hermite quadrature integrates polynomials of degree $2n - 1$ exactly wit
 :::
 
 :::confusion
-Quadrature applied to an option payoff does not converge smoothly as nodes are added: the kink at the strike falls between nodes in ways that change with $n$, and the error can rise before it falls. The remedy is to integrate the smooth part analytically or to split the integral at the kink, not to add nodes.
+Quadrature applied to an option payoff does not converge smoothly as nodes are added, because the kink at the strike falls between nodes in ways that change with $n$, and the error can rise before it falls. The remedy is to integrate the smooth part analytically or to split the integral at the kink rather than to add nodes.
 :::
 
 ## Computation {layer=B}
@@ -89,7 +89,7 @@ Quadrature applied to an option payoff does not converge smoothly as nodes are a
 The panel estimates $\E[\exp(\frac{s}{\sqrt d}\sum_{j=1}^dZ_j - \frac12s^2)] = 1$ by Monte Carlo and by a randomly shifted Halton sequence, and plots the root-mean-squared error across 16 replications against the number of points, on log scales. Monte Carlo follows the slope $-\tfrac12$ in every dimension, while with $d = 4$ the Halton error falls with a slope of about $-0.8$ and is about ten times smaller at 16,384 points. The advantage persists at $d = 12$ because this integrand, a product of smooth one-dimensional factors, has low effective dimension.
 :::
 
-The code shows the four methods at work on option prices: quadrature on a smooth and a kinked integrand, antithetic and control-variate Monte Carlo for a call, importance sampling for a deep out-of-the-money call, and scrambled Sobol points for an arithmetic Asian call with 16 averaging dates.
+The code applies the four methods to option prices: quadrature on a smooth and a kinked integrand, antithetic and control-variate Monte Carlo for a call, importance sampling for a deep out-of-the-money call, and scrambled Sobol points for an arithmetic Asian call with 16 averaging dates.
 
 ```python
 import numpy as np
@@ -139,23 +139,23 @@ The practical performance of these methods has been tested on real valuation pro
 **Data needed:** none for the numerical checks; for an application, prices of exchange-traded Asian or barrier options, or of mortgage-backed securities. **Tests:** price the securities by Monte Carlo with and without variance reduction and by randomized quasi-Monte Carlo, and report the number of points each method needs for a standard error of one basis point of the notional; compare model prices with market quotes.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | Q1 finite variance | The $1/\sqrt N$ rate and confidence intervals | Heavy-tailed payoffs give slow, erratic convergence | Glasserman (2004) |
 | Smooth integrand | Fast quadrature and quasi-Monte Carlo rates | Kinks and discontinuities slow both | Smoothing, conditional Monte Carlo |
 | Low dimension (quadrature) | Tensor products are affordable | $n^d$ nodes explode | Sparse grids, [[0.3.2]] |
-| Low effective dimension (QMC) | Near-$1/N$ rates in practice | Genuinely high-dimensional integrands revert to Monte Carlo rates | Brownian-bridge and principal-component constructions |
+| Low effective dimension (QMC) | Near-$1/N$ rates in practice | Integrands of high effective dimension revert to Monte Carlo rates | Brownian-bridge and principal-component constructions |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Multilevel Monte Carlo, sensitivities and conditional Monte Carlo"}
-**Multilevel Monte Carlo.** When simulating a path requires discretizing a stochastic differential equation, the cost of an accurate estimate is dominated by fine time steps; Giles (2008) combines many cheap coarse simulations with a few fine ones and reduces the cost of a given accuracy from $O(\varepsilon^{-3})$ to close to $O(\varepsilon^{-2})$.
+When simulating a path requires discretizing a stochastic differential equation, the cost of an accurate estimate is dominated by fine time steps; the multilevel Monte Carlo method of Giles (2008) combines many cheap coarse simulations with a few fine ones and reduces the cost of a given accuracy from $O(\varepsilon^{-3})$ to close to $O(\varepsilon^{-2})$.
 
-**Sensitivities.** Hedge ratios are derivatives of expectations; they can be computed by pathwise differentiation, by likelihood-ratio weights or, at scale, by adjoint algorithmic differentiation ([[0.3.5]]).
+Hedge ratios and other sensitivities are derivatives of expectations; they can be computed by pathwise differentiation, by likelihood-ratio weights or, at scale, by adjoint algorithmic differentiation ([[0.3.5]]).
 
-**Conditional Monte Carlo.** Integrating part of the randomness analytically, for example conditioning on the variance path in a stochastic volatility model and using the Black–Scholes formula for the rest, both smooths the integrand and lowers the variance ([[III.2.1]]).
+Conditional Monte Carlo integrates part of the randomness analytically, for example by conditioning on the variance path in a stochastic volatility model and using the Black–Scholes formula for the rest, which both smooths the integrand and lowers the variance ([[III.2.1]]).
 :::
 
 ## Exercises {layer=B}
@@ -184,6 +184,6 @@ The second moment under a shift $\mu$ is $\E_\mu[\one\{Y > c\}e^{-2\mu Y + \mu^2
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Gauss (1814) introduced Gaussian quadrature, and Stroud and Secrest (1966) tabulated multivariate rules. Metropolis and Ulam (1949) named the Monte Carlo method, Hammersley and Handscomb (1964) developed variance reduction, and Boyle (1977) brought simulation to option pricing. Halton (1960) and Sobol (1967) constructed low-discrepancy sequences, Koksma (1942) and Hlawka (1961) bounded their error, Niederreiter (1992) and Owen (1997) developed the modern theory, and Glasserman (2004) is the standard reference for finance.

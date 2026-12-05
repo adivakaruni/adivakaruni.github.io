@@ -1,10 +1,10 @@
 :::summary
-Machine learning methods predict stock returns from large sets of characteristics better than the linear regressions that dominated empirical asset pricing. Gu, Kelly and Xiu (2020) compared penalized regressions, dimension reduction, regression trees and neural networks on nearly 30,000 U.S. stocks with more than 900 predictors and found that trees and neural networks achieved the highest out-of-sample accuracy, with a monthly $R^2$ of about 0.4 percent for individual stocks and a value-weighted long-short Sharpe ratio of 1.35. The gains come from two sources that we derive: regularization, which prevents many weak predictors from overwhelming the signal with estimation noise, and flexibility, which captures interactions and nonlinearities that linear models cannot see. In our simulation, ordinary least squares with 200 weak predictors attains an out-of-sample $R^2$ of 0.08 percent and optimally shrunk ridge regression 0.22 percent, as the theory predicts, and boosted trees capture part of a nonlinear signal that a linear model misses entirely.
+Machine learning methods predict stock returns from large sets of characteristics better than the linear regressions that dominated empirical asset pricing. Gu, Kelly and Xiu (2020) compared penalized regressions, dimension reduction, regression trees and neural networks on nearly 30,000 US stocks with more than 900 predictors and found that trees and neural networks achieved the highest out-of-sample accuracy, with a monthly $R^2$ of about 0.4 percent for individual stocks and a value-weighted long-short Sharpe ratio of 1.35. The gains come from two sources: regularization, which prevents many weak predictors from overwhelming the signal with estimation noise, and flexibility, which captures interactions and nonlinearities that linear models cannot see. With 200 simulated weak predictors, ordinary least squares attains an out-of-sample $R^2$ of 0.08 percent and optimally shrunk ridge regression 0.22 percent, as the theory predicts, and boosted trees capture part of a nonlinear signal that a linear model misses entirely.
 :::
 
 ## Motivation {layer=A}
 
-Traditional cross-sectional asset pricing works with a handful of characteristics in portfolio sorts or Fama–MacBeth regressions ([[V.2.2]]), but the number of documented predictors has grown to several hundred ([[V.3.5]]). Two problems follow. With many predictors and modest samples, ordinary least squares overfits, and its out-of-sample forecasts are worse than its in-sample fit suggests ([[V.4.2]]). And economic theory gives little guidance on functional form, so the true relation between characteristics and expected returns may involve interactions, thresholds and nonlinearities. Machine learning addresses both with regularization and flexible function classes, chosen by out-of-sample validation rather than by in-sample fit ([[0.4.6]]). The question is not merely statistical: better measurement of expected returns sharpens tests of asset pricing theories and is the input to optimal portfolios.
+Traditional cross-sectional asset pricing works with a handful of characteristics in portfolio sorts or Fama–MacBeth regressions ([[V.2.2]]), but the number of documented predictors has grown to several hundred ([[V.3.5]]). Two problems follow. With many predictors and modest samples, ordinary least squares overfits, and its out-of-sample forecasts are worse than its in-sample fit suggests ([[V.4.2]]). Economic theory, moreover, gives little guidance on functional form, so the true relation between characteristics and expected returns may involve interactions, thresholds and nonlinearities. Machine learning addresses both with regularization and flexible function classes, chosen by out-of-sample validation rather than by in-sample fit ([[0.4.6]]). The question is also economic, since better measurement of expected returns improves tests of asset pricing theories and is the input to optimal portfolios.
 
 ## Mechanism {layer=A}
 
@@ -48,7 +48,7 @@ $$ \E\|c^*\hat b - b\|^2 = (1 - c^*)\|b\|^2 \;\Rightarrow\; R^2_{OS}(c^*) = R^2 
 > Substitute $c^*$ into @eq:mse and divide by the return variance $\|b\|^2 + \sigma_\varepsilon^2$.
 :::
 
-### What linear models cannot see
+### Nonlinearities missed by linear models
 
 :::proposition{#prop:nonlin title="invisible nonlinearities"}
 Under M2, if $g(z) = \beta'z + \kappa\,z_jz_k + \delta\big(|z_l| - \E|z_l|\big)$ with $j \ne k$, the population least squares projection of $g$ on $z$ has coefficients $\beta$, so the best linear forecast attains only $R^2_{lin} = \beta'\var(z)\beta/\var(r)$ and misses the variance $\kappa^2\var(z_jz_k) + \delta^2\var(|z_l|)$ entirely.
@@ -74,7 +74,7 @@ A monthly $R^2$ of a fraction of a percent for individual stocks is not small in
 ## Computation {layer=B}
 
 :::widget{type="ridge-r2"}
-The panel plots the expected out-of-sample $R^2$ of least squares and of optimally shrunk ridge regression against the number of predictors, from @eq:ridge, for a given number of observations and total population $R^2$. Least squares deteriorates linearly with the number of predictors and turns negative; ridge declines gracefully.
+The panel plots the expected out-of-sample $R^2$ of least squares and of optimally shrunk ridge regression against the number of predictors, from @eq:ridge, for a given number of observations and total population $R^2$. The out-of-sample fit of least squares deteriorates linearly with the number of predictors and turns negative, whereas that of ridge declines gradually.
 :::
 
 The code reports for Part A the average out-of-sample $R^2$ of least squares, of ridge with the optimal penalty and of ridge with the penalty chosen on the validation sample, followed by the two theoretical values; and for Part B the out-of-sample $R^2$ of the true expected return, of a linear regression and of gradient-boosted trees.
@@ -114,7 +114,7 @@ for rep in range(3):
 print('nonlinear', [round(float(v), 4) for v in np.mean(out, 0)])   # nonlinear [0.0055, 0.0027, 0.0034]
 ```
 
-With 200 predictors and 60,000 observations, least squares retains only 0.08 percent of a 0.4 percent signal, close to the predicted 0.07 percent, because its estimation error costs 0.33 percentage points of $R^2$. Optimally shrunk ridge regression attains 0.22 percent, exactly the prediction of @eq:ridge, and ridge with a penalty chosen on the validation sample does as well. In Part B, the true expected return explains 0.55 percent of return variance, of which the linear model captures 0.27 percent, essentially all of the linear component, while boosted trees capture 0.34 percent; the trees recover part of the interaction and the nonlinearity but leave a large gap, which illustrates how data-hungry flexible methods are when signals are weak.
+With 200 predictors and 60,000 observations, least squares retains only 0.08 percent of a 0.4 percent signal, close to the predicted 0.07 percent, because its estimation error costs 0.33 percentage points of $R^2$. Optimally shrunk ridge regression attains 0.22 percent, matching the prediction of @eq:ridge, and ridge with a penalty chosen on the validation sample does as well. In Part B, the true expected return explains 0.55 percent of return variance, of which the linear model captures 0.27 percent, essentially all of the linear component, while boosted trees capture 0.34 percent; the trees recover part of the interaction and the nonlinearity but leave a large gap, because flexible methods need a great deal of data when signals are weak.
 
 ## Evidence {layer=B}
 
@@ -124,24 +124,24 @@ Gu, Kelly and Xiu (2020) used 94 characteristics, their interactions with eight 
 **Data needed:** a monthly panel of stock returns and characteristics (for example the Jensen–Kelly–Pedersen or Chen–Zimmermann data) with macroeconomic predictors. **Tests:** split the sample into training, validation and test periods with rolling re-estimation; compare least squares, ridge, lasso, elastic net, principal components regression, partial least squares, gradient-boosted trees and neural network ensembles by out-of-sample $R^2$ relative to a zero forecast; form value-weighted decile spreads and report Sharpe ratios net of trading costs; compute variable importance and compare it across methods and subsamples.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
-| Orthonormal predictors | Closed-form shrinkage @eq:ridge | Correlated predictors favour principal components or partial least squares | [[0.4.6]] |
-| Dense, weak signals | Ridge is the right penalty | Sparse signals favour the lasso | Freyberger, Neuhierl and Weber (2020) |
+| Orthonormal predictors | Closed-form shrinkage @eq:ridge | Correlated predictors favor principal components or partial least squares | [[0.4.6]] |
+| Dense, weak signals | Ridge is the right penalty | Sparse signals favor the lasso | Freyberger, Neuhierl and Weber (2020) |
 | Stationary relation | Validation on past data | Structural change erodes trained models | [[V.3.5]] |
 | Statistical loss | $R^2$ as the criterion | Investors care about portfolio performance and costs | [[V.5.5]] |
 | Prediction, not pricing | Flexible functional form | No restriction from no-arbitrage | [[V.5.4]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="From prediction to pricing, complexity and interpretability"}
-**From prediction to pricing.** Return prediction estimates expected returns but not the stochastic discount factor; methods that impose that characteristics drive betas ([[V.5.2]]), shrink the discount factor directly ([[V.5.3]]) or estimate it with adversarial neural networks ([[V.5.4]]) connect machine learning to asset pricing theory.
+Return prediction estimates expected returns but not the stochastic discount factor; methods that impose that characteristics drive betas ([[V.5.2]]), shrink the discount factor directly ([[V.5.3]]) or estimate it with adversarial neural networks ([[V.5.4]]) connect machine learning to asset pricing theory.
 
-**The virtue of complexity.** Kelly, Malamud and Zhou (2024) show that, in the presence of misspecification, models with more parameters than observations can forecast better when properly regularized, which reverses the usual intuition that parsimony is a virtue ([[V.5.5]]).
+Kelly, Malamud and Zhou (2024) show that, in the presence of misspecification, models with more parameters than observations can forecast better when properly regularized, which reverses the usual intuition that parsimony is a virtue ([[V.5.5]]).
 
-**Interpretability.** Variable-importance measures, partial dependence plots and Shapley values describe what a trained model has learned, and text-based and alternative data broaden the set of inputs ([[V.5.6]]).
+Variable-importance measures, partial dependence plots and Shapley values describe what a trained model has learned, and text-based and alternative data broaden the set of inputs ([[V.5.6]]).
 :::
 
 ## Exercises {layer=B}
@@ -162,7 +162,7 @@ $p/n = 0.00333$, so $c^* = 0.004/(0.004 + 0.996\times0.00333) = 0.546$, the pena
 :::
 ::::
 
-::::exercise{level=3 title="Why not just add interaction terms?"}
+::::exercise{level=3 title="Interaction terms versus regression trees"}
 Explain why adding all pairwise interactions of 94 characteristics to a linear regression is a poor substitute for a regression tree, and what regularization would be needed.
 
 :::solution
@@ -170,6 +170,6 @@ All pairwise interactions of 94 characteristics add 4,371 regressors, which mult
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Hoerl and Kennard (1970) introduced ridge regression and Tibshirani (1996) the lasso, and Breiman (2001) and Friedman (2001) random forests and gradient boosting. In finance, Rapach, Strauss and Zhou (2010) and Kelly and Pruitt (2013) used combination and partial least squares for aggregate prediction, Freyberger, Neuhierl and Weber (2020) nonparametric selection, and Gu, Kelly and Xiu (2020) a systematic comparison of machine-learning methods for the cross-section.

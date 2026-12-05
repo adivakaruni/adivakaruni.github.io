@@ -1,16 +1,16 @@
 :::summary
-Grid-based methods need a number of points that grows exponentially with the number of state variables, so models with many assets, sectors, countries or agent types cannot be solved that way. Neural-network methods represent the unknown policy or value function by a network and choose its parameters to make the model's equilibrium conditions hold on average over states drawn from where the economy actually goes, using stochastic gradient descent. Two facts make this work. Networks can approximate wide classes of functions with a number of parameters that does not explode with the dimension, and an expected squared Euler residual can be estimated without bias by multiplying the residuals computed from two independent shock draws, the all-in-one operator of Maliar, Maliar and Winant (2021). The approach trades the guarantees of grids for scale: there is no contraction guaranteeing convergence, and accuracy must be checked with Euler errors on states the network did not train on.
+Grid-based methods need a number of points that grows exponentially with the number of state variables, so models with many assets, sectors, countries or agent types cannot be solved that way. Neural-network methods represent the unknown policy or value function by a network and choose its parameters to make the model's equilibrium conditions hold on average over states drawn from where the economy actually goes, using stochastic gradient descent. Two results make the approach feasible. Networks can approximate wide classes of functions with a number of parameters that does not explode with the dimension, and an expected squared Euler residual can be estimated without bias by multiplying the residuals computed from two independent shock draws, the all-in-one operator of Maliar, Maliar and Winant (2021). The approach gives up the guarantees of grid methods in exchange for scale, since no contraction guarantees convergence and accuracy must be checked with Euler errors on states the network did not train on.
 :::
 
 ## Motivation {layer=A}
 
-Many questions in finance need models with large state spaces: portfolio choice with many assets and predictors ([[I.4.4]]), heterogeneous-agent economies whose aggregate state includes a distribution ([[0.2.5]]), overlapping-generations models with many cohorts, and multi-country models of capital flows. Bellman (1957) named the obstacle the curse of dimensionality. Sparse grids postpone it ([[0.3.2]]); neural networks, trained by the automatic differentiation of [[0.3.5]], aim to sidestep it. Han, Jentzen and E (2018) solved 100-dimensional pricing equations with deep networks, Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022) built general methods for dynamic economic models, and Fernández-Villaverde, Hurtado and Nuño (2023) used networks to solve a heterogeneous-agent model with financial frictions in which the distribution of wealth matters for prices.
+Many questions in finance need models with large state spaces: portfolio choice with many assets and predictors ([[I.4.4]]), heterogeneous-agent economies whose aggregate state includes a distribution ([[0.2.5]]), overlapping-generations models with many cohorts, and multi-country models of capital flows. Bellman (1957) named the obstacle the curse of dimensionality. Sparse grids postpone it ([[0.3.2]]); neural networks, trained by the automatic differentiation of [[0.3.5]], aim to sidestep it. Han, Jentzen and E (2018) solved 100-dimensional pricing equations with deep networks, Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022) built general methods for dynamic economic models, and Fernández-Villaverde, Hurtado and Nuño (2023) used networks to solve a heterogeneous-agent model with financial frictions in which the distribution of wealth affects prices.
 
 ## Mechanism {layer=A}
 
 A neural network is a flexible function built from layers of simple nonlinear units, and its parameters can be adjusted by gradient descent to make it fit any target that can be evaluated. In an economic model there is no target to fit directly, because the policy is unknown, but the equilibrium conditions provide one indirectly: a correct policy makes every Euler equation hold. Training therefore draws a batch of states, computes the Euler residuals implied by the current network, and moves the parameters to reduce their squared size.
 
-Two difficulties arise and each has a fix. The Euler equation involves an expectation over next period's shocks, and squaring a Monte Carlo estimate of an expectation gives a biased estimate of the squared expectation. Multiplying two residuals computed from independent shock draws removes the bias, because the product of two independent estimates has the square of their common mean as its expectation. And the network should be accurate where the economy spends time, not on an arbitrary box, so states are drawn from simulations of the model itself, which concentrates effort on the ergodic set and keeps the cost independent of the dimension of the state.
+Training raises two difficulties. The Euler equation involves an expectation over next period's shocks, and squaring a Monte Carlo estimate of an expectation gives a biased estimate of the squared expectation; multiplying two residuals computed from independent shock draws removes the bias, because the product of two independent estimates has the square of their common mean as its expectation. The network should also be accurate where the economy spends time rather than on an arbitrary box, so states are drawn from simulations of the model itself, which concentrates effort on the ergodic set and keeps the cost independent of the dimension of the state.
 
 ## Environment {layer=B}
 
@@ -28,7 +28,7 @@ For two independent shock draws $\varepsilon_1, \varepsilon_2$, the all-in-one l
 
 ## Derivations and results {layer=B}
 
-### What networks can represent
+### Approximation by neural networks
 
 :::proposition{#prop:ua title="universal approximation"}
 For any continuous $f$ on a compact set $\mathcal K \subset \mathbb R^d$ and any $\delta > 0$, there is a network with one hidden layer of sigmoidal or ReLU units whose output is within $\delta$ of $f$ uniformly on $\mathcal K$ (Cybenko 1989; Hornik 1991).
@@ -42,7 +42,7 @@ $$ \int_{\|x\|\le r}\big(f(x) - f_n(x)\big)^2\,\mu(dx) \le \frac{(2rC_f)^2}{n} $
 for any probability measure $\mu$ on the ball (Barron 1993). The rate $1/n$ does not depend on $d$.
 :::
 
-The contrast with grids is the point: a tensor-product grid with $m$ points per dimension needs $m^d$ points to reach accuracy that depends on $m$ alone, while @eq:barron reaches accuracy $O(1/\sqrt n)$ in $L^2$ with $n$ units, at the cost of $n(d + 2)$ parameters. Whether $C_f$ itself grows with $d$ depends on the problem; smooth functions of a few linear combinations of the states, such as functions of aggregate wealth, have modest Barron norms.
+The contrast with grids is central. A tensor-product grid with $m$ points per dimension needs $m^d$ points to reach accuracy that depends on $m$ alone, whereas @eq:barron reaches accuracy $O(1/\sqrt n)$ in $L^2$ with $n$ units, at the cost of $n(d + 2)$ parameters. Whether $C_f$ itself grows with $d$ depends on the problem; smooth functions of a few linear combinations of the states, such as functions of aggregate wealth, have modest Barron norms.
 
 ### Unbiased training
 
@@ -52,7 +52,7 @@ $$ \E\big[R(s, \sigma, \varepsilon_1)R(s, \sigma, \varepsilon_2)\big] = \Big(\E_
 whereas $\E[R(s, \sigma, \varepsilon_1)^2]$ exceeds the right-hand side by $\var_{\varepsilon'}(R(s, \sigma, \varepsilon'))$. Hence $\mathcal L(\theta) = \E_\mu\big[(\E_{\varepsilon'}R)^2\big] \ge 0$, with equality if and only if the equilibrium conditions hold $\mu$-almost everywhere, and the mini-batch gradient of the product is an unbiased estimate of $\nabla\mathcal L$.
 :::
 
-:::derivation{title="Why squaring a single draw is biased"}
+:::derivation{title="Bias of the squared single-draw residual"}
 $$ \E[R_1R_2] = \E[R_1]\,\E[R_2] = \big(\E_{\varepsilon'}R\big)^2 $$
 > Given $s$, $R_1$ and $R_2$ are independent and identically distributed, so the expectation of the product factors.
 $$ \E[R_1^2] = \big(\E_{\varepsilon'}R\big)^2 + \var_{\varepsilon'}(R) $$
@@ -69,14 +69,14 @@ $$ \nabla_\theta\E_\mu[R_1R_2] = \E_\mu\big[(\nabla_\theta R_1)R_2 + R_1\nabla_\
 Stochastic gradient descent on $\mathcal L$ converges, under standard step-size conditions, to a stationary point of the loss, not necessarily to its global minimum, and the loss controls accuracy only on the support of $\mu$. Accuracy must therefore be verified out of sample, by Euler errors at states drawn independently of training, including states in the tails of the ergodic distribution.
 :::
 
-There is no analogue of the contraction property of [[0.2.2]] that guarantees convergence from any starting point, and a network that fits the ergodic set well can be wrong far from it. In applications where tail states matter, such as crises or default, the sampling distribution must be enriched with those states.
+There is no analogue of the contraction property of [[0.2.2]] that guarantees convergence from any starting point, and a network that fits the ergodic set well can be wrong far from it. In applications where tail states are important, such as crises or default, the sampling distribution must be enriched with those states.
 
 :::keyresult
 Networks approximate functions with finite Barron norm at a rate that does not depend on the dimension, and the all-in-one product of residuals from two independent shock draws is an unbiased estimate of the squared expected Euler residual. Training by stochastic gradient descent on states drawn from the ergodic set solves models whose state spaces are far too large for grids, but convergence is not guaranteed and accuracy must be checked out of sample.
 :::
 
 :::confusion
-A small training loss is not an Euler-error check. The loss averages squared residuals over training states, many of which lie in the dense centre of the distribution; Euler errors should be reported as maxima and quantiles over fresh test states, in the same base-ten units used for grid methods in [[0.3.1]], so that methods can be compared.
+A small training loss does not replace an Euler-error check. The loss averages squared residuals over training states, many of which lie in the dense center of the distribution; Euler errors should be reported as maxima and quantiles over fresh test states, in the same base-ten units used for grid methods in [[0.3.1]], so that methods can be compared.
 :::
 
 ## Computation {layer=B}
@@ -137,7 +137,7 @@ nparams = sum(W.size + b.size for W, b in ps)
 print(nparams, round(float(alpha * beta), 4), round(float(jnp.abs(sh - alpha * beta).max()), 4), round(float(jnp.log10(jnp.abs(ER)).mean()), 2))   # 1573 0.3456 0.0009 -3.32
 ```
 
-After 5,000 training steps of a few milliseconds each, the network's savings shares are within about 0.001 of the exact value of 0.3456 at every test state, and the average Euler error is about $10^{-3.3}$, comparable with low-order perturbation near the steady state and well short of the $10^{-6}$ of the endogenous grid method in one dimension ([[0.3.1]]). That gap is typical: networks buy scale, not precision.
+After 5,000 training steps of a few milliseconds each, the network's savings shares are within about 0.001 of the exact value of 0.3456 at every test state, and the average Euler error is about $10^{-3.3}$, comparable with low-order perturbation near the steady state and well short of the $10^{-6}$ of the endogenous grid method in one dimension ([[0.3.1]]), a gap typical of network methods, which gain scale at the cost of precision.
 
 ## Evidence {layer=B}
 
@@ -147,23 +147,23 @@ Published applications report both the reach and the limits of the methods. Han,
 **Data needed:** none for the numerical checks. **Tests:** solve the multi-economy model above for $N = 1, 5, 20, 50$ and report training time, parameters and the distribution of out-of-sample Euler errors; then solve a single-economy model with power utility and partial depreciation by the network and by the endogenous grid method ([[0.3.1]]) and compare policies and Euler errors on the same test states.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | M1 smooth residuals | Gradients for training | Occasionally binding constraints need Fischer–Burmeister or penalty terms | Maliar, Maliar and Winant (2021) |
 | M2 smooth network | Automatic differentiation and SGD | Kinks are approximated, not represented exactly | ReLU networks, [[0.3.5]] |
 | M3 ergodic sampling | Effort concentrated where the economy goes | Tail states are fitted poorly | Enriched or adversarial sampling |
 | Global optimum reached | Correct policy | SGD can stop at stationary points | Multiple starts, out-of-sample checks |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Deep BSDE methods, symmetry and physics-informed networks"}
-**Backward stochastic differential equations.** Han, Jentzen and E (2018) reformulate a semilinear pricing equation as a backward stochastic differential equation, parameterize the gradient of the solution along simulated paths by networks, and train them so that the terminal condition holds, which solves equations in hundreds of dimensions.
+Han, Jentzen and E (2018) reformulate a semilinear pricing equation as a backward stochastic differential equation, parameterize the gradient of the solution along simulated paths by networks, and train them so that the terminal condition holds, which solves equations in hundreds of dimensions.
 
-**Symmetry.** When agents are exchangeable, the policy of one agent depends on the others only through symmetric functions of their states; architectures that impose this permutation invariance, such as deep sets, need far fewer parameters and samples (Kahou et al. 2021).
+When agents are exchangeable, the policy of one agent depends on the others only through symmetric functions of their states; architectures that impose this permutation invariance, such as deep sets, need far fewer parameters and samples (Kahou et al. 2021).
 
-**Physics-informed networks.** For continuous-time models, networks can be trained to make the HJB and Kolmogorov forward equations of [[0.2.5]] hold at sampled points, with the residuals of both equations in the loss; Duarte (2018) applies this idea to continuous-time asset pricing.
+For continuous-time models, physics-informed networks can be trained to make the HJB and Kolmogorov forward equations of [[0.2.5]] hold at sampled points, with the residuals of both equations in the loss; Duarte (2018) applies this idea to continuous-time asset pricing.
 :::
 
 ## Exercises {layer=B}
@@ -177,7 +177,7 @@ The grid needs $10^{13}$ points. The network has $13\times64 + 64 + 64\times64 +
 ::::
 
 ::::exercise{level=2 title="The bias of a single draw"}
-Suppose the residual at a state is $R = a + b\varepsilon$ with $\varepsilon$ standard normal. Compare $\E[R^2]$ with $\E[R_1R_2]$, and explain which policy minimizing $\E[R^2]$ would favour.
+Suppose the residual at a state is $R = a + b\varepsilon$ with $\varepsilon$ standard normal. Compare $\E[R^2]$ with $\E[R_1R_2]$, and explain which policy minimizing $\E[R^2]$ would favor.
 
 :::solution
 $\E[R^2] = a^2 + b^2$ and $\E[R_1R_2] = a^2$. Minimizing $\E[R^2]$ trades a nonzero mean residual $a$, a violated Euler equation, against a smaller sensitivity $b$ to the shock, so it can prefer a policy that is wrong on average but smooth across shocks.
@@ -192,6 +192,6 @@ The Fourier transform of $g(\bar x)$ is concentrated on the single direction $(1
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Cybenko (1989) and Hornik (1991) proved universal approximation, Barron (1993) gave dimension-free rates, and Robbins and Monro (1951) and Kingma and Ba (2015) supplied the stochastic gradient methods used to train networks. Duffy and McNelis (2001) used networks in economics early on, Han, Jentzen and E (2018) solved high-dimensional pricing equations with them, and Maliar, Maliar and Winant (2021), Azinovic, Gaegauf and Scheidegger (2022) and Fernández-Villaverde, Hurtado and Nuño (2023) turned them into general methods for dynamic models.

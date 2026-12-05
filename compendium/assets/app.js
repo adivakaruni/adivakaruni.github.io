@@ -102,7 +102,7 @@
 
   /* ---------- markdown + math renderer ---------- */
   const THM = { proposition: 'Proposition', lemma: 'Lemma', corollary: 'Corollary', definition: 'Definition' };
-  const BOX = { keyresult: ['key', 'Key result'], confusion: ['confusion', 'Common confusion'], practice: ['practice', 'In practice'], datanote: ['datanote', 'Data note'] };
+  const BOX = { keyresult: ['key', 'Key result'], confusion: ['confusion', 'Common mistake'], practice: ['practice', 'In practice'], datanote: ['datanote', 'Data note'] };
 
   function parseAttrs(s) {
     const a = {};
@@ -244,7 +244,7 @@
         if (n.name === 'derivation') return derivation(n);
         if (BOX[n.name]) return `<div class="box ${BOX[n.name][0]}"><div class="bt">${esc(a.title || BOX[n.name][1])}</div>${inner()}</div>`;
         if (n.name === 'widget') return `<figure class="widget" data-type="${esc(a.type)}"><div class="w-mount"></div>${n.children && n.children.length ? `<figcaption class="w-note">${inner()}</figcaption>` : ''}</figure>`;
-        if (n.name === 'validation') return `<div class="validation"><div class="bt">${esc(a.title || 'Empirical validation: planned')}</div>${inner()}</div>`;
+        if (n.name === 'validation') return `<div class="validation"><div class="bt">${esc(a.title || 'Replication: data and tests')}</div>${inner()}</div>`;
         if (n.name === 'details') return `<details class="more"><summary>${md(a.title || 'More', true)}</summary><div class="mb">${inner()}</div></details>`;
         if (n.name === 'exercise') {
           const lv = Math.max(1, Math.min(3, +a.level || 1));
@@ -267,7 +267,7 @@
 
   function crumbs(e) {
     const v = model.vols.find(x => x.id === e.vol), c = model.chaps[e.chap];
-    return `<div class="crumbs"><a href="#home">Map</a> › <a href="#vol-${esc(v.id)}">Volume ${esc(v.id)}: ${esc(v.title)}</a> › ${esc(c.id)} ${esc(c.title)}</div>`;
+    return `<div class="crumbs"><a href="#home">Contents</a> › <a href="#vol-${esc(v.id)}">Volume ${esc(v.id)}: ${esc(v.title)}</a> › ${esc(c.id)} ${esc(c.title)}</div>`;
   }
   function pager(id) {
     const i = model.order.indexOf(id);
@@ -339,10 +339,10 @@
       ${pager(id)}
       </div>`;
     setPage(head, id);
-    finishArticle();
+    finishArticle(e);
   }
 
-  function finishArticle() {
+  function finishArticle(e) {
     const art = document.getElementById('article');
     // group each h2 and what follows into a section that carries its layer
     const kids = [...art.childNodes];
@@ -367,8 +367,12 @@
     toc.addEventListener('click', ev => { const b = ev.target.closest('[data-goto]'); if (b) goTo(b.dataset.goto); });
     // tables scroll inside their own box on phones
     art.querySelectorAll('table').forEach(t => { if (!t.parentElement.classList.contains('tablewrap')) { const w = document.createElement('div'); w.className = 'tablewrap'; t.replaceWith(w); w.appendChild(t); } });
+    // the entry's Python becomes a runnable notebook; other code keeps a copy button
+    if (window.CompNotebook && typeof Worker === 'function') art.querySelectorAll('pre > code.language-python').forEach(c => {
+      try { CompNotebook.mount(c.parentElement, { id: e.id, slug: slug(e.id), title: e.title, question: e.meta.question }); } catch (err) { console.error(err); }
+    });
     // copy buttons on code
-    art.querySelectorAll('pre').forEach(pre => {
+    art.querySelectorAll('pre:not(.nb-hl):not(.nb-stream):not(.nb-err)').forEach(pre => {
       const b = document.createElement('button'); b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
       b.addEventListener('click', async () => {
         const txt = pre.querySelector('code')?.innerText ?? pre.innerText;
@@ -409,7 +413,7 @@
     const ch = model.chaps[e.chap];
     const refs = e.refs.length
       ? `<ul class="papers">${e.refs.map(r => `<li><span class="role">Key reference</span><span class="cite">${esc(r)}</span><span class="pn"><a href="${scholar(r + ' ' + e.title)}" target="_blank" rel="noopener">Find it</a></span></li>`).join('')}</ul>`
-      : '<p>The key references will be chosen when the entry is written.</p>';
+      : '<p>No references have been chosen yet.</p>';
     setPage(`
       <div class="page">
       ${crumbs(e)}
@@ -419,7 +423,7 @@
         <div class="meta"><span><b>Chapter</b> ${esc(ch.id)} ${esc(ch.title)}</span></div>
       </header>
       <article class="article">
-        <p>This entry is planned. When written it will follow the standard template: the question and its answer, the economic mechanism, the environment with labelled assumptions, every result derived step by step, computation, testable implications with an empirical validation slot, the assumption ledger, extensions, exercises and annotated key papers. Developed entries such as ${entryLink('II.2.2')} and ${entryLink('VII.3.5')} show the standard.</p>
+        <p>This entry has not been written yet. Its key references are listed below.</p>
         <h2>Key references</h2>${refs}
         <h2>Same chapter</h2><ul class="conn" style="display:block;list-style:none;padding:0">${linkList(ch.entries.filter(x => x !== e.id))}</ul>
       </article>
@@ -435,7 +439,7 @@
     const d = v.chapters.reduce((s, c) => s + c.entries.filter(id => model.entries[id].dev).length, 0);
     setPage(`
       <div class="page">
-      <div class="crumbs"><a href="#home">Map</a> › Volume ${esc(v.id)}</div>
+      <div class="crumbs"><a href="#home">Contents</a> › Volume ${esc(v.id)}</div>
       <header class="ehead"><div class="eid">Volume ${esc(v.id)}</div><h1 class="title">${esc(v.title)}</h1><p class="question">${esc(v.question)}</p>
       <div class="meta"><span><b>${v.chapters.length}</b> chapters</span><span><b>${n}</b> entries</span>${d < n ? `<span><b>${d}</b> developed</span>` : ''}</div></header>
       ${v.chapters.map(c => `
@@ -481,20 +485,20 @@
     setPage(`
       <div class="page">
       <div class="hero">
-        <h1>Financial economics, derived step by step</h1>
-        <p class="lede">A reference for PhD students and researchers in which every theory runs from its economic question through a formal model, complete derivations with the reason for each step, interactive figures and the evidence, in one notation and with the key papers for each idea.</p>
+        <h1>Financial economics</h1>
+        <p class="lede">The main models of asset pricing, corporate finance, banking and international finance, written for PhD students and researchers. Each entry starts from an economic question, sets out the model that answers it, proves its results and reviews the evidence and the papers behind it. The notation is the same throughout.</p>
         <div class="stats"><span><b>${model.vols.length}</b>volumes</span><span><b>${chapters}</b>chapters</span><span><b>${total}</b>entries</span>${devStat}</div>
       </div>
       <nav class="contents" aria-label="Contents">${map}</nav>
       <div class="cols">
         <section>
-          <h2 class="sec-h">Start here: one chain of results</h2>
-          <p style="margin-top:0">These entries form a single argument, from state prices and the discount factor through the Lucas tree and the consumption CAPM to the equity premium puzzle. For corporate finance, start with <a href="#VII-3-5">pledgeable income</a>.</p>
+          <h2 class="sec-h">Where to start</h2>
+          <p style="margin-top:0">In asset pricing, the entries below build on one another, from state prices and the stochastic discount factor through the Lucas tree and the consumption CAPM to the equity premium puzzle. In corporate finance, a good first entry is <a href="#VII-3-5">pledgeable income</a>.</p>
           <ol class="chain">${chain}</ol>
         </section>
         <section>
-          <h2 class="sec-h">How an entry is built</h2>
-          <p style="margin-top:0">Each entry answers one question at two depths. The overview states the result, the motivating facts and the mechanism; the full entry adds labelled assumptions, numbered propositions with complete proofs, derivations in which every step carries its justification, code, testable implications, an assumption ledger, extensions and exercises.</p>
+          <h2 class="sec-h">How entries are organized</h2>
+          <p style="margin-top:0">An entry can be read at two depths. The overview gives the result, the facts that motivate the question and the economic mechanism. The full entry adds the model's assumptions, propositions with proofs, annotated derivations, a Python notebook that runs in the browser, testable implications, extensions and exercises.</p>
           <h3 style="font:600 17px var(--sans);margin:18px 0 6px">Reading tracks</h3>
           <div class="tablewrap"><table class="tracks article-like">
             <thead><tr><th>Track</th><th>Path</th></tr></thead>
@@ -504,7 +508,7 @@
               <tr><td>Macro-finance</td><td>I.2, II.2, IV, VIII.3–VIII.5, IX</td></tr>
               <tr><td>Empirical methods</td><td>0.4, V, and the evidence section of every entry</td></tr>
             </tbody></table></div>
-          <p style="font:400 14px/1.5 var(--sans);color:var(--ink2)">Conventions, notation and the meaning of each part of an entry are on <a href="#how-to-read">How to read</a>.</p>
+          <p style="font:400 14px/1.5 var(--sans);color:var(--ink2)">Notation and conventions are explained under <a href="#how-to-read">How to read</a>.</p>
         </section>
       </div>
       </div>`, null);
@@ -529,24 +533,22 @@
     ];
     setPage(`
       <div class="page"><div class="prose article">
-        <div class="crumbs"><a href="#home">Map</a> › How to read</div>
+        <div class="crumbs"><a href="#home">Contents</a> › How to read</div>
         <h1 class="title">How to read the compendium</h1>
-        <p>Every entry answers one economic question. The overview, which a reader can select with the <i>Overview only</i> switch at the top of each entry, contains the question and its answer, the motivating facts and the mechanism in words. The full entry adds the formal environment, the equilibrium concept, every result with its proof, computation, the empirical content, an assumption ledger, extensions, exercises and the key papers.</p>
+        <p>Each entry is organized around one economic question. A switch at the top of the entry chooses between two depths. The overview states the answer, the facts behind the question and the mechanism in words, while the full entry adds the model, the equilibrium concept, the results with their proofs, a notebook, the evidence, the role of each assumption, extensions, exercises and the key papers.</p>
         <h2>Derivations</h2>
-        <p>Derivations are set as numbered steps. Each step shows one equation and, beside it on wide screens or beneath it on narrow ones, the reason the step holds: the definition, assumption, theorem or earlier equation it uses. Nothing is left as "it can be shown". Equations that later text refers to carry a number on the right; hovering over a reference such as (3) shows the equation, and clicking it scrolls to it.</p>
+        <p>Derivations are set as numbered steps. Each step carries a note, beside the equation on wide screens and below it on narrow ones, that names the definition, assumption or earlier result it uses. Equations referred to later carry a number on the right; hovering over a reference such as (3) shows the equation, and clicking it scrolls to it.</p>
         <h2>Propositions and proofs</h2>
-        <p>Results appear as numbered definitions, propositions, lemmas and corollaries in shaded panels. Most proofs open with a short proof idea that names the key step, followed by the complete argument, which ends with a square.</p>
-        <h2>Figures and code</h2>
-        <p>Interactive figures recompute the model in the browser as the sliders move, so a comparative static can be seen rather than read. Code blocks are short, self-contained Python that reproduces the numbers quoted in the text; every number quoted in a developed entry was checked by running that code.</p>
-        <h2>Evidence and validation</h2>
-        <p>Each developed entry states the model's testable implications and summarizes what the literature has found. A dashed panel marks the empirical validation that will be added from replication data, and lists the data each validation needs.</p>
+        <p>Definitions, propositions, lemmas and corollaries are numbered and set in shaded panels. Most proofs begin with a short sketch of the argument, and every proof ends with a square.</p>
+        <h2>Figures and notebooks</h2>
+        <p>The figures recompute the model as their sliders move. The Python code of each entry is a notebook that runs in the browser, so its cells can be edited and run again. The comment after each print statement shows the output the code produces as written, and these outputs are the source of the numbers quoted in the text. Python starts on the first run, which downloads about 10 MB, and numpy, scipy and scikit-learn are available. On the public site a notebook can also be downloaded or opened in Colab.</p>
+        <h2>Evidence</h2>
+        <p>Each entry states the model's testable implications and summarizes what the empirical literature has found. A dashed panel lists the data and the tests needed to replicate the main evidence; the replications themselves have not yet been added.</p>
         <h2>Notation</h2>
-        <p>One notation holds across all entries. The core symbols are below; entries may add local symbols but never redefine these.</p>
+        <p>All entries use the notation below. Individual entries add symbols of their own where needed but do not redefine these.</p>
         <div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Meaning</th></tr></thead><tbody>
           ${reg.map(([s, d]) => `<tr><td>${tex(s, false)}</td><td>${esc(d)}</td></tr>`).join('')}
         </tbody></table></div>
-        <h2>Status of entries</h2>
-        <p>A filled mark in the outline is a developed entry; a hollow mark is planned. Planned entries already list their key references, so the outline doubles as a reading list for each topic.</p>
       </div></div>`, null);
   }
 
@@ -611,7 +613,7 @@
     results.hidden = false;
     results.innerHTML = hits.length ? hits.map((id, i) => {
       const e = model.entries[id];
-      return `<li role="option" id="r${i}" data-id="${esc(id)}" aria-selected="${i === sel}"><span class="rid">${esc(id)}</span>${esc(e.title)}<span class="rmeta">${e.dev ? 'Developed · ' : ''}${esc(model.chaps[e.chap].title)}${e.refs.length ? ' · ' + esc(e.refs.slice(0, 2).join('; ')) : ''}</span></li>`;
+      return `<li role="option" id="r${i}" data-id="${esc(id)}" aria-selected="${i === sel}"><span class="rid">${esc(id)}</span>${esc(e.title)}<span class="rmeta">${esc(model.chaps[e.chap].title)}${e.refs.length ? ' · ' + esc(e.refs.slice(0, 2).join('; ')) : ''}</span></li>`;
     }).join('') : '<li class="none">No entries match. Try an author, a model or a volume number such as IV.1.</li>';
     q.setAttribute('aria-activedescendant', sel >= 0 ? 'r' + sel : '');
   }

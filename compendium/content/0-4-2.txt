@@ -8,7 +8,7 @@ Fisher (1922) developed maximum likelihood, and Kalman (1960) the filter that be
 
 ## Mechanism {layer=A}
 
-The likelihood of a sample is the product of one-step-ahead predictive densities: the density of the first observation, times the density of the second given the first, and so on. For a model with a hidden state, each predictive density requires knowing what the past data say about the current state. The Kalman filter maintains exactly that summary, a mean and a variance, and updates it with each new observation in two steps: it predicts the state using the model's dynamics, then corrects the prediction in proportion to the surprise in the new observation. The weight on the surprise, the Kalman gain, is large when the state is uncertain relative to measurement noise and small when observations are noisy.
+The likelihood of a sample is the product of one-step-ahead predictive densities: the density of the first observation, times the density of the second given the first, and so on. For a model with a hidden state, each predictive density requires knowing what the past data say about the current state. The Kalman filter maintains this summary, a mean and a variance, and updates it with each new observation in two steps, first predicting the state from the model's dynamics and then correcting the prediction in proportion to the surprise in the new observation. The weight on the surprise, the Kalman gain, is large when the state is uncertain relative to measurement noise and small when observations are noisy.
 
 The gain has an economic interpretation for returns. If realized returns equal expected returns plus large noise, each month's return is a weak signal about the expected return, so the filter updates its estimate slowly, and the estimate becomes a long, exponentially weighted average of past returns. The same weakness of the signal makes the persistence of expected returns hard to estimate: many combinations of persistence and noise produce return series that look almost the same.
 
@@ -49,7 +49,7 @@ $$ \Rightarrow N\big(0, \mathcal I^{-1}\mathcal I\mathcal I^{-1}\big) = N(0, \ma
 If the density is misspecified but the estimator still converges to a pseudo-true value $\theta^*$ at which the expected score is zero, then $\sqrt T(\hat\theta - \theta^*) \Rightarrow N(0, A^{-1}BA^{-1})$, with $A$ the negative expected Hessian and $B$ the long-run variance of the score (White 1982).
 :::
 
-The sandwich is what one should report when Gaussian likelihoods are used for data with fat tails, as with returns: the point estimates of conditional means and variances can remain consistent, as in Gaussian quasi-maximum likelihood for GARCH models ([[V.4.4]]), while the inverse Hessian alone understates their uncertainty.
+The sandwich should be reported when Gaussian likelihoods are used for data with fat tails, as with returns, because the point estimates of conditional means and variances can remain consistent, as in Gaussian quasi-maximum likelihood for GARCH models ([[V.4.4]]), while the inverse Hessian alone understates their uncertainty.
 
 ### The Kalman filter
 
@@ -83,7 +83,7 @@ Returns therefore follow an ARMA(1,1) process.
 Substituting the scalar version of @eq:kf into itself gives the Riccati recursion $P_{t+1|t} = \phi^2P_{t|t-1}\sigma_\varepsilon^2/(P_{t|t-1} + \sigma_\varepsilon^2) + \sigma_\eta^2$, a monotone contraction whose fixed point solves the quadratic. The forecast recursion follows from the update and prediction steps, and iterating it backward gives the weighted sum, which converges because $\phi(1 - K) < 1$.
 :::
 
-When expected returns explain a share $R^2$ of return variance, the gain is small and each month's return moves the forecast very little, so the forecast averages many months of returns, with weights whose half-life is about ten months in the example below; this is why expected returns cannot be learned quickly from returns alone and why present-value restrictions linking prices, dividends and expected returns are used to sharpen the filter ([[V.4.3]]).
+When expected returns explain a share $R^2$ of return variance, the gain is small and each month's return moves the forecast very little, so the forecast averages many months of returns, with weights whose half-life is about ten months in the example below. For this reason expected returns cannot be learned quickly from returns alone, and present-value restrictions linking prices, dividends and expected returns are used to sharpen the filter ([[V.4.3]]).
 
 :::keyresult
 Maximum likelihood is efficient under correct specification, with variance $\mathcal I^{-1}$; under misspecification the sandwich $A^{-1}BA^{-1}$ applies. For linear Gaussian state-space models the Kalman filter computes conditional means and the likelihood exactly by prediction and Gaussian updating. A latent expected return observed through noisy returns is forecast by an exponentially weighted average of past returns, and its persistence is weakly identified when its share of return variance is small.
@@ -144,7 +144,7 @@ a = se**2 * (1 - phi**2) - sh**2; P = (-a + np.sqrt(a * a + 4 * sh**2 * se**2)) 
 print(round(K, 4), round(phi * (1 - K), 4), round(np.corrcoef(pred, z)[0, 1]**2, 3), round(1 - ((y - pred)**2).sum() / ((y - y.mean())**2).sum(), 4))   # 0.0173 0.9336 0.127 0.0005
 ```
 
-In 600 months the likelihood cannot tell persistent expected returns from noise: the estimate of persistence is near zero and the estimated volatilities of the state and the noise trade places, because with $\phi$ near zero the two components are not separately identified. In 20,000 months the estimates recover the truth, with persistence 0.93 and a standard error of 0.02. Even with the true parameters, the filtered forecast captures only about an eighth of the variation in the true expected return over 600 months, and its predictive $R^2$ for returns is a few hundredths of a percent.
+In 600 months the likelihood cannot distinguish persistent expected returns from noise. The estimate of persistence is near zero, and the estimated volatilities of the state and the noise trade places, because with $\phi$ near zero the two components are not separately identified. In 20,000 months the estimates recover the truth, with persistence 0.93 and a standard error of 0.02. Even with the true parameters, the filtered forecast captures only about an eighth of the variation in the true expected return over 600 months, and its predictive $R^2$ for returns is a few hundredths of a percent.
 
 ## Evidence {layer=B}
 
@@ -154,23 +154,23 @@ State-space methods are central to the measurement of expected returns and term 
 **Data needed:** monthly CRSP value-weighted returns and dividends, 1946 onwards. **Tests:** estimate the model of L3 by maximum likelihood on excess returns alone and report the profile likelihood for $\phi$; then add the dividend–price ratio as a second observation linked to expected returns by the Campbell–Shiller identity ([[II.5.2]]), re-estimate, and compare the precision of $\hat\phi$ and the filtered expected-return path with and without the present-value restriction.
 :::
 
-## Assumption ledger {layer=B}
+## Role of the assumptions {layer=B}
 
-| Assumption | What it buys | What breaks without it | Relaxed in |
+| Assumption | Role | Without it | Relaxed in |
 | --- | --- | --- | --- |
 | L1 correct specification | Efficiency and $\mathcal I^{-1}$ | Misspecification needs the sandwich | White (1982) |
 | L1 identification | Consistency | Flat likelihoods give unstable estimates, as with weak predictability | Priors, present-value restrictions |
 | L2 linearity | The exact Kalman filter | Nonlinear models need extended, unscented or particle filters | Doucet, de Freitas and Gordon (2001) |
 | L2 Gaussian shocks | Exact likelihood | Fat tails make the Gaussian likelihood a quasi-likelihood | [[V.4.4]] |
 
-## Extensions and frontier {layer=C}
+## Extensions {layer=C}
 
 :::details{title="Smoothing, particle filters and Bayesian estimation"}
-**Smoothing.** The Kalman smoother computes the mean of each state given the whole sample by a backward pass, which is what one wants for historical decompositions, for example of the term premium.
+The Kalman smoother computes the mean of each state given the whole sample by a backward pass, as historical decompositions require, for example of the term premium.
 
-**Particle filters.** Sequential Monte Carlo represents the filtering distribution by weighted draws and yields an unbiased estimate of the likelihood of nonlinear and non-Gaussian models, which, combined with Markov chain Monte Carlo, allows Bayesian estimation of models with stochastic volatility or jumps (Andrieu, Doucet and Holenstein 2010; [[III.2.1]]).
+Particle filters, or sequential Monte Carlo methods, represent the filtering distribution by weighted draws and yield an unbiased estimate of the likelihood of nonlinear and non-Gaussian models, which, combined with Markov chain Monte Carlo, allows Bayesian estimation of models with stochastic volatility or jumps (Andrieu, Doucet and Holenstein 2010; [[III.2.1]]).
 
-**Regime switching.** Hamilton's (1989) filter performs the same predict–update recursion for a discrete latent state and is used for business-cycle and volatility regimes in asset returns.
+Hamilton's (1989) regime-switching filter performs the same predict–update recursion for a discrete latent state and is used for business-cycle and volatility regimes in asset returns.
 :::
 
 ## Exercises {layer=B}
@@ -187,7 +187,7 @@ With $\phi = 0$, $P = \sigma_\eta^2$ in every period, so $K = \sigma_\eta^2/(\si
 For $y_t \sim N(\mu, \sigma^2)$ i.i.d. with known $\sigma$, compute the information and the variance of $\hat\mu$. How many years of monthly data are needed to estimate a mean excess return of 0.5 percent per month with a t-statistic of 2 when $\sigma = 4.5$ percent?
 
 :::solution
-$\mathcal I = 1/\sigma^2$, so $\var(\hat\mu) = \sigma^2/T$. A t-statistic of 2 requires $0.005/(0.045/\sqrt T) = 2$, so $T = 324$ months, 27 years: even the average equity premium is measured imprecisely, before any question of its variation over time.
+$\mathcal I = 1/\sigma^2$, so $\var(\hat\mu) = \sigma^2/T$. A t-statistic of 2 requires $0.005/(0.045/\sqrt T) = 2$, so $T = 324$ months, or 27 years, and even the average equity premium is measured imprecisely, before any question of its variation over time.
 :::
 ::::
 
@@ -195,10 +195,10 @@ $\mathcal I = 1/\sigma^2$, so $\var(\hat\mu) = \sigma^2/T$. A t-statistic of 2 r
 Show that $y_t$ in L3 has the autocorrelation function of an ARMA(1,1), and express the first autocorrelation in terms of $R^2$ and $\phi$.
 
 :::solution
-$\cov(y_t, y_{t-j}) = \phi^j\var(z)$ for $j \ge 1$ and $\var(y) = \var(z) + \sigma_\varepsilon^2$, so $\rho_j = \phi^jR^2$, geometric decay from lag one, the signature of an ARMA(1,1). The first autocorrelation $\phi R^2 = 0.019$ in the example is tiny, which is why returns look like white noise even when expected returns are persistent.
+$\cov(y_t, y_{t-j}) = \phi^j\var(z)$ for $j \ge 1$ and $\var(y) = \var(z) + \sigma_\varepsilon^2$, so $\rho_j = \phi^jR^2$, geometric decay from lag one, the signature of an ARMA(1,1). The first autocorrelation $\phi R^2 = 0.019$ in the example is tiny, so returns look like white noise even when expected returns are persistent.
 :::
 ::::
 
-## Lineage {layer=A}
+## History {layer=A}
 
 Fisher (1922, 1925) introduced maximum likelihood and the information concept, Wald (1943), Rao (1948) and Wilks (1938) the classical tests, and White (1982) quasi-maximum likelihood. Kalman (1960) derived the filter, Schweppe (1965) the prediction-error decomposition, and Harvey (1989) and Hamilton (1994) brought state-space methods into econometrics. Fama and Gibbons (1982), Duffee (2002), Pástor and Stambaugh (2009) and van Binsbergen and Koijen (2010) applied them to expected real rates, term premia and expected returns.

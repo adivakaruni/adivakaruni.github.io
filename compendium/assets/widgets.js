@@ -470,7 +470,7 @@
 
   /* ---------- II.1.4  Physical and risk-neutral densities of the log market return ---------- */
   W['rn-density'] = mount => {
-    const { svg, ctl, fig } = shell(mount, 'The risk-neutral distribution is the physical one shifted towards losses',
+    const { svg, ctl, fig } = shell(mount, 'The risk-neutral distribution is the physical one shifted toward losses',
       'Lognormal market return over horizon $T$: physical mean of the log return $(r^f+\\pi_e-\\tfrac12\\sigma^2)T$, risk-neutral mean $(r^f-\\tfrac12\\sigma^2)T$, same variance $\\sigma^2T$. The shaded area is the risk-neutral probability of a fall beyond the threshold.',
       `<span><i style="background:var(--series1)"></i>Physical density</span><span><i style="background:var(--series2)"></i>Risk-neutral density</span>`);
     const C = controls(ctl, { prefix: 'rn', sliders: [
@@ -3311,13 +3311,13 @@
 
 
   /* @@VII-2-2@@ */
-  /* VII.2.2  Leland–Pyle separating valuation schedule and signalling cost */
+  /* VII.2.2  Leland–Pyle separating valuation schedule and signaling cost */
   {
     const V = (a, p) => p.m + p.g * (-Math.log(1 - a) - a), C = (a, p) => 0.5 * p.g * a * a;
     W['leland-pyle-schedule'] = W.__line({
       title: 'Retained ownership as a signal of quality', prefix: 'lpy',
-      sub: 'Investors\' valuation of a project as a function of the share the entrepreneur retains, $\\mu_{\\min} + \\gamma\\sigma^2[-\\ln(1 - \\alpha) - \\alpha]$, and the signalling cost $\\frac\\gamma2\\alpha^2\\sigma^2$ that the entrepreneur bears.',
-      legend: [['Valuation V(α)', 'var(--series1)'], ['Signalling cost', 'var(--series3)', '5 4']],
+      sub: 'Investors\' valuation of a project as a function of the share the entrepreneur retains, $\\mu_{\\min} + \\gamma\\sigma^2[-\\ln(1 - \\alpha) - \\alpha]$, and the signaling cost $\\frac\\gamma2\\alpha^2\\sigma^2$ that the entrepreneur bears.',
+      legend: [['Valuation V(α)', 'var(--series1)'], ['Signaling cost', 'var(--series3)', '5 4']],
       sliders: [{ id: 'lpy-g', key: 'g', label: 'Risk cost γσ²', min: 10, max: 200, step: 5, value: 50, fmt: v => v.toFixed(0) },
                 { id: 'lpy-m', key: 'm', label: 'Lowest project value', min: 50, max: 150, step: 5, value: 100, fmt: v => v.toFixed(0) },
                 { id: 'lpy-a', key: 'a', label: 'Retained share α (marker)', min: 0, max: 0.95, step: 0.01, value: 0.5, fmt: v => pct(v, 0) }],
@@ -3326,7 +3326,7 @@
       series: p => { const a = [], b = []; for (let k = 0; k <= 95; k++) { const x = k / 100; a.push([x, V(x, p)]); b.push([x, C(x, p)]); }
         return [{ pts: a, color: 'var(--series1)', width: 2.5 }, { pts: b, color: 'var(--series3)', dash: '5 4', width: 2 }]; },
       marks: p => [{ x: p.a, y: V(p.a, p), color: 'var(--series1)', label: 'value' }, { x: p.a, y: C(p.a, p), color: 'var(--series3)' }],
-      readout: p => [['Implied project value', fx(V(p.a, p), 1), true], ['Signalling cost', fx(C(p.a, p), 1)], ['Cost / value', pct(C(p.a, p) / V(p.a, p), 1)]],
+      readout: p => [['Implied project value', fx(V(p.a, p), 1), true], ['Signaling cost', fx(C(p.a, p), 1)], ['Cost / value', pct(C(p.a, p) / V(p.a, p), 1)]],
       tip: (p, x) => `α = <b>${pct(x, 0)}</b><br>V ${fx(V(x, p), 1)}`
     });
   }
@@ -3337,7 +3337,7 @@
   {
     const q = (r, d) => Math.pow(r, -1 / (1 - d));
     W['dd-schedule'] = W.__line({
-      title: 'Signalling by retention: better claims are sold in smaller amounts', prefix: 'dds',
+      title: 'Signaling by retention: better claims are sold in smaller amounts', prefix: 'dds',
       sub: 'Fraction of its claim that an issuer sells in the DeMarzo–Duffie separating equilibrium, $q = (x_{\\min}/x)^{1/(1 - \\delta)}$, against the value of its claim relative to the lowest type, for liquidity discount $\\delta$ and a more impatient issuer ($\\delta - 0.1$).',
       legend: [['Discount δ', 'var(--series1)'], ['More impatient (δ − 0.1)', 'var(--series2)', '5 4']],
       sliders: [{ id: 'dds-d', key: 'd', label: 'Liquidity discount δ', min: 0.6, max: 0.98, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
@@ -4410,7 +4410,7 @@
 
 
   /* @@VIII-1-3@@ */
-  /* VIII.1.3  Leland-Pyle signalling: cost per member against coalition size */
+  /* VIII.1.3  Leland-Pyle signaling: cost per member against coalition size */
   {
     const G = al => -Math.log(1 - al) - al;
     const alpha = (p, N) => { const k = p.a * p.s * p.s / N; let lo = 0, hi = 1 - 1e-15; for (let it = 0; it < 200; it++) { const m = (lo + hi) / 2; if (k * G(m) < p.D) lo = m; else hi = m; } return (lo + hi) / 2; };
@@ -4418,7 +4418,7 @@
     W['signal-coalition'] = W.__line({
       title: 'The cost of credible information and coalition size', prefix: 'sgc',
       sub: 'Risk premium per member that a coalition of N entrepreneurs bears to signal a project worth Δ more than the lowest type by retaining a share of its pooled projects.',
-      legend: [['Signalling cost per member', 'var(--series1)'], ['Upper bound $a\\sigma^2/2N$', 'var(--series2)', '5 4']],
+      legend: [['Signaling cost per member', 'var(--series1)'], ['Upper bound $a\\sigma^2/2N$', 'var(--series2)', '5 4']],
       sliders: [{ id: 'sgc-a', key: 'a', label: 'Risk aversion a', min: 0.5, max: 6, step: 0.5, value: 2, fmt: v => v.toFixed(1) },
                 { id: 'sgc-s', key: 's', label: 'Project risk σ', min: 0.1, max: 0.8, step: 0.05, value: 0.4, fmt: v => v.toFixed(2) },
                 { id: 'sgc-D', key: 'D', label: 'Quality premium Δ', min: 0.02, max: 0.3, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
