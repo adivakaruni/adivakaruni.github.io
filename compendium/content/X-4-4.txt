@@ -1,0 +1,190 @@
+:::summary
+When trading algorithms learn from experience rather than follow fixed rules, they can discover on their own that trading less aggressively than competition would dictate earns more for all of them, without any communication or intent. In a market where several speculators share the same information, competition pushes them to trade more, which makes prices more informative and markets more liquid but shrinks their combined profits, so tacit collusion that restrains trading harms price discovery. With five speculators, collusion raises their combined profits by a third, leaves three times as much uncertainty about value after trading, and is sustainable whenever they value the future enough, which algorithms trading every minute trivially do; the binding obstacle is detecting a deviator, which in our setting takes 40 to 130 rounds of trading.
+:::
+
+## Motivation {layer=A}
+
+Reinforcement-learning algorithms, which learn trading strategies by trial and error, are increasingly used in financial markets, and experiments in product markets have shown that such algorithms can learn to sustain supra-competitive prices. In securities markets the stakes include not only transfers among traders but also price efficiency and liquidity, which guide investment and allocate risk ([[VI.2.1]]). Understanding when algorithms collude, and how regulators might detect it, extends the economics of high-frequency trading ([[VI.2.6]]) and of AI's effects on firms ([[X.4.3]]) to the functioning of markets themselves.
+
+## Mechanism {layer=A}
+
+Speculators who know the same thing about an asset's value compete to exploit it, and because each one ignores how its own trades lower the others' profits, together they trade more than a single monopolist would, which pushes more information into prices and lowers price impact. If the speculators instead restrain their trading to the monopoly level, each earns more, but each is tempted to trade more on its own, so collusion requires a credible threat of reverting to competition after a deviation. Learning algorithms can discover such threats, punishing when prices suggest that someone traded too much, or can simply converge on restrained strategies because they stop exploring the alternatives, and either way prices become less informative.
+
+## Environment {layer=B}
+
+:::assumptions
+- **AC1 (Market).** In each round, $N$ speculators observe the asset's value $v \sim \mathcal N(0, \sigma_v^2)$ with $\sigma_v = 1$ and submit orders $x_i = \beta_i v$; noise traders submit $u \sim \mathcal N(0, \sigma_u^2)$ with $\sigma_u = 2$; a competitive market maker sets the price $p = \lambda y$ with $y = \sum_i x_i + u$ and $\lambda$ consistent with the equilibrium strategies.
+- **AC2 (Repetition).** The round is repeated with discount factor $\delta$ per round; after each round the value is revealed, and speculators can infer total order flow from the price.
+- **AC3 (Strategies).** Collusion means trading the joint-monopoly intensity, split equally; punishment means reverting to the competitive equilibrium forever.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:kyleN title="competitive and collusive outcomes"}
+A competitive equilibrium is a set of intensities $\beta_i$ that maximize each speculator's expected profit $\mathbb E[x_i(v - p)]$ given the others' intensities and $\lambda$, together with $\lambda = \operatorname{Cov}(v, y)/\operatorname{Var}(y)$. The collusive outcome maximizes the speculators' combined profit, which is the single-speculator equilibrium of Kyle (1985) with the order split among them.
+:::
+
+## Derivations and results {layer=B}
+
+### What collusion does to prices
+
+:::proposition{#prop:kyleN title="competition among informed speculators improves prices"}
+Under AC1, the competitive equilibrium has
+$$ \lambda_N = \frac{\sqrt N\,\sigma_v}{(N+1)\sigma_u}, \qquad \Pi_N = \frac{\sqrt N\,\sigma_u\sigma_v}{N + 1}, \qquad \operatorname{Var}(v \mid p) = \frac{\sigma_v^2}{N + 1}, $$ {#eq:kyleN}
+for price impact, total speculator profit and the uncertainty about value remaining after the price, while collusion yields $\lambda = \sigma_v/(2\sigma_u)$, $\Pi = \sigma_u\sigma_v/2$ and $\operatorname{Var}(v \mid p) = \sigma_v^2/2$, the outcomes with $N = 1$.
+:::
+
+:::derivation{title="Cournot competition in a Kyle market"}
+$$ \max_{x_i}\ \mathbb E\big[x_i\big(v - \lambda(x_i + (N-1)\beta v + u)\big) \mid v\big] \quad\Longrightarrow\quad x_i = \frac{1 - \lambda(N-1)\beta}{2\lambda}\,v $$
+> Each speculator maximizes expected profit given that the others trade with intensity $\beta$; in a symmetric equilibrium $2\lambda\beta + \lambda(N-1)\beta = 1$, so $\beta = 1/[\lambda(N+1)]$.
+$$ \lambda = \frac{\operatorname{Cov}(v, y)}{\operatorname{Var}(y)} = \frac{N\beta\sigma_v^2}{N^2\beta^2\sigma_v^2 + \sigma_u^2} \quad\Longrightarrow\quad \lambda^2 = \frac{N\sigma_v^2}{(N+1)^2\sigma_u^2} $$
+> Substituting $\beta = 1/[\lambda(N+1)]$ into the market maker's regression coefficient and solving gives $\lambda_N$, and then $\beta = \sigma_u/(\sqrt N\sigma_v)$.
+$$ \Pi_N = N\beta\sigma_v^2(1 - \lambda N\beta) = \frac{N\beta\sigma_v^2}{N+1}, \qquad \operatorname{Var}(v \mid p) = \sigma_v^2\Big(1 - \frac{N^2\beta^2\sigma_v^2}{N^2\beta^2\sigma_v^2 + \sigma_u^2}\Big) = \frac{\sigma_v^2}{N+1} $$
+> Total profit and the conditional variance follow from $\lambda N\beta = N/(N+1)$ and $N^2\beta^2\sigma_v^2 = N\sigma_u^2$, which gives @eq:kyleN; collusion replicates the monopolist's trading, so its outcomes are those with $N = 1$.
+:::
+
+### When collusion is sustainable, and how deviations are detected
+
+:::proposition{#prop:dstar title="patience makes collusion easy; monitoring makes it hard"}
+Under AC2 and AC3 with perfect monitoring, collusion is sustainable if and only if $\delta \ge \delta^*$ with
+$$ \delta^* = \frac{\pi_d - \pi_c}{\pi_d - \pi_n}, \qquad \pi_c = \frac{\sigma_u\sigma_v}{2N}, \quad \pi_d = \frac{(N+1)^2\sigma_u\sigma_v}{8N^2}, \quad \pi_n = \frac{\sigma_u\sigma_v}{\sqrt N(N+1)}. $$ {#eq:dstar}
+A deviator raises order flow by $(\beta_d - \beta_c)v$ with $(\beta_d - \beta_c)\sigma_v/\sigma_u = (N-1)/(2N)$, so detecting it with 80 percent power at the 5 percent level from revealed values requires
+$$ T^* = \Big[(z_{0.975} + z_{0.8})\,\frac{2N}{N-1}\Big]^2 $$ {#eq:detect}
+rounds.
+:::
+
+:::derivation{title="the deviation payoff and the power of a monitoring test"}
+$$ \beta_c = \frac{\sigma_u}{N\sigma_v}, \quad \lambda_c = \frac{\sigma_v}{2\sigma_u} \quad\Longrightarrow\quad \beta_d = \frac{1 - \lambda_c(N-1)\beta_c}{2\lambda_c} = \frac{(N+1)\sigma_u}{2N\sigma_v} $$
+> A deviator best-responds to the others' collusive orders at the price impact the market maker sets for the collusive outcome.
+$$ \pi_d = \frac{\sigma_v^2\big(1 - \lambda_c(N-1)\beta_c\big)^2}{4\lambda_c} = \frac{(N+1)^2\sigma_u\sigma_v}{8N^2}, \qquad \frac{\pi_c}{1-\delta} \ge \pi_d + \frac{\delta\,\pi_n}{1-\delta} \iff \delta \ge \frac{\pi_d - \pi_c}{\pi_d - \pi_n} $$
+> The deviation earns $\pi_d$ once and the competitive profit $\pi_n = \Pi_N/N$ thereafter, which gives @eq:dstar.
+$$ y - N\beta_c v = (\beta_d - \beta_c)v + u, \qquad t = \frac{(\beta_d - \beta_c)\sigma_v\sqrt T}{\sigma_u} = \frac{(N-1)\sqrt T}{2N} $$
+> With values revealed, the colluders regress order flow in excess of the collusive level on value; the $t$-statistic after $T$ rounds grows with $\sqrt T$, and setting it to $z_{0.975} + z_{0.8}$ gives @eq:detect.
+:::
+
+:::keyresult
+Competition among informed speculators makes prices more informative and markets more liquid at the expense of their combined profits, so tacit collusion among trading algorithms harms price discovery and liquidity. Patience is not the constraint for algorithms trading at high frequency; detection is, because a single deviation is hidden in noise-trader order flow and is revealed only after many rounds, which is why collusion through price triggers is fragile and why learning biases that keep algorithms from exploring deviations can sustain it instead.
+:::
+
+:::confusion
+Tacit algorithmic collusion does not require communication, agreement or intent, which places it outside traditional antitrust doctrine: the algorithms simply learn that restrained trading pays. Collusion among informed traders also does not raise prices directly as in product markets: it lowers the informativeness of prices and raises price impact, costs borne by uninformed traders and by anyone relying on prices to allocate capital. Finally, supra-competitive profits can arise from learning failures, when algorithms stop exploring and never discover that deviating would pay, not only from sophisticated punishment strategies.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="ai-collusion"}
+The panel plots total speculator profit and the uncertainty about value remaining after trading against the number of speculators, under competition and under collusion. A slider chooses the number of speculators; the readout reports price impact, profits and informativeness in both regimes, the critical discount factor and the rounds needed to detect a deviator.
+:::
+
+The code computes the competitive and collusive outcomes for several numbers of speculators, checks the competitive equilibrium by simulation, computes the payoffs and critical discount factors for grim-trigger collusion, and computes and simulates the number of rounds needed to detect a deviation.
+
+```python
+import numpy as np
+rng = np.random.default_rng(29)
+sv, su = 1.0, 2.0                                                # fundamental and noise-trading volatility
+def cournot(N):                                                  # @eq:kyleN static equilibrium with N informed speculators
+    lam = np.sqrt(N) * sv / ((N + 1) * su); beta = su / (np.sqrt(N) * sv)
+    profit = np.sqrt(N) * su * sv / (N + 1); resid = sv ** 2 / (N + 1)
+    return lam, beta, profit, resid
+def collusive():                                                 # joint monopoly (Kyle, 1985)
+    return sv / (2 * su), su / sv, su * sv / 2, sv ** 2 / 2
+for N in (1, 2, 5, 10):
+    lam, beta, prof, res = cournot(N)
+    print(f'N = {N}: price impact, total speculator profit, residual variance of value given price (competitive):', round(lam, 4), round(prof, 4), round(res, 4))   # N = 10: price impact, total speculator profit, residual variance of value given price (competitive): 0.1437 0.575 0.0909
+lam_c, beta_c, prof_c, res_c = collusive()
+print('collusion (any N): price impact, total profit, residual variance:', round(lam_c, 4), round(prof_c, 4), round(res_c, 4))   # collusion (any N): price impact, total profit, residual variance: 0.25 1.0 0.5
+# simulation check for N = 2: regress value on order flow and average profits
+n = 2_000_000
+v = sv * rng.standard_normal(n); u = su * rng.standard_normal(n)
+lam, beta, prof, res = cournot(2)
+y = 2 * beta * v + u
+lam_hat = np.cov(v, y)[0, 1] / y.var()
+print('N = 2 simulated: price impact, total profit, residual variance:', round(float(lam_hat), 4), round(float(np.mean(2 * beta * v * (v - lam * y))), 4), round(float(np.var(v - lam_hat * y)), 4))   # N = 2 simulated: price impact, total profit, residual variance: 0.2356 0.9407 0.3328
+# one-shot deviation from collusion and the patience needed to sustain it with perfect monitoring
+def delta_star(N):
+    pc = prof_c / N                                              # each colluder's share
+    bc = beta_c / N
+    pd = sv ** 2 * (1 - lam_c * (N - 1) * bc) ** 2 / (4 * lam_c)  # best response to the others' collusive orders at the collusive price impact
+    pn = cournot(N)[2] / N
+    return pc, pd, pn, (pd - pc) / (pd - pn)                     # @eq:dstar
+for N in (2, 3, 5, 10):
+    pc, pd, pn, ds = delta_star(N)
+    print(f'N = {N}: per-speculator profit colluding, deviating, competing; critical discount factor:', round(pc, 4), round(pd, 4), round(pn, 4), round(ds, 4))   # N = 10: per-speculator profit colluding, deviating, competing; critical discount factor: 0.1 0.3025 0.0575 0.8265
+dmin = np.exp(-0.05 / (252 * 390))                                # one-minute trading rounds, 5% annual discount rate
+print('discount factor per one-minute round at a 5% annual rate:', round(float(dmin), 8))   # discount factor per one-minute round at a 5% annual rate: 0.99999949
+# monitoring: after each round the value is revealed, so colluders can test whether order flow loads too much on value
+from scipy.stats import norm
+zz = norm.ppf(0.975) + norm.ppf(0.8)
+for N in (2, 5, 10):
+    T = (zz * 2 * N / (N - 1)) ** 2                              # @eq:detect rounds for 80% power at the 5% level
+    print(f'N = {N}: extra order flow from one deviator per unit of noise, rounds needed to detect it:', round((N - 1) / (2 * N), 3), round(float(T), 1))   # N = 10: extra order flow from one deviator per unit of noise, rounds needed to detect it: 0.45 38.8
+N, T, reps = 2, 126, 20000
+db = su * (N - 1) / (2 * N * sv)                                 # deviator's extra trading intensity
+vv = sv * rng.standard_normal((reps, T)); uu = su * rng.standard_normal((reps, T))
+res = db * vv + uu                                               # order flow minus the collusive order flow implied by revealed values
+bhat = (res * vv).sum(1) / (vv ** 2).sum(1)
+se = np.sqrt(((res - bhat[:, None] * vv) ** 2).sum(1) / (T - 1) / (vv ** 2).sum(1))
+print('N = 2, 126 rounds: simulated probability of detecting the deviation at the 5% level:', round(float(np.mean(np.abs(bhat / se) > norm.ppf(0.975))), 3))   # N = 2, 126 rounds: simulated probability of detecting the deviation at the 5% level: 0.793
+```
+
+With $\sigma_v = 1$ and $\sigma_u = 2$, competition among 2, 5 and 10 speculators lowers price impact from the collusive 0.25 to 0.24, 0.19 and 0.14, lowers combined profits from 1.0 to 0.94, 0.75 and 0.58, and lowers the remaining variance of value from 0.5 to 0.33, 0.17 and 0.09; simulation confirms the two-speculator equilibrium. With two speculators each earns 0.5 colluding, 0.56 from deviating once and 0.47 competing, so collusion needs a discount factor of 0.69, rising to 0.76 with five and 0.83 with ten, far below the 0.9999995 per round implied by a 5 percent annual rate for one-minute rounds. A deviator's extra order flow is only 0.25 to 0.45 of noise trading's, so detecting it with 80 percent power takes 126 rounds with two speculators and 39 with ten, and simulation of 126 rounds detects it 79 percent of the time.
+
+## Evidence {layer=B}
+
+Dou, Goldstein and Ji (2025) place reinforcement-learning speculators in a simulated market with informed trading and find that they reach supra-competitive profits without agreement, communication or intent. Collusion arises through price-trigger strategies, punishing when prices reveal aggressive trading, when noise trading risk and price efficiency are low, and through homogenized learning biases, which they call "artificial stupidity," in other conditions; in both cases price informativeness and liquidity fall, as @prop:kyleN predicts. Their finding that punishment strategies work only when noise is limited matches the monitoring problem of @prop:dstar.
+
+Evidence from product markets shows that algorithmic collusion is not only a laboratory phenomenon. Calvano, Calzolari, Denicolò and Pastorello (2020) find that Q-learning pricing algorithms in repeated price competition learn to charge supra-competitive prices and to punish deviations. Assad, Clark, Ershov and Xu (2024) study the adoption of algorithmic pricing in German retail gasoline and find that margins rise in duopoly and triopoly markets only when all competing stations adopt, the pattern expected if algorithms soften competition with one another rather than simply improving pricing.
+
+:::validation
+**Data needed:** order-level trading data with algorithm identifiers, measures of price informativeness and impact, adoption dates of learning-based trading systems, and market structure. **Tests:** relate adoption of learning algorithms to price impact and informativeness; test for restrained trading intensity relative to competitive benchmarks; examine responses to deviations; run controlled experiments with learning agents.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Common information among speculators | Cournot structure | Heterogeneous signals | [[VI.2.1]] |
+| Static market maker | Fixed collusive price impact | Market maker learning about collusion | Dou, Goldstein and Ji (2025) |
+| Grim-trigger punishment | Simple sustainability condition | Finite punishments and renegotiation | Green and Porter (1984) |
+| Value revealed each round | Monitoring by regression | Persistent private information | Holden and Subrahmanyam (1992) |
+| Rational strategies | Equilibrium analysis | Learning dynamics and biases | Calvano et al. (2020) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Learning dynamics, regulation and market design"}
+**Learning dynamics.** Whether learning algorithms reach collusive outcomes depends on exploration rates, memory and the information they condition on, which makes the outcome an empirical question about deployed systems.
+
+**Regulation.** Without communication or intent, tacit algorithmic collusion is hard to prosecute, which has prompted proposals for audits of algorithms and for liability for their outcomes.
+
+**Market design.** Batch auctions and randomization can reduce the payoff to punishment strategies, while transparency about order flow can make monitoring, and therefore collusion, easier.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Price informativeness"}
+With four competing speculators, what fraction of the prior variance of value remains after trading, and what fraction under collusion?
+
+:::solution
+By @eq:kyleN, $1/5 = 0.2$ under competition and $1/2$ under collusion.
+:::
+::::
+
+::::exercise{level=2 title="Critical discount factor"}
+Compute $\delta^*$ for three speculators with $\sigma_u\sigma_v = 1$.
+
+:::solution
+By @eq:dstar, $\pi_c = 1/6$, $\pi_d = 16/72 = 0.222$ and $\pi_n = 1/(\sqrt3\cdot4) = 0.144$, so $\delta^* = 0.0556/0.0778 = 0.71$.
+:::
+::::
+
+::::exercise{level=3 title="Detection"}
+Why does the number of rounds needed to detect a deviator fall as the number of speculators rises?
+
+:::solution
+By @prop:dstar, a deviator's extra intensity relative to noise is $(N-1)/(2N)$, which rises with $N$ because each colluder's assigned share is smaller, so a best response departs more from it and stands out more against noise, as @eq:detect shows.
+:::
+::::
+
+## Lineage {layer=A}
+
+Kyle (1985) modeled strategic informed trading; Holden and Subrahmanyam (1992) analyzed competition among informed traders; Green and Porter (1984) showed how collusion survives with imperfect monitoring; Calvano, Calzolari, Denicolò and Pastorello (2020) found algorithmic collusion in pricing; Assad, Clark, Ershov and Xu (2024) documented it in retail gasoline; Dou, Goldstein and Ji (2025) studied AI-powered collusion in securities markets.

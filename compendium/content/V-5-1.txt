@@ -1,0 +1,175 @@
+:::summary
+Machine learning methods predict stock returns from large sets of characteristics better than the linear regressions that dominated empirical asset pricing. Gu, Kelly and Xiu (2020) compared penalized regressions, dimension reduction, regression trees and neural networks on nearly 30,000 U.S. stocks with more than 900 predictors and found that trees and neural networks achieved the highest out-of-sample accuracy, with a monthly $R^2$ of about 0.4 percent for individual stocks and a value-weighted long-short Sharpe ratio of 1.35. The gains come from two sources that we derive: regularization, which prevents many weak predictors from overwhelming the signal with estimation noise, and flexibility, which captures interactions and nonlinearities that linear models cannot see. In our simulation, ordinary least squares with 200 weak predictors attains an out-of-sample $R^2$ of 0.08 percent and optimally shrunk ridge regression 0.22 percent, as the theory predicts, and boosted trees capture part of a nonlinear signal that a linear model misses entirely.
+:::
+
+## Motivation {layer=A}
+
+Traditional cross-sectional asset pricing works with a handful of characteristics in portfolio sorts or Fama–MacBeth regressions ([[V.2.2]]), but the number of documented predictors has grown to several hundred ([[V.3.5]]). Two problems follow. With many predictors and modest samples, ordinary least squares overfits, and its out-of-sample forecasts are worse than its in-sample fit suggests ([[V.4.2]]). And economic theory gives little guidance on functional form, so the true relation between characteristics and expected returns may involve interactions, thresholds and nonlinearities. Machine learning addresses both with regularization and flexible function classes, chosen by out-of-sample validation rather than by in-sample fit ([[0.4.6]]). The question is not merely statistical: better measurement of expected returns sharpens tests of asset pricing theories and is the input to optimal portfolios.
+
+## Mechanism {layer=A}
+
+Every forecasting method balances bias against variance. A linear regression on all available characteristics has no bias if the truth is linear, but each estimated coefficient carries sampling error, and with hundreds of coefficients that error adds up to more than the signal. Shrinking coefficients toward zero introduces bias but removes much more variance, which improves forecasts when each predictor is weak, as return predictors are. Penalized regressions such as ridge and the lasso, and dimension-reduction methods such as principal components and partial least squares, all exploit this trade-off.
+
+Flexible methods add a second channel. If expected returns depend on the product of two characteristics, as when momentum works differently for small and large firms, or on a characteristic's distance from its median rather than its level, then a linear model assigns zero weight to that variation, because the linear projection of a symmetric nonlinear function on its inputs can be zero. Regression trees split the data on characteristic thresholds and neural networks compose nonlinear transformations, so both can represent such structures, at the price of needing more data and more regularization to avoid fitting noise.
+
+## Environment {layer=B}
+
+:::assumptions
+- **M1 (Linear signal).** Returns are $r = x'b + \varepsilon$ with $p$ predictors, $\E[xx'] = I$, $\var(\varepsilon) = \sigma_\varepsilon^2$ and population $R^2 = \|b\|^2/(\|b\|^2 + \sigma_\varepsilon^2)$; coefficients are estimated on $n$ observations.
+- **M2 (Nonlinear signal).** Expected returns are $\mu(z) = g(z)$ for a possibly nonlinear $g$ of characteristics $z$ that are independent and symmetrically distributed.
+- **M3 (Simulation).** Monthly return volatility of ten percent. Part A: 200 independent standard normal predictors with a total $R^2$ of 0.4 percent, 60,000 training, 30,000 validation and 60,000 test observations, ten replications. Part B: 20 characteristics, expected returns linear in three of them plus the product of two others and the absolute value of a sixth, 200,000 training and 200,000 test observations, three replications.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:ridge title="ridge regression"}
+The ridge estimator with penalty $\lambda$ is $\hat b_\lambda = \arg\min_b\sum_i(r_i - x_i'b)^2 + \lambda\|b\|^2 = (X'X + \lambda I)^{-1}X'r$. With $X'X = nI$, it equals the least squares estimate shrunk by the factor $c = n/(n + \lambda)$.
+:::
+
+## Derivations and results {layer=B}
+
+### The value of shrinkage
+
+:::proposition{#prop:ridge title="out-of-sample R-squared of least squares and ridge"}
+Under M1 with $X'X = nI$, the expected out-of-sample $R^2$ of the shrunk estimator $c\,\hat b$ is
+$$ R^2_{OS}(c) = R^2 - \frac{\E\|c\hat b - b\|^2}{\|b\|^2 + \sigma_\varepsilon^2}, \qquad \E\|c\hat b - b\|^2 = (1 - c)^2\|b\|^2 + c^2\frac{p\,\sigma_\varepsilon^2}n. $$ {#eq:mse}
+Least squares ($c = 1$) gives $R^2_{OS} = R^2 - (1 - R^2)\,p/n$, which is negative when $p/n > R^2/(1 - R^2)$. The optimal shrinkage $c^* = R^2/\big(R^2 + (1 - R^2)p/n\big)$ gives
+$$ R^2_{OS}(c^*) = R^2c^* = \frac{(R^2)^2}{R^2 + (1 - R^2)\,p/n} > 0. $$ {#eq:ridge}
+:::
+
+:::derivation{title="Bias, variance and the optimal shrinkage"}
+$$ \E\big[(r - x'c\hat b)^2\big] = \sigma_\varepsilon^2 + \E\|c\hat b - b\|^2 $$
+> For a new observation independent of the estimation sample, with $\E[xx'] = I$, the forecast error is the shock plus the coefficient error projected on $x$.
+$$ \hat b \sim \Big(b, \frac{\sigma_\varepsilon^2}nI\Big) \;\Rightarrow\; \E\|c\hat b - b\|^2 = (1 - c)^2\|b\|^2 + c^2\frac{p\,\sigma_\varepsilon^2}n $$
+> Squared bias from shrinking the true coefficients plus the variance of the shrunk estimate.
+$$ \frac{\partial}{\partial c}: \; -2(1 - c)\|b\|^2 + 2c\frac{p\sigma_\varepsilon^2}n = 0 \;\Rightarrow\; c^* = \frac{\|b\|^2}{\|b\|^2 + p\sigma_\varepsilon^2/n} = \frac{R^2}{R^2 + (1 - R^2)p/n} $$
+> Divide numerator and denominator by $\|b\|^2 + \sigma_\varepsilon^2$.
+$$ \E\|c^*\hat b - b\|^2 = (1 - c^*)\|b\|^2 \;\Rightarrow\; R^2_{OS}(c^*) = R^2 - (1 - c^*)R^2 = c^*R^2 $$
+> Substitute $c^*$ into @eq:mse and divide by the return variance $\|b\|^2 + \sigma_\varepsilon^2$.
+:::
+
+### What linear models cannot see
+
+:::proposition{#prop:nonlin title="invisible nonlinearities"}
+Under M2, if $g(z) = \beta'z + \kappa\,z_jz_k + \delta\big(|z_l| - \E|z_l|\big)$ with $j \ne k$, the population least squares projection of $g$ on $z$ has coefficients $\beta$, so the best linear forecast attains only $R^2_{lin} = \beta'\var(z)\beta/\var(r)$ and misses the variance $\kappa^2\var(z_jz_k) + \delta^2\var(|z_l|)$ entirely.
+:::
+
+:::derivation{title="Zero covariance with symmetric inputs"}
+$$ \cov(z_jz_k, z_m) = \E[z_jz_kz_m] = 0 \quad\text{for all } m $$
+> With independent, mean-zero characteristics, every third-order moment of this form vanishes.
+$$ \cov\big(|z_l|, z_m\big) = 0 \quad\text{for all } m $$
+> For $m = l$, $|z_l|z_l$ is an odd function of a symmetric variable; for $m \ne l$, independence.
+$$ \var(z)^{-1}\cov(z, g) = \beta \;\Rightarrow\; R^2_{lin} = \frac{\beta'\var(z)\beta}{\var(r)} $$
+> The projection recovers only the linear part, however much data is available.
+:::
+
+:::keyresult
+With many weak predictors, the estimation error of least squares grows with the ratio of predictors to observations and can exceed the signal, while optimally shrunk forecasts always retain a positive share of it. Nonlinear and interactive structure in expected returns is invisible to linear models when characteristics are symmetric, and only flexible methods with enough data can recover it.
+:::
+
+:::confusion
+A monthly $R^2$ of a fraction of a percent for individual stocks is not small in economic terms. Most of a stock's monthly return variance is idiosyncratic and diversifiable, so a long-short portfolio formed on predictions averages away noise while retaining the predicted spread; Gu, Kelly and Xiu's 0.4 percent $R^2$ corresponds to a Sharpe ratio above one for a value-weighted decile spread. Conversely, a high Sharpe ratio for an equal-weighted strategy may reflect predictability concentrated in small, illiquid stocks that are costly to trade ([[V.3.5]]).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="ridge-r2"}
+The panel plots the expected out-of-sample $R^2$ of least squares and of optimally shrunk ridge regression against the number of predictors, from @eq:ridge, for a given number of observations and total population $R^2$. Least squares deteriorates linearly with the number of predictors and turns negative; ridge declines gracefully.
+:::
+
+The code reports for Part A the average out-of-sample $R^2$ of least squares, of ridge with the optimal penalty and of ridge with the penalty chosen on the validation sample, followed by the two theoretical values; and for Part B the out-of-sample $R^2$ of the true expected return, of a linear regression and of gradient-boosted trees.
+
+```python
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+rng = np.random.default_rng(0); s2 = 0.01                               # return variance (10 percent monthly volatility)
+def ridge_path(X, y, lams):                                             # ridge fits for several penalties, unpenalized intercept
+    xm, ym = X.mean(0), y.mean(); Xc = X - xm; G, g = Xc.T @ Xc, Xc.T @ (y - ym)
+    return [(lambda b: (lambda Z: ym + (Z - xm) @ b))(np.linalg.solve(G + l * np.eye(len(G)), g)) for l in lams]
+def r2os(y, f): return 1 - ((y - f)**2).sum() / ((y - y.mean())**2).sum()
+# Part A: 200 weak linear predictors with a total R^2 of 0.4 percent (M1)
+n, p, R2, out = 60000, 200, 0.004, []
+c = R2 / (R2 + p * (1 - R2) / n)                                        # optimal shrinkage factor, Proposition @prop:ridge
+cand = list(n * np.array([0, 1, 3, 10, 30]) / 3)                        # penalties for validation; 0 is OLS
+for rep in range(10):
+    b = rng.standard_normal(p); b *= np.sqrt(R2 * s2) / np.linalg.norm(b)
+    def draw(m):
+        X = rng.standard_normal((m, p)); return X, X @ b + np.sqrt((1 - R2) * s2) * rng.standard_normal(m)
+    (Xt, yt), (Xv, yv), (Xs, ys) = draw(n), draw(n // 2), draw(n)
+    *fits, oracle = ridge_path(Xt, yt, cand + [n * (1 - c) / c])
+    cv = fits[int(np.argmax([r2os(yv, fh(Xv)) for fh in fits]))]
+    out.append([r2os(ys, fits[0](Xs)), r2os(ys, oracle(Xs)), r2os(ys, cv(Xs))])
+print('linear   ', [round(float(v), 4) for v in np.mean(out, 0)], [round(R2 - p * (1 - R2) / n, 4), round(R2 * c, 4)])   # linear    [0.0008, 0.0022, 0.0022] [0.0007, 0.0022]
+# Part B: an interaction and a nonlinearity among 20 characteristics (M2)
+n, p, out = 200000, 20, []
+for rep in range(3):
+    def draw(m):
+        Z = rng.standard_normal((m, p))
+        mu = 0.004 * Z[:, 0] + 0.003 * Z[:, 1] - 0.002 * Z[:, 2] + 0.004 * Z[:, 3] * Z[:, 4] + 0.006 * (np.abs(Z[:, 5]) - np.sqrt(2 / np.pi))
+        return Z, mu + np.sqrt(s2 - mu.var()) * rng.standard_normal(m), mu
+    (Xt, yt, _), (Xs, ys, ms) = draw(n), draw(n)
+    lin = ridge_path(Xt, yt, [0.0])[0]
+    gb = HistGradientBoostingRegressor(max_depth=3, learning_rate=0.1, max_iter=500, min_samples_leaf=500, early_stopping=True, validation_fraction=0.3, l2_regularization=1.0, random_state=rep).fit(Xt, yt)
+    out.append([r2os(ys, ms), r2os(ys, lin(Xs)), r2os(ys, gb.predict(Xs))])
+print('nonlinear', [round(float(v), 4) for v in np.mean(out, 0)])   # nonlinear [0.0055, 0.0027, 0.0034]
+```
+
+With 200 predictors and 60,000 observations, least squares retains only 0.08 percent of a 0.4 percent signal, close to the predicted 0.07 percent, because its estimation error costs 0.33 percentage points of $R^2$. Optimally shrunk ridge regression attains 0.22 percent, exactly the prediction of @eq:ridge, and ridge with a penalty chosen on the validation sample does as well. In Part B, the true expected return explains 0.55 percent of return variance, of which the linear model captures 0.27 percent, essentially all of the linear component, while boosted trees capture 0.34 percent; the trees recover part of the interaction and the nonlinearity but leave a large gap, which illustrates how data-hungry flexible methods are when signals are weak.
+
+## Evidence {layer=B}
+
+Gu, Kelly and Xiu (2020) used 94 characteristics, their interactions with eight macroeconomic predictors and 74 industry dummies for nearly 30,000 stocks from 1957 to 2016, and found that neural networks and boosted trees produced the most accurate out-of-sample forecasts, with a monthly stock-level $R^2$ of 0.40 percent for a three-layer network, against a negative $R^2$ for least squares with all predictors. A value-weighted long-short decile portfolio sorted on network forecasts earned an annualized out-of-sample Sharpe ratio of 1.35, and 2.45 when equal-weighted, and timing the S&P 500 with aggregated stock-level forecasts raised its Sharpe ratio from 0.51 to 0.77. All methods agreed on the most important predictors: price trends (short-term reversal, momentum and industry momentum), liquidity (size, dollar volume, bid–ask spread, turnover) and risk measures (volatility, idiosyncratic volatility, beta). Freyberger, Neuhierl and Weber (2020) found that a nonparametric adaptive group lasso selects a small number of characteristics with nonlinear effects, Kozak, Nagel and Santosh (2020) obtained strong out-of-sample performance from shrinkage motivated by asset pricing theory ([[V.5.3]]), and Avramov, Cheng and Metzker (2023) found that much of the machine-learning performance comes from small, illiquid and distressed stocks and shrinks once these are excluded or trading costs are considered.
+
+:::validation
+**Data needed:** a monthly panel of stock returns and characteristics (for example the Jensen–Kelly–Pedersen or Chen–Zimmermann data) with macroeconomic predictors. **Tests:** split the sample into training, validation and test periods with rolling re-estimation; compare least squares, ridge, lasso, elastic net, principal components regression, partial least squares, gradient-boosted trees and neural network ensembles by out-of-sample $R^2$ relative to a zero forecast; form value-weighted decile spreads and report Sharpe ratios net of trading costs; compute variable importance and compare it across methods and subsamples.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Orthonormal predictors | Closed-form shrinkage @eq:ridge | Correlated predictors favour principal components or partial least squares | [[0.4.6]] |
+| Dense, weak signals | Ridge is the right penalty | Sparse signals favour the lasso | Freyberger, Neuhierl and Weber (2020) |
+| Stationary relation | Validation on past data | Structural change erodes trained models | [[V.3.5]] |
+| Statistical loss | $R^2$ as the criterion | Investors care about portfolio performance and costs | [[V.5.5]] |
+| Prediction, not pricing | Flexible functional form | No restriction from no-arbitrage | [[V.5.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="From prediction to pricing, complexity and interpretability"}
+**From prediction to pricing.** Return prediction estimates expected returns but not the stochastic discount factor; methods that impose that characteristics drive betas ([[V.5.2]]), shrink the discount factor directly ([[V.5.3]]) or estimate it with adversarial neural networks ([[V.5.4]]) connect machine learning to asset pricing theory.
+
+**The virtue of complexity.** Kelly, Malamud and Zhou (2024) show that, in the presence of misspecification, models with more parameters than observations can forecast better when properly regularized, which reverses the usual intuition that parsimony is a virtue ([[V.5.5]]).
+
+**Interpretability.** Variable-importance measures, partial dependence plots and Shapley values describe what a trained model has learned, and text-based and alternative data broaden the set of inputs ([[V.5.6]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="When least squares fails"}
+With $n = 60{,}000$ observations and a population $R^2$ of 0.4 percent, how many orthonormal predictors can least squares use before its expected out-of-sample $R^2$ turns negative?
+
+:::solution
+Least squares breaks even when $p/n = R^2/(1 - R^2) = 0.004/0.996$, so $p = 241$. With more predictors, its forecasts are worse than the unconditional mean, although the predictors jointly contain the full signal.
+:::
+::::
+
+::::exercise{level=2 title="Optimal shrinkage"}
+For $p = 200$, $n = 60{,}000$ and $R^2 = 0.004$, compute the optimal shrinkage factor, the corresponding ridge penalty and the expected out-of-sample $R^2$.
+
+:::solution
+$p/n = 0.00333$, so $c^* = 0.004/(0.004 + 0.996\times0.00333) = 0.546$, the penalty is $\lambda = n(1 - c^*)/c^* \approx 49{,}800$, and $R^2_{OS} = 0.546\times0.004 = 0.22$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Why not just add interaction terms?"}
+Explain why adding all pairwise interactions of 94 characteristics to a linear regression is a poor substitute for a regression tree, and what regularization would be needed.
+
+:::solution
+All pairwise interactions of 94 characteristics add 4,371 regressors, which multiplies the estimation error of least squares by about 47 and drives its out-of-sample $R^2$ negative unless the sample is enormous. Most interactions are irrelevant, so heavy shrinkage or sparsity is needed, and even then the linear-in-interactions form misses thresholds and higher-order structure. Trees search over interactions adaptively, splitting only where the data support it, and boosting with shallow trees acts as a form of regularization by adding small corrections one at a time.
+:::
+::::
+
+## Lineage {layer=A}
+
+Hoerl and Kennard (1970) introduced ridge regression and Tibshirani (1996) the lasso, and Breiman (2001) and Friedman (2001) random forests and gradient boosting. In finance, Rapach, Strauss and Zhou (2010) and Kelly and Pruitt (2013) used combination and partial least squares for aggregate prediction, Freyberger, Neuhierl and Weber (2020) nonparametric selection, and Gu, Kelly and Xiu (2020) a systematic comparison of machine-learning methods for the cross-section.

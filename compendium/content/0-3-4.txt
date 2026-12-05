@@ -1,0 +1,192 @@
+:::summary
+Prices of derivatives, values of firms and value functions in continuous time solve partial differential equations, and finite-difference methods solve them by replacing derivatives with differences on a grid and stepping backward from the terminal payoff. Three schemes cover most uses. The explicit scheme computes each new time layer directly from the previous one, but it is stable only if the time step is small relative to the square of the space step, and otherwise errors explode. The fully implicit scheme solves a tridiagonal system at each step and is stable for any step size, but it is only first-order accurate in time. Crank–Nicolson averages the two, is second-order accurate and unconditionally stable, yet it can produce spurious oscillations in hedge ratios when the payoff has a kink, which a few implicit steps at the start remove. American options add a constraint that the value never falls below the exercise payoff, which turns each step into a complementarity problem.
+:::
+
+## Motivation {layer=A}
+
+Brennan and Schwartz (1977, 1978) introduced finite-difference methods to finance to price American options and convertible bonds, problems with no closed form, and they remain the standard tool for low-dimensional pricing problems: options with early exercise or barriers ([[III.1.4]]), term-structure models with one or two factors ([[III.3.3]]), structural credit models ([[III.4.1]]) and the HJB equations of [[0.2.5]]. Compared with simulation ([[0.3.3]]), finite differences give the whole value function at once, including its derivatives, which are the hedge ratios, and handle early exercise naturally; their cost grows quickly with the number of state variables, so they are used for problems with up to three dimensions.
+
+## Mechanism {layer=A}
+
+The pricing equation says how the value of a claim changes as time to maturity increases: it diffuses, because the underlying is uncertain, drifts with the underlying, and is discounted. On a grid, the diffusion term becomes a weighted average of each point with its neighbours. The explicit scheme applies this averaging using values that are already known, which is cheap but fragile: if the time step is too long, a point's new value overshoots its neighbours, the overshoot is amplified at the next step, and the solution oscillates and explodes. The implicit scheme applies the averaging to the unknown new values, which requires solving a linear system but damps every error.
+
+Accuracy and stability are separate properties. A scheme converges when it is consistent, so that its local error vanishes as the grid is refined, and stable, so that errors do not grow; this is the Lax equivalence theorem. Crank–Nicolson has the best local accuracy of the three, but its damping of high-frequency errors is weak, so the kink in an option payoff, which is a high-frequency feature, rings through the solution and shows up as oscillations in the second derivative, the option's gamma.
+
+## Environment {layer=B}
+
+:::assumptions
+- **F1 (Pricing equation).** With $x = \ln S$ and time to maturity $\tau$, the value $V(x, \tau)$ satisfies $V_\tau = \tfrac12\sigma^2V_{xx} + (r - \tfrac12\sigma^2)V_x - rV$ with $V(x, 0) = \text{payoff}(e^x)$, under the Black–Scholes assumptions ([[III.1.2]]).
+- **F2 (Grid).** A uniform grid $x_i = x_0 + i\Delta x$ on a truncated interval, time steps $\Delta\tau$, and boundary values given by the asymptotic behaviour of the claim.
+- **F3 (Early exercise).** For American claims, $V \ge \text{payoff}$ everywhere, with the pricing equation holding where the inequality is strict.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:theta title="the θ-scheme"}
+Let $(\mathcal L_hV)_i = aV_{i-1} + bV_i + cV_{i+1}$ with $a = \frac{\sigma^2}{2\Delta x^2} - \frac{r - \sigma^2/2}{2\Delta x}$, $b = -\frac{\sigma^2}{\Delta x^2} - r$ and $c = \frac{\sigma^2}{2\Delta x^2} + \frac{r - \sigma^2/2}{2\Delta x}$, the central-difference approximation of the spatial operator. The θ-scheme is
+$$ \frac{V^{n+1} - V^n}{\Delta\tau} = \theta\,\mathcal L_hV^{n+1} + (1 - \theta)\,\mathcal L_hV^n, $$ {#eq:theta}
+explicit for $\theta = 0$, Crank–Nicolson for $\theta = \tfrac12$ and fully implicit for $\theta = 1$. The mesh ratio is $\lambda = \sigma^2\Delta\tau/\Delta x^2$.
+:::
+
+## Derivations and results {layer=B}
+
+### Consistency
+
+:::proposition{#prop:consistency title="truncation error"}
+For smooth $V$, the local truncation error of @eq:theta is $O(\Delta\tau + \Delta x^2)$ for $\theta \ne \tfrac12$ and $O(\Delta\tau^2 + \Delta x^2)$ for $\theta = \tfrac12$.
+:::
+
+:::proof
+Central differences satisfy $\frac{V_{i+1} - 2V_i + V_{i-1}}{\Delta x^2} = V_{xx} + O(\Delta x^2)$ and $\frac{V_{i+1} - V_{i-1}}{2\Delta x} = V_x + O(\Delta x^2)$ by Taylor expansion. In time, expanding about $\tau_{n+1/2}$ shows that the average $\frac12(\mathcal LV^{n+1} + \mathcal LV^n)$ matches $V_\tau$ at the midpoint to second order, while any other weighting leaves a first-order term $(\theta - \frac12)\Delta\tau V_{\tau\tau}$.
+:::
+
+### Stability
+
+:::proposition{#prop:vn title="von Neumann stability"}
+For the pure diffusion part of F1, the explicit scheme is stable if and only if $\lambda \le 1$, and the θ-scheme with $\theta \ge \tfrac12$ is stable for every $\lambda$.
+:::
+
+:::derivation{title="Amplification factors of Fourier modes"}
+$$ V_i^n = g^ne^{\mathrm i\omega i\Delta x} $$
+> Errors on a uniform grid can be decomposed into Fourier modes; a scheme is stable when no mode grows, $|g| \le 1$.
+$$ \mathcal L_hV_i = \frac{\sigma^2}{2\Delta x^2}\big(e^{-\mathrm i\omega\Delta x} - 2 + e^{\mathrm i\omega\Delta x}\big)V_i = -\frac{2\sigma^2}{\Delta x^2}\sin^2\!\big(\tfrac{\omega\Delta x}{2}\big)V_i $$
+> Apply the diffusion part of the difference operator to a mode.
+$$ g = \frac{1 - 2(1 - \theta)\lambda s}{1 + 2\theta\lambda s}, \qquad s = \sin^2\!\big(\tfrac{\omega\Delta x}{2}\big) \in [0, 1] $$
+> Substitute into @eq:theta and solve for the growth factor of the mode.
+$$ \theta = 0:\ |g| \le 1 \iff 1 - 2\lambda \ge -1 \iff \lambda \le 1; \qquad \theta \ge \tfrac12:\ |g| \le 1 \ \text{for all } \lambda $$
+> The highest-frequency mode, $s = 1$, binds for the explicit scheme; for $\theta \ge \frac12$ the denominator always dominates.
+:::
+
+The derivation also explains Crank–Nicolson's weakness. For $\theta = \tfrac12$ and large $\lambda$, the highest-frequency mode has $g = (1 - \lambda)/(1 + \lambda) \approx -1$: it is not amplified, but neither is it damped, and its sign alternates each step. The kink of a call payoff contains such modes, which survive into the solution and make the second difference oscillate. Starting with a few fully implicit steps, for which $g \to 0$ at high frequencies, damps them (Rannacher 1984).
+
+:::proposition{#prop:lax title="Lax equivalence"}
+For a well-posed linear problem, a consistent finite-difference scheme converges if and only if it is stable, and then the global error has the order of the truncation error.
+:::
+
+### Early exercise
+
+:::proposition{#prop:lcp title="the American option as a complementarity problem"}
+Under F1–F3, the implicit discretization of the American option is the linear complementarity problem
+$$ (I - \Delta\tau\mathcal L_h)V^{n+1} - V^n \ge 0, \qquad V^{n+1} - P \ge 0, \qquad \big[(I - \Delta\tau\mathcal L_h)V^{n+1} - V^n\big]'\big[V^{n+1} - P\big] = 0, $$ {#eq:lcp}
+where $P$ is the payoff on the grid. Its solution is the value of the Bermudan option exercisable on the time grid, computed by dynamic programming with the discretized continuation value.
+:::
+
+At each step either the pricing equation holds, in the continuation region, or the value equals the payoff, in the exercise region, which is the discrete version of the free-boundary problem of [[0.2.4]]. Projected successive over-relaxation, penalty methods and, for puts, the direct method of Brennan and Schwartz solve @eq:lcp; the simplest approximation solves the unconstrained step and then takes the maximum with the payoff, which is first-order accurate.
+
+:::keyresult
+The θ-scheme is consistent of order $\Delta\tau + \Delta x^2$, or $\Delta\tau^2 + \Delta x^2$ for Crank–Nicolson; the explicit scheme is stable only when $\sigma^2\Delta\tau/\Delta x^2 \le 1$, and schemes with $\theta \ge \frac12$ are unconditionally stable. Crank–Nicolson does not damp high-frequency errors, so payoff kinks produce oscillating Greeks unless the first steps are implicit. American options turn each step into a linear complementarity problem.
+:::
+
+:::confusion
+Unconditional stability does not mean that any time step is accurate. With $\theta = 1$ and large $\Delta\tau$, the scheme is stable but its first-order time error can dominate; with Crank–Nicolson and large $\Delta\tau$ the price may look fine while the gamma oscillates. Stability prevents explosions, not inaccuracy.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="theta-gamma"}
+The panel solves the Black–Scholes equation for a one-year at-the-money call with the θ-scheme and plots the gamma computed from the grid against the exact gamma. With Crank–Nicolson, 20 time steps and 400 space intervals on each side of the current price ($\lambda \approx 142$), the computed gamma oscillates wildly around the strike, with errors up to 55 times the peak gamma; adding four implicit Rannacher steps removes the oscillation, and switching to the explicit scheme at the same step sizes makes the solution explode.
+:::
+
+The code prices the call with each scheme on successively finer grids, shows the explicit scheme's instability, measures the gamma error of Crank–Nicolson with and without Rannacher smoothing, and prices the American put with the projection method.
+
+```python
+import numpy as np
+from scipy.linalg import solve_banded
+from scipy.stats import norm
+
+S0, K, r, sig, T = 100.0, 100.0, 0.05, 0.2, 1.0
+def bs_call(S, tau):
+    d1 = (np.log(S / K) + (r + sig**2 / 2) * tau) / (sig * np.sqrt(tau))
+    return S * norm.cdf(d1) - K * np.exp(-r * tau) * norm.cdf(d1 - sig * np.sqrt(tau))
+
+def theta_scheme(theta, Nx, Nt, put=False, american=False, rannacher=0, L=1.5):
+    x = np.log(S0) + np.linspace(-L, L, 2 * Nx + 1); dx = x[1] - x[0]; dt = T / Nt; S = np.exp(x)
+    pay = np.maximum(K - S, 0) if put else np.maximum(S - K, 0); V = pay.copy()
+    A = 0.5 * sig**2 / dx**2; B = (r - 0.5 * sig**2) / (2 * dx)
+    lo, di, up = A - B, -2 * A - r, A + B                         # (L V)_i = lo V_{i-1} + di V_i + up V_{i+1}
+    for n in range(Nt):
+        th = 1.0 if n < rannacher else theta                      # Rannacher: a few implicit steps first
+        tau = (n + 1) * dt
+        rhs = V[1:-1] + (1 - th) * dt * (lo * V[:-2] + di * V[1:-1] + up * V[2:])
+        bl, bh = ((K * np.exp(-r * tau) - S[0], 0.0) if put else (0.0, S[-1] - K * np.exp(-r * tau)))
+        if american and put: bl = K - S[0]
+        ab = np.zeros((3, len(rhs))); ab[0, 1:] = -th * dt * up; ab[1, :] = 1 - th * dt * di; ab[2, :-1] = -th * dt * lo
+        rhs[0] += th * dt * lo * bl; rhs[-1] += th * dt * up * bh
+        V[1:-1] = solve_banded((1, 1), ab, rhs) if th > 0 else rhs
+        V[0], V[-1] = bl, bh
+        if american: V = np.maximum(V, pay)                       # projection onto the early-exercise constraint
+    return V[Nx], sig**2 * dt / dx**2, S, V
+
+exact = bs_call(S0, T); res = []
+for N in (50, 100, 200, 400):
+    res.append((N, f'{abs(theta_scheme(1.0, N, N)[0] - exact):.1e}', f'{abs(theta_scheme(0.5, N, N)[0] - exact):.1e}'))
+print(round(exact, 4), res)                                       # 10.4506 [(50, '4.2e-02', '2.0e-02'), (100, '1.6e-02', '5.1e-03'), (200, '6.5e-03', '1.3e-03'), (400, '2.9e-03', '3.2e-04')]
+print([(Nt, round(float(theta_scheme(0.0, 200, Nt)[1]), 2), f'{theta_scheme(0.0, 200, Nt)[0]:.4g}') for Nt in (500, 1000)])   # [(500, 1.42, '-3.333e+130'), (1000, 0.71, '10.45')]
+
+def gamma_err(rann):                                              # Crank-Nicolson gamma with long time steps
+    _, lam, S, V = theta_scheme(0.5, 400, 20, rannacher=rann)
+    G = 2 * ((V[2:] - V[1:-1]) / (S[2:] - S[1:-1]) - (V[1:-1] - V[:-2]) / (S[1:-1] - S[:-2])) / (S[2:] - S[:-2])
+    Sm = S[1:-1]; d1 = (np.log(Sm / K) + (r + sig**2 / 2) * T) / (sig * np.sqrt(T)); Gx = norm.pdf(d1) / (Sm * sig * np.sqrt(T))
+    m = (Sm > 80) & (Sm < 120); return round(float(lam), 1), round(float(np.abs(G[m] - Gx[m]).max() / Gx[m].max()), 4)
+print(gamma_err(0), gamma_err(4))                                 # (142.2, 55.3739) (142.2, 0.0031)
+print(round(theta_scheme(1.0, 400, 400, put=True, american=True)[0], 4), round(theta_scheme(0.5, 400, 400, put=True, american=True, rannacher=4)[0], 4))   # 6.0838 6.0882
+```
+
+Halving both steps cuts the implicit scheme's error by a factor of about 2.5 and Crank–Nicolson's by four, as their orders predict. The explicit scheme explodes with $\lambda = 1.42$ and is accurate with $\lambda = 0.71$. With 20 Crank–Nicolson steps, the largest gamma error near the strike is many times the true gamma itself; four implicit starting steps reduce it to a fraction of a percent. The American put is worth about 6.09, matching the binomial value of [[0.2.4]].
+
+## Evidence {layer=B}
+
+Finite-difference methods are judged by how their prices and hedge ratios compare with closed forms and with market practice. Brennan and Schwartz (1977) priced American puts that had no closed form and showed that early exercise could be worth a substantial share of the option's value for in-the-money puts, a result later confirmed by the analytic approximations of Barone-Adesi and Whaley (1987) and by binomial trees. Duffy (2006) and Tavella and Randall (2000) document the oscillation problem of Crank–Nicolson for digital and barrier options and the success of Rannacher smoothing, which is now standard in commercial pricing libraries. Because exchanges and dealers mark American options and convertible bonds with such methods, discretization error enters reported prices; for listed options on dividend-paying stocks, the early-exercise premium implied by these methods is economically meaningful near ex-dividend dates ([[III.1.4]]).
+
+:::validation
+**Data needed:** daily quotes on American puts and European options on the same index or on a non-dividend stock, with interest rates and implied volatilities. **Tests:** price both with Crank–Nicolson plus Rannacher at the market's implied volatility, estimate the early-exercise premium as the difference between American and European model prices, and compare it with the difference in market implied volatilities across the two contract types; report how the premium varies with moneyness and maturity.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| F1 one state variable | Tridiagonal systems | Two or three states need ADI or operator splitting | Craig and Sneyd (1988) |
+| F1 constant coefficients | Simple stability analysis | Local volatility changes $\lambda$ across the grid | [[III.2.3]] |
+| F2 truncated domain | A finite grid | Boundaries too close contaminate the solution | Wider grids, asymptotic boundary conditions |
+| Diffusion-dominated | Central differences are monotone | Strong drifts need upwinding to stay monotone | [[0.2.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Multi-factor problems, jumps and nonlinear equations"}
+**Alternating direction methods.** Craig and Sneyd (1988) and Hundsdorfer and Verwer (2003) split multi-dimensional operators into one-dimensional pieces that can each be solved by tridiagonal systems, which makes two- and three-factor problems such as stochastic volatility models practical ([[III.2.1]]).
+
+**Jumps.** Jump-diffusions add an integral term to the pricing equation; implicit-explicit schemes treat the local part implicitly and the integral explicitly, often with fast Fourier transforms (Cont and Voltchkova 2005; [[0.1.5]]).
+
+**Nonlinear equations.** HJB equations, uncertain-volatility models and pricing with transaction costs are nonlinear; monotone schemes converge to their viscosity solutions (Barles and Souganidis 1991), and policy iteration solves each time step ([[0.2.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The explicit time-step limit"}
+With $\sigma = 0.3$ and a log-price grid of 600 intervals over $[-2, 2]$, what is the largest stable explicit time step, and how many steps does a one-year option require?
+
+:::solution
+$\Delta x = 4/600 = 0.00667$, so $\Delta\tau \le \Delta x^2/\sigma^2 = 4.94\times10^{-4}$, about 2,025 steps for one year. Doubling the space resolution quadruples the number of steps, which is why implicit schemes are preferred.
+:::
+::::
+
+::::exercise{level=2 title="Crank–Nicolson at high frequency"}
+Using the amplification factor, show that for $\theta = \frac12$ and $\lambda = 50$ the highest-frequency mode is multiplied by about $-0.96$ each step, and explain why this produces oscillations in gamma but not in the price.
+
+:::solution
+$g = (1 - \lambda)/(1 + \lambda) = -49/51 = -0.96$. After 20 steps the mode retains $0.96^{20} = 45$ percent of its amplitude, alternating in sign across grid points. Its amplitude in the price is of order $\Delta x^2$ times the payoff's kink, which is small, but the second difference divides by $\Delta x^2$, so in gamma it is of the same order as the true value.
+:::
+::::
+
+::::exercise{level=3 title="Upwinding"}
+For $V_\tau = \mu V_x + \frac12\sigma^2V_{xx}$ with $\sigma$ small, show that central differences give negative weights on a neighbour when $|\mu|\Delta x > \sigma^2$, and that one-sided differences in the direction of the drift restore nonnegative weights.
+
+:::solution
+The central-difference weight on $V_{i-1}$ is $\frac{\sigma^2}{2\Delta x^2} - \frac{\mu}{2\Delta x}$, negative when $\mu\Delta x > \sigma^2$. With $\mu > 0$ and a forward difference for $V_x$, the weights are $\frac{\sigma^2}{2\Delta x^2}$ on $V_{i-1}$ and $\frac{\sigma^2}{2\Delta x^2} + \frac{\mu}{\Delta x}$ on $V_{i+1}$, both positive, so the scheme is monotone at the cost of first-order accuracy in space; this is the upwind scheme of [[0.2.5]].
+:::
+::::
+
+## Lineage {layer=A}
+
+Courant, Friedrichs and Lewy (1928) identified the stability condition for explicit schemes, Crank and Nicolson (1947) proposed their scheme, von Neumann's Fourier analysis of stability appeared in the late 1940s, and Lax and Richtmyer (1956) proved the equivalence theorem. Brennan and Schwartz (1977, 1978) brought finite differences to finance, Rannacher (1984) introduced implicit start-up steps, and Wilmott, Howison and Dewynne (1995) and Duffy (2006) are standard references for financial applications.

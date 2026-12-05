@@ -1,0 +1,197 @@
+:::summary
+Grid-based methods need a number of points that grows exponentially with the number of state variables, so models with many assets, sectors, countries or agent types cannot be solved that way. Neural-network methods represent the unknown policy or value function by a network and choose its parameters to make the model's equilibrium conditions hold on average over states drawn from where the economy actually goes, using stochastic gradient descent. Two facts make this work. Networks can approximate wide classes of functions with a number of parameters that does not explode with the dimension, and an expected squared Euler residual can be estimated without bias by multiplying the residuals computed from two independent shock draws, the all-in-one operator of Maliar, Maliar and Winant (2021). The approach trades the guarantees of grids for scale: there is no contraction guaranteeing convergence, and accuracy must be checked with Euler errors on states the network did not train on.
+:::
+
+## Motivation {layer=A}
+
+Many questions in finance need models with large state spaces: portfolio choice with many assets and predictors ([[I.4.4]]), heterogeneous-agent economies whose aggregate state includes a distribution ([[0.2.5]]), overlapping-generations models with many cohorts, and multi-country models of capital flows. Bellman (1957) named the obstacle the curse of dimensionality. Sparse grids postpone it ([[0.3.2]]); neural networks, trained by the automatic differentiation of [[0.3.5]], aim to sidestep it. Han, Jentzen and E (2018) solved 100-dimensional pricing equations with deep networks, Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022) built general methods for dynamic economic models, and Fernández-Villaverde, Hurtado and Nuño (2023) used networks to solve a heterogeneous-agent model with financial frictions in which the distribution of wealth matters for prices.
+
+## Mechanism {layer=A}
+
+A neural network is a flexible function built from layers of simple nonlinear units, and its parameters can be adjusted by gradient descent to make it fit any target that can be evaluated. In an economic model there is no target to fit directly, because the policy is unknown, but the equilibrium conditions provide one indirectly: a correct policy makes every Euler equation hold. Training therefore draws a batch of states, computes the Euler residuals implied by the current network, and moves the parameters to reduce their squared size.
+
+Two difficulties arise and each has a fix. The Euler equation involves an expectation over next period's shocks, and squaring a Monte Carlo estimate of an expectation gives a biased estimate of the squared expectation. Multiplying two residuals computed from independent shock draws removes the bias, because the product of two independent estimates has the square of their common mean as its expectation. And the network should be accurate where the economy spends time, not on an arbitrary box, so states are drawn from simulations of the model itself, which concentrates effort on the ergodic set and keeps the cost independent of the dimension of the state.
+
+## Environment {layer=B}
+
+:::assumptions
+- **M1 (Model).** States $s \in \mathbb R^d$ evolve as $s' = T(s, \sigma(s), \varepsilon')$ with i.i.d. shocks; the equilibrium conditions are $\E_{\varepsilon'}[R(s, \sigma, \varepsilon')] = 0$ for every $s$, where $R$ collects the Euler-equation residuals.
+- **M2 (Network).** The policy is $\sigma_\theta(s)$, a feedforward network with parameters $\theta$, smooth in $\theta$ and with outputs mapped into the feasible set.
+- **M3 (Sampling).** States are drawn from a distribution $\mu$ that approximates the ergodic distribution of the model, for example by simulating with the current policy.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:aio title="all-in-one loss"}
+For two independent shock draws $\varepsilon_1, \varepsilon_2$, the all-in-one loss is $\mathcal L(\theta) = \E_{s\sim\mu}\big[R(s, \sigma_\theta, \varepsilon_1)\,R(s, \sigma_\theta, \varepsilon_2)\big]$, estimated on mini-batches of states and shocks.
+:::
+
+## Derivations and results {layer=B}
+
+### What networks can represent
+
+:::proposition{#prop:ua title="universal approximation"}
+For any continuous $f$ on a compact set $\mathcal K \subset \mathbb R^d$ and any $\delta > 0$, there is a network with one hidden layer of sigmoidal or ReLU units whose output is within $\delta$ of $f$ uniformly on $\mathcal K$ (Cybenko 1989; Hornik 1991).
+:::
+
+Universal approximation says nothing about the number of units required, which for general continuous functions can grow exponentially in $d$. The relevant result for high dimensions concerns a restricted but large class of functions.
+
+:::proposition{#prop:barron title="dimension-free approximation rates"}
+If $f$ has finite Barron norm $C_f = \int\|\omega\|\,|\hat f(\omega)|\,d\omega$, where $\hat f$ is its Fourier transform, then for every $n$ there is a one-hidden-layer network with $n$ sigmoidal units such that
+$$ \int_{\|x\|\le r}\big(f(x) - f_n(x)\big)^2\,\mu(dx) \le \frac{(2rC_f)^2}{n} $$ {#eq:barron}
+for any probability measure $\mu$ on the ball (Barron 1993). The rate $1/n$ does not depend on $d$.
+:::
+
+The contrast with grids is the point: a tensor-product grid with $m$ points per dimension needs $m^d$ points to reach accuracy that depends on $m$ alone, while @eq:barron reaches accuracy $O(1/\sqrt n)$ in $L^2$ with $n$ units, at the cost of $n(d + 2)$ parameters. Whether $C_f$ itself grows with $d$ depends on the problem; smooth functions of a few linear combinations of the states, such as functions of aggregate wealth, have modest Barron norms.
+
+### Unbiased training
+
+:::proposition{#prop:aio title="the all-in-one operator is unbiased"}
+Under M1, for every state $s$ and independent draws $\varepsilon_1, \varepsilon_2$ from the shock distribution,
+$$ \E\big[R(s, \sigma, \varepsilon_1)R(s, \sigma, \varepsilon_2)\big] = \Big(\E_{\varepsilon'}\big[R(s, \sigma, \varepsilon')\big]\Big)^2, $$ {#eq:aio}
+whereas $\E[R(s, \sigma, \varepsilon_1)^2]$ exceeds the right-hand side by $\var_{\varepsilon'}(R(s, \sigma, \varepsilon'))$. Hence $\mathcal L(\theta) = \E_\mu\big[(\E_{\varepsilon'}R)^2\big] \ge 0$, with equality if and only if the equilibrium conditions hold $\mu$-almost everywhere, and the mini-batch gradient of the product is an unbiased estimate of $\nabla\mathcal L$.
+:::
+
+:::derivation{title="Why squaring a single draw is biased"}
+$$ \E[R_1R_2] = \E[R_1]\,\E[R_2] = \big(\E_{\varepsilon'}R\big)^2 $$
+> Given $s$, $R_1$ and $R_2$ are independent and identically distributed, so the expectation of the product factors.
+$$ \E[R_1^2] = \big(\E_{\varepsilon'}R\big)^2 + \var_{\varepsilon'}(R) $$
+> The second moment of one draw adds its variance.
+$$ \nabla_\theta\E[R_1^2] = \nabla_\theta\big(\E R\big)^2 + \nabla_\theta\var(R) $$
+> Minimizing the squared single-draw residual also rewards policies that make the residual less volatile across shocks, which is not an equilibrium condition; the product removes this term.
+$$ \nabla_\theta\E_\mu[R_1R_2] = \E_\mu\big[(\nabla_\theta R_1)R_2 + R_1\nabla_\theta R_2\big] $$
+> Differentiating under the expectation, the stochastic gradient of a mini-batch is unbiased, so stochastic gradient descent targets the correct objective.
+:::
+
+### Convergence and accuracy
+
+:::proposition{#prop:accuracy title="what training does and does not guarantee"}
+Stochastic gradient descent on $\mathcal L$ converges, under standard step-size conditions, to a stationary point of the loss, not necessarily to its global minimum, and the loss controls accuracy only on the support of $\mu$. Accuracy must therefore be verified out of sample, by Euler errors at states drawn independently of training, including states in the tails of the ergodic distribution.
+:::
+
+There is no analogue of the contraction property of [[0.2.2]] that guarantees convergence from any starting point, and a network that fits the ergodic set well can be wrong far from it. In applications where tail states matter, such as crises or default, the sampling distribution must be enriched with those states.
+
+:::keyresult
+Networks approximate functions with finite Barron norm at a rate that does not depend on the dimension, and the all-in-one product of residuals from two independent shock draws is an unbiased estimate of the squared expected Euler residual. Training by stochastic gradient descent on states drawn from the ergodic set solves models whose state spaces are far too large for grids, but convergence is not guaranteed and accuracy must be checked out of sample.
+:::
+
+:::confusion
+A small training loss is not an Euler-error check. The loss averages squared residuals over training states, many of which lie in the dense centre of the distribution; Euler errors should be reported as maxima and quantiles over fresh test states, in the same base-ten units used for grid methods in [[0.3.1]], so that methods can be compared.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="nn-approx"}
+The panel fits a kinked consumption function, equal to cash-on-hand below a threshold and concave above it, with a one-hidden-layer network of $n$ ReLU units whose hidden weights are drawn at random and whose output weights are fitted by least squares, a random-features network. With the default draw of hidden units, the largest error is about 8 percent of consumption with 10 units, concentrated at the kink, about 2 percent with 50 units and below 1 percent with 200; other draws give somewhat different errors but the same steady decline as units are added.
+:::
+
+The code solves a model with a ten-dimensional state: five independent stochastic growth economies, each with log utility and full depreciation, whose capital and productivity enter a single network that outputs all five savings shares. The exact solution is known, a constant savings share of $\alpha\beta$ in each economy, which allows a direct check, although the network is not told that the economies are independent. A tensor grid with ten points per dimension would need $10^{10}$ points; the network has about 1,600 parameters.
+
+```python
+import jax, jax.numpy as jnp
+jax.config.update('jax_enable_x64', True)
+alpha, beta, rho, sz, N = 0.36, 0.96, 0.9, 0.02, 5                 # N economies: a state of dimension 2N
+key = jax.random.PRNGKey(1)
+
+def init(key, sizes):
+    ps = []
+    for a, b in zip(sizes[:-1], sizes[1:]):
+        key, k1 = jax.random.split(key); ps.append((jax.random.normal(k1, (a, b)) / jnp.sqrt(a), jnp.zeros(b)))
+    return ps
+def share(ps, s):                                                   # savings share in (0,1) for each economy
+    h = s
+    for W, b in ps[:-1]: h = jnp.tanh(h @ W + b)
+    W, b = ps[-1]; return jax.nn.sigmoid(h @ W + b)
+
+def residual(ps, logk, logz, eps):                                  # unit-free Euler residuals for one shock draw
+    y = jnp.exp(logz + alpha * logk); sh = share(ps, jnp.concatenate([logk, logz], axis=1)); c = (1 - sh) * y; kp = sh * y
+    logzp = rho * logz + sz * eps; logkp = jnp.log(kp)
+    yp = jnp.exp(logzp + alpha * logkp); cp = (1 - share(ps, jnp.concatenate([logkp, logzp], axis=1))) * yp
+    return beta * (c / cp) * alpha * yp / kp - 1
+
+def loss(ps, key, B=256):                                           # all-in-one: product of two independent residuals
+    k1, k2, k3, k4 = jax.random.split(key, 4)
+    logz = jax.random.normal(k1, (B, N)) * sz / jnp.sqrt(1 - rho**2) * 1.5
+    logk = jnp.log((alpha * beta)**(1 / (1 - alpha))) + jax.random.uniform(k2, (B, N), minval=-1.0, maxval=1.0)
+    r1 = residual(ps, logk, logz, jax.random.normal(k3, (B, N))); r2 = residual(ps, logk, logz, jax.random.normal(k4, (B, N)))
+    return (r1 * r2).mean()
+
+ps = init(key, [2 * N, 32, 32, N])
+m = jax.tree_util.tree_map(jnp.zeros_like, ps); v = jax.tree_util.tree_map(jnp.zeros_like, ps)
+@jax.jit
+def step(ps, m, v, t, key):                                         # one Adam step on a fresh mini-batch
+    g = jax.grad(loss)(ps, key)
+    m = jax.tree_util.tree_map(lambda a, b: 0.9 * a + 0.1 * b, m, g)
+    v = jax.tree_util.tree_map(lambda a, b: 0.999 * a + 0.001 * b * b, v, g)
+    ps = jax.tree_util.tree_map(lambda p, a, b: p - 1e-3 * (a / (1 - 0.9**t)) / (jnp.sqrt(b / (1 - 0.999**t)) + 1e-8), ps, m, v)
+    return ps, m, v
+for t in range(1, 5001):
+    key, sk = jax.random.split(key); ps, m, v = step(ps, m, v, t, sk)
+
+kt = jax.random.split(key, 3)                                       # fresh test states; expected residuals by simulation
+logz = jax.random.normal(kt[0], (500, N)) * sz / jnp.sqrt(1 - rho**2)
+logk = jnp.log((alpha * beta)**(1 / (1 - alpha))) + jax.random.uniform(kt[1], (500, N), minval=-0.8, maxval=0.8)
+sh = share(ps, jnp.concatenate([logk, logz], axis=1))
+ER = jax.vmap(lambda e: residual(ps, logk, logz, e))(jax.random.normal(kt[2], (256, 500, N))).mean(axis=0)
+nparams = sum(W.size + b.size for W, b in ps)
+print(nparams, round(float(alpha * beta), 4), round(float(jnp.abs(sh - alpha * beta).max()), 4), round(float(jnp.log10(jnp.abs(ER)).mean()), 2))   # 1573 0.3456 0.0009 -3.32
+```
+
+After 5,000 training steps of a few milliseconds each, the network's savings shares are within about 0.001 of the exact value of 0.3456 at every test state, and the average Euler error is about $10^{-3.3}$, comparable with low-order perturbation near the steady state and well short of the $10^{-6}$ of the endogenous grid method in one dimension ([[0.3.1]]). That gap is typical: networks buy scale, not precision.
+
+## Evidence {layer=B}
+
+Published applications report both the reach and the limits of the methods. Han, Jentzen and E (2018) price a European claim under a 100-dimensional nonlinear pricing equation with default risk and report relative errors well below one percent against reference solutions. Maliar, Maliar and Winant (2021) solve a Krusell–Smith economy with up to a thousand individually tracked agents, and Azinovic, Gaegauf and Scheidegger (2022) solve an overlapping-generations model with dozens of cohorts and aggregate risk, reporting Euler errors in the range of $10^{-3}$ on the ergodic set. Fernández-Villaverde, Hurtado and Nuño (2023) use networks to approximate the perceived law of motion of a wealth distribution and find that financial frictions generate state dependence that low-dimensional approximations miss. Kahou, Fernández-Villaverde, Perla and Sood (2021) show that building symmetry across agents into the network architecture reduces the data needed for training by orders of magnitude.
+
+:::validation
+**Data needed:** none for the numerical checks. **Tests:** solve the multi-economy model above for $N = 1, 5, 20, 50$ and report training time, parameters and the distribution of out-of-sample Euler errors; then solve a single-economy model with power utility and partial depreciation by the network and by the endogenous grid method ([[0.3.1]]) and compare policies and Euler errors on the same test states.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| M1 smooth residuals | Gradients for training | Occasionally binding constraints need Fischer–Burmeister or penalty terms | Maliar, Maliar and Winant (2021) |
+| M2 smooth network | Automatic differentiation and SGD | Kinks are approximated, not represented exactly | ReLU networks, [[0.3.5]] |
+| M3 ergodic sampling | Effort concentrated where the economy goes | Tail states are fitted poorly | Enriched or adversarial sampling |
+| Global optimum reached | Correct policy | SGD can stop at stationary points | Multiple starts, out-of-sample checks |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Deep BSDE methods, symmetry and physics-informed networks"}
+**Backward stochastic differential equations.** Han, Jentzen and E (2018) reformulate a semilinear pricing equation as a backward stochastic differential equation, parameterize the gradient of the solution along simulated paths by networks, and train them so that the terminal condition holds, which solves equations in hundreds of dimensions.
+
+**Symmetry.** When agents are exchangeable, the policy of one agent depends on the others only through symmetric functions of their states; architectures that impose this permutation invariance, such as deep sets, need far fewer parameters and samples (Kahou et al. 2021).
+
+**Physics-informed networks.** For continuous-time models, networks can be trained to make the HJB and Kolmogorov forward equations of [[0.2.5]] hold at sampled points, with the residuals of both equations in the loss; Duarte (2018) applies this idea to continuous-time asset pricing.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Counting grid points"}
+How many points does a tensor grid with 10 points per dimension need for a model with 3 assets, 3 predictors and 4 agent types whose wealth shares are states (so 13 states)? How many parameters does a network with two hidden layers of 64 units have?
+
+:::solution
+The grid needs $10^{13}$ points. The network has $13\times64 + 64 + 64\times64 + 64 + 64 + 1 = 5{,}121$ parameters for one output, a negligible number by comparison.
+:::
+::::
+
+::::exercise{level=2 title="The bias of a single draw"}
+Suppose the residual at a state is $R = a + b\varepsilon$ with $\varepsilon$ standard normal. Compare $\E[R^2]$ with $\E[R_1R_2]$, and explain which policy minimizing $\E[R^2]$ would favour.
+
+:::solution
+$\E[R^2] = a^2 + b^2$ and $\E[R_1R_2] = a^2$. Minimizing $\E[R^2]$ trades a nonzero mean residual $a$, a violated Euler equation, against a smaller sensitivity $b$ to the shock, so it can prefer a policy that is wrong on average but smooth across shocks.
+:::
+::::
+
+::::exercise{level=3 title="Barron rates in practice"}
+A function of $d$ states depends only on their average, $f(x) = g(\bar x)$ with $g$ smooth. Explain why its Barron norm does not grow with $d$, and what this implies for heterogeneous-agent models in which prices depend on aggregate wealth.
+
+:::solution
+The Fourier transform of $g(\bar x)$ is concentrated on the single direction $(1, \ldots, 1)/d$, so $C_f$ equals the one-dimensional Barron norm of $g$ scaled by the length of that direction, which does not grow with $d$. Policies that depend on the distribution mainly through a few aggregates are therefore cheap for networks, which is the structure that Krusell–Smith-type models exploit ([[IV.3.1]]).
+:::
+::::
+
+## Lineage {layer=A}
+
+Cybenko (1989) and Hornik (1991) proved universal approximation, Barron (1993) gave dimension-free rates, and Robbins and Monro (1951) and Kingma and Ba (2015) supplied the stochastic gradient methods used to train networks. Duffy and McNelis (2001) used networks in economics early on, Han, Jentzen and E (2018) solved high-dimensional pricing equations with them, and Maliar, Maliar and Winant (2021), Azinovic, Gaegauf and Scheidegger (2022) and Fernández-Villaverde, Hurtado and Nuño (2023) turned them into general methods for dynamic models.

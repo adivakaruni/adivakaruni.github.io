@@ -1,0 +1,155 @@
+:::summary
+With thousands of funds, some will have large positive alphas by luck alone, so the question is not whether any fund beats its benchmark but whether more funds do so than chance would produce, and which ones. Kosowski, Timmermann, Wermers and White (2006) and Fama and French (2010) compared the cross-section of estimated alphas with simulated distributions in which true alphas are zero; Barras, Scaillet and Wermers (2010) estimated the share of funds that are truly skilled by controlling the false discovery rate and concluded that about 75 percent have zero alpha net of fees, 24 percent are unskilled and under 1 percent skilled. In our simulation of 2,000 funds with these shares, 48 have t-statistics above 2, but two-thirds of them have zero true alpha; the best of 2,000 zero-alpha funds typically has a t-statistic of 3.4. Berk and van Binsbergen (2015) argued that skill should be measured by dollar value added rather than net alpha, and found that the average fund adds about \$3.2 million a year, with persistent differences across funds.
+:::
+
+## Motivation {layer=A}
+
+Measuring a single fund's alpha requires a benchmark and a long sample ([[VIII.7.1]]), but even with both, the cross-section of funds creates a multiple-testing problem: among many funds with zero alpha, about 2.5 percent will have t-statistics above 2 by chance. Investors who select funds on past performance and researchers who count significant alphas need to know how many of the apparent stars are lucky. The answer bears on market efficiency ([[V.1.1]]), on the Berk–Green view that competition for skill drives net alphas to zero ([[VIII.7.3]]), and on the same statistical problem that arises in the search for return factors ([[V.2.4]]).
+
+## Mechanism {layer=A}
+
+Each fund's estimated alpha is its true alpha plus noise. If most funds have zero true alpha, the funds with the highest estimates are disproportionately those with the luckiest noise, and the expected number of lucky funds above any threshold can be computed from the share of zero-alpha funds and the distribution of the noise. Comparing the number of funds above the threshold with the number expected under luck reveals whether skill exists, and the ratio of expected lucky funds to all funds above the threshold, the false discovery rate, tells how often a significant fund is a false positive. The share of zero-alpha funds can itself be estimated from funds with insignificant alphas, because their p-values are uniformly distributed under the null.
+
+## Environment {layer=B}
+
+:::assumptions
+- **SL1 (Population).** A population of $N$ funds contains shares $\pi_0$ of zero-alpha funds, $\pi_-$ of unskilled funds with negative alpha and $\pi_+$ of skilled funds with positive alpha.
+- **SL2 (Estimates).** Each fund's estimated t-statistic is $t_i = \alpha_i\sqrt{T}/\sigma_i + z_i$ with independent standard normal noise $z_i$.
+- **SL3 (Test).** A fund is called significant if $t_i$ exceeds a threshold $c$; p-values of zero-alpha funds are uniform on $[0, 1]$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:fdr title="false discovery rate"}
+The false discovery rate among positive discoveries is the expected share of funds with $t_i > c$ whose true alpha is zero.
+:::
+
+## Derivations and results {layer=B}
+
+### The false discovery rate
+
+:::proposition{#prop:fdr title="how many significant funds are lucky"}
+The false discovery rate among funds with $t > c$ is
+$$ FDR^+ = \frac{\pi_0\,\Phi(-c)}{\Prob(t > c)}, $$ {#eq:fdr}
+where $\Prob(t > c)$ is the observed share of significant funds; it is high when skilled funds are rare even if each test has the conventional size.
+:::
+
+:::derivation{title="Counting expected lucky funds"}
+$$ t_i \mid \alpha_i = 0 \ \sim\ N(0, 1) \implies \Prob(t_i > c \mid \alpha_i = 0) = \Phi(-c) $$ {#eq:tstat}
+> A zero-alpha fund's t-statistic is standard normal, so the expected number of lucky funds above $c$ is $N\pi_0\Phi(-c)$.
+$$ FDR^+ = \frac{N\pi_0\Phi(-c)}{N\,\Prob(t > c)} $$
+> Dividing by the number of funds above the threshold, which is observed, gives @eq:fdr; the only unknown is $\pi_0$.
+:::
+
+### Estimating the share of zero-alpha funds
+
+:::proposition{#prop:storey title="the Storey estimator"}
+For a threshold $\lambda$ chosen so that few skilled or unskilled funds have p-values above it,
+$$ \hat\pi_0 = \frac{\#\{p_i > \lambda\}}{N(1 - \lambda)} $$ {#eq:storey}
+is a conservative estimate of $\pi_0$: it is exact if non-zero-alpha funds never have p-values above $\lambda$ and biased upward otherwise.
+:::
+
+:::derivation{title="Uniform p-values under the null"}
+$$ \E\big[\#\{p_i > \lambda\}\big] = N\pi_0(1 - \lambda) + N(1 - \pi_0)\Prob(p > \lambda \mid \alpha \ne 0) $$
+> Zero-alpha funds' p-values are uniform, so a fraction $1 - \lambda$ of them exceed $\lambda$; non-zero-alpha funds contribute only if their tests have low power.
+> Dividing by $N(1 - \lambda)$ gives @eq:storey plus a nonnegative term that vanishes as power rises, so the estimate errs toward finding too many zero-alpha funds when power is low.
+:::
+
+:::keyresult
+In a large population of funds, significance at conventional levels is weak evidence of skill for any one fund, because the number of lucky funds above the threshold can rival or exceed the number of skilled ones. Comparing the cross-section of estimated alphas with what luck alone would produce, and controlling the false discovery rate, shows that skill net of fees is rare, while measuring skill as dollar value added before fees shows that it exists and persists.
+:::
+
+:::confusion
+That few funds have positive net alpha does not imply that few managers are skilled: in the Berk–Green equilibrium, skilled managers capture their skill in fees and fund size, so net alphas are zero even when gross value added is large ([[VIII.7.3]]). The false discovery approach also inherits the power problem of individual tests: Andrikogiannopoulou and Papakonstantinou (2019) showed that with realistic power the method overstates the share of zero-alpha funds, because skilled and unskilled funds with small alphas look like zero-alpha funds. And bootstrap comparisons answer a joint question, whether the extreme tail is more extreme than luck allows, rather than identifying which funds are skilled.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="skill-luck"}
+The panel plots the expected number of funds with t-statistics above a threshold, split into zero-alpha, skilled and unskilled funds, against the threshold. The readout reports the false discovery rate @eq:fdr at a threshold of 2 and the expected best t-statistic among zero-alpha funds.
+:::
+
+The code simulates 2,000 funds over 20 years with 4 percent tracking error, of which 75 percent have zero alpha, 24 percent an alpha of −3 percent and 1 percent an alpha of +3 percent. It counts funds with t-statistics above 2 by type, computes the false discovery rate implied by the true zero-alpha share, estimates that share by @eq:storey, and simulates the distribution of the best t-statistic among 2,000 zero-alpha funds.
+
+```python
+import numpy as np
+from scipy.stats import norm
+rng = np.random.default_rng(3)
+N, T, te, a = 2000, 20, 0.04, 0.03                                          # funds, years of data, tracking error, absolute alpha of non-zero-alpha funds
+pi0, pim, pip = 0.75, 0.24, 0.01                                            # true shares of zero-alpha, unskilled and skilled funds
+alpha = rng.choice([0.0, -a, a], size=N, p=[pi0, pim, pip])
+t = alpha * np.sqrt(T) / te + rng.standard_normal(N)                        # @eq:tstat: estimated t-statistics
+sig = t > 2.0
+lucky = sig & (alpha == 0)
+print('funds with t > 2, of which zero-alpha (lucky) and skilled:', int(sig.sum()), int(lucky.sum()), int((sig & (alpha > 0)).sum()))   # funds with t > 2, of which zero-alpha (lucky) and skilled: 48 32 16
+fdr = pi0 * norm.sf(2.0) / sig.mean()                                       # @eq:fdr: false discovery rate among positive significant funds
+print('false discovery rate among funds with t > 2, implied by the true zero-alpha share (percent):', round(float(100 * fdr), 1))   # false discovery rate among funds with t > 2, implied by the true zero-alpha share (percent): 71.1
+p = 2 * norm.sf(np.abs(t))                                                  # two-sided p-values
+lam = 0.5
+pi0_hat = (p > lam).mean() / (1 - lam)                                      # @eq:storey: estimate of the zero-alpha share
+print('estimated zero-alpha share (true 0.75):', round(float(pi0_hat), 3))   # estimated zero-alpha share (true 0.75): 0.728
+zero_max = np.max(rng.standard_normal((5000, N)), axis=1)                   # luck benchmark: best t among N zero-alpha funds
+print('median and 95th percentile of the best t-statistic among 2,000 zero-alpha funds:', round(float(np.median(zero_max)), 2), round(float(np.quantile(zero_max, 0.95)), 2))   # median and 95th percentile of the best t-statistic among 2,000 zero-alpha funds: 3.39 4.07
+```
+
+Of the 48 funds with t-statistics above 2, 32 have zero true alpha and 16 are skilled, so two-thirds of the apparent stars are lucky; the false discovery rate implied by the true zero-alpha share is 71 percent. The Storey estimator gives a zero-alpha share of 0.73, close to the true 0.75. The best t-statistic among 2,000 zero-alpha funds has a median of 3.4 and a 95th percentile of 4.1, so a single fund with a t-statistic of 3 in a large universe is unremarkable.
+
+## Evidence {layer=B}
+
+Cross-sectional methods changed the conclusions about skill. Kosowski, Timmermann, Wermers and White (2006), bootstrapping the cross-section of alphas of US domestic equity funds from 1975 to 2002, found that a sizable minority of managers pick stocks well enough to more than cover their costs and that their superior alphas persist. Fama and French (2010) found that the aggregate portfolio of active US equity funds is close to the market portfolio, so that the costs of active management show up as lower returns to investors, and that few funds produce benchmark-adjusted returns sufficient to cover costs, although before fees there is evidence of both inferior and superior performance in the extreme tails.
+
+Barras, Scaillet and Wermers (2010), controlling the false discovery rate, estimated that 75 percent of funds have zero alpha net of expenses, 24 percent are unskilled and 0.6 percent skilled, with a significant share of skilled funds before 1996 but almost none by 2006. Berk and van Binsbergen (2015), measuring skill as the dollar value a fund extracts from markets relative to available index funds, found that the average fund adds about \$3.2 million a year, that differences in skill persist for as long as ten years, and that investors reward skill by investing more with better funds, so that skill is reflected mainly in fund size rather than in gross alpha.
+
+:::validation
+**Data needed:** survivorship-free fund returns gross and net of fees, assets under management, benchmark and index fund returns. **Tests:** bootstrap the cross-section of t-statistics under the null of zero alpha; estimate $\pi_0$ and the false discovery rate; compute value added and test its persistence across subperiods.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Independent noise across funds | Simple counting | Correlated residuals widen the luck distribution | Fama and French (2010) |
+| Normal t-statistics | Closed-form false discovery rate | Fat tails require bootstrap | Kosowski et al. (2006) |
+| Three alpha values | Simple mixture | Continuous skill distribution | Harvey and Liu (2018) |
+| Constant alpha | Time-invariant skill | Skill and opportunities vary over time | Kacperczyk, Van Nieuwerburgh and Veldkamp (2014) |
+| Net alpha as the object | Investor perspective | Skill appears as size and fees | Berk and van Binsbergen (2015) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Bayesian shrinkage, timing of skill and value added"}
+**Shrinkage.** Bayesian approaches, such as Pástor and Stambaugh (2002) and Harvey and Liu (2018), shrink each fund's estimated alpha toward the population distribution, so that the posterior alpha of a fund with a high estimate falls when skill is rare, which formalizes the logic of the false discovery rate.
+
+**When skill shows.** Kacperczyk, Van Nieuwerburgh and Veldkamp (2014) found that skilled managers pick stocks well in booms and time the market well in recessions, so that skill appears in different forms over the cycle and is missed by measures that assume a constant alpha.
+
+**Value added.** Berk and van Binsbergen's measure, gross alpha relative to available index funds times assets under management, treats size as part of the reward for skill; it implies that the right question for investors, whether net alpha is positive, differs from the right question for understanding markets, whether managers create value ([[VIII.7.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Expected lucky funds"}
+Among 5,000 funds, 90 percent have zero alpha. How many zero-alpha funds are expected to have t-statistics above 2.5, and what is the false discovery rate if 60 funds exceed that threshold?
+
+:::solution
+$5000 \times 0.9 \times \Phi(-2.5) = 4500 \times 0.0062 = 28$ funds, so the false discovery rate is $28/60 = 47$ percent.
+:::
+::::
+
+::::exercise{level=2 title="The best of many"}
+Explain why the best t-statistic among $N$ zero-alpha funds grows with $N$ and give its approximate size for $N = 10{,}000$.
+
+:::solution
+The maximum of $N$ independent standard normals grows roughly like $\sqrt{2\ln N}$, because a larger sample reaches further into the tail; for $N = 10{,}000$, $\sqrt{2\ln 10{,}000} = 4.3$, and the median is somewhat below this, about 3.8. A fund family or database with many funds therefore produces stars with high t-statistics by chance.
+:::
+::::
+
+::::exercise{level=3 title="Power and the zero-alpha share"}
+Show that the Storey estimator overstates $\pi_0$ when skilled funds have small alphas, and explain the implication of Andrikogiannopoulou and Papakonstantinou (2019).
+
+:::solution
+A skilled fund with expected t-statistic $\mu$ has a two-sided p-value above $\lambda$ with probability $\Prob(|\mu + z| < \Phi^{-1}(1 - \lambda/2))$, which is substantial when $\mu$ is small; such funds add to the count of p-values above $\lambda$ and raise $\hat\pi_0$. With realistic alphas and tracking errors, many truly skilled or unskilled funds have small $\mu$, so the estimated zero-alpha share absorbs them, and the conclusion that most funds have exactly zero alpha may reflect lack of power rather than the absence of skill.
+:::
+::::
+
+## Lineage {layer=A}
+
+Jensen (1968) first noted that the number of significant alphas was close to what chance would produce; Kosowski et al. (2006) and Fama and French (2010) introduced bootstrap tests of the cross-section; Barras, Scaillet and Wermers (2010) brought false discovery rate control to fund performance, building on Storey (2002); Berk and van Binsbergen (2015) redefined skill as value added.

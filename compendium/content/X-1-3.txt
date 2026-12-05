@@ -1,0 +1,161 @@
+:::summary
+Blockchains let platforms issue their own tokens and run smart contracts, programs that execute payments automatically when verifiable conditions are met. Cong, Li and Wang (2021) showed that when users must hold a platform's tokens to transact, the token price capitalizes expected growth of the user base, and the resulting expected appreciation rewards early users who join before network benefits are large, which accelerates adoption; Cong and He (2019) showed that smart contracts can promote entry but that the information shared to reach consensus can also facilitate collusion. In our stylized adoption model tokens double early adoption growth, from 2 to 4 percent per period, and cut the time to reach half of potential users from 108 to 85 periods, with token returns concentrated before that point.
+:::
+
+## Motivation {layer=A}
+
+Platform tokens and smart contracts are the main economic innovations of blockchains beyond payments: tokens finance platforms and serve as their means of payment, and smart contracts automate contingent transactions without a trusted intermediary. Their economics differ from equity and from fiat money, since a token's value depends on its use on a specific platform and on the platform's future adoption. Token pricing connects the monetary theory of [[X.1.1]] to the valuation of network businesses, and smart contracts underlie the decentralized exchanges and lending protocols of [[X.2.1]] and [[X.2.4]].
+
+## Mechanism {layer=A}
+
+When users need tokens to transact on a platform, the total value of tokens equals the transactional balances that users want to hold, so the token price rises with the number of users. A potential user deciding whether to join early sees little network benefit, since few others have joined, but expects the token to appreciate as adoption grows, so the expected capital gain compensates early users for low current benefits and brings them in sooner. This feedback accelerates adoption and concentrates token returns in the early growth phase, but it also links token prices tightly to expectations about adoption, which makes them volatile.
+
+## Environment {layer=B}
+
+:::assumptions
+- **TE1 (Platform).** A platform with a unit mass of potential users has network benefits $AN_t$ for each participant when a share $N_t$ participates, with $A = 1.2$; users' participation costs are uniform on $[0, 1]$.
+- **TE2 (Adoption dynamics).** Each period participation closes a fraction $\kappa = 0.1$ of the gap between desired and current participation, starting from $N_0 = 0.06$.
+- **TE3 (Tokens).** Users must hold real token balances $m$ to transact; token supply is fixed at $S$; with tokens, the benefit of participating includes the expected token return weighted by $h = 0.3$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:token title="token market equilibrium"}
+In a token equilibrium, the token price clears the market for transactional balances given participation,
+$$ P_tS = mN_t, $$ {#eq:tokenprice}
+and users' participation decisions take into account expected token appreciation $\E_t[P_{t+1}/P_t] - 1 = N_{t+1}/N_t - 1$.
+:::
+
+## Derivations and results {layer=B}
+
+### Token value and adoption
+
+:::proposition{#prop:tokenval title="tokens capitalize adoption"}
+Under TE3 the token price is proportional to participation, so the expected token return equals the expected growth rate of the user base, and token holders earn high returns while adoption grows and returns near zero once it stabilizes.
+:::
+
+:::derivation{title="market clearing for transactional balances"}
+$$ \text{demand} = mN_t, \qquad \text{supply value} = P_tS $$
+> Each participating user needs real balances $m$, and the tokens' total value must equal these balances, which gives @eq:tokenprice.
+$$ \frac{P_{t+1}}{P_t} - 1 = \frac{N_{t+1}}{N_t} - 1 $$
+> With fixed supply, the token's return is the growth rate of the user base, so it is high in the early phase of adoption and vanishes at saturation.
+:::
+
+### Tokens accelerate adoption
+
+:::proposition{#prop:adopt title="adoption with network effects and token appreciation"}
+Under TE1–TE3, without tokens participation grows by the factor $G = 1 + \kappa(A - 1)$ while below saturation, and with tokens it grows by
+$$ \frac{N_{t+1}}{N_t} = \frac{G - \kappa h/N_t}{1 - \kappa h/N_t} > G \quad \text{for } G > 1, $$ {#eq:adopt}
+so token appreciation accelerates adoption, most strongly when the user base is small.
+:::
+
+:::derivation{title="participation with a self-fulfilling expected return"}
+$$ N_{t+1} = N_t + \kappa\Big[AN_t + h\frac{N_{t+1} - N_t}{N_t} - N_t\Big] $$
+> Desired participation equals the benefit of joining, which includes the network benefit and the expected token return, and adoption closes a fraction $\kappa$ of the gap.
+$$ N_{t+1}\Big(1 - \frac{\kappa h}{N_t}\Big) = N_tG - \kappa h \quad\Longrightarrow\quad \frac{N_{t+1}}{N_t} = \frac{G - \kappa h/N_t}{1 - \kappa h/N_t} $$
+> Solving the linear equation for $N_{t+1}$ gives @eq:adopt, which exceeds $G$ whenever $G > 1$ because the expected appreciation feeds back into participation.
+:::
+
+:::keyresult
+When users must hold a platform's tokens to transact, the token price capitalizes the platform's expected adoption, so its expected return equals the growth of the user base. Expected appreciation rewards early users when network benefits are still small, which accelerates adoption, while concentrating token returns in the early growth phase.
+:::
+
+:::confusion
+A token is not equity: it gives no claim to the platform's profits, and its value rests on its use as the platform's means of payment, so a successful platform can have a low token value if velocity is high. The adoption acceleration also cuts both ways: if users come to expect slower growth, the same feedback slows adoption and lowers the price. Finally, smart contracts automate contingent payments only for conditions that can be verified on the chain, which requires oracles for off-chain information and limits what can be contracted.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="tokenomics"}
+The panel plots participation over time with and without tokens, for chosen network effect, adjustment speed and weight on token appreciation. The readout reports the time to reach half of potential users and the early growth rates.
+:::
+
+The code simulates adoption with and without tokens under TE1–TE3, computes the time to reach half of potential users and early growth rates, and traces the token price and token returns before and after half adoption.
+
+```python
+import numpy as np
+A, kap, h, N0, T = 1.2, 0.1, 0.3, 0.06, 400                  # network effect, adjustment speed, weight on token appreciation, initial users, periods
+m, S = 1.0, 1.0                                              # real token balances per user and token supply
+G = 1 + kap * (A - 1)
+def path(tokens):
+    N = [N0]
+    for t in range(T):
+        n = N[-1]
+        if tokens and n > kap * h:
+            x = n * (n * G - kap * h) / (n - kap * h)       # @eq:adopt participation includes expected appreciation (x - n)/n
+        else:
+            x = n * G
+        x = min(x, n + kap * (1 - n)) if x > n + kap * (1 - n) else x   # adoption cannot exceed the adjustment toward full participation
+        N.append(min(x, 1.0))
+    return np.array(N)
+N_tok, N_no = path(True), path(False)
+t50 = lambda N: int(np.argmax(N >= 0.5))
+print('periods to reach half of potential users, with and without tokens:', t50(N_tok), t50(N_no))   # periods to reach half of potential users, with and without tokens: 85 108
+print('early growth rate of adoption (first period), with and without tokens:', round(float(N_tok[1] / N_tok[0] - 1), 4), round(float(N_no[1] / N_no[0] - 1), 4))   # early growth rate of adoption (first period), with and without tokens: 0.04 0.02
+P = N_tok * m / S                                            # @eq:tokenprice token price from transactional demand
+ret = P[1:] / P[:-1] - 1
+print('token price at the start, at half adoption and at the end:', round(float(P[0]), 3), round(float(P[t50(N_tok)]), 3), round(float(P[-1]), 3))   # token price at the start, at half adoption and at the end: 0.06 0.503 1.0
+print('average per-period token return before and after half adoption:', round(float(ret[:t50(N_tok)].mean()), 4), round(float(ret[t50(N_tok):].mean()), 4))   # average per-period token return before and after half adoption: 0.0253 0.0022
+```
+
+With tokens, adoption grows 4 percent in the first period instead of 2 percent and reaches half of potential users after 85 periods instead of 108. The token price rises from 0.06 at the start to 0.50 at half adoption and 1.0 at saturation, so token holders earn 2.5 percent a period before half adoption and only 0.2 percent afterwards.
+
+## Evidence {layer=B}
+
+Token valuations are closely tied to adoption and to expectations about it. Cong, Li and Wang (2021) calibrated their model of tokenomics and showed that tokens capitalize future user growth and reduce the volatility of adoption relative to platforms without tokens, and Liu and Tsyvinski (2021) found that measures of network adoption, such as the number of wallet users and active addresses, are among the main predictors of cryptocurrency returns ([[X.1.4]]). Howell, Niessner and Yermack (2020) studied initial coin offerings and found that tokens sold to finance platforms traded more successfully when issuers disclosed more information and had experienced teams, but many projects failed, consistent with the dependence of value on adoption.
+
+On smart contracts, Cong and He (2019) showed theoretically that they can mitigate information asymmetry and promote entry, but that the distributed consensus they require shares information among participants that can sustain collusion, and empirical work on decentralized finance studies how automated contracts such as those of [[X.2.1]] and [[X.2.4]] perform in practice.
+
+:::validation
+**Data needed:** token prices and supply, on-chain measures of users and transactions, platform launch and initial coin offering data. **Tests:** relate token returns to growth in active users; estimate whether early expected appreciation predicts faster adoption; compare adoption paths of platforms with and without native tokens.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Constant real balances per user | Price proportional to users | Velocity changes and speculation | Cong, Li and Wang (2021) |
+| Fixed token supply | Return equals user growth | Inflationary rewards and burns | [[X.1.2]] |
+| Reduced-form participation | Closed-form growth factor | Optimal dynamic user choices | Cong, Li and Wang (2021) |
+| Deterministic adoption | Clear acceleration | Productivity shocks and volatility | Sockin and Xiong (2023) |
+| No competition among platforms | Single network | Multi-homing and competing tokens | Cong and He (2019) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Token design, competition and governance"}
+**Token supply rules.** Platforms can commit to supply schedules, burn tokens with fees or pay staking rewards, which changes the link between adoption and returns.
+
+**Competing platforms.** When users can switch platforms, token values depend on market shares, and coordination can lead to multiple equilibria.
+
+**Governance tokens.** Tokens that confer voting rights over protocol parameters combine payment and control rights, raising questions about concentration and capture.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Token price"}
+If 40 percent of potential users participate, each needs balances worth 2, and supply is 4 tokens, what is the token price?
+
+:::solution
+By @eq:tokenprice, $P = mN/S = 2 \times 0.4/4 = 0.2$.
+:::
+::::
+
+::::exercise{level=2 title="Growth factor"}
+With $G = 1.02$, $\kappa = 0.1$, $h = 0.3$ and $N = 0.06$, compute the growth factor @eq:adopt.
+
+:::solution
+$\kappa h/N = 0.03/0.06 = 0.5$, so $N_{t+1}/N_t = (1.02 - 0.5)/(1 - 0.5) = 1.04$, twice the growth without tokens.
+:::
+::::
+
+::::exercise{level=3 title="Pessimistic expectations"}
+Explain why, in the same model, expectations of slow adoption can slow it further.
+
+:::solution
+Participation depends on expected appreciation, which equals expected user growth; if users expect slow growth, the expected return is low, so fewer join, which makes growth slow, confirming the expectation; with strong enough feedback, both fast and slow adoption paths can be self-fulfilling.
+:::
+::::
+
+## Lineage {layer=A}
+
+Katz and Shapiro (1985) studied network externalities in adoption; Szabo (1997) proposed smart contracts; Catalini and Gans (2018) analyzed token sales; Cong and He (2019) studied smart contracts and competition; Howell, Niessner and Yermack (2020) studied initial coin offerings; Cong, Li and Wang (2021) developed dynamic token valuation and adoption.

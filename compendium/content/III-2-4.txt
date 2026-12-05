@@ -1,0 +1,163 @@
+:::summary
+Option prices across strikes reveal the market's risk-neutral probability distribution for the underlying at maturity: Breeden and Litzenberger (1978) showed that the second derivative of the call price with respect to the strike equals the discounted risk-neutral density. Any smooth payoff can likewise be built from a portfolio of calls and puts, so the option market spans all payoffs that depend on the final price. Applied to a typical equity smile, the extracted density has no skewness, against 0.43 for the lognormal of Black–Scholes, fatter tails, and a 7.7 percent risk-neutral probability of a fall of more than 20 percent in six months, against 6.6 percent under the lognormal. Extraction is delicate in practice, because second differences amplify price errors: with noise of half a cent, 18 percent of raw density estimates are negative, which is why densities are extracted from smoothed implied volatilities.
+:::
+
+## Motivation {layer=A}
+
+Risk-neutral densities summarize what option markets imply about the likelihood and pricing of different outcomes, and central banks and researchers use them to measure market expectations and fears around events such as elections or policy decisions. They are the bridge between option prices and the state prices of [[II.1.4]], the starting point for recovering investors' beliefs and preferences ([[III.2.6]]), and the basis for model-free volatility indices such as the VIX ([[III.2.5]]). They also show directly why the Black–Scholes lognormal fails ([[III.1.2]]).
+
+## Mechanism {layer=A}
+
+A butterfly spread, long calls at two strikes and short two calls at the strike between them, pays off only if the final price ends near the middle strike, so its price is the price of a claim on that small range of outcomes. As the strikes come together, the butterfly's price per unit width squared becomes the price of a claim paying one if the final price is at the middle strike, which is the state price density. Because the curvature of the call price in the strike is the butterfly price, the density is the second derivative of call prices. Conversely, combining calls and puts at all strikes with weights equal to a payoff's curvature replicates any smooth payoff.
+
+## Environment {layer=B}
+
+:::assumptions
+- **RN1 (Prices).** European calls on a non-dividend-paying index are available at all strikes for maturity $T = 0.5$, with $S_0 = 100$ and $r = 2\%$, so the forward is $F = 101.0$.
+- **RN2 (Smile).** Implied volatility follows the stylized equity smile $\sigma(k) = 0.20 - 0.10k + 0.20k^2$ in log-forward-moneyness $k = \ln(K/F)$.
+- **RN3 (Noise).** For the robustness check, quoted prices contain independent errors with a standard deviation of half a cent.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:bl title="Breeden–Litzenberger density"}
+The risk-neutral density of $S_T$ is
+$$ q(K) = e^{rT}\,\frac{\partial^2C(K, T)}{\partial K^2}, $$ {#eq:bl}
+and the risk-neutral probability of finishing below $K$ is $\mathbb Q(S_T \le K) = 1 + e^{rT}\partial C/\partial K$.
+:::
+
+## Derivations and results {layer=B}
+
+### Densities from call prices
+
+:::proposition{#prop:bl title="the second strike derivative is the state price density"}
+For $C(K) = e^{-rT}\E^{\mathbb Q}[(S_T - K)^+]$, $\partial_KC = -e^{-rT}\mathbb Q(S_T > K)$ and $\partial_{KK}C = e^{-rT}q(K)$, so @eq:bl holds for any distribution of $S_T$, without assumptions about its dynamics.
+:::
+
+:::derivation{title="Differentiating under the expectation"}
+$$ C(K) = e^{-rT}\int_K^\infty(s - K)q(s)\,ds \;\Rightarrow\; \partial_KC = -e^{-rT}\int_K^\infty q(s)\,ds $$
+> Differentiating the integral, the boundary term vanishes because the integrand is zero at $s = K$, leaving minus the discounted probability of finishing above the strike.
+$$ \partial_{KK}C = e^{-rT}q(K) $$
+> Differentiating again gives the discounted density; in discrete terms, the butterfly $[C(K - h) - 2C(K) + C(K + h)]/h^2$ is the price of a claim on a neighborhood of $K$, which converges to the state price density.
+:::
+
+### Spanning payoffs with options
+
+:::proposition{#prop:span title="Carr–Madan spanning"}
+Any twice-differentiable payoff $f(S_T)$ can be written as
+$$ f(S_T) = f(F) + f'(F)(S_T - F) + \int_0^Ff''(K)(K - S_T)^+dK + \int_F^\infty f''(K)(S_T - K)^+dK, $$ {#eq:span}
+so its price is $e^{-rT}f(F)$ plus the prices of out-of-the-money puts and calls weighted by $f''(K)$.
+:::
+
+:::derivation{title="Taylor expansion with integral remainder"}
+$$ f(S) = f(F) + f'(F)(S - F) + \int_F^S f''(K)(S - K)\,dK $$
+> The fundamental theorem of calculus, applied twice, writes any smooth function as its first-order expansion around $F$ plus an integral of its curvature.
+$$ \int_F^Sf''(K)(S - K)\,dK = \int_F^\infty f''(K)(S - K)^+dK + \int_0^Ff''(K)(K - S)^+dK $$
+> For $S > F$, only strikes between $F$ and $S$ contribute, which the call integral captures; for $S < F$, the put integral captures the strikes between $S$ and $F$; the forward term $f'(F)(S - F)$ has zero value, which gives @eq:span (Carr and Madan 1998).
+:::
+
+:::keyresult
+The curvature of call prices in the strike is the discounted risk-neutral density, and options at all strikes span every smooth payoff on the final price. Option markets therefore reveal the entire risk-neutral distribution, which for equity indices is more left-skewed and fat-tailed than the lognormal; extracting it requires smoothing, since second differences magnify price errors.
+:::
+
+:::confusion
+The risk-neutral density is not the market's forecast of the future price: it weights each outcome by its probability and by how much investors value a dollar in that outcome, so its fat left tail reflects both the likelihood of crashes and their high marginal utility ([[III.2.6]]). Nor does a smooth implied volatility curve guarantee a valid density: a curve can be smooth yet imply negative butterfly prices, which is a static arbitrage. Finally, densities extracted from a finite range of strikes say nothing about the tails beyond the last quoted strikes, which must be extrapolated, and tail probabilities are sensitive to that choice.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="rnd"}
+The panel plots the risk-neutral density implied by a smile with chosen level, skew and curvature, against the lognormal density with the at-the-money volatility. The readout reports the probability of a large fall, the skewness and the kurtosis.
+:::
+
+The code computes call prices from the stylized smile on a fine grid of strikes from 40 to 200, beyond which a quadratic smile would imply arbitrage in the tails because total implied variance may grow at most linearly in log-moneyness (Lee 2004), extracts the density by @eq:bl, checks that it integrates to one and has the forward as its mean, computes its moments and the probability of a fall of more than 20 percent, compares them with a lognormal, shows the effect of half-cent price noise on raw second differences, and prices the payoff $S_T^2$ by the spanning formula @eq:span and by integrating the density.
+
+```python
+import numpy as np
+from scipy.stats import norm
+S0, r, T = 100.0, 0.02, 0.5; F = S0 * np.exp(r * T)
+ivs = lambda k: 0.20 - 0.10 * k + 0.20 * k ** 2                            # implied volatility smile in log-forward-moneyness
+def call(K, s):
+    d1 = (np.log(F / K) + s ** 2 * T / 2) / (s * np.sqrt(T)); return np.exp(-r * T) * (F * norm.cdf(d1) - K * norm.cdf(d1 - s * np.sqrt(T)))
+K = np.linspace(40, 200, 3201); dK = K[1] - K[0]; C = call(K, ivs(np.log(K / F)))   # strikes over which the quadratic smile is a valid model
+q = np.exp(r * T) * np.gradient(np.gradient(C, dK), dK)                     # @eq:bl: Breeden-Litzenberger density
+m = slice(5, -5); qq, KK = q[m], K[m]
+mass, mean = float(np.sum(qq) * dK), float(np.sum(KK * qq) * dK)
+sd = np.sqrt(np.sum((KK - mean) ** 2 * qq) * dK); skew = np.sum(((KK - mean) / sd) ** 3 * qq) * dK; kurt = np.sum(((KK - mean) / sd) ** 4 * qq) * dK
+print('total probability, mean versus forward, skewness and kurtosis of the risk-neutral density:', round(mass, 4), round(mean, 3), round(float(F), 3), round(float(skew), 3), round(float(kurt), 3))   # total probability, mean versus forward, skewness and kurtosis of the risk-neutral density: 0.9999 101.016 101.005 0.001 3.522
+e2 = np.exp(0.2 ** 2 * T)
+print('skewness and kurtosis of a lognormal with 20 percent volatility:', round(float((e2 + 2) * np.sqrt(e2 - 1)), 3), round(float(e2 ** 4 + 2 * e2 ** 3 + 3 * e2 ** 2 - 3), 3))   # skewness and kurtosis of a lognormal with 20 percent volatility: 0.429 3.329
+lognorm = lambda x: norm.cdf((np.log(x / F) + 0.5 * 0.2 ** 2 * T) / (0.2 * np.sqrt(T)))   # lognormal with the at-the-money volatility
+p80 = float(np.sum(qq[KK < 0.8 * F]) * dK)
+print('risk-neutral probability of a fall of more than 20 percent: from the smile, lognormal at 20 percent volatility:', round(p80, 4), round(float(lognorm(0.8 * F)), 4))   # risk-neutral probability of a fall of more than 20 percent: from the smile, lognormal at 20 percent volatility: 0.0774 0.0659
+rng = np.random.default_rng(0); Cn = C + rng.normal(0, 0.005, C.size)        # price noise of half a cent
+Kc = np.arange(50, 190.01, 2.5); Cc = np.interp(Kc, K, Cn); qn = np.exp(r * T) * np.diff(Cc, 2) / 2.5 ** 2
+print('share of negative values in densities from raw noisy prices on a 2.5 grid:', round(float(np.mean(qn < 0)), 3))   # share of negative values in densities from raw noisy prices on a 2.5 grid: 0.182
+f = lambda x: x ** 2                                                        # @eq:span: replicate the payoff S_T^2 with options (Carr-Madan)
+Kp, Kc2 = K[K < F], K[K >= F]; Pp = call(Kp, ivs(np.log(Kp / F))) - np.exp(-r * T) * (F - Kp)   # puts by parity
+val = np.exp(-r * T) * f(F) + np.sum(2 * Pp) * dK + np.sum(2 * C[K >= F]) * dK  # f'' = 2; the forward term has zero value
+print('price of the payoff S_T squared: option replication and density integral:', round(float(val), 3), round(float(np.exp(-r * T) * np.sum(KK ** 2 * qq) * dK), 3))   # price of the payoff S_T squared: option replication and density integral: 10311.363 10312.283
+```
+
+The extracted density integrates to 0.9999 and has a mean of 101.016 against a forward of 101.005, within discretization error. Its skewness is 0.001 and its kurtosis 3.52, against 0.429 and 3.33 for a lognormal with 20 percent volatility, and it assigns a 7.74 percent probability to a fall of more than 20 percent, against 6.59 percent for the lognormal. With half a cent of price noise and strikes 2.5 apart, 18 percent of the raw density estimates are negative. The squared payoff is worth 10,311.4 by option replication and 10,312.3 by integrating the density, the difference reflecting the finite range of strikes.
+
+## Evidence {layer=B}
+
+Option-implied densities changed shape after 1987. Jackwerth and Rubinstein (1996) recovered risk-neutral distributions of the S&P 500 from index option prices and found that before the crash they were close to lognormal, while afterward they were persistently left-skewed and leptokurtic, implying much higher probabilities of large declines than the lognormal. Aït-Sahalia and Lo (1998) estimated state-price densities nonparametrically from option prices and documented the same negative skewness and excess kurtosis.
+
+Risk-neutral densities have been used to infer preferences and beliefs. Bliss and Panigirtzoglou (2004) adjusted option-implied densities for risk aversion so that they forecast realized outcomes as well as possible, and estimated plausible levels of relative risk aversion that rise when markets are calm; and comparisons of risk-neutral and physical densities produce the pricing kernel puzzle discussed in [[I.4.3]] and [[III.2.6]].
+
+:::validation
+**Data needed:** option prices across strikes for given maturities, realized index returns. **Tests:** extract densities with smoothing and test for static arbitrage; compare their moments and tail probabilities with those of realized returns; estimate the risk adjustment needed for the densities to forecast outcomes.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Continuum of strikes | Exact density | Interpolation and tail extrapolation | Figlewski (2010) |
+| European exercise | Clean second derivative | Early exercise premia distort | Aït-Sahalia and Lo (1998) |
+| Arbitrage-free quotes | Nonnegative density | Raw data need smoothing | Jackwerth and Rubinstein (1996) |
+| Known interest rate | Discounting | Forward from put–call parity | Carr and Madan (1998) |
+| Single maturity | Terminal distribution | Dynamics need more structure | [[III.2.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Smoothing methods, tails and event densities"}
+**Smoothing.** Methods fit implied volatility with splines or parametric forms and convert to prices before differentiating, or impose shape restrictions directly on the density, as surveyed by Figlewski (2010), who attaches generalized extreme value tails beyond the observed strikes.
+
+**Event analysis.** Densities extracted before and after scheduled events, such as monetary policy announcements or elections, show how option markets price event risk, and the spanning formula prices claims such as variance swaps and the VIX ([[III.2.5]]).
+
+**Multivariate densities.** Options on several assets or on spreads reveal joint risk-neutral distributions, and copula methods combine marginal densities extracted from single-asset options.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A digital option"}
+Show that a digital option paying one if $S_T > K$ is worth $-\partial C/\partial K$, and compute it in the Black–Scholes model.
+
+:::solution
+By the proposition, $-\partial_KC = e^{-rT}\mathbb Q(S_T > K)$, the price of the digital. In Black–Scholes with constant volatility this is $e^{-rT}\Phi(d_2)$; with a smile, $\partial_KC$ includes $\partial C/\partial\sigma \cdot \partial\sigma/\partial K$, so a negative skew raises the digital's price relative to the flat-volatility formula.
+:::
+::::
+
+::::exercise{level=2 title="A butterfly"}
+With strikes 95, 100 and 105, a butterfly costs 0.40 and $e^{rT} \approx 1.01$. Approximate the risk-neutral density at 100 and the probability of ending between 95 and 105.
+
+:::solution
+The butterfly is the second difference of call prices with spacing $h = 5$, so by @eq:bl the density at 100 is about $e^{rT} \times 0.40/h^2 = 1.01 \times 0.40/25 = 0.016$ per unit of price. If the density is roughly constant over $[95, 105]$, the probability of ending there is about $10 \times 0.016 = 0.16$.
+:::
+::::
+
+::::exercise{level=3 title="Pricing the log contract"}
+Using @eq:span, price the payoff $\ln(S_T/F)$ and relate it to expected variance.
+
+:::solution
+With $f(S) = \ln(S/F)$, $f(F) = 0$, $f'(F) = 1/F$ and $f''(K) = -1/K^2$, so
+$\ln(S_T/F) = (S_T - F)/F - \int_0^F\frac{(K - S_T)^+}{K^2}dK - \int_F^\infty\frac{(S_T - K)^+}{K^2}dK$. Taking risk-neutral expectations, $\E^{\mathbb Q}[\ln(S_T/F)] = -e^{rT}\big[\int_0^F\frac{P(K)}{K^2}dK + \int_F^\infty\frac{C(K)}{K^2}dK\big]$. For a diffusion, $\E^{\mathbb Q}[\ln(S_T/F)] = -\frac12\E^{\mathbb Q}\int_0^T\sigma_t^2dt$, so expected integrated variance equals $2e^{rT}$ times the portfolio of out-of-the-money options weighted by $1/K^2$, the formula behind the VIX in [[III.2.5]].
+:::
+::::
+
+## Lineage {layer=A}
+
+Ross (1976) showed that options span payoffs; Breeden and Litzenberger (1978) derived the density from call prices; Jackwerth and Rubinstein (1996) and Aït-Sahalia and Lo (1998) estimated densities from index options; Carr and Madan (1998) gave the spanning formula used in variance contracts; Bliss and Panigirtzoglou (2004) used densities to estimate risk aversion.

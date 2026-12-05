@@ -1,0 +1,156 @@
+:::summary
+An American option can be exercised at any time before maturity, so its value is the value of the best exercise policy, an optimal stopping problem. For a call on a stock that pays no dividends, early exercise is never optimal, because the call is always worth more alive than dead, so American and European calls have the same price. For a put it can be optimal: exercising early collects the strike now and earns interest on it, which outweighs the option's remaining insurance value when the stock has fallen far enough. With a strike of 100, a 5 percent interest rate and 20 percent volatility, a one-year American put is worth 6.09 against 5.57 for the European put, and it should be exercised when the stock falls below a boundary that rises from 81 early in its life to 95 just before maturity; for a put that never expires, McKean's formula puts the boundary at 71.4. Investors often fail to exercise when they should, giving up value.
+:::
+
+## Motivation {layer=A}
+
+Most traded stock options are American, as are many embedded options in corporate and household finance, such as callable bonds, mortgage prepayment ([[I.5.3]]) and real options to invest ([[VII.5.6]]). Their valuation requires solving for the optimal exercise policy jointly with the price, a free-boundary problem that is the prototype of optimal stopping ([[0.2.4]]). The binomial model of [[III.1.1]] handles it naturally by comparing exercise with continuation at every node.
+
+## Mechanism {layer=A}
+
+Holding an American option means holding a European option plus the right to exercise early. Exercising a call early gives up the time value of money on the strike, which would be paid later, and the insurance against the stock falling below the strike, so without dividends it is never worth doing. Exercising a put early receives the strike now, which earns interest, at the cost of giving up the chance that the stock recovers above where it is; when the stock is low enough, the interest gain outweighs the remaining option value. The critical stock price that separates exercise from continuation is the early-exercise boundary, which rises toward the strike as maturity approaches, because less time remains for a recovery.
+
+## Environment {layer=B}
+
+:::assumptions
+- **AM1 (Stock).** Geometric Brownian motion with volatility $\sigma = 20\%$, no dividends; riskless rate $r = 5\%$.
+- **AM2 (Options).** Strike $K = 100$, maturity one year, exercisable at any time before maturity; valued on a binomial tree with 2,000 steps.
+- **AM3 (Perpetual put).** For comparison, a put with no maturity.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:stop title="optimal stopping value"}
+The value of an American option with payoff $g(S)$ is
+$$ V(S, t) = \sup_{\tau \in [t, T]}\E^{\mathbb Q}_t\big[e^{-r(\tau - t)}g(S_\tau)\big], $$ {#eq:stop}
+the supremum over stopping times; on a binomial tree, $V = \max\big(g(S), e^{-r\Delta t}\E^{\mathbb Q}[V_{\text{next}}]\big)$ at every node.
+:::
+
+## Derivations and results {layer=B}
+
+### No early exercise of calls without dividends
+
+:::proposition{#prop:call title="American calls equal European calls"}
+For a stock that pays no dividends, the value of a European call satisfies $C^E(S, t) \ge S - Ke^{-r(T-t)} > S - K$ for $r > 0$, so early exercise of an American call is never optimal and $C^A = C^E$.
+:::
+
+:::derivation{title="A lower bound by dominance"}
+$$ (S_T - K)^+ \ge S_T - K \;\Rightarrow\; C^E(S, t) \ge S - Ke^{-r(T-t)} $$
+> The call pays at least the stock minus the strike at maturity, so its value is at least the value of that forward payoff, the stock price minus the present value of the strike.
+$$ S - Ke^{-r(T-t)} > S - K $$
+> Since the present value of the strike is less than the strike, the call alive is worth more than its exercise value; exercising would throw away the difference, which is the interest on the strike plus the value of protection, as Merton (1973) showed.
+:::
+
+### The perpetual put
+
+:::proposition{#prop:perp title="McKean's perpetual put"}
+A put with no maturity is exercised the first time the stock falls to $S^* = K\beta/(1 + \beta)$, with $\beta = 2r/\sigma^2$, and its value above the boundary is
+$$ P(S) = (K - S^*)\Big(\frac{S}{S^*}\Big)^{-\beta}, \qquad S \ge S^*. $$ {#eq:perp}
+:::
+
+:::derivation{title="Ordinary differential equation and smooth pasting"}
+$$ \tfrac12\sigma^2S^2P'' + rSP' - rP = 0 \;\Rightarrow\; P = AS^{-\beta}, \qquad \beta = \frac{2r}{\sigma^2} $$
+> Without a maturity, the value does not depend on time, so the Black–Scholes equation becomes an ordinary differential equation whose solutions are powers $S^{-\beta}$ and $S$; the second is ruled out because the put must vanish as $S \to \infty$.
+$$ P(S^*) = K - S^*, \qquad P'(S^*) = -1 \;\Rightarrow\; S^* = \frac{K\beta}{1 + \beta}, \quad A = (K - S^*)S^{*\beta} $$
+> Value matching requires the put to equal its exercise value at the boundary, and optimality requires smooth pasting, equal slopes, since a kink would allow a better boundary; solving the two conditions gives @eq:perp.
+:::
+
+:::keyresult
+An American option is worth its European counterpart plus the value of the early-exercise right, which is zero for calls on non-dividend-paying stocks and positive for puts. The put should be exercised when the stock falls below a boundary that balances the interest earned on the strike against the remaining option value; the boundary rises toward the strike as maturity approaches.
+:::
+
+:::confusion
+The result that calls should not be exercised early depends on the absence of dividends: just before an ex-dividend date, exercising a deep in-the-money call captures the dividend, and it can be optimal. Nor is the early-exercise premium of a put a small correction: it can be a large fraction of the put's value when interest rates are high and the put is deep in the money. Finally, the smooth-pasting condition is an optimality condition, not a no-arbitrage condition; a holder who exercises at the wrong boundary leaves value on the table without creating an arbitrage for anyone else, which is why failures to exercise can persist.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="american-put"}
+The panel plots the American and European put values against the stock price for a chosen maturity, together with the exercise value, and marks the early-exercise boundary. The readout reports both prices, the early-exercise premium and the boundary.
+:::
+
+The code values American and European puts and calls on a 2,000-step binomial tree, records the highest stock price at which exercise is optimal at several times, and compares the perpetual put formula @eq:perp with a 30-year American put.
+
+```python
+import numpy as np
+from scipy.stats import norm
+K, r, sig = 100.0, 0.05, 0.20
+def tree(S0, T, n, put=True, american=True, boundary=False):               # binomial tree with optional early exercise
+    dt = T / n; u = np.exp(sig * np.sqrt(dt)); d = 1 / u; R = np.exp(r * dt); q = (R - d) / (u - d)
+    s = S0 * u ** np.arange(n, -1, -1) * d ** np.arange(0, n + 1); pay = (lambda x: np.maximum(K - x, 0)) if put else (lambda x: np.maximum(x - K, 0))
+    v = pay(s); bnd = []
+    for k in range(n - 1, -1, -1):
+        s = S0 * u ** np.arange(k, -1, -1) * d ** np.arange(0, k + 1); cont = (q * v[:-1] + (1 - q) * v[1:]) / R
+        v = np.maximum(cont, pay(s)) if american else cont                  # @eq:stop: exercise if immediate payoff exceeds continuation
+        if boundary: ex = s[(pay(s) >= cont) & (pay(s) > 0)]; bnd.append((k * dt, float(ex.max()) if ex.size else np.nan))
+    return (float(v[0]), bnd) if boundary else float(v[0])
+print('American and European puts and calls at S = K = 100, T = 1 (2,000 steps):', [round(tree(100, 1, 2000, put, am), 4) for put, am in ((True, True), (True, False), (False, True), (False, False))])   # American and European puts and calls at S = K = 100, T = 1 (2,000 steps): [6.09, 5.5725, 10.4496, 10.4496]
+P, bnd = tree(100, 1, 2000, boundary=True)
+b = dict((round(t, 3), v) for t, v in bnd)
+print('early-exercise boundary (highest stock price at which exercise is optimal) at times 0.1, 0.5, 0.9, 0.99:', [round(b[t], 2) for t in (0.1, 0.5, 0.9, 0.99)])   # early-exercise boundary (highest stock price at which exercise is optimal) at times 0.1, 0.5, 0.9, 0.99: [81.04, 83.62, 89.82, 95.2]
+beta = 2 * r / sig ** 2; Sstar = K * beta / (1 + beta)                     # @eq:perp: perpetual put (McKean 1965)
+perp = lambda S: (K - Sstar) * (S / Sstar) ** (-beta) if S > Sstar else K - S
+print('perpetual put: exercise boundary and value at S = 100; 30-year binomial put:', round(Sstar, 2), round(perp(100), 4), round(tree(100, 30, 6000), 4))   # perpetual put: exercise boundary and value at S = 100; 30-year binomial put: 71.43 12.32 12.1993
+```
+
+The American put is worth 6.090 against 5.573 for the European put, an early-exercise premium of 0.52, or 8.5 percent of the American put's value, while the American and European calls are both worth 10.450, as the proposition requires. The exercise boundary is 81.0 at a tenth of a year, 83.6 at half a year, 89.8 at 0.9 and 95.2 just before maturity. The perpetual put should be exercised at 71.43 and is worth 12.32 at a stock price of 100; a 30-year American put is worth 12.20, approaching the perpetual value from below.
+
+## Evidence {layer=B}
+
+Option holders frequently exercise suboptimally. Barraclough and Whaley (2012) found that more than 3.96 million exchange-traded stock puts, 3.7 percent of puts outstanding, were not exercised when early exercise was optimal between 1996 and 2008, at a cost to their holders of about 1.9 billion dollars, and Pool, Stoll and Whaley (2008) documented that many holders of in-the-money calls failed to exercise before ex-dividend dates.
+
+Frictions can make the textbook rules wrong in practice. Jensen and Pedersen (2016) showed that when shorting is costly, trading involves spreads, or investors face funding costs, early exercise of calls can be optimal even without dividends, and that observed exercise decisions respond to these frictions, so some apparent mistakes are rational responses to costs.
+
+:::validation
+**Data needed:** exercise records, option and stock prices, dividends, interest rates. **Tests:** compare observed exercise with model boundaries; estimate the value lost by failing to exercise; relate exercise behavior to investor type and trading frictions.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| No dividends | No early call exercise | Exercise before ex-dividend dates | Roll (1977) |
+| Constant volatility and rate | Simple boundary | Stochastic boundaries | Broadie and Detemple (1996) |
+| Frictionless markets | Clean exercise rules | Costs can make call exercise optimal | Jensen and Pedersen (2016) |
+| Continuous exercise | Smooth boundary | Bermudan exercise dates | [[III.1.5]] |
+| Rational holders | Optimal policy | Exercise mistakes | Barraclough and Whaley (2012) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Analytic approximations, dividends and Monte Carlo"}
+**Approximations.** Barone-Adesi and Whaley (1987) and the integral representation of Kim (1990) and Carr, Jarrow and Myneni (1992), which writes the American put as the European put plus the present value of interest earned in the exercise region, give fast and accurate approximations.
+
+**Dividends.** Roll (1977), Geske (1979) and Whaley (1981) priced American calls on stocks with discrete dividends, for which exercise just before the ex-dividend date may be optimal.
+
+**Monte Carlo.** For high-dimensional problems, Longstaff and Schwartz (2001) estimated continuation values by regression on simulated paths, which makes American options tractable with many state variables ([[III.1.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Bounds"}
+Using the numbers above, verify that the American put is worth more than its exercise value and more than the European put at $S = 100$, and explain why both inequalities must hold.
+
+:::solution
+At $S = 100$ the exercise value is 0 and the American put is worth 6.09 > 0; it also exceeds the European put, 5.57, because the American holder can always follow the European policy, so the right to exercise early cannot have negative value.
+:::
+::::
+
+::::exercise{level=2 title="The perpetual put boundary"}
+Compute $S^*$ with $r = 2\%$ and $\sigma = 20\%$, and explain the effect of lower interest rates.
+
+:::solution
+$\beta = 2 \times 0.02/0.04 = 1$, so $S^* = 100 \times 1/2 = 50$, far below 71.4: with lower interest rates, the interest earned by exercising early is smaller, so the holder waits for a larger fall before exercising.
+:::
+::::
+
+::::exercise{level=3 title="Early exercise premium as interest"}
+Explain why the early-exercise premium of a put can be written as the present value of interest earned on the strike, net of the stock's drift, in the exercise region.
+
+:::solution
+In the exercise region, the holder owns the strike in cash instead of the put, earning $rK\,dt$, while the put would have changed by an amount whose risk-neutral drift is $rP$; the difference, $rK\,dt$ on the event that the stock is below the boundary, accumulates into the early-exercise premium, which gives the integral representation of Kim (1990) and Carr, Jarrow and Myneni (1992): the premium equals $\int_t^T e^{-r(s-t)}rK\,\mathbb{Q}(S_s < B_s)\,ds$ for a non-dividend-paying stock.
+:::
+::::
+
+## Lineage {layer=A}
+
+McKean (1965) solved the perpetual put; Merton (1973) proved that calls on non-dividend-paying stocks should not be exercised early; Brennan and Schwartz (1977) computed American put values numerically; Cox, Ross and Rubinstein (1979) used the binomial tree; Kim (1990) and Carr, Jarrow and Myneni (1992) derived the integral representation; Longstaff and Schwartz (2001) introduced regression-based Monte Carlo.

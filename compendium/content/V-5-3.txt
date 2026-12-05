@@ -1,0 +1,158 @@
+:::summary
+The stochastic discount factor that prices a set of anomaly portfolios is their mean–variance efficient combination, but estimating it from hundreds of portfolios with a few decades of data produces weights that are mostly noise. Kozak, Nagel and Santosh (2020) show that an economically motivated prior, that implausibly high Sharpe ratios are unlikely and should not come from low-variance portfolios, leads to a ridge-type estimator that shrinks the discount factor's loadings on low-variance principal components most. Their evidence is that the discount factor cannot be summarized by a few characteristics, as the Fama–French models assume, but can be summarized by a few principal components of the anomaly portfolios. In our simulation with 50 portfolios and 20 years of data, the unshrunk estimate achieves an out-of-sample Sharpe ratio of 0.35 against a true maximum of 0.83, while the shrinkage estimator achieves 0.57 and beats sparse models built from five principal components (0.51) or five characteristics (0.48).
+:::
+
+## Motivation {layer=A}
+
+Every set of test assets has a discount factor that prices it exactly, the one formed from their tangency portfolio ([[II.4.3]]). With a handful of factors, estimating it is easy. With the hundreds of characteristic portfolios now documented ([[V.3.5]]), the sample tangency portfolio is dominated by estimation error: it puts large positive and negative weights on portfolios that happened to do well or badly in sample, and it performs poorly out of sample, which is the same problem that plagues mean–variance portfolio choice ([[I.3.3]]). The traditional response has been to choose a few characteristics by judgment, as in the three- and five-factor models ([[V.3.1]], [[V.3.3]]). Kozak, Nagel and Santosh instead ask what prior beliefs about the discount factor are economically reasonable, derive the estimator those beliefs imply, and let the data decide how sparse the discount factor is and in which coordinates.
+
+## Mechanism {layer=A}
+
+Anomaly portfolios are highly correlated, so a few principal components account for most of their variance, while the remaining components have small variance. If a low-variance component had a substantial mean return, it would offer an enormous Sharpe ratio, a near-arbitrage that any sizeable arbitrageur would exploit ([[VI.4.1]]). A reasonable prior therefore expects mean returns to line up with the high-variance components, and treats large estimated means on low-variance components as noise.
+
+Imposing this prior shrinks the estimated discount factor most strongly in the directions where estimation error is largest relative to plausible signals. The result is a ridge regression of mean returns on the covariance matrix, applied in principal-component coordinates. Because the shrinkage operates on components rather than on individual characteristics, it does not force the discount factor to load on a few characteristics; it forces it to load mainly on a few components, each of which mixes many characteristics.
+
+## Environment {layer=B}
+
+:::assumptions
+- **K1 (Discount factor).** $H$ excess-return portfolios $F_t$ with mean $\mu$ and covariance $\Sigma = Q\,\mathrm{diag}(d_1, \dots, d_H)\,Q'$, $d_1 \ge \dots \ge d_H$; the discount factor is $M_t = 1 - b'(F_t - \E F_t)$ with $b = \Sigma^{-1}\mu$.
+- **K2 (Prior).** $\mu \sim N\big(0, \tfrac{\kappa^2}\tau\Sigma^2\big)$ with $\tau = \mathrm{tr}(\Sigma)$, so that $b \sim N(0, \tfrac{\kappa^2}\tau I)$ and $\kappa^2$ is the expected maximum squared Sharpe ratio; the sample mean satisfies $\hat\mu \mid \mu \sim N(\mu, \Sigma/T)$.
+- **K3 (Simulation).** $H = 50$ portfolios with eigenvalues $0.0016\,j^{-1.2}$ in a random rotation, $b$ drawn from the prior with an expected monthly squared Sharpe ratio of $0.25^2$, 240 training months and 2,400 test months, 200 replications.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:sdfpc title="principal-component coordinates"}
+With $P_t = Q'F_t$, the principal-component portfolios have means $\mu_P = Q'\mu$ and variances $d_j$, and the discount factor's loadings on them are $b_{P,j} = \mu_{P,j}/d_j$. The Sharpe ratio of component $j$ is $\mu_{P,j}/\sqrt{d_j}$, and the maximum squared Sharpe ratio is $\sum_j\mu_{P,j}^2/d_j$.
+:::
+
+## Derivations and results {layer=B}
+
+### The posterior mean of the discount factor
+
+:::proposition{#prop:kns title="Kozak, Nagel and Santosh (2020)"}
+Under K1–K2 with $\Sigma$ known, the posterior mean of the discount factor loadings is
+$$ \hat b = \big(\Sigma + \gamma I\big)^{-1}\hat\mu, \qquad \gamma = \frac\tau{\kappa^2T}, $$ {#eq:kns}
+so that, in principal-component coordinates, $\hat b_{P,j} = \frac{d_j}{d_j + \gamma}\cdot\frac{\hat\mu_{P,j}}{d_j}$: each component's least squares loading is shrunk by the factor $d_j/(d_j + \gamma)$, which is close to one for high-variance components and close to zero for low-variance ones.
+:::
+
+:::derivation{title="Normal prior and normal likelihood"}
+$$ \E[\mu \mid \hat\mu] = P\big(P + \Sigma/T\big)^{-1}\hat\mu, \qquad P = \frac{\kappa^2}\tau\Sigma^2 $$
+> Posterior mean of a normal mean with a normal prior: prior covariance times the inverse of total covariance.
+$$ \hat b = \Sigma^{-1}\E[\mu \mid \hat\mu] = \frac{\kappa^2}\tau\Sigma\Big(\frac{\kappa^2}\tau\Sigma^2 + \frac\Sigma T\Big)^{-1}\hat\mu = \Big(\Sigma + \frac\tau{\kappa^2T}I\Big)^{-1}\hat\mu $$
+> Since $b = \Sigma^{-1}\mu$ is linear in $\mu$; factor $\Sigma$ out of the inverse and cancel.
+$$ Q'\hat b = \big(\mathrm{diag}(d) + \gamma I\big)^{-1}Q'\hat\mu \;\Rightarrow\; \hat b_{P,j} = \frac{\hat\mu_{P,j}}{d_j + \gamma} $$
+> Rotate to principal components, where $\Sigma$ is diagonal.
+:::
+
+### Why the prior is economic
+
+:::proposition{#prop:nearArb title="no near-arbitrage implies mean returns in high-variance components"}
+If no portfolio of the test assets has a squared Sharpe ratio above $\overline{SR}^2$, then every principal component satisfies $\mu_{P,j}^2 \le \overline{SR}^2d_j$: mean returns on low-variance components must be small. The prior K2 implies $\E[\mu_{P,j}^2] = \kappa^2d_j^2/\tau$ and an expected squared Sharpe ratio of component $j$ equal to $\kappa^2d_j/\tau$, proportional to its variance.
+:::
+
+:::derivation{title="Bounding component means"}
+$$ SR_j^2 = \frac{\mu_{P,j}^2}{d_j} \le \sum_k\frac{\mu_{P,k}^2}{d_k} = SR_{max}^2 \le \overline{SR}^2 $$
+> Each component is a portfolio, and the maximum squared Sharpe ratio sums the components' squared Sharpe ratios because they are uncorrelated.
+$$ \mu_P = Q'\mu \sim N\Big(0, \frac{\kappa^2}\tau Q'\Sigma^2Q\Big) = N\Big(0, \frac{\kappa^2}\tau\mathrm{diag}(d^2)\Big) \;\Rightarrow\; \E\big[SR_j^2\big] = \frac{\kappa^2d_j}\tau $$
+> Under the prior, components with more variance are expected to have proportionally higher squared Sharpe ratios, and the expected total is $\kappa^2\sum_jd_j/\tau = \kappa^2$.
+:::
+
+:::keyresult
+An economically motivated prior, that high Sharpe ratios are unlikely and especially unlikely on low-variance portfolios, implies a ridge estimator of the discount factor that shrinks loadings on low-variance principal components. The resulting discount factor is dense in characteristics but concentrated in a few principal components, which is why sparse characteristic-based factor models fit the cross-section less well than models built from principal components.
+:::
+
+:::confusion
+The finding that a few principal components summarize the discount factor does not identify the economic source of the premia. Kozak, Nagel and Santosh (2018) show that sentiment-driven demand that is correlated across stocks also loads on the high-variance components, because arbitrageurs eliminate mispricing that is not correlated with common risk. Concentration of mean returns in high-variance components is therefore a consequence of limited arbitrage, consistent with both rational and behavioural explanations.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="kns-shrink"}
+The panel plots the shrinkage factor $d_j/(d_j + \gamma)$ applied to each principal component's loading, from @eq:kns, against the component's rank, for the chosen sample length and for one four times as long. A more skeptical prior (smaller expected Sharpe ratio) or a shorter sample raises $\gamma$ and shrinks more components toward zero.
+:::
+
+The code simulates K3 and reports the true maximum annualized Sharpe ratio and the out-of-sample Sharpe ratios of discount-factor portfolios estimated by unshrunk least squares, by the posterior mean @eq:kns, from the five largest principal components, and from the five portfolios with the largest sample $t$-statistics.
+
+```python
+import numpy as np
+rng = np.random.default_rng(4); H, T, Ttest, R = 50, 240, 2400, 200     # anomaly portfolios, training months, test months, reps (K3)
+d = 0.0016 * np.arange(1, H + 1)**-1.2                                 # eigenvalues: a few dominant principal components
+Q, _ = np.linalg.qr(rng.standard_normal((H, H))); Sig = Q @ np.diag(d) @ Q.T
+SR2 = (0.25)**2                                                         # prior expected squared monthly Sharpe ratio (about 0.87 annual)
+def rep():
+    b = rng.standard_normal(H) * np.sqrt(SR2 / d.sum())                 # K2: b ~ N(0, kappa^2/tr(Sigma) I)
+    mu = Sig @ b
+    L = np.linalg.cholesky(Sig); F = mu + rng.standard_normal((T, H)) @ L.T; G = mu + rng.standard_normal((Ttest, H)) @ L.T
+    m, S = F.mean(0), np.cov(F.T)
+    g = d.sum() / (SR2 * T)                                             # posterior shrinkage gamma = tau / (kappa^2 T)
+    w, V = np.linalg.eigh(S); w, V = w[::-1], V[:, ::-1]
+    ests = {'ols': np.linalg.solve(S, m), 'kns': np.linalg.solve(S + g * np.eye(H), m),   # @eq:kns
+            'pc5': V[:, :5] @ ((V[:, :5].T @ m) / w[:5])}
+    top = np.argsort(-np.abs(m / np.sqrt(np.diag(S))))[:5]               # five portfolios with the largest t-statistics
+    bc = np.zeros(H); bc[top] = np.linalg.solve(S[np.ix_(top, top)], m[top]); ests['char5'] = bc
+    sr = lambda bb: (G @ bb).mean() / (G @ bb).std() * np.sqrt(12)       # out-of-sample Sharpe ratio of the SDF portfolio
+    return [np.sqrt(mu @ np.linalg.solve(Sig, mu) * 12)] + [sr(v) for v in ests.values()]
+out = np.mean([rep() for _ in range(R)], 0)
+print([round(float(v), 2) for v in out])   # [0.83, 0.35, 0.57, 0.51, 0.48]
+```
+
+The true discount factor offers an annualized Sharpe ratio of 0.83 on average. Estimated without shrinkage from 20 years of data, it achieves only 0.35 out of sample, because its weights on low-variance components are dominated by noise. The posterior mean recovers 0.57, more than two-thirds of the attainable Sharpe ratio, while a discount factor built from the five largest principal components achieves 0.51 and one built from the five characteristic portfolios with the largest $t$-statistics 0.48. The ordering mirrors Kozak, Nagel and Santosh's finding that shrinkage dominates and that sparsity in principal components is preferable to sparsity in characteristics.
+
+## Evidence {layer=B}
+
+Kozak, Nagel and Santosh (2020) estimated discount factors from 50 anomaly portfolios and, separately, from 80 financial ratios and from portfolios formed on pairwise interactions of characteristics, choosing the shrinkage by cross-validation. They found that a model with a few characteristics cannot match the out-of-sample performance of the shrinkage estimator, whereas a model with a few principal components can, and that the Fama–French and q-factor models fall well short. Kozak, Nagel and Santosh (2018) had argued that the absence of near-arbitrage opportunities forces mean returns into high-variance components under both risk-based and sentiment-based explanations. Related work reaches similar conclusions with different tools: Lettau and Pelger (2020) add the mean to the principal-components objective to recover factors that matter for pricing, Bryzgalova, Huang and Julliard (2023) use Bayesian model averaging over factors and find a dense discount factor, and Giglio and Xiu (2021) combine principal components with cross-sectional regressions to estimate risk premia of observable factors robustly to omitted factors ([[V.2.4]]).
+
+:::validation
+**Data needed:** monthly returns on 50 or more anomaly long-short portfolios (for example from Chen–Zimmermann or Jensen–Kelly–Pedersen), rank-standardized and demeaned. **Tests:** estimate the discount factor by @eq:kns with $\gamma$ chosen by $K$-fold cross-validation; report out-of-sample cross-sectional $R^2$ and Sharpe ratios; compare with $L^1$-penalized (sparse) versions in characteristic and principal-component coordinates; test whether Fama–French and q-factor models span the shrinkage discount factor.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Known covariance matrix | Closed-form posterior | Estimated $\Sigma$ adds error in small eigenvalues | Ledoit and Wolf (2004) |
+| Prior proportional to $\Sigma^2$ | Shrinkage by variance | Other priors shrink characteristics instead | [[V.5.1]] |
+| Constant moments | One discount factor | Time-varying premia need conditioning | [[V.5.2]] |
+| Normal returns | Gaussian posterior | Fat tails affect sample moments | Bryzgalova, Huang and Julliard (2023) |
+| Portfolios as given | Simple coordinates | Choice of test assets shapes the answer | [[V.3.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Sparsity, conditioning and the dimension of the discount factor"}
+**Elastic net.** Adding an $L^1$ penalty to @eq:kns selects a subset of portfolios; Kozak, Nagel and Santosh find that selection in principal-component coordinates retains performance with few components, while selection in characteristic coordinates does not.
+
+**Conditional discount factors.** When characteristics drive loadings over time, the discount factor can be estimated from managed portfolios with the same shrinkage ([[V.5.2]]) or with neural networks that impose no-arbitrage conditions ([[V.5.4]]).
+
+**How many factors?** Bayesian approaches that average over factor models (Bryzgalova, Huang and Julliard 2023) and the virtue-of-complexity results ([[V.5.5]]) suggest that the discount factor is high-dimensional, which challenges the parsimony of traditional factor models.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Shrinkage factors"}
+With $\tau = 0.006$, $\kappa = 0.25$ and $T = 240$, compute $\gamma$ and the shrinkage factors for components with variances $0.0016$, $0.0001$ and $0.00002$.
+
+:::solution
+$\gamma = 0.006/(0.0625\times240) = 0.0004$. The factors are $0.0016/0.0020 = 0.80$, $0.0001/0.0005 = 0.20$ and $0.00002/0.00042 = 0.05$, so the first component's loading is barely shrunk and the smallest is nearly eliminated.
+:::
+::::
+
+::::exercise{level=2 title="Near-arbitrage"}
+A principal component has monthly variance $0.00002$ (volatility 0.45 percent) and a sample mean of 0.3 percent a month. What annualized Sharpe ratio does this imply, and why should a researcher be skeptical?
+
+:::solution
+The monthly Sharpe ratio is $0.003/0.00447 = 0.67$, or 2.3 annualized. Such a portfolio would be a near-arbitrage, attracting capital until the premium fell, and with 20 years of data a sample mean of this size on a low-variance component is more plausibly noise; the prior assigns it an expected squared Sharpe ratio proportional to its tiny variance.
+:::
+::::
+
+::::exercise{level=3 title="Ridge and the Hansen–Jagannathan distance"}
+Show that @eq:kns minimizes $(\hat\mu - \Sigma b)'\Sigma^{-1}(\hat\mu - \Sigma b) + \gamma b'b$, and interpret the first term in terms of pricing errors.
+
+:::solution
+The first-order condition is $-2\Sigma\Sigma^{-1}(\hat\mu - \Sigma b) + 2\gamma b = 0$, so $(\Sigma + \gamma I)b = \hat\mu$. The first term is the squared Hansen–Jagannathan distance of the pricing errors $\hat\mu - \Sigma b$, which weights errors by the inverse covariance matrix and equals the squared Sharpe ratio left unexplained by the discount factor ([[II.1.5]]); the penalty trades fit against the size of the discount factor's loadings, which is proportional to the maximum Sharpe ratio it implies.
+:::
+::::
+
+## Lineage {layer=A}
+
+Hansen and Jagannathan (1991, 1997) characterized the minimum-variance discount factor and its distance metric, Pástor and Stambaugh (2000) introduced Bayesian priors on pricing errors tied to Sharpe ratios, and Ledoit and Wolf (2004) shrinkage covariance estimators. Kozak, Nagel and Santosh (2018) argued that the absence of near-arbitrage concentrates premia in high-variance components, and Kozak, Nagel and Santosh (2020) derived the shrinkage estimator of the discount factor.

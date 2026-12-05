@@ -1,0 +1,188 @@
+:::summary
+Dynamic programming solves a sequential decision problem by solving one equation, the Bellman equation, which says that the value of being in a state equals the best current payoff plus the discounted expected value of the next state. The Bellman operator maps a guess of the value function into an improved guess; when payoffs are bounded and the future is discounted, Blackwell's conditions show that this operator is a contraction, so it has exactly one fixed point, the true value function, and iterating from any starting guess converges to it at the geometric rate of the discount factor. A policy is optimal exactly when it picks, state by state, the action that attains the maximum in the Bellman equation. Concavity and differentiability of the value function then deliver the Euler equation, the first-order condition that links marginal utility today to discounted marginal utility tomorrow and that underlies consumption-based asset pricing.
+:::
+
+## Motivation {layer=A}
+
+Almost every dynamic model in this compendium is a dynamic program: the consumer choosing consumption and portfolios ([[I.4.1]], [[I.5.1]]), the firm choosing investment and leverage ([[VII.5.3]]), the representative agent of the Lucas tree ([[II.2.2]]), the planner of a production economy ([[II.2.4]]) and the structural models estimated by simulated moments ([[0.4.5]]). Bellman (1957) gave the method its name and its principle of optimality; Blackwell (1965) and Denardo (1967) put it on the foundation of contraction mappings; and Stokey, Lucas and Prescott (1989) made it the language of macroeconomics and finance. Stachurski (2022) gives a modern treatment that extends the theory to the unbounded rewards common in finance.
+
+The entry develops the core theory: why the Bellman equation characterizes the solution, why iterating on it converges, and how the Euler equation follows from it.
+
+## Mechanism {layer=A}
+
+A sequential problem asks for a whole plan, one action for every date and every possible history, which is an object of infinite dimension. The Bellman equation replaces it with a function of the current state alone: if the decision-maker knows what each possible next state is worth, today's decision is a one-period problem of trading off the current payoff against the value of where it leads. The difficulty moves to finding the value function, which appears on both sides of the equation.
+
+Discounting resolves the difficulty. Suppose two guesses of the value function differ by at most one unit in every state. After one application of the Bellman operator, the difference shrinks to at most $\beta$ units, because the guesses enter only through the discounted future. Repeating the operation shrinks the difference geometrically, so every starting guess is drawn to the same function, and that function is the value of the problem.
+
+## Environment {layer=B}
+
+:::assumptions
+- **D1 (Problem).** A state $x \in X$ evolves as $x_{t+1} = g(x_t, a_t, \varepsilon_{t+1})$ with i.i.d. shocks $\varepsilon$; the action $a_t$ must lie in a feasible set $\Gamma(x_t)$; the decision-maker maximizes $\E_0\sum_{t\ge0}\beta^tr(x_t, a_t)$ with $0 < \beta < 1$.
+- **D2 (Bounded continuous rewards).** $r$ is continuous and bounded, $\Gamma$ is nonempty, compact-valued and continuous, and $g$ is continuous.
+- **D3 (Concavity).** $X$ is convex, $r$ is strictly concave in $(x, a)$, the graph of $\Gamma$ is convex, and $g$ is such that the expected continuation value of a concave function is concave in $(x, a)$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:bellman title="Bellman operator"}
+For a bounded continuous function $v$ on $X$,
+$$ (Tv)(x) = \max_{a\in\Gamma(x)}\Big\{r(x, a) + \beta\,\E\big[v\big(g(x, a, \varepsilon)\big)\big]\Big\}. $$ {#eq:T}
+A policy $\sigma$ is $v$-greedy if $\sigma(x)$ attains the maximum in @eq:T for every $x$. The value function $v^*(x)$ is the supremum of expected discounted rewards over all feasible plans from $x$.
+:::
+
+## Derivations and results {layer=B}
+
+### Contractions
+
+:::proposition{#prop:banach title="contraction mapping theorem"}
+Let $(S, d)$ be a complete metric space and $T : S \to S$ satisfy $d(Tv, Tw) \le \beta\,d(v, w)$ for some $\beta < 1$. Then $T$ has a unique fixed point $v^*$, and for any $v_0$, the iterates $v_n = T^nv_0$ satisfy
+$$ d(v_n, v^*) \le \beta^n d(v_0, v^*), \qquad d(v_n, v^*) \le \frac{\beta}{1 - \beta}\,d(v_n, v_{n-1}). $$ {#eq:bound}
+:::
+
+:::proof
+By induction $d(v_{n+1}, v_n) \le \beta^nd(v_1, v_0)$, so for $m > n$ the triangle inequality gives $d(v_m, v_n) \le \beta^n d(v_1, v_0)/(1 - \beta)$, and the sequence is Cauchy. Its limit $v^*$ exists by completeness and is a fixed point because $T$ is continuous. If $w^*$ were a second fixed point, $d(v^*, w^*) = d(Tv^*, Tw^*) \le \beta d(v^*, w^*)$ would force $d(v^*, w^*) = 0$. The first bound follows from $d(v_n, v^*) = d(Tv_{n-1}, Tv^*)$; the second from $d(v_n, v^*) \le d(v_n, v_{n+1}) + d(v_{n+1}, v^*) \le \beta d(v_{n-1}, v_n) + \beta d(v_n, v^*)$.
+:::
+
+The second bound in @eq:bound is the practical one: it gives a stopping rule based only on the distance between successive iterates, which can be computed.
+
+:::proposition{#prop:blackwell title="Blackwell's sufficient conditions"}
+Let $B(X)$ be the bounded functions on $X$ with the sup norm, and let $T : B(X) \to B(X)$ satisfy (monotonicity) $v \le w \Rightarrow Tv \le Tw$ and (discounting) $T(v + c) \le Tv + \beta c$ for every constant $c \ge 0$. Then $T$ is a contraction with modulus $\beta$.
+:::
+
+:::derivation{title="Proof of Blackwell's conditions"}
+$$ v \le w + \|v - w\| $$
+> Pointwise, by definition of the sup norm.
+$$ Tv \le T\big(w + \|v - w\|\big) \le Tw + \beta\|v - w\| $$
+> Monotonicity, then discounting with $c = \|v - w\|$.
+$$ Tw \le Tv + \beta\|v - w\| $$
+> The same argument with the roles of $v$ and $w$ exchanged.
+$$ \|Tv - Tw\| \le \beta\|v - w\| $$
+> Combining the two inequalities pointwise and taking the supremum.
+:::
+
+The Bellman operator @eq:T satisfies both conditions at a glance: a larger continuation value cannot lower the maximum, and adding a constant $c$ to $v$ adds exactly $\beta c$ to the maximand. Under D2 it maps bounded continuous functions into bounded continuous functions by Berge's maximum theorem, and that space is complete, so Proposition 1 applies.
+
+### The principle of optimality
+
+:::proposition{#prop:optimality title="Bellman's principle of optimality"}
+Under D1 and D2, the value function $v^*$ is the unique bounded continuous solution of $v = Tv$, a $v^*$-greedy policy exists, and a stationary policy is optimal if and only if it is $v^*$-greedy.
+:::
+
+:::proof
+Let $v_\sigma$ be the value of following a stationary policy $\sigma$; it is the fixed point of the operator $T_\sigma v(x) = r(x, \sigma(x)) + \beta\E v(g(x, \sigma(x), \varepsilon))$, which is also a contraction. For any feasible plan, possibly history-dependent, repeated application of $r + \beta\E v^\dagger \le Tv^\dagger$ for the fixed point $v^\dagger$ of $T$ shows that its value is at most $v^\dagger$. If $\sigma$ is $v^\dagger$-greedy, $T_\sigma v^\dagger = Tv^\dagger = v^\dagger$, so $v_\sigma = v^\dagger$ and the bound is attained; hence $v^* = v^\dagger$ and greedy policies are optimal. Conversely, if $\sigma$ is optimal, $v_\sigma = v^*$ and $T_\sigma v^* = v^* = Tv^*$, so $\sigma$ attains the maximum (Stachurski 2022, ch. 5).
+:::
+
+### Concavity, differentiability and the Euler equation
+
+:::proposition{#prop:euler title="Benveniste–Scheinkman and the Euler equation"}
+Under D1–D3, $v^*$ is strictly concave and the optimal policy is a continuous single-valued function. If $r$ is differentiable and the optimal action is interior, $v^*$ is differentiable with $v^{*\prime}(x) = \partial r(x, \sigma(x))/\partial x$ in problems where the state enters the future only through the action. In the savings problem $x_{t+1} = R_{t+1}(x_t - c_t)$, with reward $u(c_t)$, this yields
+$$ u'(c_t) = \beta\,\E_t\big[R_{t+1}\,u'(c_{t+1})\big]. $$ {#eq:euler}
+:::
+
+:::derivation{title="The Euler equation from the Bellman equation"}
+$$ v(x) = \max_{0\le c\le x}\Big\{u(c) + \beta\,\E\big[v\big(R'(x - c)\big)\big]\Big\} $$
+> The Bellman equation for wealth $x$, consumption $c$ and gross return $R'$.
+$$ u'(c) = \beta\,\E\big[R'\,v'\big(R'(x - c)\big)\big] $$
+> First-order condition for an interior optimum.
+$$ v'(x) = \beta\,\E\big[R'\,v'(x')\big] = u'(c) $$
+> Envelope theorem: differentiate the Bellman equation in $x$ holding $c$ at its optimum (Benveniste and Scheinkman 1979), then use the first-order condition.
+$$ u'(c_t) = \beta\,\E_t\big[R_{t+1}\,u'(c_{t+1})\big] $$
+> Substitute $v'(x') = u'(c')$ one period ahead; this is the pricing equation $\E_t[M_{t+1}R_{t+1}] = 1$ with $M_{t+1} = \beta u'(c_{t+1})/u'(c_t)$ ([[II.1.4]]).
+:::
+
+:::keyresult
+With discounting and bounded rewards, the Bellman operator is a contraction by Blackwell's conditions; the value function is its unique fixed point, value iteration converges geometrically at rate $\beta$, and optimal policies are exactly those that are greedy with respect to the value function. With concavity, the envelope theorem turns the Bellman equation into the Euler equation.
+:::
+
+:::confusion
+Many finance problems have unbounded rewards, for example log or power utility with consumption that can approach zero, so the sup-norm argument does not apply directly. The conclusions usually survive: one can work with a weighted sup norm, bound the problem from above and below, or use the monotonicity arguments of Stachurski (2022) and, for the income fluctuation problem, Ma, Stachurski and Toda (2020). The example below has log utility and still converges, but the reason is the structure of the problem, not Blackwell's theorem as stated.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="vfi"}
+The panel shows value iteration on the Brock–Mirman growth model, $\max\sum\beta^t\ln c_t$ subject to $k_{t+1} = Ak_t^\alpha - c_t$, starting from $v_0 = 0$. Each curve is an iterate $T^nv_0$, and the thick dashed curve is the exact value function $v^*(k) = E + F\ln k$ with $F = \alpha/(1 - \alpha\beta)$. Because the iterates have the form $E_n + F_n\ln k$, they can be computed exactly: the slope error shrinks at rate $\alpha\beta$ and the constant error at rate $\beta$, so with $\beta = 0.95$ the largest error over the plotted range after 50 iterations is 7.5 percent of its initial size, close to the bound $0.95^{50} = 7.7$ percent of Proposition 1.
+:::
+
+The code runs value iteration on a grid, checks that the ratio of successive sup-norm changes equals $\beta$, and compares the computed policy with the exact one, $k' = \alpha\beta Ak^\alpha$.
+
+```python
+import numpy as np
+
+alpha, beta, A = 0.36, 0.95, 1.0
+F = alpha / (1 - alpha * beta)
+E = (np.log((1 - alpha * beta) * A) + beta * F * np.log(alpha * beta * A)) / (1 - beta)
+kss = (alpha * beta * A) ** (1 / (1 - alpha))
+grid = np.linspace(0.2 * kss, 2.0 * kss, 400)
+c = A * grid[:, None] ** alpha - grid[None, :]                 # consumption for each (k, k')
+U = np.where(c > 0, np.log(np.maximum(c, 1e-300)), -np.inf)
+
+v, diffs = np.zeros(len(grid)), []
+for n in range(400):
+    v_new = (U + beta * v[None, :]).max(axis=1)
+    diffs.append(np.abs(v_new - v).max()); v = v_new
+print(round(diffs[50] / diffs[49], 4), round(diffs[300] / diffs[299], 4))   # 0.95 0.95
+pol = grid[(U + beta * v[None, :]).argmax(axis=1)]
+exact = alpha * beta * A * grid ** alpha
+print(round(np.abs(pol - exact).max() / (grid[1] - grid[0]), 2))           # 0.6
+print(f'{np.abs(v - (E + F * np.log(grid))).max():.1e}')                   # 1.4e-05
+```
+
+The policy error is at most one grid step, and the value error is small and reflects only the discreteness of the grid; refining the grid or interpolating between grid points ([[0.3.1]]) reduces both.
+
+## Evidence {layer=B}
+
+Dynamic programming is a method rather than a hypothesis, but two empirical programs test its implications directly. The first tests the Euler equation @eq:euler with aggregate data: Hansen and Singleton (1982) estimate it by GMM and reject it for plausible preference parameters, a failure that motivates much of the work on asset pricing puzzles ([[IV.1.5]]). The second estimates dynamic programs structurally: Rust (1987) estimates the replacement policy of bus engines by nesting value iteration inside maximum likelihood, and Hennessy and Whited (2005, 2007) estimate dynamic models of corporate investment and financing by simulated moments ([[0.4.5]]). Both rely on the contraction property for existence, uniqueness and computation.
+
+:::validation
+**Data needed:** quarterly real per capita consumption of nondurables and services and real returns on the market and Treasury bills, 1960 onwards. **Tests:** estimate the Euler equation @eq:euler with power utility by GMM, and report the estimates of $\beta$ and risk aversion and the test of overidentifying restrictions ([[0.4.1]]); as a numerical exercise, confirm that value iteration on a calibrated consumption–savings model reproduces the Euler equation residuals of zero at the computed policy.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| D1 $\beta < 1$ | Contraction | Undiscounted problems need average-reward or turnpike arguments | Puterman (1994) |
+| D2 bounded rewards | Sup-norm completeness | Log and power utility are unbounded; weighted norms or monotonicity arguments are needed | Stachurski (2022) |
+| D1 time-additive expected utility | The linear Bellman operator | Recursive preferences give nonlinear operators that may not be contractions | [[0.2.3]] |
+| D3 concavity | Unique policies and the Euler equation | Non-convex adjustment costs give inaction regions and kinked policies | [[VII.5.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Unbounded rewards, policy operators and state-dependent discounting"}
+**Unbounded rewards.** Boyd (1990) extended the contraction argument to weighted sup norms, and Stachurski (2022) develops a theory of dynamic programs based on monotone operators and order-theoretic fixed points that covers most models used in finance.
+
+**Time-iteration.** Instead of iterating on the value function, one can iterate on the Euler equation to update the consumption policy; Coleman (1990) and Li and Stachurski (2014) show that this operator is a contraction in a suitable metric, which is the foundation of the endogenous grid method ([[0.3.1]]).
+
+**State-dependent discounting.** When the discount factor varies with a state, as with stochastic discount factors in asset pricing, the Bellman operator is a contraction only if a spectral radius condition holds, as in [[II.5.4]] and Stachurski and Zhang (2021).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Stopping rule"}
+Value iteration with $\beta = 0.99$ produces successive iterates that differ by $10^{-4}$ in sup norm. Bound the error of the current iterate.
+
+:::solution
+By @eq:bound, the error is at most $\beta/(1 - \beta)\times10^{-4} = 99\times10^{-4} \approx 0.01$. With $\beta$ close to one a small change between iterates can hide a large error.
+:::
+::::
+
+::::exercise{level=2 title="Verifying the guess"}
+Verify that $v(k) = E + F\ln k$ with $F = \alpha/(1 - \alpha\beta)$ solves the Bellman equation of the Brock–Mirman model and that the optimal policy is $k' = \alpha\beta Ak^\alpha$.
+
+:::solution
+The first-order condition of $\max_{k'}\{\ln(Ak^\alpha - k') + \beta(E + F\ln k')\}$ gives $k' = \frac{\beta F}{1 + \beta F}Ak^\alpha = \alpha\beta Ak^\alpha$. Substituting, the coefficient on $\ln k$ is $\alpha(1 + \beta F) = F$, and the constants match when $E = [\ln((1 - \alpha\beta)A) + \beta F\ln(\alpha\beta A)]/(1 - \beta)$.
+:::
+::::
+
+::::exercise{level=3 title="Euler equation and asset pricing"}
+In the savings problem with log utility and i.i.d. gross returns, show that $c = (1 - \beta)x$ is optimal whatever the distribution of returns, and verify the Euler equation.
+
+:::solution
+Guess $v(x) = a + b\ln x$. The first-order condition gives $1/c = \beta b/(x - c)$, so $c = x/(1 + \beta b)$; matching the coefficient on $\ln x$ gives $b = 1 + \beta b$, so $b = 1/(1 - \beta)$ and $c = (1 - \beta)x$. Then $c' = (1 - \beta)R'\beta x$ and $\beta\E[R'u'(c')] = \beta\E[R'/((1 - \beta)\beta R'x)] = 1/((1 - \beta)x) = u'(c)$.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bellman (1957) formulated dynamic programming and the principle of optimality; Blackwell (1965) and Denardo (1967) gave the contraction foundation, and Benveniste and Scheinkman (1979) the differentiability result. Brock and Mirman (1972) solved the stochastic growth model that serves as the example here, and Stokey, Lucas and Prescott (1989) wrote the standard text for economists. Stachurski (2022) and Sargent and Stachurski's QuantEcon lectures develop the modern theory and its computation.

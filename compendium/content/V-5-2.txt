@@ -1,0 +1,162 @@
+:::summary
+If characteristics predict returns because they measure exposure to risk, they should also predict how returns comove. Instrumented principal components analysis (IPCA), proposed by Kelly, Pruitt and Su (2019), builds this idea into a factor model: each stock's factor loadings are linear functions of its characteristics, the factors are latent and estimated from the data, and any part of the characteristic–return relation not explained by loadings is captured by an explicit alpha term that can be tested. The model reduces to principal components of characteristic-managed portfolios, so it is easy to estimate with thousands of stocks. Kelly, Pruitt and Su found that five IPCA factors explain the cross-section of average returns better than existing models and leave anomaly intercepts that are small and insignificant. In our simulation, IPCA recovers the true factor structure exactly, explains 99 percent of managed-portfolio mean returns when characteristics proxy for risk, and detects a mispriced characteristic with a $t$-statistic above nine when they do not.
+:::
+
+## Motivation {layer=A}
+
+Two traditions have tried to explain the cross-section of returns. Factor models with observable factors, such as the Fama–French models, sort stocks on characteristics to build factors and treat loadings as constant ([[V.3.1]], [[V.3.3]]). Statistical factor models extract factors from return covariances by principal components, but with constant loadings they cannot accommodate the fact that a firm's risk changes as its characteristics change ([[II.4.1]]). Daniel and Titman's debate over characteristics versus covariances asked which of the two explains average returns ([[V.3.1]]). IPCA resolves the tension by letting characteristics determine loadings: if a characteristic predicts returns because it predicts exposure to a priced factor, the model attributes its premium to risk; if it predicts returns without predicting comovement, the model assigns the premium to an alpha. The approach is the most direct formalization of the question in the title of Kelly, Pruitt and Su's paper.
+
+## Mechanism {layer=A}
+
+A characteristic-managed portfolio weights each stock by its value of one characteristic, so that its return measures how returns line up with that characteristic each month. If loadings are linear in characteristics, these portfolios inherit a low-dimensional factor structure: their returns are linear combinations of a few latent factors, with weights given by how strongly each characteristic shifts each loading. Principal components of the managed portfolios therefore recover both the factors and the mapping from characteristics to loadings.
+
+Average returns then decompose cleanly. The part of a managed portfolio's average return explained by the factors reflects compensation for risk; the remainder, if any, is an alpha attributable to the characteristic itself. Because each managed portfolio aggregates thousands of stocks, idiosyncratic noise averages out and even small alphas can be detected, which gives the test much more power than tests on a few sorted portfolios.
+
+## Environment {layer=B}
+
+:::assumptions
+- **I1 (Model).** $r_{i,t+1} = z_{i,t}'\Gamma_\alpha + z_{i,t}'\Gamma_\beta f_{t+1} + \varepsilon_{i,t+1}$, where $z_{i,t}$ is an $L$-vector of characteristics, $f_{t+1}$ a $K$-vector of latent factors with mean $\lambda$, $\Gamma_\beta$ an $L\times K$ matrix and $\Gamma_\alpha$ an $L$-vector; $\varepsilon_{i,t+1}$ is idiosyncratic with variance $\sigma_\varepsilon^2$.
+- **I2 (Normalization).** Characteristics are cross-sectionally standardized and uncorrelated, $Z_t'Z_t/N = I_L$, and $\Gamma_\beta'\Gamma_\beta = I_K$.
+- **I3 (Simulation).** 1,000 stocks, 360 months, ten standard normal characteristics; two factors with premia of 0.4 and 0.3 percent and volatilities of 3 and 2.5 percent a month; loadings depend on four characteristics; idiosyncratic volatility twelve percent. In the mispricing world, one characteristic that does not affect loadings carries an alpha of 0.2 percent a month per standard deviation. Twenty replications.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:managed title="characteristic-managed portfolios"}
+The managed portfolio for characteristic $l$ has return $x_{l,t+1} = \frac1N\sum_iz_{il,t}\,r_{i,t+1}$; stacking, $x_{t+1} = Z_t'r_{t+1}/N$. The restriction that characteristics are compensation for risk is $\Gamma_\alpha = 0$.
+:::
+
+## Derivations and results {layer=B}
+
+### IPCA as principal components of managed portfolios
+
+:::proposition{#prop:ipca title="estimation and the managed-portfolio factor model"}
+Under I1–I2, managed portfolios follow the factor model
+$$ x_{t+1} = \Gamma_\alpha + \Gamma_\beta f_{t+1} + \eta_{t+1}, \qquad \var(\eta_{t+1}) = \frac{\sigma_\varepsilon^2}N I_L, $$ {#eq:managed}
+and the least squares estimator of the restricted model ($\Gamma_\alpha = 0$), which minimizes $\sum_t\|r_{t+1} - Z_t\Gamma_\beta f_{t+1}\|^2$, sets $\hat f_{t+1} = \hat\Gamma_\beta'x_{t+1}$ and chooses $\hat\Gamma_\beta$ as the eigenvectors of $\sum_tx_{t+1}x_{t+1}'$ with the $K$ largest eigenvalues.
+:::
+
+:::derivation{title="From stock returns to managed portfolios to eigenvectors"}
+$$ x_{t+1} = \frac{Z_t'r_{t+1}}N = \frac{Z_t'Z_t}N\big(\Gamma_\alpha + \Gamma_\beta f_{t+1}\big) + \frac{Z_t'\varepsilon_{t+1}}N = \Gamma_\alpha + \Gamma_\beta f_{t+1} + \eta_{t+1} $$
+> Stack I1 across stocks and use I2; the noise is an average of $N$ idiosyncratic shocks, so its variance is $\sigma_\varepsilon^2/N$ per portfolio.
+$$ \min_{f_{t+1}}\|r_{t+1} - Z_t\Gamma_\beta f_{t+1}\|^2 \;\Rightarrow\; \hat f_{t+1} = (\Gamma_\beta'Z_t'Z_t\Gamma_\beta)^{-1}\Gamma_\beta'Z_t'r_{t+1} = \Gamma_\beta'x_{t+1} $$
+> Given loadings, each month's factor is a cross-sectional regression of returns on instrumented betas, as in Fama–MacBeth ([[V.2.2]]).
+$$ \sum_t\|r_{t+1} - Z_t\Gamma_\beta\Gamma_\beta'x_{t+1}\|^2 = \sum_t\|r_{t+1}\|^2 - N\sum_tx_{t+1}'\Gamma_\beta\Gamma_\beta'x_{t+1} $$
+> Concentrate out the factors, using $Z_t'Z_t = NI$ and $\Gamma_\beta'\Gamma_\beta = I$.
+$$ \max_{\Gamma_\beta'\Gamma_\beta = I}\mathrm{tr}\Big(\Gamma_\beta'\sum_tx_{t+1}x_{t+1}'\,\Gamma_\beta\Big) \;\Rightarrow\; \hat\Gamma_\beta = \text{top-}K\text{ eigenvectors} $$
+> Maximizing a quadratic form over orthonormal matrices selects the leading eigenvectors (Ky Fan's theorem).
+:::
+
+### Testing characteristic alphas
+
+:::proposition{#prop:alpha title="the alpha test and its power"}
+Under I1–I2 with known $\Gamma_\beta$, the alpha of managed portfolio $l$ relative to the factors is the $l$-th element of $(I - \Gamma_\beta\Gamma_\beta')\,\E[x_{t+1}]$, which equals $\Gamma_{\alpha,l}$ when $\Gamma_\alpha$ is orthogonal to the column space of $\Gamma_\beta$. For a characteristic that does not affect loadings, its sample estimate has standard error $\sigma_\varepsilon/\sqrt{NT}$, so the expected $t$-statistic is approximately
+$$ t_l \approx \frac{\Gamma_{\alpha,l}\sqrt{NT}}{\sigma_\varepsilon}. $$ {#eq:power}
+:::
+
+:::derivation{title="Residual means of managed portfolios"}
+$$ e_{t+1} = (I - \Gamma_\beta\Gamma_\beta')\,x_{t+1} = (I - \Gamma_\beta\Gamma_\beta')\,\Gamma_\alpha + (I - \Gamma_\beta\Gamma_\beta')\,\eta_{t+1} $$
+> Projecting off the factor space removes $\Gamma_\beta f_{t+1}$ exactly, since $(I - \Gamma_\beta\Gamma_\beta')\Gamma_\beta = 0$.
+$$ \bar e_l = \Gamma_{\alpha,l} + \bar\eta_l, \qquad \mathrm{se}(\bar e_l) = \sqrt{\frac{\sigma_\varepsilon^2}{NT}} $$
+> For a characteristic outside the loading space, the projection leaves its alpha unchanged, and the noise is an average over $N$ stocks and $T$ months.
+:::
+
+:::keyresult
+When loadings are linear in characteristics, characteristic-managed portfolios obey a low-dimensional factor model, and IPCA estimates it by principal components. Characteristics that predict returns only through loadings leave no alpha in managed portfolios; characteristics that predict returns without predicting comovement leave alphas that are estimated with standard errors shrinking with $\sqrt{NT}$.
+:::
+
+:::confusion
+A zero alpha in IPCA does not prove that premia are compensation for fundamental risk. It shows that the characteristics that predict returns also predict comovement with a few common factors, which is what any model of correlated demand or sentiment can also produce: Kozak, Nagel and Santosh (2018) show that mispricing driven by correlated investor demand loads on the same principal components that explain covariances. IPCA therefore answers the statistical version of Daniel and Titman's question, whether premia line up with covariances, not the economic one, whether those covariances reflect risk.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="ipca-power"}
+The panel plots the expected $t$-statistic @eq:power for a characteristic alpha against its size, for the chosen number of stocks and a cross-section ten times smaller. The readout gives the smallest alpha detectable at a $t$-statistic of two and the volatility of a managed portfolio's idiosyncratic component.
+:::
+
+The code simulates I3 under the risk and mispricing hypotheses and estimates a two-factor IPCA by principal components of the managed portfolios. It reports the smallest canonical correlation between the estimated and true loading spaces, the total $R^2$ of stock returns, the share of managed-portfolio mean returns explained by the factors, the largest absolute alpha $t$-statistic across the ten characteristics, and the $t$-statistic of the potentially mispriced characteristic.
+
+```python
+import numpy as np
+rng = np.random.default_rng(21); N, T, L, K = 1000, 360, 10, 2         # stocks, months, characteristics, factors (I3)
+Gb = np.zeros((L, K)); Gb[0, 0], Gb[1, 0], Gb[2, 1], Gb[3, 1] = 1.0, 0.5, 1.0, -0.6   # loadings depend on four characteristics
+lam = np.array([0.004, 0.003])                                          # factor premia (monthly)
+def world(alpha_j):
+    Z = rng.standard_normal((T, N, L))                                  # standardized characteristics (cross-sectionally)
+    f = lam + np.array([0.03, 0.025]) * rng.standard_normal((T, K))     # factor realizations
+    beta = Z @ Gb                                                       # characteristic-instrumented loadings
+    a = 0.002 * Z[..., alpha_j] if alpha_j is not None else 0.0          # optional mispricing tied to one characteristic
+    r = a + (beta * f[:, None, :]).sum(-1) + 0.12 * rng.standard_normal((T, N))
+    x = np.einsum('tnl,tn->tl', Z, r) / N                              # characteristic-managed portfolios
+    w, V = np.linalg.eigh(x.T @ x / T); G = V[:, ::-1][:, :K]          # IPCA by PCA of managed portfolios (uncentered)
+    e = x - x @ G @ G.T                                                 # managed-portfolio returns unexplained by the factors
+    t = e.mean(0) / (e.std(0) / np.sqrt(T))                             # alpha t-statistics by characteristic
+    Q1, _ = np.linalg.qr(Gb); cc = np.linalg.svd(Q1.T @ G, compute_uv=False)   # canonical correlations with the true space
+    R2 = 1 - ((r - np.einsum('tnl,lk,tk->tn', Z, G, x @ G))**2).sum() / (r**2).sum()   # total R^2 of the beta-only model
+    xr2 = 1 - (e.mean(0)**2).sum() / (x.mean(0)**2).sum()             # share of managed-portfolio mean returns explained
+    return cc.min(), R2, xr2, np.abs(t).max(), t[4]
+show = lambda o: [round(float(v), 3) for v in o]
+print('risk      ', show(np.mean([world(None) for _ in range(20)], 0)))   # risk       [1.0, 0.126, 0.99, 1.807, -0.03]
+print('mispricing', show(np.mean([world(4) for _ in range(20)], 0)))   # mispricing [1.0, 0.122, 0.883, 9.298, 9.298]
+```
+
+In both worlds, the estimated loading space coincides with the true one (the smallest canonical correlation rounds to one), and the beta-only model explains about 12 percent of the variation in individual stock returns. When characteristics proxy for risk, the factors explain 99 percent of managed-portfolio mean returns and the largest of the ten alpha $t$-statistics averages 1.8, consistent with chance. When one characteristic carries an alpha of 0.2 percent a month unrelated to loadings, the share of mean returns explained falls to 88 percent and that characteristic's alpha has a $t$-statistic of 9.3, close to the value of 10 implied by @eq:power.
+
+## Evidence {layer=B}
+
+Kelly, Pruitt and Su (2019) applied IPCA to U.S. stocks with 36 characteristics and found that five factors explain the cross-section of average returns more accurately than the Fama–French and other observable-factor models, that the restriction $\Gamma_\alpha = 0$ cannot be rejected once five factors are included, and that only about ten characteristics are significant at the one percent level and account for almost all of the model's accuracy. The same approach finds that three to five instrumented factors explain average returns on corporate bonds (Kelly, Palhares and Pruitt 2023) and equity options (Büchner and Kelly 2022). Gu, Kelly and Xiu (2021) extend IPCA by letting loadings be nonlinear functions of characteristics estimated with neural networks, a conditional autoencoder, and find further gains, while Lettau and Pelger (2020) show that adding a penalty on pricing errors to principal components (risk-premium PCA) helps recover weak factors that are important for means but not for variances.
+
+:::validation
+**Data needed:** a monthly panel of stock returns and characteristics, cross-sectionally ranked and standardized. **Tests:** build managed portfolios; estimate IPCA by alternating least squares for $K = 1, \dots, 6$ with and without $\Gamma_\alpha$; compute total and predictive $R^2$; test $\Gamma_\alpha = 0$ by the bootstrap of Kelly, Pruitt and Su; test the significance of each characteristic in $\Gamma_\beta$; compare with Fama–French and q-factor models on the same managed portfolios.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Loadings linear in characteristics | Closed-form estimation | Nonlinear loadings need neural networks | Gu, Kelly and Xiu (2021) |
+| Uncorrelated, standardized characteristics | Exact PCA equivalence | Correlated characteristics require ALS | Kelly, Pruitt and Su (2019) |
+| Few latent factors | Dimension reduction | Weak factors may be missed by PCA | Lettau and Pelger (2020) |
+| Alpha linear in characteristics | A simple test | Nonlinear mispricing can be missed | [[V.5.1]] |
+| Comovement reveals risk | Economic interpretation | Correlated demand also creates comovement | [[V.5.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Autoencoders, weak factors and other asset classes"}
+**Conditional autoencoders.** Gu, Kelly and Xiu (2021) replace the linear map from characteristics to loadings with a neural network, which allows loadings to depend on interactions and thresholds while keeping the factors linear in returns ([[V.5.4]]).
+
+**Weak factors.** Factors that explain little variance but matter for average returns are hard to detect by principal components; RP-PCA and supervised methods address this by weighting the mean ([[V.2.4]]).
+
+**Beyond equities.** IPCA has been applied to corporate bonds, options and currencies, where characteristics such as duration, moneyness and carry instrument loadings, which suggests a common structure for cross-sectional pricing across markets ([[V.6.1]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Managed portfolio noise"}
+With idiosyncratic volatility of twelve percent a month and 1,000 stocks, what is the idiosyncratic volatility of a managed portfolio, and what alpha can be detected with a $t$-statistic of two over 30 years?
+
+:::solution
+The managed portfolio's idiosyncratic volatility is $0.12/\sqrt{1000} = 0.38$ percent a month. Over 360 months the standard error of its mean is $0.0038/\sqrt{360} = 0.02$ percent, so alphas above about 0.04 percent a month, or half a percent a year, are detectable.
+:::
+::::
+
+::::exercise{level=2 title="Fama–MacBeth with instrumented betas"}
+Show that, given $\Gamma_\beta$, the IPCA factor estimate is the slope of a cross-sectional regression of returns on instrumented loadings, and explain how this differs from the Fama–MacBeth procedure with estimated betas.
+
+:::solution
+Given $\Gamma_\beta$, the loadings are $Z_t\Gamma_\beta$, and minimizing $\|r_{t+1} - Z_t\Gamma_\beta f\|^2$ over $f$ is a cross-sectional regression of returns on these loadings, so $\hat f_{t+1}$ is the month's slope. In Fama–MacBeth the betas are estimated from each asset's past returns, which introduces errors in variables and cannot track changes in risk; in IPCA the loadings are known functions of current characteristics, and the mapping $\Gamma_\beta$ is estimated from the whole panel, which removes most of the errors-in-variables problem.
+:::
+::::
+
+::::exercise{level=3 title="When can characteristics both have alphas and drive loadings?"}
+Suppose a characteristic affects loadings and also carries an alpha. Explain why Proposition @prop:alpha recovers only the part of its alpha orthogonal to the loading space, and why the unrestricted IPCA model estimates $\Gamma_\alpha$ jointly with $\Gamma_\beta$.
+
+:::solution
+If $\Gamma_\alpha$ has a component in the column space of $\Gamma_\beta$, that component is indistinguishable from a shift in factor means: $\Gamma_\beta(\lambda + c) = \Gamma_\beta\lambda + \Gamma_\beta c$. Projecting off the factor space then removes it, so only the orthogonal component appears as an alpha. The unrestricted model treats $\Gamma_\alpha$ as a constant "factor" with a free loading for each characteristic and imposes a normalization (orthogonality of $\Gamma_\alpha$ to $\Gamma_\beta$) to identify it, so alphas are defined as the part of average returns that no combination of the latent factors can explain.
+:::
+::::
+
+## Lineage {layer=A}
+
+Rosenberg (1974) and the BARRA risk models made loadings functions of characteristics, Connor and Korajczyk (1986) estimated statistical factors from large cross-sections, and Connor, Hagmann and Linton (2012) estimated characteristic-based factor models semiparametrically. Daniel and Titman (1997) posed the characteristics-versus-covariances question, Kelly, Pruitt and Su (2019) introduced IPCA, and Gu, Kelly and Xiu (2021) generalized it with autoencoders.

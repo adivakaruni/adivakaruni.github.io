@@ -1,0 +1,168 @@
+:::summary
+News articles, filings, earnings calls and social media contain information about firms that prices may not yet reflect, and text-as-data methods turn that information into numbers. Early work measured the tone of text by counting words from general-purpose dictionaries, until Loughran and McDonald (2011) showed that almost three-quarters of the words such dictionaries classify as negative are not negative in financial contexts, and built finance-specific word lists. Later work learns which words matter from returns themselves, and large language models now read text with an understanding of context: Lopez-Lira and Tang (2023) find that sentiment scores from ChatGPT predict next-day stock returns. Two results organize the field: the familiar net-tone ratio is the maximum likelihood estimate of sentiment in a simple topic model, and misclassified words dilute the signal like classical measurement error. In our simulation, a generic dictionary contaminated with neutral words loses a quarter of the predictive correlation of a correct one, while words selected by their correlation with returns recover almost all of it.
+:::
+
+## Motivation {layer=A}
+
+Most information about firms arrives as language rather than numbers, and the efficient-markets question of how quickly prices incorporate public information applies to it as much as to earnings ([[V.1.1]], [[V.1.3]]). Text also offers measures of investor beliefs, attention and uncertainty that are otherwise unobservable, which makes it central to behavioural finance ([[VI.5.5]]). Early studies such as Tetlock (2007) showed that the tone of financial news predicts market returns and volume, and text measures have since been used to classify industries, measure policy uncertainty, detect changes in disclosures and predict returns at horizons from minutes to months. The methods have moved from word counting to supervised learning on word frequencies and to large language models, paralleling the move from linear to flexible return prediction ([[V.5.1]]).
+
+## Mechanism {layer=A}
+
+A document's words are a noisy signal of its content. Positive news makes words such as "growth" and "exceeded" more frequent and words such as "impairment" and "decline" less frequent, so a count of positive minus negative words, scaled by the number of sentiment words, measures tone. The measure is only as good as its word lists. If a list contains words that are neutral in finance, their counts add noise without signal, and if it omits words that carry sentiment, it discards signal. Because a typical article contains few sentiment-charged words, each misclassified word matters.
+
+Supervised methods learn the word lists from data by asking which words' frequencies are correlated with subsequent returns, and then score new documents with the learned words. Large language models go further: having been trained on vast amounts of text, they interpret words in context, handle negation and recognize which entity a sentence is about. Their use raises new problems, notably that a model trained on text from a period cannot provide a genuinely out-of-sample test within that period, because it may have absorbed what happened next.
+
+## Environment {layer=B}
+
+:::assumptions
+- **X1 (Topic model).** A document's sentiment-charged words are drawn from the mixture $p\,O^+ + (1 - p)\,O^-$, where $p \in [0, 1]$ is its sentiment and $O^+$, $O^-$ are word distributions for positive and negative content; neutral words are drawn independently of $p$.
+- **X2 (Counting).** A dictionary $D = D^+ \cup D^-$ scores a document with $n$ words by summing signed counts of its words; each sentiment word's expected frequency shifts with sentiment, and counts have multinomial (approximately Poisson) noise.
+- **X3 (Simulation).** A vocabulary of 1,000 words, 40 positive and 40 negative; documents of 120 words, 20 percent drawn from the sentiment mixture; sentiment drawn from a Beta(2, 2) distribution; next-day returns $0.01(p - 0.5)$ plus noise with volatility two percent; 10,000 training and 10,000 test documents. The generic dictionary contains half of the true sentiment words and 120 neutral words; the supervised list selects words whose training-sample correlation with returns exceeds 0.025 in absolute value.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:tone title="net tone"}
+The net tone of document $i$ under dictionary $D$ is $\tau_i = (n_i^+ - n_i^-)/(n_i^+ + n_i^-)$, where $n_i^\pm$ are the counts of words in $D^\pm$; its predictive content is measured by the information coefficient, the correlation between $\tau_i$ and the subsequent return.
+:::
+
+## Derivations and results {layer=B}
+
+### Net tone as a likelihood estimate
+
+:::proposition{#prop:mle title="dictionary tone is the maximum likelihood estimate of sentiment"}
+Under X1, if $O^+$ and $O^-$ have disjoint supports $D^+$ and $D^-$, the maximum likelihood estimate of a document's sentiment from its word counts is
+$$ \hat p = \frac{n^+}{n^+ + n^-}, \qquad \tau = 2\hat p - 1. $$ {#eq:mle}
+When the supports overlap, the estimate weights each word by its relative frequency under the two distributions, $\log\big(O^+_j/O^-_j\big)$, which is the logic of supervised methods such as Ke, Kelly and Xiu (2019).
+:::
+
+:::derivation{title="Multinomial likelihood with disjoint word lists"}
+$$ \ell(p) = \sum_{j\in D^+}c_j\log\big(p\,O^+_j\big) + \sum_{j\in D^-}c_j\log\big((1 - p)\,O^-_j\big) + \text{const} $$
+> Under X1, each positive word has probability $pO^+_j$ and each negative word $(1 - p)O^-_j$ among sentiment-charged words.
+$$ \ell'(p) = \frac{n^+}p - \frac{n^-}{1 - p} = 0 \;\Rightarrow\; \hat p = \frac{n^+}{n^+ + n^-} $$
+> Only the totals $n^\pm$ matter, because within each list the word-specific probabilities do not depend on $p$.
+$$ \ell'(p) = \sum_jc_j\frac{O^+_j - O^-_j}{pO^+_j + (1 - p)O^-_j} = 0 $$
+> With overlapping supports, each word's contribution depends on how much more likely it is under positive than negative content.
+:::
+
+### Misclassified words dilute the signal
+
+:::proposition{#prop:dilute title="the cost of a contaminated dictionary"}
+Under X2, suppose a dictionary contains $m$ sentiment words, each with frequency $q$ whose expected value shifts by $hq$ per standard deviation of sentiment, and $k$ neutral words with the same frequency. Then the correlation between the dictionary score and true sentiment in a document of $n$ words is approximately
+$$ \rho(k) = \frac{mh}{\sqrt{m^2h^2 + (m + k)/(qn)}}, $$ {#eq:dilute}
+which falls as $k$ rises and rises with document length; the score's information coefficient for returns is $\rho(k)$ times that of true sentiment.
+:::
+
+:::derivation{title="Signal and counting noise"}
+$$ S = \frac1n\sum_{j\in D}\mathrm{sgn}_j\,c_j, \qquad \cov(S, s) = m\,hq $$
+> With sentiment $s$ standardized to unit variance, each correctly signed sentiment word contributes $hq$; neutral words contribute nothing.
+$$ \var(S) = m^2h^2q^2 + (m + k)\frac qn $$
+> The signal part is perfectly correlated across the $m$ words; each of the $m + k$ words adds Poisson counting noise with variance $q/n$ in frequency units.
+$$ \rho(k) = \frac{mhq}{\sqrt{m^2h^2q^2 + (m + k)q/n}} = \frac{mh}{\sqrt{m^2h^2 + (m + k)/(qn)}} $$
+> Divide numerator and denominator by $q$.
+:::
+
+:::keyresult
+The net-tone ratio used with dictionaries is the maximum likelihood estimate of sentiment when positive and negative words are distinct, and supervised methods generalize it by weighting words by their estimated informativeness. Misclassified words act as classical measurement error: they add counting noise without signal and lower the correlation with sentiment and returns, which is why domain-specific or learned word lists outperform general dictionaries.
+:::
+
+:::confusion
+Predictive power of text in a backtest is not evidence of a tradable signal if the text was not available, or not processable, at the assumed time, or if the model used to read it was trained on later data. Large language models trained on text through a given date may encode knowledge of subsequent events, so evaluations within their training period suffer from look-ahead bias; Glasserman and Lin (2023) document this risk and show that anonymizing firms in the text changes measured predictability. Clean tests use models whose training data end before the evaluation period.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="text-dilute"}
+The panel plots the correlation @eq:dilute between a dictionary score and true sentiment against the number of misclassified neutral words, for documents of the chosen length and four times as long. The readout reports the correlation at the marker and the share of the correct dictionary's predictive power that is lost.
+:::
+
+The code simulates X3 and reports, for the test documents, the information coefficient of true sentiment; then, for the true dictionary, the generic dictionary and the supervised word list, the information coefficient, the correlation with true sentiment, and the return spread between the top and bottom quintiles of tone; and finally the number of supervised words selected and how many of them are true sentiment words.
+
+```python
+import numpy as np
+rng = np.random.default_rng(6); V, n_tr, n_te, L = 1000, 10000, 10000, 120   # vocabulary, documents, words per document (X3)
+pos, neg = np.arange(0, 40), np.arange(40, 80)                          # true positive and negative words; the rest are neutral
+base = rng.dirichlet(np.ones(V) * 0.5)                                  # neutral word frequencies
+Op = np.zeros(V); Op[pos] = rng.dirichlet(np.ones(40)); Om = np.zeros(V); Om[neg] = rng.dirichlet(np.ones(40))
+def docs(n):
+    p = rng.beta(2, 2, n)                                               # latent sentiment of each article
+    probs = 0.8 * base + 0.2 * (p[:, None] * Op + (1 - p[:, None]) * Om)   # 20 percent of words are sentiment-charged (X1)
+    C = np.array([rng.multinomial(L, q) for q in probs])                # word counts
+    r = 0.01 * (p - 0.5) + 0.02 * rng.standard_normal(n)                 # next-day return responds to sentiment
+    return C, r, p
+(Ct, rt, pt), (Cs, rs, ps) = docs(n_tr), docs(n_te)
+def tone(C, P_, N_): a, b = C[:, P_].sum(1), C[:, N_].sum(1); return (a - b) / np.maximum(a + b, 1)   # @eq:mle
+# a generic dictionary: half of the true sentiment words, plus neutral words misclassified as sentiment-laden
+gen_pos = np.r_[pos[:20], rng.choice(np.arange(80, V), 40, replace=False)]
+gen_neg = np.r_[neg[:20], rng.choice(np.arange(80, V), 80, replace=False)]
+# supervised screening: words whose frequency correlates with returns in the training sample
+f = Ct / L; corr = ((f - f.mean(0)) * (rt - rt.mean())[:, None]).mean(0) / (f.std(0) * rt.std() + 1e-12)
+sup_pos, sup_neg = np.where(corr > 0.025)[0], np.where(corr < -0.025)[0]    # about 2.5 standard errors
+ic = lambda s: np.corrcoef(s, rs)[0, 1]                                 # information coefficient with next-day returns
+def ls(s): q = np.quantile(s, [0.2, 0.8]); return rs[s >= q[1]].mean() - rs[s <= q[0]].mean()
+show = lambda P_, N_: (lambda s: [round(float(ic(s)), 3), round(float(np.corrcoef(s, ps)[0, 1]), 3), round(float(ls(s)), 4)])(tone(Cs, P_, N_))
+print('oracle    ', round(float(ic(ps)), 3))   # oracle     0.123
+print('true dict ', show(pos, neg))   # true dict  [0.103, 0.891, 0.0061]
+print('generic   ', show(gen_pos, gen_neg))   # generic    [0.078, 0.747, 0.0044]
+print('supervised', show(sup_pos, sup_neg), len(sup_pos) + len(sup_neg), int(np.isin(np.r_[sup_pos, sup_neg], np.r_[pos, neg]).sum()))   # supervised [0.101, 0.868, 0.0058] 37 30
+```
+
+True sentiment has an information coefficient of 0.123 with next-day returns. Tone measured with the correct dictionary has a correlation of 0.89 with sentiment and an information coefficient of 0.103, so counting noise alone costs about a sixth of the signal. The generic dictionary, with half the sentiment words and 120 neutral ones, has a correlation of 0.75 with sentiment and an information coefficient of 0.078, and its quintile return spread falls from 0.61 to 0.44 percent. Screening words by their correlation with returns in the training sample selects 37 words, 30 of which are true sentiment words, and achieves an information coefficient of 0.101, nearly that of the correct dictionary.
+
+## Evidence {layer=B}
+
+Tetlock (2007) found that high pessimism in a Wall Street Journal column predicts lower market returns the next day followed by reversal, consistent with transient sentiment, and Tetlock, Saar-Tsechansky and Macskassy (2008) found that negative words in firm-specific news predict low earnings and returns. Loughran and McDonald (2011) showed that almost three-quarters of the words the Harvard dictionary classifies as negative are not negative in financial texts and that their finance-specific lists are more strongly related to returns and other outcomes around 10-K filings. Jegadeesh and Wu (2013) estimated word weights from market reactions, Ke, Kelly and Xiu (2019) developed a supervised topic-model approach that screens sentiment-charged words by their association with returns, and Cohen, Malloy and Nguyen (2020) found that firms whose annual reports change their language subsequently underperform. Bybee, Kelly, Manela and Xiu (2024) used topic models of business news to measure the state of the economy. Among large language models, Lopez-Lira and Tang (2023) found that ChatGPT's assessments of news headlines predict next-day returns, with stronger predictability for small stocks and after negative news, and Chen, Kelly and Xiu (2022) found that embeddings from large language models predict returns across many international markets.
+
+:::validation
+**Data needed:** firm news headlines or articles with time stamps, 10-K filings, the Loughran–McDonald and Harvard dictionaries, and daily returns. **Tests:** compute tone with both dictionaries and compare information coefficients; estimate supervised word weights in a training period and evaluate them out of sample; score text with a language model whose training data end before the test period; test whether predictability is concentrated in small stocks, around negative news, or in the first minutes after publication.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Bag of words | Counting and likelihoods | Context, negation and entities are lost | Large language models |
+| Disjoint word lists | Net tone as maximum likelihood | Overlap requires word weights | Ke, Kelly and Xiu (2019) |
+| Stable word meanings | Reusable dictionaries | Meanings shift across contexts and time | Loughran and McDonald (2011) |
+| Text available at its time stamp | Valid backtests | Delays and revisions overstate predictability | [[V.1.2]] |
+| Model trained before the test period | No look-ahead bias | Language models may know the future | Glasserman and Lin (2023) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Embeddings, alternative data and economic mechanisms"}
+**Embeddings and fine-tuning.** Representing documents as vectors from language models and using them as predictors in the machine-learning framework of [[V.5.1]] combines the strengths of text understanding and regularized estimation, at the cost of interpretability.
+
+**Alternative data.** Satellite images, credit-card transactions, web traffic and job postings provide high-frequency measures of firm activity; their value to investors depends on how widely they are available, which links the literature to the economics of information acquisition ([[VI.1.2]]).
+
+**Mechanisms.** Text measures are most informative when they reveal what investors attend to or believe: news-based measures of disaster concerns (Manela and Moreira 2017) and of uncertainty have been used to test theories of time-varying risk premia ([[IV.2.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Net tone"}
+An article contains 6 positive and 2 negative dictionary words. Compute $\hat p$ and net tone, and explain why an article with 60 positive and 20 negative words carries more information about sentiment even though its tone is the same.
+
+:::solution
+$\hat p = 6/8 = 0.75$ and $\tau = 0.5$. The longer article has the same point estimate, but with 80 rather than 8 sentiment words its estimate is far more precise: the binomial standard error of $\hat p$ falls from $\sqrt{0.75\times0.25/8} = 0.15$ to $0.05$.
+:::
+::::
+
+::::exercise{level=2 title="Dilution"}
+With $m = 40$ sentiment words, $h = 1$, $q = 0.002$ and $n = 120$, compute @eq:dilute for $k = 0$ and $k = 120$.
+
+:::solution
+$1/(qn) = 4.17$. For $k = 0$: $\rho = 40/\sqrt{1600 + 166.7} = 0.95$. For $k = 120$: $\rho = 40/\sqrt{1600 + 666.7} = 0.84$. Adding three neutral words for every sentiment word costs about an eighth of the correlation, and more in short documents such as headlines.
+:::
+::::
+
+::::exercise{level=3 title="Supervised screening and overfitting"}
+In the simulation, words are selected if their training correlation with returns exceeds 0.025 in absolute value. With 10,000 training documents and 920 neutral words, how many neutral words would you expect to pass the screen by chance, and how would you choose the threshold?
+
+:::solution
+Under the null, a sample correlation has a standard error of about $1/\sqrt{10{,}000} = 0.01$, so the threshold is 2.5 standard errors and about 1.2 percent of neutral words, or 11, pass by chance; the simulation selected 7. The threshold should be chosen by validation, trading off false inclusions, which add noise as in @eq:dilute, against missed sentiment words, which lose signal, as in the multiple-testing problem of [[V.3.5]].
+:::
+::::
+
+## Lineage {layer=A}
+
+Stone's Harvard General Inquirer supplied the first dictionaries, Tetlock (2007) brought media tone to asset pricing, and Loughran and McDonald (2011) developed finance-specific word lists. Jegadeesh and Wu (2013) and Ke, Kelly and Xiu (2019) learned word weights from returns, Gentzkow, Kelly and Taddy (2019) surveyed text as data ([[0.4.7]]), and Lopez-Lira and Tang (2023) and Chen, Kelly and Xiu (2022) applied large language models to return prediction.

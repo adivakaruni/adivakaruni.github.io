@@ -1,0 +1,167 @@
+:::summary
+When asset pricing models use traded factors, comparing them reduces to comparing the maximum Sharpe ratios their factors can attain. Barillas and Shanken (2017, 2018) show that test assets are irrelevant for this comparison: a model is better if its factors span a higher squared Sharpe ratio, equivalently if it prices the other model's factors better than the other model prices its own, and a Bayesian version assigns posterior probabilities to every subset of candidate factors. The difficulty is that in-sample Sharpe ratios always favour larger models, because estimated tangency portfolios overfit. In our simulation with three true factors and two redundant ones, the model with the highest in-sample Sharpe ratio is always the five-factor model; a small-sample adjustment selects the true model 36 percent of the time, an out-of-sample criterion 13 percent, and sequential spanning tests rarely reject small models because they have little power.
+:::
+
+## Motivation {layer=A}
+
+The literature proposes many factor models, from the CAPM and the Fama–French three-factor model to the five-factor model, the $q$-factor model and models with momentum or mispricing factors ([[V.3.1]], [[V.3.3]]). Choosing among them by comparing how well each prices a given set of test portfolios is common but unsatisfactory, because conclusions depend on the portfolios chosen. Gibbons, Ross and Shanken (1989) showed that a model's intercepts measure how far its factors are from the mean-variance frontier ([[V.2.1]]); Barillas and Shanken built on that geometry to show that, for traded factors, the factors themselves contain all the information needed to compare models. Fama and French (2018) adopted the maximum Sharpe ratio as their criterion for choosing factors, and Bayesian methods now compare thousands of models at once ([[V.2.4]]).
+
+## Mechanism {layer=A}
+
+A factor model with traded factors claims that a combination of its factors is the tangency portfolio, so that no asset has an intercept relative to those factors. If model A's factors span a higher Sharpe ratio than model B's, then some combination of A's factors has a positive intercept relative to B, and B cannot be correct; conversely, B's factors must have zero intercepts relative to A if A is correct. Adding the same test assets to both comparisons raises the attainable Sharpe ratio by the same amount for both, so it does not change which model is closer to the frontier. Model comparison is therefore a horse race between the factors' attainable Sharpe ratios.
+
+The horse race is run with estimated Sharpe ratios, which are biased upward because the tangency weights are chosen to fit the sample. The bias grows with the number of factors, so a model with redundant factors, whose true contribution is zero, almost always has a higher in-sample Sharpe ratio than the correct smaller model. Fair comparison requires adjusting for this, through small-sample corrections, out-of-sample evaluation, tests of whether added factors have intercepts relative to the smaller model, or Bayesian posterior probabilities that penalize complexity.
+
+## Environment {layer=B}
+
+:::assumptions
+- **C1 (Traded factors).** Candidate factors are excess returns $f_t = (f_{1t}, \dots, f_{Lt})$; a model is a subset $A$ of factors, claimed to price all assets with zero intercepts.
+- **C2 (Frontier geometry).** $Sh^2(A) = \mu_A'\Sigma_A^{-1}\mu_A$ is the maximum squared Sharpe ratio of the factors in $A$.
+- **C3 (Simulation).** Three true factors with monthly means of 0.5, 0.3 and 0.3 percent and volatilities of 4.5, 3 and 3 percent; two redundant factors that are combinations of the true factors plus noise, with zero intercepts relative to them; $T = 600$ months, 1,000 samples, and all 31 nonempty subsets as candidate models.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:span title="spanning and model dominance"}
+Factors $B$ are spanned by $A$ if regressions of $B$ on $A$ have zero intercepts, which holds if and only if $Sh^2(A \cup B) = Sh^2(A)$. Model $A$ dominates model $B$ if $Sh^2(A) > Sh^2(B)$.
+:::
+
+## Derivations and results {layer=B}
+
+### Test assets are irrelevant
+
+:::proposition{#prop:bs title="model comparison depends only on the factors"}
+Let $R$ be any set of test assets. For models $A$ and $B$, the squared intercepts weighted as in the GRS statistic satisfy
+$$ \alpha_A'\Sigma_A^{-1}\alpha_A - \alpha_B'\Sigma_B^{-1}\alpha_B = Sh^2(B) - Sh^2(A) $$ {#eq:bs}
+when the test assets include the factors of both models, where $\alpha_M$ are intercepts of all non-model assets on the factors of $M$. Hence the ranking of models by aggregate pricing errors is the ranking by the Sharpe ratios of their factors, whatever other test assets are included.
+:::
+
+:::derivation{title="Why the test assets cancel"}
+$$ \alpha_M'\Sigma_M^{-1}\alpha_M = Sh^2(M \cup R \cup F) - Sh^2(M) $$
+> The GRS identity ([[V.2.1]]): weighted intercepts of the other assets on $M$'s factors equal the increase in the squared Sharpe ratio from adding them.
+$$ M \cup R \cup F = A \cup B \cup R \quad\text{for } M = A, B $$
+> When test assets include all factors $F = A \cup B$, the combined set is the same for both models.
+$$ \alpha_A'\Sigma_A^{-1}\alpha_A - \alpha_B'\Sigma_B^{-1}\alpha_B = Sh^2(B) - Sh^2(A) $$
+> Subtracting, the common term cancels, which gives @eq:bs: the model with the higher factor Sharpe ratio has smaller weighted pricing errors.
+:::
+
+### Overfitting in sample
+
+:::proposition{#prop:bias title="bias of the estimated squared Sharpe ratio"}
+Under normality, the sample squared Sharpe ratio of $K$ factors, $\widehat{Sh}^2$, has expectation approximately $\frac{T}{T - K - 2}\big(Sh^2 + \frac KT\big)$, so an approximately unbiased estimator is
+$$ \widetilde{Sh}^2 = \frac{T - K - 2}T\widehat{Sh}^2 - \frac KT. $$ {#eq:adj}
+Without adjustment, adding a redundant factor raises the expected sample squared Sharpe ratio by about $1/T$, so in-sample comparison favours larger models.
+:::
+
+:::proof
+$T\widehat{Sh}^2$ is proportional to Hotelling's $T^2$ statistic for the factor means, which has a scaled noncentral $F$ distribution with $K$ and $T - K$ degrees of freedom and noncentrality $TSh^2$; its expectation gives the stated formula, and solving for $Sh^2$ gives @eq:adj (Kan and Zhou 2007). A redundant factor leaves $Sh^2$ unchanged but raises $K$ by one, adding about $1/T$ to the expected sample value.
+:::
+
+:::keyresult
+For models with traded factors, aggregate pricing errors on any test assets that include all factors are ranked exactly by the squared Sharpe ratios of the models' factors, so model comparison is a comparison of factor Sharpe ratios. Sample Sharpe ratios overfit by about $K/T$, so comparisons must penalize the number of factors, evaluate out of sample, or use Bayesian posterior probabilities.
+:::
+
+:::confusion
+That test assets are irrelevant does not mean that any test assets are good enough for testing a single model; a single model's GRS test still depends on how well the test assets reveal its failures. The irrelevance concerns the relative comparison of models with traded factors. With non-traded factors, mimicking portfolios must be estimated, and the choice of base assets matters again ([[V.2.2]]).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="sh-bias"}
+The panel plots the expected in-sample squared Sharpe ratio, annualized, of models with an increasing number of factors when only the first three are priced, using Proposition @prop:bias. The curve keeps rising after the third factor because of overfitting, while the adjusted estimate @eq:adj flattens; longer samples shrink the bias.
+:::
+
+The code simulates 1,000 samples of the five candidate factors in C3 and, in each, selects a model among all 31 subsets by four rules: the highest in-sample squared Sharpe ratio, the highest adjusted squared Sharpe ratio @eq:adj, the smallest model whose excluded factors are not rejected by a GRS test at five percent (choosing the highest Sharpe ratio among models of that size), and the highest out-of-sample Sharpe ratio when tangency weights estimated on the first half are applied to the second. It reports how often each rule selects the true three-factor model and the average number of factors selected, and then the annualized in-sample squared Sharpe ratios of four nested models in one sample.
+
+```python
+import numpy as np, itertools
+from scipy.stats import f as Fd
+rng = np.random.default_rng(17); T, R = 600, 1000
+mu_f = np.array([0.005, 0.003, 0.003]); sd_f = np.array([0.045, 0.03, 0.03])
+names = ['MKT', 'F2', 'F3', 'G1', 'G2']                          # G1, G2 are spanned by the true factors (zero alpha)
+def draw():                                                       # C3
+    f = mu_f + sd_f * rng.standard_normal((T, 3))
+    g1 = 0.5 * f[:, 0] + 0.5 * f[:, 1] + 0.02 * rng.standard_normal(T); g2 = 0.8 * f[:, 2] + 0.02 * rng.standard_normal(T)
+    return np.column_stack([f, g1, g2])
+def sh2(X):                                                       # in-sample maximum squared Sharpe ratio
+    m = X.mean(0); V = np.atleast_2d(np.cov(X.T, ddof=0)); return float(m @ np.linalg.solve(V, m))
+def grs_p(Y, X):                                                  # GRS p-value for intercepts of Y on X
+    N, K = Y.shape[1], X.shape[1]; Z = np.column_stack([np.ones(T), X]); B = np.linalg.lstsq(Z, Y, rcond=None)[0]
+    a = B[0]; E = Y - Z @ B; S = E.T @ E / (T - K - 1); mu = X.mean(0); Om = np.atleast_2d(np.cov(X.T))
+    st = (T / N) * (T - N - K) / (T - K - 1) * (a @ np.linalg.solve(S, a)) / (1 + mu @ np.linalg.solve(Om, mu)); return 1 - Fd.cdf(st, N, T - N - K)
+models = [c for k in range(1, 6) for c in itertools.combinations(range(5), k)]
+pick = {'max Sh2': [], 'adjusted Sh2': [], 'spanning': [], 'out of sample': []}
+def oos(X, m):                                                    # tangency weights from the first half, Sharpe ratio in the second
+    A, B = X[: T // 2, m], X[T // 2:, m]; w = np.linalg.solve(np.atleast_2d(np.cov(A.T)), A.mean(0)); r = B @ w; return r.mean() / r.std()
+for _ in range(R):
+    X = draw(); s = {m: sh2(X[:, m]) for m in models}
+    pick['max Sh2'].append(max(models, key=lambda m: s[m]))
+    pick['adjusted Sh2'].append(max(models, key=lambda m: s[m] * (T - len(m) - 2) / T - len(m) / T))   # @eq:adj
+    ok = [m for m in models if len(m) < 5 and grs_p(X[:, [j for j in range(5) if j not in m]], X[:, m]) > 0.05]
+    pick['spanning'].append(min(ok, key=lambda m: (len(m), -s[m])) if ok else tuple(range(5)))
+    pick['out of sample'].append(max(models, key=lambda m: oos(X, list(m))))
+true = (0, 1, 2)
+print({k: (round(float(np.mean([p == true for p in v])), 3), round(float(np.mean([len(p) for p in v])), 2)) for k, v in pick.items()})   # {'max Sh2': (0.0, 5.0), 'adjusted Sh2': (0.356, 3.16), 'spanning': (0.056, 1.68), 'out of sample': (0.125, 2.72)}
+X = draw()
+print([('+'.join(names[j] for j in m), round(sh2(X[:, m]) * 12, 3)) for m in [(0,), (0, 1), (0, 1, 2), (0, 1, 2, 3, 4)]])   # [('MKT', 0.104), ('MKT+F2', 0.244), ('MKT+F2+F3', 0.551), ('MKT+F2+F3+G1+G2', 0.556)]
+```
+
+Selecting by the highest in-sample squared Sharpe ratio picks the five-factor model in every sample, because the two redundant factors add sampling noise that always raises the estimated maximum. The small-sample adjustment selects the true three-factor model 36 percent of the time and averages 3.2 factors. Selecting the smallest model whose excluded factors pass a GRS test chooses only 1.7 factors on average and the true model in 6 percent of samples, because with fifty years of data the tests lack power to reject the omission of factors with annual Sharpe ratios of 0.35; out-of-sample selection averages 2.7 factors and picks the true model 13 percent of the time, since halving the sample makes estimated weights noisy. In one sample, the annualized squared Sharpe ratio rises from 0.10 for the market alone to 0.55 for the true model and only to 0.56 with the redundant factors, which illustrates how small the overfitting gain is relative to the genuine gain, and yet how reliably it tips in-sample comparisons.
+
+## Evidence {layer=B}
+
+Barillas and Shanken (2018) compare the Fama–French, Hou–Xue–Zhang and other models with a Bayesian procedure over all combinations of candidate factors and find the highest posterior probabilities for models that combine the market, size, profitability, investment, a monthly-updated value factor and momentum. Fama and French (2018) choose factors by maximum Sharpe ratio, with bootstrap corrections, and find that adding momentum and using cash profitability improves the frontier. Kan, Robotti and Shanken (2013) develop tests of differences in cross-sectional $R^2$ and show that many apparent improvements are not significant, and Bryzgalova, Huang and Julliard (2023) average across two quadrillion models and find that only a few factors are robustly priced ([[V.2.4]]). Out-of-sample evaluation of tangency portfolios built from factors is now a standard robustness check ([[V.5.3]]).
+
+:::validation
+**Data needed:** monthly returns on candidate traded factors (market, SMB, HML, HML-devil, RMW, CMA, UMD, ROE, IA, mispricing factors). **Tests:** compute in-sample and bias-adjusted squared Sharpe ratios for all subsets; run pairwise spanning regressions and GRS tests of each model's ability to price the other's factors; compute out-of-sample Sharpe ratios with rolling estimation windows; compute Bayesian posterior model probabilities.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| C1 traded factors | Factor premia are factor means | Non-traded factors need mimicking portfolios | [[V.2.2]] |
+| Test assets include all factors | Exact cancellation in @eq:bs | Otherwise comparisons depend on test assets | Barillas–Shanken (2017) |
+| Normal i.i.d. returns | Closed-form bias correction | Fat tails require bootstrap | Fama–French (2018) |
+| Stable means and covariances | Meaningful Sharpe comparisons | Time-varying premia change rankings | [[V.4.5]] |
+| Few candidate factors | Exhaustive comparison | The factor zoo requires shrinkage | [[V.3.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Bayesian comparison, transaction costs and conditional models"}
+**Bayesian model comparison.** With priors that link factor means to their Sharpe ratios, marginal likelihoods for all subsets of factors are available in closed form, and posterior probabilities penalize complexity automatically (Barillas and Shanken 2018; Chib, Zeng and Zhao 2020).
+
+**Net-of-cost comparisons.** Comparing models by Sharpe ratios after trading costs changes rankings, since high-turnover factors such as momentum lose more; Detzel, Novy-Marx and Velikov (2023) show that cost-adjusted comparisons favour lower-turnover factors.
+
+**Conditional models.** When factor premia vary over time, the relevant comparison is of conditional Sharpe ratios, which links model comparison to the time-series predictability of factor returns ([[V.4.5]], [[V.6.2]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Comparing two models"}
+Model A's factors have an annual maximum Sharpe ratio of 0.9 and model B's of 0.7. With both sets of factors in the test assets and an annual Sharpe ratio of 1.0 for the union, compute the weighted pricing errors of each model in annual squared-Sharpe units.
+
+:::solution
+Model A: $1.0^2 - 0.9^2 = 0.19$; model B: $1.0^2 - 0.7^2 = 0.51$. The difference, 0.32, equals $Sh^2(A) - Sh^2(B) = 0.81 - 0.49$, as @eq:bs requires.
+:::
+::::
+
+::::exercise{level=2 title="Overfitting with many factors"}
+With $T = 600$ months, how much does the expected monthly squared Sharpe ratio rise when five redundant factors are added to a three-factor model, according to Proposition @prop:bias? Annualize it.
+
+:::solution
+About $5/T = 5/600 = 0.0083$ per month, or roughly $0.10$ per year in squared annual units, which is comparable to the entire squared Sharpe ratio of the market in many samples.
+:::
+::::
+
+::::exercise{level=3 title="Why spanning tests can be too lenient"}
+Using the noncentral $F$ distribution of the GRS test, explain why a sequential rule that drops factors whenever their intercepts are not significant tends to select models that are too small, and how a Bayesian comparison differs.
+
+:::solution
+The GRS test of whether factor $j$ is spanned by others has noncentrality $T\alpha_j^2/\sigma_j^2$, the squared Sharpe ratio of its hedged component times $T$; with monthly hedged Sharpe ratios of 0.1 and $T = 600$, the noncentrality is 6 and power is well below one, so genuine factors are often dropped. A Bayesian comparison weighs the likelihood of each model against its complexity symmetrically rather than treating the smaller model as the null, so it does not favour omission merely because evidence against it is not significant.
+:::
+::::
+
+## Lineage {layer=A}
+
+Gibbons, Ross and Shanken (1989) linked intercepts to Sharpe ratios, Kan and Zhou (2007) derived the bias of sample Sharpe ratios, and Kan, Robotti and Shanken (2013) developed model comparison tests in two-pass regressions. Barillas and Shanken (2017, 2018) showed that test assets are irrelevant for comparing traded-factor models and proposed Bayesian comparison, Fama and French (2018) chose factors by maximum Sharpe ratio, and Bryzgalova, Huang and Julliard (2023) extended Bayesian averaging to the factor zoo.

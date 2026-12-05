@@ -1,0 +1,201 @@
+:::summary
+Causal questions in finance, such as whether a regulation changed lending, whether index inclusion moves prices or whether governance affects value, require comparing outcomes with what would have happened otherwise, which is never observed. Three designs supply the comparison. Instrumental variables use a source of variation in the treatment that affects the outcome only through the treatment; they identify the effect for the units whose treatment the instrument moves, and with a weak instrument the estimate is biased toward ordinary least squares and its confidence intervals are unreliable. Difference-in-differences compares changes in treated and untreated units under the assumption that both would otherwise have followed parallel paths; when treatment is adopted at different times and its effects grow, the standard two-way fixed-effects regression can be badly biased, even of the wrong sign, because it uses already-treated units as controls, and estimators built from clean group-by-period comparisons fix the problem. Regression discontinuity compares units just above and just below a threshold that determines treatment, and identifies the effect at the threshold under the assumption that nothing else jumps there.
+:::
+
+## Motivation {layer=A}
+
+Empirical corporate finance and asset pricing moved toward explicit identification strategies over the past two decades: Roberts and Whited (2013) surveyed the move for corporate finance, and Angrist and Pischke (2009) gave the general template. Instrumental variables are used for leverage and investment ([[VII.5.2]]), difference-in-differences for state laws, regulatory changes and shocks to bank lending ([[VII.4.5]], [[VIII.5.7]]), and regression discontinuity for index reconstitutions, close shareholder votes and covenant thresholds. A wave of econometric work since 2018 showed that the most common difference-in-differences regression can mislead when treatment is staggered, and Baker, Larcker and Wang (2022) showed that the problem affects published findings in finance.
+
+## Mechanism {layer=A}
+
+Each design replaces the missing counterfactual with an observable comparison and states what must be true for that comparison to be valid. An instrument is a variable that shifts the treatment for reasons unrelated to the outcome, so differences in outcomes across values of the instrument can be due only to the treatment, but only for units whose treatment responded to it. Difference-in-differences assumes that the gap between treated and control groups would have stayed constant without treatment, so a change in the gap measures the effect. Regression discontinuity assumes that units just on either side of a cutoff are alike except for treatment, so the jump in outcomes at the cutoff measures the effect.
+
+The staggered-adoption problem arises from a hidden comparison. A two-way fixed-effects regression with a treatment dummy estimates a weighted average of all two-group, two-period comparisons in the data, including comparisons in which units treated early serve as controls for units treated later. If the effect of treatment grows over time, the early units' outcomes are still rising because of their own treatment when they are used as controls, and that rise is subtracted from the later units' effect. With strongly growing effects, the subtracted amount can exceed the true effect, so the regression reports a small or even negative effect when every true effect is positive.
+
+## Environment {layer=B}
+
+:::assumptions
+- **I1 (Potential outcomes).** Each unit $i$ at time $t$ has outcomes $Y_{it}(0)$ without treatment and $Y_{it}(1)$ with it; the observed outcome is $Y_{it} = Y_{it}(D_{it})$, and the effect $\tau_{it} = Y_{it}(1) - Y_{it}(0)$ may vary across units and over time.
+- **I2 (Instrument).** A binary instrument $Z$ is as good as randomly assigned, affects $Y$ only through $D$ (exclusion), and moves $D$ in the same direction for everyone (monotonicity), with a nonzero first stage.
+- **I3 (Staggered adoption).** Units in cohort $g$ are treated from period $g$ onward and never stop; in the absence of treatment all cohorts would have parallel expected outcome paths, and there is no anticipation.
+- **I4 (Discontinuity).** Treatment is $D = \one\{X \ge c\}$ for a running variable $X$, and $\E[Y(0) \mid X = x]$ and $\E[Y(1) \mid X = x]$ are continuous at $c$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:late title="LATE, ATT(g,t) and the RD estimand"}
+The local average treatment effect is $\E[Y(1) - Y(0) \mid \text{complier}]$, compliers being units with $D(Z{=}1) = 1$ and $D(Z{=}0) = 0$. The group-time average treatment effect on the treated is $ATT(g, t) = \E[Y_t(1) - Y_t(0) \mid G = g]$ for $t \ge g$. The sharp RD estimand is $\tau_c = \lim_{x\downarrow c}\E[Y \mid X = x] - \lim_{x\uparrow c}\E[Y \mid X = x]$.
+:::
+
+## Derivations and results {layer=B}
+
+### Instrumental variables
+
+:::proposition{#prop:late title="the Wald estimand is a local average treatment effect"}
+Under I1–I2, $\dfrac{\E[Y \mid Z = 1] - \E[Y \mid Z = 0]}{\E[D \mid Z = 1] - \E[D \mid Z = 0]} = \E[Y(1) - Y(0) \mid \text{complier}]$ (Imbens and Angrist 1994).
+:::
+
+:::derivation{title="Only compliers contribute"}
+$$ \E[Y \mid Z = 1] - \E[Y \mid Z = 0] = \E\big[(D(1) - D(0))(Y(1) - Y(0))\big] $$
+> Random assignment and exclusion: $Y = Y(0) + D(Z)(Y(1) - Y(0))$, and $Z$ is independent of potential outcomes and potential treatments.
+$$ D(1) - D(0) \in \{0, 1\} $$
+> Monotonicity rules out defiers; always-takers and never-takers have $D(1) - D(0) = 0$.
+$$ = \Pr(\text{complier})\,\E\big[Y(1) - Y(0) \mid \text{complier}\big] $$
+> Only compliers have a nonzero difference.
+$$ \E[D \mid Z = 1] - \E[D \mid Z = 0] = \Pr(\text{complier}) $$
+> The first stage is the complier share; dividing gives the result.
+:::
+
+The estimand is the effect for the subpopulation the instrument moves, which need not be the population of interest. When the first stage is weak, the ratio's denominator is estimated imprecisely, the two-stage least squares estimator is biased toward ordinary least squares, and conventional confidence intervals undercover; Staiger and Stock (1997) proposed the rule of thumb of a first-stage $F$ above 10, and Lee, McCrary, Moreira and Porter (2022) show that valid 5 percent t-tests require an $F$ near 105 unless critical values are adjusted.
+
+### Difference-in-differences with staggered adoption
+
+:::proposition{#prop:bacon title="what two-way fixed effects estimates"}
+In a balanced panel with staggered adoption and no never-treated units, the coefficient $\hat\beta$ from regressing $Y_{it}$ on unit effects, time effects and $D_{it}$ is $\hat\beta = \sum_{i,t:D_{it}=1}w_{it}\tau_{it}$ plus noise, where $w_{it} = \tilde D_{it}/\sum_{j,s}\tilde D_{js}^2$ and $\tilde D$ is $D$ net of unit and time means. The weights sum to one over treated cells but can be negative, typically for early-treated units in late periods.
+:::
+
+:::proof
+By the Frisch–Waugh–Lovell theorem, $\hat\beta = \sum\tilde D_{it}Y_{it}/\sum\tilde D_{it}^2$. Under parallel trends, $Y_{it} = \alpha_i + \lambda_t + D_{it}\tau_{it} + \varepsilon_{it}$, and the double-demeaned $\tilde D$ is orthogonal to the unit and time effects, so $\hat\beta = \sum\tilde D_{it}D_{it}\tau_{it}/\sum\tilde D^2 + $ noise. Since $\sum\tilde D_{it}D_{it} = \sum\tilde D_{it}^2$, the weights on treated cells sum to one. Early-treated units in late periods have $D_{it} = 1$ but a unit mean and a period mean that are both high, so $\tilde D_{it}$ can be negative (de Chaisemartin and D'Haultfœuille 2020; Goodman-Bacon 2021).
+:::
+
+Negative weights mean that $\hat\beta$ need not lie between the smallest and largest true effects. Goodman-Bacon (2021) shows equivalently that $\hat\beta$ averages all two-by-two difference-in-differences comparisons, including those that use already-treated units as controls, and these comparisons subtract the growth of earlier units' effects.
+
+:::proposition{#prop:cs title="clean comparisons"}
+Under I3, $ATT(g, t) = \E[Y_t - Y_{g-1} \mid G = g] - \E[Y_t - Y_{g-1} \mid G > t]$ for $t \ge g$, comparing cohort $g$ with units not yet treated at $t$. Aggregating $ATT(g, t)$ with nonnegative weights, such as cohort sizes, gives interpretable summary effects (Callaway and Sant'Anna 2021).
+:::
+
+The proposition uses only comparisons whose control units are untreated at both dates, so the growth of other units' effects never enters. Its price is that some cells cannot be estimated: once every unit is treated, no clean control remains. Sun and Abraham (2021) show that event-study regressions with leads and lags suffer from the same contamination and propose an interaction-weighted estimator with the same logic, and Borusyak, Jaravel and Spiess (2024) impute untreated outcomes from never- and not-yet-treated observations.
+
+### Regression discontinuity
+
+:::proposition{#prop:rd title="identification and estimation at the cutoff"}
+Under I4, $\tau_c = \E[Y(1) - Y(0) \mid X = c]$. Local linear regression on each side with a kernel and bandwidth $h$ estimates $\tau_c$ with bias of order $h^2$ and variance of order $1/(nh)$, so the mean-squared-error-optimal bandwidth is proportional to $n^{-1/5}$ (Imbens and Kalyanaraman 2012); robust confidence intervals correct for the bias at that bandwidth (Calonico, Cattaneo and Titiunik 2014).
+:::
+
+:::proof
+At $X = c$, units just above have $Y = Y(1)$ and units just below $Y = Y(0)$; continuity of both conditional means makes the limits from each side equal to $\E[Y(1) \mid X = c]$ and $\E[Y(0) \mid X = c]$. A local linear fit approximates each conditional mean by a line within distance $h$ of the cutoff; the approximation error is of order $h^2$ times the curvature, and the number of observations used is of order $nh$.
+:::
+
+The assumption fails if units can manipulate the running variable precisely, for example by sorting just above a threshold that confers a benefit; McCrary (2008) tests for a discontinuity in the density of the running variable at the cutoff.
+
+:::keyresult
+IV identifies the effect for compliers and is unreliable with weak first stages. With staggered adoption and dynamic effects, two-way fixed-effects regressions weight treated cells by double-demeaned treatment, which can be negative; group-time comparisons with not-yet-treated controls recover interpretable averages. RD identifies the effect at the cutoff under continuity and is estimated by local linear regression with a bandwidth that balances curvature bias against noise.
+:::
+
+:::confusion
+Parallel pre-trends are evidence for, not proof of, parallel trends after treatment, and a pre-trend test with low power can pass when trends differ (Roth 2022). Conversely, in staggered designs, apparent pre-trends in a standard event-study regression can be artifacts of contamination from treated periods of other cohorts, which disappear with clean-comparison estimators.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="twfe-bias"}
+The panel computes, without sampling noise, the two-way fixed-effects coefficient and the true average effect on treated observations in a panel with two cohorts adopting at different dates and a never-treated group, as the effect of treatment grows by a given amount per period after adoption. With cohorts adopting in periods 5 and 12, no never-treated units and effects growing by 0.5 per period, the regression's coefficient is $-0.65$ although every true effect is nonnegative and their average is 2.9; adding never-treated units reduces but does not remove the bias, and with constant effects the regression is exact.
+:::
+
+The code runs three simulations. The first has three cohorts of 100 units adopting in periods 5, 10 and 15 of 20, with effects that grow by 0.5 per period since adoption; it compares the two-way fixed-effects coefficient with the true average effect, the Callaway–Sant'Anna estimate with not-yet-treated controls with its true counterpart, and reports the share of treated cells with negative weights. The second shows the median bias and confidence-interval coverage of IV with population first-stage $F$ of 0.5, 2 and 50 when the true effect is zero and the endogeneity is strong. The third estimates a sharp RD effect of 0.3 by local linear regression at several bandwidths, reporting bias, standard deviation and root mean squared error across 300 samples.
+
+```python
+import numpy as np
+rng = np.random.default_rng(14)
+
+N, T = 300, 20; g = np.repeat([5, 10, 15], N // 3)                    # three cohorts, all eventually treated
+t = np.arange(T); D = (t[None, :] >= g[:, None]).astype(float)
+tau = np.where(D > 0, 0.5 * (t[None, :] - g[:, None] + 1), 0.0)        # effect grows by 0.5 per period since adoption
+Y = rng.standard_normal(N)[:, None] + 0.1 * t[None, :] + tau + 0.5 * rng.standard_normal((N, T))
+def twfe(Y, D):                                                       # two-way fixed effects by double demeaning
+    dm = lambda A: A - A.mean(1, keepdims=True) - A.mean(0, keepdims=True) + A.mean()
+    Dt = dm(D); return (Dt * dm(Y)).sum() / (Dt**2).sum(), Dt / (Dt**2).sum()
+b_twfe, w = twfe(Y, D)
+att, size, true = [], [], []
+for gg in (5, 10, 15):                                                # group-time ATTs with not-yet-treated controls
+    for tt in range(gg, T):
+        ctrl = g > tt
+        if not ctrl.any(): continue                                   # no clean comparison once everyone is treated
+        att.append((Y[g == gg, tt] - Y[g == gg, gg - 1]).mean() - (Y[ctrl, tt] - Y[ctrl, gg - 1]).mean())
+        true.append(tau[g == gg, tt].mean()); size.append((g == gg).sum())
+cs, tr = np.average(att, weights=size), np.average(true, weights=size)
+print(round(b_twfe, 3), round(tau[D > 0].mean(), 3), round(cs, 3), round(tr, 3), round((w[D > 0] < 0).mean(), 3))   # 0.254 3.167 2.341 2.333 0.167
+
+def iv_sim(pi, n=200, reps=4000, rho=0.8):                            # true effect zero; corr(u, v) = rho
+    est, cov = [], 0
+    for _ in range(reps):
+        z = rng.standard_normal(n); v = rng.standard_normal(n); u = rho * v + np.sqrt(1 - rho**2) * rng.standard_normal(n)
+        x = pi * z + v; y = 0.0 * x + u
+        b = (z @ y) / (z @ x); e = y - b * x; se = np.sqrt(e @ e / n * (z @ z)) / abs(z @ x)
+        est.append(b); cov += abs(b) < 1.96 * se
+    return round(n * pi**2, 1), round(float(np.median(est)), 3), round(float(cov) / reps, 3)
+print(iv_sim(0.05), iv_sim(0.1), iv_sim(0.5))                        # (0.5, 0.462, 0.875) (2.0, 0.125, 0.9) (50.0, -0.001, 0.949)
+
+def rd(xr, yr, h):                                                    # local linear with a triangular kernel, each side
+    k = np.maximum(1 - np.abs(xr) / h, 0); est = []
+    for side in (xr >= 0, xr < 0):
+        m = side & (k > 0); X = np.c_[np.ones(m.sum()), xr[m]]; W = k[m]
+        est.append(np.linalg.solve(X.T @ (X * W[:, None]), X.T @ (W * yr[m]))[0])
+    return est[0] - est[1]
+out = {h: [] for h in (0.05, 0.1, 0.25, 0.5, 1.0)}
+for _ in range(300):
+    xr = rng.uniform(-1, 1, 2000)
+    yr = 0.5 * xr + 0.8 * xr**2 + (0.3 + 1.5 * xr**2) * (xr >= 0) + 0.3 * rng.standard_normal(2000)   # effect 0.3 at the cutoff
+    for h in out: out[h].append(rd(xr, yr, h))
+print({h: (round(float(np.mean(v)) - 0.3, 3), round(float(np.std(v)), 3)) for h, v in out.items()})   # {0.05: (0.001, 0.136), 0.1: (0.0, 0.091), 0.25: (-0.006, 0.057), 0.5: (-0.036, 0.041), 1.0: (-0.151, 0.03)}
+```
+
+The two-way fixed-effects coefficient is about 0.25 when the true average effect on treated observations is about 3.2, and one in six treated cells receives a negative weight; the clean-comparison estimate matches its true counterpart of 2.33 almost exactly. With a population first-stage $F$ of 0.5, the IV estimate's median is 0.46, more than half of the way to the OLS probability limit of 0.8, and its intervals undercover; with $F = 50$ the estimator is centred on zero with correct coverage. In the RD example, bandwidths of 0.25 to 0.5 balance the bias, which grows with the bandwidth because the treatment changes the curvature of the outcome, against the noise, which grows as the bandwidth shrinks.
+
+## Evidence {layer=B}
+
+The practical importance of these issues is documented in finance data. Baker, Larcker and Wang (2022) reanalyze studies of staggered state-level reforms, including laws on business combinations and bank deregulation, and show that estimates from two-way fixed-effects regressions change materially, in some cases losing significance or reversing sign, when estimated with clean-comparison methods. For regression discontinuity, Chang, Hong and Liskovich (2015) use the Russell 1000/2000 cutoff to show that index assignment raises returns and trading by index funds, and Cuñat, Giné and Guadalupe (2012) use close shareholder votes on governance proposals to estimate their effect on firm value; both papers test for manipulation at the threshold. For instruments, Jiang (2017) reviews IV use in corporate finance and finds that many papers report first stages too weak for conventional inference and that IV estimates are often much larger than OLS, a pattern consistent with weak instruments or violations of exclusion as well as with heterogeneous effects.
+
+:::validation
+**Data needed:** a panel of US firms with the dates of state adoption of a staggered law, such as business-combination statutes, and an outcome such as leverage or investment, 1976 onwards. **Tests:** estimate the effect by two-way fixed effects and by Callaway–Sant'Anna and Sun–Abraham estimators; report the Goodman-Bacon decomposition of the two-way estimate and the share of negative weights; plot event-study coefficients from both approaches and compare pre-trends and dynamic effects.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| I2 exclusion | IV identifies a causal effect | A direct effect of the instrument biases the estimate | Bounds, sensitivity analysis (Conley, Hansen and Rossi 2012) |
+| I2 strong first stage | Normal approximation for 2SLS | Weak instruments bias toward OLS and distort tests | Anderson–Rubin tests, Lee et al. (2022) |
+| I3 parallel trends | DiD identifies ATT | Differential trends bias every DiD estimator | Rambachan and Roth (2023) |
+| I3 homogeneous dynamic effects | Two-way fixed effects estimates a convex average | Growing effects create negative weights | Callaway and Sant'Anna (2021) |
+| I4 no manipulation | RD compares like with like | Sorting at the cutoff breaks continuity | McCrary (2008) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Sensitivity to parallel trends, synthetic controls and shift-share designs"}
+**Sensitivity analysis.** Rambachan and Roth (2023) replace exact parallel trends by bounds on how much post-treatment trends can differ from pre-treatment trends and report the robust confidence sets implied, which turns a binary assumption into a sensitivity analysis.
+
+**Synthetic control and synthetic DiD.** When a few units are treated, a weighted combination of controls chosen to match pre-treatment outcomes provides the counterfactual (Abadie, Diamond and Hainmueller 2010), and synthetic difference-in-differences combines unit and time weights with the DiD logic (Arkhangelsky et al. 2021).
+
+**Shift-share instruments.** Instruments built from exposure shares and aggregate shocks, common for bank-lending and trade shocks, are valid when either the shocks or the shares are as good as random, and their inference must account for correlation across units with similar exposures (Borusyak, Hull and Jaravel 2022; [[VIII.2.1]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Complier share"}
+A lottery offers subsidized loans: 60 percent of winners and 20 percent of losers take a loan, and winners invest 8 percent more than losers. What is the LATE, and for whom?
+
+:::solution
+The complier share is $0.6 - 0.2 = 0.4$, so the LATE is $8/0.4 = 20$ percent, the effect of a loan on investment for firms that take one only if they win.
+:::
+::::
+
+::::exercise{level=2 title="Negative weights by hand"}
+Two units, three periods: unit A is treated in periods 2 and 3, unit B only in period 3. Compute $\tilde D$ for each cell and show that unit A's period-3 cell has a negative weight.
+
+:::solution
+$D_A = (0, 1, 1)$ and $D_B = (0, 0, 1)$; the grand mean is $1/2$, unit means $2/3$ and $1/3$, period means $0, 1/2, 1$. For A in period 3, $\tilde D = 1 - 2/3 - 1 + 1/2 = -1/6 < 0$; for B in period 3, $\tilde D = 1 - 1/3 - 1 + 1/2 = 1/6$; for A in period 2, $\tilde D = 1 - 2/3 - 1/2 + 1/2 = 1/3$. A's effect in period 3 enters with a negative weight: the regression uses A as a control for B's change between periods 2 and 3.
+:::
+::::
+
+::::exercise{level=3 title="Optimal RD bandwidth"}
+If the squared bias of a local linear RD estimator is $B^2h^4$ and its variance is $V/(nh)$, derive the bandwidth that minimizes mean squared error and its rate.
+
+:::solution
+Minimize $B^2h^4 + V/(nh)$: the first-order condition $4B^2h^3 = V/(nh^2)$ gives $h^* = (V/(4B^2n))^{1/5}$, proportional to $n^{-1/5}$, and the minimized mean squared error falls like $n^{-4/5}$. Larger curvature $B$ calls for a narrower window, as in the simulation, where the treatment changes the outcome's curvature.
+:::
+::::
+
+## Lineage {layer=A}
+
+Wright (1928) introduced instrumental variables, Thistlethwaite and Campbell (1960) regression discontinuity, and Card and Krueger (1994) popularized difference-in-differences. Imbens and Angrist (1994) defined the LATE, Staiger and Stock (1997) analysed weak instruments, and Hahn, Todd and van der Klaauw (2001) and Imbens and Lemieux (2008) formalized RD. De Chaisemartin and D'Haultfœuille (2020), Goodman-Bacon (2021), Callaway and Sant'Anna (2021) and Sun and Abraham (2021) diagnosed and fixed staggered DiD, and Roberts and Whited (2013) and Baker, Larcker and Wang (2022) brought these lessons to finance.

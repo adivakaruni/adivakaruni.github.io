@@ -1,0 +1,192 @@
+:::summary
+Modern finance describes uncertainty with a probability space, information with $\sigma$-algebras and prices with expectations, and the object that ties them together is conditional expectation. Given an information set, the conditional expectation of a random variable is its best forecast: the unique function of the available information that leaves a forecast error uncorrelated with everything known. For variables with finite variance it is an orthogonal projection, which yields the tower property, the law of total variance and the Hansen–Jagannathan-style projection arguments used throughout Volume II. When probabilities are changed, as in risk-neutral pricing, expectations transform through a density, the Radon–Nikodym derivative, and conditional expectations through Bayes' formula. These few results are all the measure theory that asset pricing requires.
+:::
+
+## Motivation {layer=A}
+
+Every pricing equation in this compendium has the form $P_t = \E_t[M_{t+1}X_{t+1}]$, where the subscript $t$ means "conditional on what investors know at date $t$". Making that phrase precise requires a model of information, and Kolmogorov's (1933) axioms provide one: a set of states, a collection of events to which probabilities can be assigned, and a probability measure. Information at date $t$ is the collection of events whose occurrence is known by then, and a forecast that uses only that information is a random variable measurable with respect to it.
+
+Two features make the framework indispensable rather than pedantic. First, conditional expectation can be defined and manipulated without writing down densities, which matters for the infinite-dimensional problems of continuous-time finance ([[0.1.4]]). Second, changes of probability measure, which underlie risk-neutral pricing ([[II.1.4]]), are statements about densities between measures, and their rules for conditional expectations are not obvious without the general theory.
+
+## Mechanism {layer=A}
+
+A conditional expectation is a forecast that is as good as it can be given what is known. If the forecast could be improved by using some piece of available information, the forecast error would be correlated with that information, and adding a multiple of it would reduce the mean squared error. The best forecast is therefore the one whose error is uncorrelated with every function of the available information, which is the geometric statement that the forecast is the orthogonal projection of the variable onto the space of variables that can be computed from the information.
+
+Seen this way, the main rules follow from geometry. Projecting first onto a large space and then onto a smaller one is the same as projecting onto the smaller space directly, which is the tower property. The variance of a variable splits into the variance of its projection and the variance of the error, which is the law of total variance. And changing the probability measure changes the inner product, so projections must be reweighted by the density of the new measure.
+
+## Environment {layer=B}
+
+:::assumptions
+- **P1 (Probability space).** $(\Omega, \mathcal F, \Prob)$: a set of states $\Omega$, a $\sigma$-algebra $\mathcal F$ of events closed under complements and countable unions, and a countably additive probability measure $\Prob$ with $\Prob(\Omega) = 1$.
+- **P2 (Random variables).** A random variable is an $\mathcal F$-measurable function $X : \Omega \to \mathbb R$; we write $L^2$ for those with $\E[X^2] < \infty$, with inner product $\langle X, Y\rangle = \E[XY]$.
+- **P3 (Information).** Information is a sub-$\sigma$-algebra $\mathcal G \subseteq \mathcal F$; a variable is known given $\mathcal G$ if it is $\mathcal G$-measurable. A filtration $\{\mathcal F_t\}$ is an increasing sequence of such $\sigma$-algebras, and $\E_t[\cdot] = \E[\cdot \mid \mathcal F_t]$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:ce title="conditional expectation"}
+For $X$ with $\E|X| < \infty$ and $\mathcal G \subseteq \mathcal F$, the conditional expectation $\E[X\mid\mathcal G]$ is the almost surely unique $\mathcal G$-measurable random variable $Y$ with $\E[Y\one_A] = \E[X\one_A]$ for every $A \in \mathcal G$.
+:::
+
+Existence for integrable $X$ follows from the Radon–Nikodym theorem applied to the measure $A \mapsto \E[X\one_A]$ on $\mathcal G$; for $X \in L^2$ the projection argument below gives existence directly.
+
+## Derivations and results {layer=B}
+
+### Conditional expectation as projection
+
+:::proposition{#prop:proj title="conditional expectation is orthogonal projection"}
+Under P1–P3, for $X \in L^2$, $\E[X\mid\mathcal G]$ is the orthogonal projection of $X$ onto the closed subspace $L^2(\mathcal G)$ of $\mathcal G$-measurable square-integrable variables. Equivalently, it is the unique $Y \in L^2(\mathcal G)$ with
+$$ \E\big[(X - Y)Z\big] = 0 \quad\text{for every } Z \in L^2(\mathcal G), $$ {#eq:orth}
+and it minimizes $\E[(X - Z)^2]$ over $Z \in L^2(\mathcal G)$.
+:::
+
+:::derivation{title="From projection to the defining property"}
+$$ L^2(\mathcal G) \text{ is a closed subspace of the Hilbert space } L^2(\mathcal F) $$
+> Limits in mean square of $\mathcal G$-measurable variables are $\mathcal G$-measurable after modification on a null set.
+$$ \exists!\,Y \in L^2(\mathcal G):\ X - Y \perp L^2(\mathcal G) $$
+> The projection theorem for Hilbert spaces; orthogonality is @eq:orth.
+$$ \E[(X - Z)^2] = \E[(X - Y)^2] + \E[(Y - Z)^2] \ \ge\ \E[(X - Y)^2] $$
+> For $Z \in L^2(\mathcal G)$, $Y - Z \in L^2(\mathcal G)$ is orthogonal to $X - Y$, so the cross term vanishes.
+$$ Z = \one_A,\ A \in \mathcal G \;\Longrightarrow\; \E[Y\one_A] = \E[X\one_A] $$
+> Indicators of events in $\mathcal G$ belong to $L^2(\mathcal G)$; this is the defining property of Definition 1.
+:::
+
+:::corollary{#cor:partition title="finite information"}
+If $\mathcal G$ is generated by a finite partition $\{A_1, \ldots, A_K\}$ with $\Prob(A_k) > 0$, then on each $A_k$
+$$ \E[X\mid\mathcal G] = \frac{\E[X\one_{A_k}]}{\Prob(A_k)}, $$ {#eq:partition}
+the average of $X$ over the cell of the partition that occurred.
+:::
+
+:::proof
+A $\mathcal G$-measurable variable is constant on each cell, say $c_k$ on $A_k$; the defining property with $A = A_k$ gives $c_k\Prob(A_k) = \E[X\one_{A_k}]$.
+:::
+
+### The rules of calculation
+
+:::proposition{#prop:rules title="properties of conditional expectation"}
+For integrable $X$, $Y$ and $\mathcal H \subseteq \mathcal G \subseteq \mathcal F$:
+1. (Linearity) $\E[aX + bY\mid\mathcal G] = a\E[X\mid\mathcal G] + b\E[Y\mid\mathcal G]$.
+2. (Taking out what is known) If $Z$ is $\mathcal G$-measurable and $ZX$ is integrable, $\E[ZX\mid\mathcal G] = Z\,\E[X\mid\mathcal G]$.
+3. (Tower) $\E\big[\E[X\mid\mathcal G]\,\big|\,\mathcal H\big] = \E[X\mid\mathcal H]$; in particular $\E\big[\E[X\mid\mathcal G]\big] = \E[X]$.
+4. (Jensen) For convex $\varphi$ with $\varphi(X)$ integrable, $\varphi(\E[X\mid\mathcal G]) \le \E[\varphi(X)\mid\mathcal G]$.
+5. (Total variance) For $X \in L^2$, $\var(X) = \E[\var(X\mid\mathcal G)] + \var(\E[X\mid\mathcal G])$.
+:::
+
+:::proof
+Each property is checked against Definition 1. For the tower property, $\E[X\mid\mathcal H]$ is $\mathcal H$-measurable and, for $A \in \mathcal H \subseteq \mathcal G$, $\E[\E[X\mid\mathcal G]\one_A] = \E[X\one_A]$, which is the defining property of $\E[X\mid\mathcal H]$ applied to $\E[X\mid\mathcal G]$. For total variance, write $X - \E X = (X - Y) + (Y - \E X)$ with $Y = \E[X\mid\mathcal G]$; the two terms are orthogonal by @eq:orth, and $\E[(X - Y)^2] = \E[\var(X\mid\mathcal G)]$. Jensen follows from writing a convex function as the supremum of countably many affine functions and applying linearity and monotonicity to each.
+:::
+
+In asset pricing the tower property is the law of iterated expectations that turns conditional pricing equations into unconditional ones ([[II.4.4]]), and "taking out what is known" justifies moving prices and portfolio weights chosen at $t$ outside $\E_t$.
+
+### Changing the probability measure
+
+:::proposition{#prop:rn title="densities and Bayes' formula"}
+Let $\Q$ be a probability measure on $(\Omega, \mathcal F)$ with $\Q(A) = 0$ whenever $\Prob(A) = 0$. Then there is a nonnegative random variable $\xi = d\Q/d\Prob$ with $\E[\xi] = 1$ such that $\E^{\Q}[X] = \E[\xi X]$ for every $\Q$-integrable $X$, and for $\mathcal G \subseteq \mathcal F$,
+$$ \E^{\Q}[X\mid\mathcal G] = \frac{\E[\xi X\mid\mathcal G]}{\E[\xi\mid\mathcal G]} \quad \text{on } \{\E[\xi\mid\mathcal G] > 0\}. $$ {#eq:bayes}
+:::
+
+:::proof
+The existence of $\xi$ is the Radon–Nikodym theorem. For @eq:bayes, let $Y$ denote the right-hand side, which is $\mathcal G$-measurable. For $A \in \mathcal G$, $\E^{\Q}[Y\one_A] = \E[\xi Y\one_A] = \E\big[\E[\xi\mid\mathcal G]\,Y\one_A\big] = \E\big[\E[\xi X\mid\mathcal G]\one_A\big] = \E[\xi X\one_A] = \E^{\Q}[X\one_A]$, using the tower property twice; so $Y$ satisfies the defining property under $\Q$.
+:::
+
+The density process $\xi_t = \E_t[\xi]$ is a $\Prob$-martingale ([[0.1.2]]), and @eq:bayes reads $\E^{\Q}_t[X_T] = \E_t[\xi_TX_T]/\xi_t$. With $\xi_T = M_{0,T}B_T$, the discount factor times the value of the money-market account, this is exactly the statement that risk-neutral expectations of payoffs deflated by $B_T$ equal discount-factor prices ([[II.1.3]], [[II.1.4]]).
+
+:::keyresult
+Conditional expectation is the orthogonal projection onto the information available: its error is uncorrelated with everything known, it obeys the tower property and the law of total variance, and under a change of measure it transforms by $\E^{\Q}[X\mid\mathcal G] = \E[\xi X\mid\mathcal G]/\E[\xi\mid\mathcal G]$.
+:::
+
+:::confusion
+$\E[X\mid\mathcal G]$ is a random variable, not a number: it is a different forecast in each state that the information distinguishes. Statements such as $\E_t[R_{t+1}] = \Rf_t$ hold state by state, and averaging them over states gives unconditional statements only through the tower property.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="cond-exp"}
+A variable $X = \rho s + \sqrt{1-\rho^2}\,\varepsilon$ is forecast with coarse information about the signal $s$: only which of $k$ equal-width bins it fell in. The step function is $\E[X\mid\text{bin}]$, computed from @eq:partition, and the straight line is the forecast with full knowledge of $s$. With $\rho = 0.8$, one bin explains nothing, four bins explain 54 percent of the variance of $X$, eight bins 61 percent, and full knowledge $\rho^2 = 64$ percent.
+:::
+
+The code checks the projection property @eq:orth, the law of total variance and Bayes' formula @eq:bayes by simulation, using the binned-signal example of the figure.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+rng = np.random.default_rng(0)
+n, rho, k = 2_000_000, 0.8, 4
+s = rng.standard_normal(n)
+X = rho * s + np.sqrt(1 - rho**2) * rng.standard_normal(n)
+edges = np.r_[-np.inf, np.linspace(-3, 3, k + 1)[1:-1], np.inf]   # equal-width bins, open tails
+b = np.digitize(s, edges[1:-1])
+a, c = edges[:-1], edges[1:]
+cell_mean = rho * (norm.pdf(a) - norm.pdf(c)) / (norm.cdf(c) - norm.cdf(a))   # E[X | bin]
+Y = cell_mean[b]
+print(round(np.mean((X - Y) * (b == 1)), 4), round(np.mean((X - Y) * s**0), 4))   # -0.0003 -0.0007
+print(round(np.var(X), 4), round(np.mean((X - Y)**2) + np.var(Y), 4), round(np.var(Y) / np.var(X), 3))   # 0.9993 0.9993 0.536
+
+xi = np.exp(0.5 * s - 0.125)                         # density of Q: shifts s to mean 0.5
+lhs = np.array([np.mean(xi[b == j] * X[b == j]) / np.mean(xi[b == j]) for j in range(k)])
+w = xi / xi.mean(); idx = rng.choice(n, n, p=w / w.sum())          # draw from Q directly
+rhs = np.array([X[idx][b[idx] == j].mean() for j in range(k)])
+print(np.round(lhs, 3), np.round(rhs, 3))            # [-1.499 -0.435  0.564  1.62 ] [-1.497 -0.435  0.565  1.622]
+```
+
+The first line confirms that, up to simulation error, the forecast error is uncorrelated with the information (the indicator of a bin and the constant); the second that total variance splits exactly, with four bins capturing the share reported in the figure; the third that Bayes' formula gives the same conditional expectations under $\Q$ as sampling from $\Q$ directly.
+
+## Evidence {layer=B}
+
+Conditional expectation is a mathematical object, so its empirical role is in how finance measures information and expectations. Predictive regressions estimate linear projections, which equal conditional expectations only when the true relation is linear; the gap between the two is a recurring theme in return predictability ([[V.4.1]]) and in the use of machine learning to estimate conditional expected returns, which Gu, Kelly and Xiu (2020) frame as approximating $\E_t[R_{t+1}]$ with flexible functions of many predictors ([[V.5.1]]). The law of total variance underlies variance decompositions of returns and valuation ratios ([[II.5.2]]).
+
+The distinction between the investor's information and the econometrician's is the other practical consequence. Hansen and Richard (1987) show that tests using a coarser information set than investors use are valid by the tower property, because a conditional restriction implies the unconditional one, but they lose power and can mislead when conditioning variables are omitted ([[II.4.4]]).
+
+:::validation
+**Data needed:** none beyond simulated data for the identities; for an empirical illustration, monthly market excess returns and the dividend yield. **Tests:** estimate $\E[R_{t+1}\mid\text{dividend-yield decile}]$ by cell means as in @eq:partition and compare with a linear projection; compute the share of return variance explained by each and check the law of total variance in the sample.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| P1 countable additivity | Limits of events and expectations behave | Finitely additive measures lack monotone convergence | Williams (1991) |
+| P2 finite second moments | The projection characterization | Only integrability: conditional expectation still exists, via Radon–Nikodym | Definition 1 |
+| P3 information as $\sigma$-algebras | A precise notion of "known at $t$" | Bounded rationality or costly information need richer models | [[VI.1.2]] |
+| Absolute continuity of $\Q$ | A density $d\Q/d\Prob$ | Singular measures cannot be reached by reweighting | [[II.1.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Regular conditional distributions, filtering and robust expectations"}
+**Regular conditional distributions.** On standard spaces, $\Prob(\cdot\mid\mathcal G)(\omega)$ can be chosen to be a probability measure for each $\omega$, which justifies conditional densities and the Markov kernels used in dynamic programming ([[0.2.2]]).
+
+**Filtering.** When the relevant state is unobserved, the conditional distribution of the state given observed data evolves by Bayes' rule; with linear Gaussian dynamics this is the Kalman filter ([[0.4.2]]), used for latent expected returns and term-structure factors.
+
+**Sets of measures.** Under ambiguity, expectations are taken over a set of priors and conditional expectations need not satisfy the tower property unless the set is rectangular (Epstein and Schneider 2003), which is why dynamic models of ambiguity impose that restriction ([[I.2.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A two-stage forecast"}
+A die is rolled; $\mathcal G$ reveals whether the outcome is even. Compute $\E[X\mid\mathcal G]$ for $X$ the outcome, and verify the tower property.
+
+:::solution
+On $\{2,4,6\}$, $\E[X\mid\mathcal G] = 4$; on $\{1,3,5\}$ it is 3. The average over the two cells, each with probability one half, is 3.5 $= \E[X]$.
+:::
+::::
+
+::::exercise{level=2 title="Linear projection versus conditional expectation"}
+Let $s \sim N(0,1)$ and $X = s^2$. Compute the linear projection of $X$ on $(1, s)$ and the conditional expectation $\E[X\mid s]$, and the share of variance each explains.
+
+:::solution
+$\cov(X, s) = \E[s^3] = 0$, so the linear projection is the constant $\E[X] = 1$ and explains nothing. The conditional expectation is $s^2$ itself and explains all of the variance. Linear predictive regressions can miss predictability entirely when it is nonlinear.
+:::
+::::
+
+::::exercise{level=3 title="Risk-neutral conditional expectations"}
+Show that if $\xi_T$ is the density of $\Q$ on $\mathcal F_T$ and $\xi_t = \E_t[\xi_T]$, then for any $\mathcal F_T$-measurable payoff, $\E^{\Q}_t[X] = \E_t[(\xi_T/\xi_t)X]$, and interpret $\xi_T/\xi_t$ when $\xi_T = M_{0,T}B_T$.
+
+:::solution
+@eq:bayes with $\mathcal G = \mathcal F_t$ gives $\E^{\Q}_t[X] = \E_t[\xi_TX]/\E_t[\xi_T] = \E_t[(\xi_T/\xi_t)X]$. With $\xi_T = M_{0,T}B_T$, $\xi_T/\xi_t = M_{t,T}B_T/B_t$, because $\xi_t = M_{0,t}B_t$ when deflated prices are martingales; so $\E^{\Q}_t[X/B_T]B_t = \E_t[M_{t,T}X]$, the equality of risk-neutral and discount-factor prices.
+:::
+::::
+
+## Lineage {layer=A}
+
+Kolmogorov (1933) axiomatized probability and defined conditional expectation through the Radon–Nikodym theorem, which Nikodym (1930) had proved in general form. Doob (1953) made conditional expectation and martingales the core of stochastic process theory, and Williams (1991) gave the treatment most used by economists. Harrison and Kreps (1979) brought changes of measure into finance, and Hansen and Richard (1987) used the projection characterization to analyze conditioning information in asset pricing tests.

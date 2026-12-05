@@ -1,0 +1,169 @@
+:::summary
+Private equity, venture capital and private real estate are large asset classes whose returns are hard to measure, because their assets do not trade. Reported values are appraisals that adjust slowly to market conditions, returns are observed only when investments are exited or refinanced, and investors receive irregular cash flows rather than a return series. These features make private assets look safer and less correlated with public markets than they are. We derive how appraisal smoothing lowers measured volatility and beta and how lagged-beta and unsmoothing corrections undo it, and we show that the popular public market equivalent (PME) is a valuation with a specific stochastic discount factor that is correct only for assets with market-like risk. Korteweg and Nagel (2016) generalize it, and Gupta and Van Nieuwerburgh (2021) value private equity cash flows by replicating them with traded strips. In our simulation, smoothing halves measured volatility and cuts a true beta of 1.5 to 0.59, and a high-beta fund with zero alpha shows an average PME of 1.19 while its generalized PME is exactly one.
+:::
+
+## Motivation {layer=A}
+
+Institutional investors such as pension funds and endowments hold a large share of their portfolios in private assets, partly because these assets appear to offer high returns with low volatility and low correlation with public markets. Whether that appearance survives proper measurement is central to portfolio choice and to the evaluation of fund managers ([[VIII.7.1]]). The difficulties are econometric and economic at once. Appraisal-based values and stale prices make measured returns too smooth, and the timing of observed returns is endogenous, since firms are refinanced or sold when they have done well. Cash-flow-based performance measures avoid appraisals but require a discount rate, and the choice of discount rate is an asset pricing question ([[II.1.4]]). The literature therefore applies the tools of empirical asset pricing, discount factors, factor exposures and selection models, to assets without market prices ([[VII.8.4]], [[VII.8.5]]).
+
+## Mechanism {layer=A}
+
+Appraisers update valuations partly toward the latest market evidence and partly toward their previous estimate, so a reported return is a weighted average of the current true return and past reported returns. Shocks are spread over several quarters: measured volatility falls, measured correlation with contemporaneous public returns falls, and measured returns become autocorrelated. The true exposure is still there, but it shows up with a lag, which is why summing betas on current and lagged market returns, or reversing the smoothing filter, recovers it.
+
+Cash-flow-based measures compare what investors paid in and received with what they would have earned in a public benchmark. The PME discounts each cash flow by the realized return of the stock market, which implicitly assumes that the private investment has the same risk as the market. A fund with higher market exposure than the index will tend to beat the index when the market rises, as it does on average, and so will look skilled even if its returns are fully explained by its risk. Correct risk adjustment requires a discount factor that prices both the market and the riskless asset, or a replicating portfolio of traded claims with the same exposures.
+
+## Environment {layer=B}
+
+:::assumptions
+- **P1 (Smoothing).** True quarterly returns are $r_t = r_f + \beta(r_{m,t} - r_f) + \varepsilon_t$, i.i.d. over time; reported returns follow $r^*_t = (1 - a)\,r_t + a\,r^*_{t-1}$ with smoothing parameter $0 \le a < 1$.
+- **P2 (Cash flows).** A fund pays contributions $C_t$ and distributions $D_t$; with a stochastic discount factor $M_{0,t}$, its net present value per unit invested is $\E\big[\sum_tM_{0,t}D_t\big]/\E\big[\sum_tM_{0,t}C_t\big] - 1$.
+- **P3 (Simulation).** Quarterly riskless rate 0.5 percent, market premium 1.5 percent and volatility eight percent; a fund with beta 1.5, idiosyncratic volatility six percent and zero alpha; smoothing parameter $a = 0.6$ over 200 quarters; for performance measures, 20,000 ten-year funds with one contribution and one distribution.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:pme title="public market equivalents"}
+The Kaplan–Schoar PME is $\mathrm{PME} = \sum_tD_t/R_{m,0\to t}\,\big/\,\sum_tC_t/R_{m,0\to t}$, where $R_{m,0\to t}$ is the cumulative gross market return. The generalized PME of Korteweg and Nagel (2016) replaces $1/R_{m,0\to t}$ with an exponentially affine discount factor $M_{0,t} = \exp\big(at - \gamma\log R_{m,0\to t}\big)$ whose parameters are chosen so that it prices the market and the riskless asset.
+:::
+
+## Derivations and results {layer=B}
+
+### What smoothing does to risk measures
+
+:::proposition{#prop:smooth title="appraisal smoothing"}
+Under P1, reported returns satisfy
+$$ \frac{\var(r^*)}{\var(r)} = \frac{1 - a}{1 + a}, \qquad \beta_0^* = (1 - a)\,\beta, \qquad \sum_{k=0}^K\beta_k^* = \big(1 - a^{K+1}\big)\beta, $$ {#eq:smooth}
+where $\beta_k^*$ is the slope on the market return lagged $k$ quarters; reported returns have first-order autocorrelation $a$, and the unsmoothed series $\big(r^*_t - a\,r^*_{t-1}\big)/(1 - a)$ equals the true return.
+:::
+
+:::derivation{title="Moving-average representation of reported returns"}
+$$ r^*_t = (1 - a)\sum_{k\ge0}a^kr_{t-k} $$
+> Iterate the smoothing filter backward.
+$$ \var(r^*) = (1 - a)^2\sum_{k\ge0}a^{2k}\var(r) = \frac{(1 - a)^2}{1 - a^2}\var(r) = \frac{1 - a}{1 + a}\var(r) $$
+> True returns are serially uncorrelated, so the variances of the weighted terms add.
+$$ \cov(r^*_t, r_{m,t-k}) = (1 - a)a^k\beta\var(r_m) \;\Rightarrow\; \beta_k^* = (1 - a)a^k\beta, \qquad \sum_{k=0}^K\beta_k^* = (1 - a^{K+1})\beta $$
+> Market returns are serially uncorrelated, so each lag picks up one term of the moving average; summing the geometric series gives the lagged-beta (Dimson) estimate.
+:::
+
+### What the PME assumes
+
+:::proposition{#prop:pme title="the PME as a discount-factor valuation"}
+The PME values cash flows with the discount factor $M_{0,t} = 1/R_{m,0\to t}$, which prices the market exactly. If log market returns are normal with per-period mean $m$ and variance $s^2$ and the log riskless rate is $r_f$, the exponentially affine discount factor $\exp(a - \gamma\log R_m)$ that prices both the market and the riskless asset has
+$$ \gamma = \frac{\log\E[R_m] - r_f}{s^2}, $$ {#eq:gamma}
+so the PME is a valid risk adjustment only if $\gamma = 1$, that is, if the market's log risk premium equals its variance. When $\gamma > 1$, assets with market betas above one have expected PMEs above one even with zero alpha.
+:::
+
+:::derivation{title="Pricing the market and the bond with one exponent"}
+$$ \E\big[e^{a - \gamma x}e^x\big] = 1, \qquad \E\big[e^{a - \gamma x}\big]e^{r_f} = 1, \qquad x = \log R_m \sim N(m, s^2) $$
+> The discount factor must price the market and the one-period riskless bond.
+$$ a + (1 - \gamma)m + \tfrac12(1 - \gamma)^2s^2 = 0, \qquad a - \gamma m + \tfrac12\gamma^2s^2 + r_f = 0 $$
+> Lognormal moments.
+$$ m + \tfrac12s^2 - \gamma s^2 - r_f = 0 \;\Rightarrow\; \gamma = \frac{m + s^2/2 - r_f}{s^2} = \frac{\log\E[R_m] - r_f}{s^2} $$
+> Subtract the second equation from the first. With $\gamma = 1$ and $a = 0$, the discount factor is $1/R_m$, the PME; otherwise the PME's discount factor misprices the bond and, by implication, any asset whose exposure to the market differs from one.
+:::
+
+:::keyresult
+Appraisal smoothing lowers measured volatility by the factor $\sqrt{(1 - a)/(1 + a)}$ and contemporaneous beta by $1 - a$, and lagged-beta regressions or unsmoothing recover true risk. The PME is a valuation with the discount factor $1/R_m$, appropriate only for market-like risk; risk adjustment for private funds requires a discount factor that prices both the market and the riskless asset, or replication with traded claims.
+:::
+
+:::confusion
+A low measured correlation between private and public assets is not evidence of diversification if it comes from stale prices. The economically relevant exposure is what investors would lose if they had to sell, which smoothing conceals. Conversely, unsmoothing assumes the smoothing parameter is constant and known; when valuations are revised quickly in crises and slowly in booms, simple corrections can be misleading, which is why cash-flow-based methods that avoid reported values are preferred for long-run performance (Ang, Chen, Goetzmann and Phalippou 2018).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="pe-smooth"}
+The panel plots the measured beta of reported returns against the smoothing parameter: the contemporaneous beta $(1 - a)\beta$ and the lagged-beta estimate with $K$ lags, from @eq:smooth, against the true beta. The readout reports the ratio of measured to true volatility and the factor by which smoothing inflates the measured Sharpe ratio.
+:::
+
+The code simulates P3. It reports the ratio of reported to true volatility with its theoretical value; the contemporaneous, lagged-beta (four quarters) and unsmoothed betas of reported returns with the first two theoretical values; and, for ten-year funds, the mean and median Kaplan–Schoar PME, the generalized PME and the exponent $\gamma$ of the discount factor that prices the market and the riskless asset.
+
+```python
+import numpy as np
+rng = np.random.default_rng(19); Q, a = 200, 0.6                          # quarters, appraisal smoothing parameter (P3)
+rf, mu, sm, beta, si = 0.005, 0.015, 0.08, 1.5, 0.06                      # quarterly riskless rate, market premium and vol; fund beta, idio vol
+# Part A: appraisal smoothing biases risk measures (P1)
+rm = rf + mu + sm * rng.standard_normal(Q)
+r = rf + beta * (rm - rf) + si * rng.standard_normal(Q)                    # true fund returns, zero alpha
+rs = np.zeros(Q); rs[0] = r[0]
+for t in range(1, Q): rs[t] = (1 - a) * r[t] + a * rs[t - 1]               # reported (smoothed) returns
+ols = lambda y, X: np.linalg.lstsq(np.column_stack([np.ones(len(y)), X]), y, rcond=None)[0]
+b0 = ols(rs[3:] - rf, rm[3:] - rf)[1]                                      # contemporaneous beta of reported returns
+bd = ols(rs[3:] - rf, np.column_stack([rm[3 - k:Q - k] - rf for k in range(4)]))[1:].sum()   # Dimson sum of lagged betas
+ru = (rs[1:] - a * rs[:-1]) / (1 - a)                                       # Geltner unsmoothing with known a
+bu = ols(ru - rf, rm[1:] - rf)[1]
+print(round(float(rs.std() / r.std()), 2), round(float(np.sqrt((1 - a) / (1 + a))), 2))   # 0.5 0.5
+print(round(float(b0), 2), round((1 - a) * beta, 2), round(float(bd), 2), round(beta * (1 - a**4), 2), round(float(bu), 2))   # 0.59 0.6 1.29 1.31 1.49
+# Part B: PME of ten-year buy-and-hold funds with zero alpha (P2)
+F, H = 20000, 40
+lm = np.log1p(rf + mu + sm * rng.standard_normal((F, H)))
+lf = np.log1p(rf + beta * (np.expm1(lm) - rf) + si * rng.standard_normal((F, H)))
+pme = np.exp(lf.sum(1) - lm.sum(1))                                         # Kaplan-Schoar PME for one contribution and one distribution
+X, RF = lm.sum(1), (1 + rf)**H                                               # log market gross return; riskless gross return
+def price_ratio(g): w = np.exp(-g * (X - X.mean())); return np.mean(w * np.exp(X)) / np.mean(w) - RF   # E[M Rm]/E[M] - Rf
+lo, hi = 0.0, 10.0
+for _ in range(60): mid = 0.5 * (lo + hi); lo, hi = (mid, hi) if price_ratio(mid) > 0 else (lo, mid)
+w = np.exp(-mid * (X - X.mean())); M = w / (np.mean(w) * RF)              # SDF exp(a - g log Rm) pricing the market and the bond
+gpme = np.mean(M * np.exp(lf.sum(1)))                                       # generalized PME (Korteweg-Nagel)
+print(round(float(pme.mean()), 3), round(float(np.median(pme)), 3), round(float(gpme), 3), round(float(mid), 2))   # 1.185 1.076 1.001 2.31
+```
+
+Reported returns are half as volatile as true returns, exactly as @eq:smooth predicts for $a = 0.6$, so the fund's measured Sharpe ratio is roughly doubled. Its contemporaneous beta is 0.59 against a true 1.5, close to the predicted 0.60; summing betas over the current and three lagged quarters gives 1.29 against a predicted 1.31; and unsmoothing recovers 1.49. Over ten years, a fund with zero alpha but a beta of 1.5 has an average PME of 1.19 and a median of 1.08, which would conventionally be read as outperformance. The discount factor that prices both the market and the riskless asset has an exponent of 2.3, well above the PME's implicit value of one, and with it the generalized PME is 1.00, correctly identifying zero abnormal performance.
+
+## Evidence {layer=B}
+
+Kaplan and Schoar (2005) introduced the PME and found that average buyout fund returns net of fees roughly matched the S&P 500, with strong persistence in fund performance, and Harris, Jenkinson and Kaplan (2014) found with better data that U.S. buyout funds outperformed the S&P 500 by about 20 percent over a fund's life, more than three percent a year. Cochrane (2005) and Korteweg and Sorensen (2010) estimated venture capital risk and return from financing rounds with models that correct for the selection of observed valuations and found high volatility, high betas and large intercepts that are sensitive to the correction. Korteweg and Nagel (2016) showed that venture capital funds' performance looks considerably weaker with the generalized PME than with the PME, and Gupta and Van Nieuwerburgh (2021) valued private equity cash flows with traded strips of listed stocks and bonds and found that funds have substantial exposure to small and value stocks, which lowers their risk-adjusted profits relative to standard measures. For real estate, appraisal-based indices are far smoother than the returns on listed real estate investment trusts, and unsmoothing them raises their volatility and correlation with stocks (Geltner 1993).
+
+:::validation
+**Data needed:** fund-level cash flows and net asset values (for example from Burgiss or Preqin), quarterly appraisal-based and listed real estate indices, and public market returns and factors. **Tests:** estimate contemporaneous and lagged betas and autocorrelations of reported returns; unsmooth with estimated smoothing parameters; compute PME, generalized PME with $\gamma$ estimated from public markets, and strip-based risk-adjusted profits; compare across buyout, venture capital and real estate funds and vintages.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Constant smoothing parameter | Closed-form bias @eq:smooth | Time-varying appraisal lags | Getmansky, Lo and Makarov (2004) |
+| I.i.d. true returns | Simple variance ratio | Predictable true returns complicate unsmoothing | Brown, Ghysels and Gredil (2023) |
+| Lognormal market returns | Closed-form exponent @eq:gamma | Fat tails alter the calibration | Korteweg and Nagel (2016) |
+| One market factor | Single-exponent discount factor | Size, value and duration exposures | Gupta and Van Nieuwerburgh (2021) |
+| Observed values are a random sample | Unbiased return estimates | Exits and rounds occur after good outcomes | Korteweg and Sorensen (2010) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Selection, nowcasting and illiquidity"}
+**Selection.** Valuations of venture-backed companies are observed only at financing rounds and exits, which are more likely after good performance; Cochrane (2005) and Korteweg and Sorensen (2010) estimate risk and return jointly with the selection process ([[0.4.2]]).
+
+**Nowcasting net asset values.** Brown, Ghysels and Gredil (2023) combine reported net asset values with public market information to estimate current values, which is useful for portfolio rebalancing and risk management.
+
+**Illiquidity and commitment risk.** Investors in private funds commit capital that is called unpredictably and cannot sell their stakes easily, which calls for compensation beyond market risk and links private markets to the liquidity literature ([[V.3.4]], [[X.5.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Unsmoothing volatility"}
+A real estate index reports quarterly volatility of two percent and first-order autocorrelation of 0.7. Assuming the smoothing model P1, what is the true quarterly volatility?
+
+:::solution
+With $a = 0.7$, $\var(r^*)/\var(r) = 0.3/1.7 = 0.176$, so true volatility is $0.02/\sqrt{0.176} = 4.8$ percent a quarter, or about 9.5 percent a year, more than twice the reported figure.
+:::
+::::
+
+::::exercise{level=2 title="The PME's implicit risk aversion"}
+If the market's expected gross return is 1.08 a year, the log riskless rate is three percent and the variance of the log market return is 0.03, compute $\gamma$ from @eq:gamma and say whether the PME over- or under-states the performance of a fund with a beta of 1.3.
+
+:::solution
+$\gamma = (\log1.08 - 0.03)/0.03 = (0.077 - 0.03)/0.03 = 1.57$. Because $\gamma > 1$, the PME under-penalizes market risk, so a fund with a beta above one looks better under the PME than under a discount factor that prices both the market and the bond; the PME overstates its performance.
+:::
+::::
+
+::::exercise{level=3 title="Lagged betas"}
+Using @eq:smooth with $a = 0.6$, how many quarterly lags must a Dimson regression include to recover at least 95 percent of the true beta?
+
+:::solution
+The estimate recovers the fraction $1 - a^{K+1}$, so we need $0.6^{K+1} \le 0.05$, or $K + 1 \ge \ln0.05/\ln0.6 = 5.9$. Six terms, the current quarter and five lags, are required; with four terms, the current quarter and three lags as in the simulation, the estimate recovers 87 percent.
+:::
+::::
+
+## Lineage {layer=A}
+
+Geltner (1993) developed appraisal unsmoothing, Dimson (1979) lagged-beta estimation for thinly traded assets, and Getmansky, Lo and Makarov (2004) smoothing in hedge fund returns. Kaplan and Schoar (2005) introduced the PME, Cochrane (2005) and Korteweg and Sorensen (2010) estimated venture capital returns with selection corrections, Korteweg and Nagel (2016) generalized the PME with a discount factor, and Gupta and Van Nieuwerburgh (2021) valued private equity by replication with traded strips.

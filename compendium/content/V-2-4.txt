@@ -1,0 +1,152 @@
+:::summary
+A factor is useless if returns have no exposure to it and weak if the exposures are small relative to estimation noise. Kan and Zhang (1999) showed that in two-pass cross-sectional regressions a useless factor can appear significantly priced when the model is misspecified, and that the probability of this spurious finding rises with the sample length rather than falling. The reason is that the second pass divides expected returns by betas that are pure noise, so the estimated price of risk is not identified. Kleibergen (2009) and later work proposed identification-robust tests, and the practical lesson is to test whether a factor's betas are jointly different from zero before interpreting its price of risk. In our simulation, a factor independent of all returns is found significantly priced in 7 percent of samples with ten years of data and 40 percent with a hundred, while a test of whether its betas differ from zero correctly rejects about five percent of the time.
+:::
+
+## Motivation {layer=A}
+
+Researchers often propose factors that are not traded returns, such as macroeconomic growth rates, sentiment indices or measures of liquidity, and estimate their prices of risk from the cross-section of returns ([[V.2.2]]). Many such factors have small correlations with returns, so their betas are estimated imprecisely. Kan and Zhang (1999) showed, first for two-pass regressions and then for GMM tests of discount factors, that standard inference breaks down when a factor's betas are zero in population, and that misspecification, which is the normal state of affairs for asset pricing models, makes things worse. Their work, together with Kleibergen (2009), Burnside (2016) and Gospodinov, Kan and Robotti (2017), changed practice: factor relevance must be established before prices of risk are interpreted, and identification-robust methods are preferable.
+
+## Mechanism {layer=A}
+
+The two-pass method estimates the price of risk as the slope of average returns on estimated betas. When a factor is useless, the true betas are all zero, so the estimated betas are pure sampling noise. If the model is misspecified, average returns vary across assets for reasons unrelated to the factor, and the regression of these returns on noise produces a slope that is not centred at zero in any meaningful sense: it is a ratio of two random quantities whose denominator shrinks with the sample size.
+
+As the sample grows, the noise in the estimated betas shrinks at rate $\sqrt T$, so the slope needed to explain a given spread in average returns grows, while the Fama–MacBeth standard error, computed from the time series of period slopes, does not grow correspondingly. The $t$-statistic therefore diverges, and a useless factor appears more significant with more data, the opposite of what researchers expect. The cure is to test the null that all betas are zero, which is well behaved because it does not involve the unidentified price of risk.
+
+## Environment {layer=B}
+
+:::assumptions
+- **U1 (Returns).** Test-asset excess returns have expected values $\mu_i$ that vary across assets and are not explained by the candidate factor: $R^e_{it} = \mu_i + \varepsilon_{it}$.
+- **U2 (Useless factor).** The candidate factor $g_t$ is independent of all returns, so the true betas are $\beta_i = 0$.
+- **U3 (Two-pass inference).** Prices of risk are estimated by Fama–MacBeth regressions on first-pass betas, with Fama–MacBeth $t$-statistics.
+- **U4 (Simulation).** 25 assets with expected excess returns from 0.2 to 1.2 percent a month, residual volatility five percent, samples of 120, 360 and 1,200 months, 1,000 samples each.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:useless title="useless and weak factors"}
+A factor is useless for a set of test assets if $\cov(R^e_i, g) = 0$ for all $i$, so $\beta = 0$; it is weak if $\beta = c/\sqrt T$ for fixed $c$, so the betas are of the same order as their estimation error. In both cases the price of risk $\lambda$ in $\E[R^e] = \gamma_0 + \beta\lambda$ is not identified.
+:::
+
+## Derivations and results {layer=B}
+
+### Spurious significance
+
+:::proposition{#prop:kz title="divergence of the two-pass t-statistic"}
+Under U1–U3 with a misspecified model ($\mu$ not constant across assets), the estimated betas satisfy $\sqrt T\hat\beta \to N(0, \Sigma/\sigma_g^2)$, the second-pass slope satisfies $\hat\lambda = O_p(\sqrt T)$, and the Fama–MacBeth $t$-statistic for $H_0: \lambda = 0$ diverges, so the probability of rejecting $H_0$ tends to one as $T \to \infty$ even though the factor is useless.
+:::
+
+:::derivation{title="Why more data makes things worse"}
+$$ \hat\beta_i = \frac{\sum_t(g_t - \bar g)\varepsilon_{it}}{\sum_t(g_t - \bar g)^2} = \frac{z_i}{\sqrt T\sigma_g}, \qquad z_i \sim N(0, \sigma_\varepsilon^2) $$
+> With $\beta_i = 0$, the first-pass estimate is pure noise of order $1/\sqrt T$.
+$$ \hat\lambda = \frac{\sum_i(\hat\beta_i - \bar{\hat\beta})(\bar R^e_i - \bar{\bar R})}{\sum_i(\hat\beta_i - \bar{\hat\beta})^2} \approx \sqrt T\sigma_g\,\frac{\sum_i(z_i - \bar z)(\mu_i - \bar\mu)}{\sum_i(z_i - \bar z)^2} $$
+> The second-pass slope is the regression of the spread in expected returns on noise scaled by $1/\sqrt T$, so it grows like $\sqrt T$ whenever $\mu$ varies across assets.
+$$ \widehat{\mathrm{se}}_{FM}(\hat\lambda) = O_p(1) $$
+> The period-by-period slopes $\hat\lambda_t$ have variance driven by $\varepsilon_t$ divided by the dispersion of $\hat\beta$, of order $T$, so the standard error of their mean is $O_p(1)$.
+$$ t_\lambda = \frac{\hat\lambda}{\widehat{\mathrm{se}}_{FM}} = O_p(\sqrt T) $$
+> The $t$-statistic diverges and rejection becomes certain as the sample grows.
+:::
+
+### Testing factor relevance
+
+:::proposition{#prop:rank title="a well-behaved test"}
+The null hypothesis $H_0: \beta = 0$ does not involve $\lambda$ and is tested by the Wald statistic $W = T\hat\sigma_g^2\hat\beta'\hat\Sigma^{-1}\hat\beta$, whose Hotelling form $\frac{T - N - 1}{N(T - 2)}W$ has an exact $F(N, T - N - 1)$ distribution under normal errors. Only factors that reject this null should have their prices of risk interpreted, and identification-robust tests of $\lambda$, such as Kleibergen's (2009) factor Anderson–Rubin and score statistics, remain valid when the factor is weak.
+:::
+
+:::proof
+Under $H_0$, $\sqrt T\hat\beta$ is normal with covariance $\Sigma/\sigma_g^2$, so $W$ is Hotelling's $T^2$ statistic for a zero mean vector, whose scaled version is exactly $F$ distributed under normality. Robust tests of $\lambda$ invert statistics whose distributions under the null do not depend on the strength of identification, at the cost of possibly unbounded confidence sets when the factor is weak.
+:::
+
+:::keyresult
+When a factor's betas are zero or near zero, the price of risk is not identified, and in misspecified models the two-pass $t$-statistic for a useless factor diverges with the sample size, producing spurious evidence that the factor is priced. Testing whether the betas are jointly zero is well behaved and should come first; identification-robust tests give valid inference on prices of risk for weak factors.
+:::
+
+:::confusion
+A large and significant price of risk for a factor with tiny betas is a warning sign, not a discovery. The estimated premium per unit of beta is mechanically large when betas are small, so a factor can appear to have a high price of risk precisely because it explains little of the variation in returns. Reporting the factor's correlation with test assets and the test of $\beta = 0$ alongside $\hat\lambda$ makes this transparent.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="useless"}
+The panel plots the probability that a Fama–MacBeth $t$-test finds a useless factor priced at the five percent level, against the sample length, using the divergence rate in Proposition @prop:kz. Greater dispersion in expected returns across test assets, which reflects stronger misspecification, makes spurious significance more likely; the test of $\beta = 0$ keeps its five percent size at every sample length.
+:::
+
+The code simulates samples of 120, 360 and 1,200 months in which returns on 25 assets have expected values unexplained by the candidate factor and the factor is independent of returns. For each sample length it reports the rejection rate of the Fama–MacBeth $t$-test of $\lambda = 0$, the rejection rate of the exact $F$ test of $\beta = 0$ and the average cross-sectional $R^2$.
+
+```python
+import numpy as np
+from scipy.stats import f as Fd
+rng = np.random.default_rng(13); N, R = 25, 1000
+mu = np.linspace(0.002, 0.012, N)                                 # U4: expected returns not explained by the factor
+def one(T):
+    g = rng.standard_normal(T)                                     # useless factor: independent of returns
+    Re = mu[None, :] + 0.05 * rng.standard_normal((T, N))
+    X = np.column_stack([np.ones(T), g]); B = np.linalg.lstsq(X, Re, rcond=None)[0]; bh = B[1]; E = Re - X @ B
+    Sig = E.T @ E / (T - 2); vb = Sig / (T * g.var())               # covariance of the beta estimates
+    wald = bh @ np.linalg.solve(vb, bh)                             # test of H0: all betas are zero
+    Z = np.column_stack([np.ones(N), bh]); lt = np.linalg.lstsq(Z, Re.T, rcond=None)[0][1]
+    tl = lt.mean() / (lt.std(ddof=1) / np.sqrt(T))                  # Fama-MacBeth t-statistic for the price of risk
+    r2 = 1 - ((Re.mean(0) - Z @ np.linalg.lstsq(Z, Re.mean(0), rcond=None)[0])**2).sum() / ((Re.mean(0) - Re.mean(0).mean())**2).sum()
+    Fst = wald * (T - N - 1) / (N * (T - 2))                        # Hotelling form of the relevance test
+    return abs(tl) > 1.96, Fst > Fd.ppf(0.95, N, T - N - 1), r2
+print([(T, [round(float(v), 3) for v in np.mean([one(T) for _ in range(R)], 0)]) for T in (120, 360, 1200)])   # [(120, [0.074, 0.055, 0.041]), (360, [0.195, 0.051, 0.042]), (1200, [0.404, 0.059, 0.042])]
+```
+
+The Fama–MacBeth test finds the useless factor significantly priced in 7 percent of samples with ten years of monthly data, 20 percent with thirty years and 40 percent with a hundred years: more data makes the spurious finding more likely, as Proposition @prop:kz predicts. The exact test that all betas are zero rejects 5.5, 5.1 and 5.9 percent of the time, close to its nominal size, so it correctly flags the factor as irrelevant. The average cross-sectional $R^2$ is only four percent here, but with test assets whose expected returns line up with any noisy sorting variable, useless factors can also produce high $R^2$ values.
+
+## Evidence {layer=B}
+
+Kan and Zhang (1999) document that useless factors appear priced in two-pass regressions on size and value portfolios and that GMM tests of discount factors suffer from the same problem. Kleibergen (2009) applies identification-robust tests to consumption-based factor models and finds that the confidence sets for prices of risk of macroeconomic factors are typically very wide or unbounded. Burnside (2016) shows that many proposed discount-factor models with non-traded factors fail tests of identification, and Gospodinov, Kan and Robotti (2017) show that in misspecified models with useless factors, standard inference makes such factors look significant while the rest of the model looks better than it is. Bryzgalova (2015) proposes a shrinkage estimator that sets the prices of risk of weak factors to zero. These results have led researchers to report factor-relevance tests and misspecification-robust standard errors for macro and non-traded factors ([[V.2.2]], [[V.2.3]]).
+
+:::validation
+**Data needed:** test-asset returns and candidate non-traded factors (consumption growth, GDP growth, sentiment, liquidity). **Tests:** compute correlations of each factor with test assets and the $F$ test of $\beta = 0$; estimate prices of risk with Fama–MacBeth, Shanken and misspecification-robust standard errors; compute Kleibergen's identification-robust confidence sets; compare across test-asset sets, including portfolios not sorted on characteristics.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| U1 misspecified model | Divergence of $t$-statistics | Under a correct model the slope is centred at zero | Kan–Zhang (1999) |
+| U2 exactly useless factor | Clean asymptotics | Weak factors behave similarly in finite samples | Kleibergen (2009) |
+| Normal i.i.d. errors | Exact $F$ test of relevance | Robust versions use HAC covariances | [[0.4.1]] |
+| Fixed number of assets | Standard asymptotics | Large $N$ requires different theory | Gagliardini et al. (2016) |
+| Two-pass inference | Familiar procedure | Robust tests require inversion of statistics | Kleibergen (2009) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Shrinkage, Bayesian methods and large cross-sections"}
+**Shrinkage.** Bryzgalova (2015) uses a penalty that shrinks the prices of risk of factors with weak betas to zero, which restores consistent model selection.
+
+**Bayesian methods.** Bryzgalova, Huang and Julliard (2023) use Bayesian model averaging over many candidate factors with priors that account for weak identification, finding that a few factors carry most of the pricing information ([[V.2.5]]).
+
+**Large cross-sections.** With thousands of individual stocks, factor relevance can be estimated more precisely, and methods for large $N$, such as those of Gagliardini, Ossola and Scaillet (2016), estimate time-varying prices of risk from individual securities ([[V.5.2]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Order of the slope"}
+If the spread in expected returns across assets is 1 percent a month and the cross-sectional standard deviation of estimated betas of a useless factor is $0.05/(\sigma_g\sqrt T)$ with $\sigma_g = 1$, how does the typical magnitude of $\hat\lambda$ change when $T$ rises from 100 to 400?
+
+:::solution
+The beta dispersion falls from 0.005 to 0.0025, so explaining a given return spread requires a slope twice as large: $\hat\lambda$ doubles in typical magnitude when the sample quadruples, consistent with $\hat\lambda = O_p(\sqrt T)$.
+:::
+::::
+
+::::exercise{level=2 title="When useless factors are harmless"}
+Explain why a useless factor does not produce spurious significance when the model is correctly specified with only a constant, $\mu_i = \mu$ for all $i$.
+
+:::solution
+If expected returns are equal across assets, there is no cross-sectional spread for the noise betas to explain, so the second-pass slope is centred at zero with a standard error that correctly reflects its variability; the $t$-statistic is well behaved. The problem arises because real test assets have expected-return spreads that the candidate model does not explain.
+:::
+::::
+
+::::exercise{level=3 title="Robust confidence sets"}
+Describe how to construct an identification-robust confidence set for $\lambda$ by inverting a test of $H_0: \E[R^e] - \gamma_0 - \beta\lambda_0 = 0$, and explain why the set can be unbounded for a useless factor.
+
+:::solution
+For each candidate $\lambda_0$, form the pricing errors $\bar R^e - \hat\gamma_0 - \hat\beta\lambda_0$ and test whether they are zero with a statistic whose distribution does not depend on the strength of $\beta$, such as the factor Anderson–Rubin statistic; the confidence set collects all $\lambda_0$ not rejected. When $\beta = 0$, the pricing errors do not depend on $\lambda_0$, so either every value is rejected (if the model is misspecified) or none is (if it is not), and the set is empty or the whole real line, reflecting the absence of information about $\lambda$.
+:::
+::::
+
+## Lineage {layer=A}
+
+Kan and Zhang (1999) showed that useless factors produce spurious inference in two-pass and GMM tests, Kleibergen (2009) developed identification-robust tests of risk premia, and Burnside (2016) and Gospodinov, Kan and Robotti (2014, 2017) studied identification and misspecification in discount-factor models. Bryzgalova (2015) and Bryzgalova, Huang and Julliard (2023) proposed shrinkage and Bayesian solutions.

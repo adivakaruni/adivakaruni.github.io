@@ -1,0 +1,165 @@
+:::summary
+Black and Scholes (1973) and Merton (1973) showed that if a stock follows geometric Brownian motion and trading is continuous, an option can be replicated exactly by continuously adjusting a position in the stock and a riskless bond, so its price must satisfy a partial differential equation that contains the stock's volatility and the interest rate but not its expected return. Solving the equation, or equivalently computing the expected payoff discounted at the riskless rate under the risk-neutral measure, gives the Black–Scholes formula. For an at-the-money one-year call with 20 percent volatility and a 5 percent interest rate, the formula gives 10.4506; a Crank–Nicolson solution of the pricing equation gives 10.4504 and a Monte Carlo simulation under the risk-neutral measure 10.457 with a standard error of 0.010. Because the formula is monotone in volatility, prices are quoted as implied volatilities, whose systematic variation across strikes is the main evidence against the model.
+:::
+
+## Motivation {layer=A}
+
+The Black–Scholes model is the foundation of derivatives markets: it gave traders a way to price and hedge options, created the language of implied volatility and the Greeks ([[III.1.3]]), and showed how arbitrage alone can determine prices in continuous time. It is the continuous-time limit of the binomial model of [[III.1.1]] and the leading application of Itô calculus and the Feynman–Kac theorem ([[0.1.4]]). Its failures, the volatility smile and skew, motivate the models of stochastic volatility, jumps and local volatility in [[III.2.1]], [[III.2.2]] and [[III.2.3]].
+
+## Mechanism {layer=A}
+
+Over an instant, both the option and the stock respond to the same Brownian shock, so holding the right number of shares, the option's delta, against the option eliminates all risk. A riskless portfolio must earn the riskless rate, which yields an equation linking the option's time decay, its curvature in the stock price and the interest rate. The stock's expected return drops out because the hedge removes exposure to it. The same price is obtained by pretending that the stock grows at the riskless rate and discounting the expected payoff at that rate, which is the risk-neutral valuation that the replication justifies.
+
+## Environment {layer=B}
+
+:::assumptions
+- **BS1 (Stock).** $dS = \mu S\,dt + \sigma S\,dZ$ with constant $\mu$ and $\sigma$; no dividends.
+- **BS2 (Markets).** A riskless asset earns the constant rate $r$; trading is continuous, costless and unrestricted.
+- **BS3 (Calibration).** $S_0 = K = 100$, $r = 5\%$, $\sigma = 20\%$ and $T = 1$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:bsf title="the Black–Scholes formula"}
+The price of a European call is
+$$ C = S\,\Phi(d_1) - Ke^{-rT}\Phi(d_2), \qquad d_{1,2} = \frac{\ln(S/K) + (r \pm \frac12\sigma^2)T}{\sigma\sqrt T}, $$ {#eq:bs}
+and the put follows from put–call parity, $P = C - S + Ke^{-rT}$. The implied volatility of an option is the $\sigma$ at which @eq:bs equals its market price.
+:::
+
+## Derivations and results {layer=B}
+
+### The pricing equation by replication
+
+:::proposition{#prop:pde title="the Black–Scholes partial differential equation"}
+The price $V(S, t)$ of any derivative on $S$ satisfies
+$$ V_t + rSV_S + \tfrac12\sigma^2S^2V_{SS} - rV = 0, $$ {#eq:pde}
+with $V(S, T)$ equal to the payoff, and the replicating portfolio holds $V_S$ shares.
+:::
+
+:::derivation{title="Hedging away the Brownian shock"}
+$$ dV = \Big(V_t + \mu SV_S + \tfrac12\sigma^2S^2V_{SS}\Big)dt + \sigma SV_S\,dZ $$
+> Itô's lemma gives the option's dynamics; its exposure to the shock $dZ$ is $\sigma SV_S$.
+$$ \Pi = V - V_SS \;\Rightarrow\; d\Pi = \Big(V_t + \tfrac12\sigma^2S^2V_{SS}\Big)dt $$
+> Holding the option and shorting $V_S$ shares cancels the $dZ$ terms and the drift $\mu$, so the portfolio is riskless over the instant.
+$$ d\Pi = r\Pi\,dt \;\Rightarrow\; V_t + \tfrac12\sigma^2S^2V_{SS} = r(V - SV_S) $$
+> A riskless portfolio must earn the riskless rate, or there would be an arbitrage; rearranging gives @eq:pde, in which $\mu$ does not appear.
+:::
+
+### The martingale solution
+
+:::proposition{#prop:mart title="risk-neutral valuation"}
+The solution of @eq:pde is
+$$ V(S, t) = e^{-r(T-t)}\,\E^{\mathbb Q}_t\big[f(S_T)\big], \qquad dS = rS\,dt + \sigma S\,dZ^{\mathbb Q}, $$ {#eq:mart}
+which for a call gives @eq:bs.
+:::
+
+:::derivation{title="Feynman–Kac and a lognormal integral"}
+$$ dZ^{\mathbb Q} = dZ + \frac{\mu - r}{\sigma}dt \;\Rightarrow\; \ln S_T \sim N\Big(\ln S + (r - \tfrac12\sigma^2)(T - t),\; \sigma^2(T - t)\Big) $$
+> By Girsanov's theorem, changing the drift of the Brownian motion by the market price of risk defines $\mathbb{Q}$, under which the stock grows at $r$; the Feynman–Kac theorem states that the discounted expectation in @eq:mart solves @eq:pde with the terminal payoff ([[0.1.4]]).
+$$ e^{-r\tau}\E^{\mathbb Q}\big[(S_T - K)^+\big] = e^{-r\tau}\big(\E^{\mathbb Q}[S_T\mathbb{1}_{S_T > K}] - K\,\mathbb{Q}(S_T > K)\big) = S\Phi(d_1) - Ke^{-r\tau}\Phi(d_2) $$
+> The probability that the call finishes in the money under $\mathbb Q$ is $\Phi(d_2)$, and the expectation of $S_T$ on that event, computed under the measure that uses the stock as numeraire, gives $S\Phi(d_1)e^{r\tau}$, which yields @eq:bs.
+:::
+
+:::keyresult
+In continuous time with lognormal prices, a derivative can be replicated by continuous trading, so its price solves a partial differential equation that does not involve the stock's expected return; equivalently, it is the riskless-discounted expected payoff under the risk-neutral measure. For a call, this gives the Black–Scholes formula, and because the formula is increasing in volatility, prices are quoted as implied volatilities.
+:::
+
+:::confusion
+The Black–Scholes formula does not assume that investors are risk neutral; it assumes that the option can be replicated, and risk-neutral pricing is the consequence. Nor is implied volatility a forecast of future volatility in a strict sense: it embeds a variance risk premium and, when it differs across strikes, compensation for jumps and the shape of the distribution, so it is a price, not an expectation ([[III.2.5]]). Finally, $\Phi(d_2)$ is the risk-neutral probability of exercise, not the actual probability, and $\Phi(d_1)$ is the hedge ratio, not a probability under the actual measure.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="black-scholes"}
+The panel plots the call price against the stock price, with the payoff at maturity for comparison. The readout reports the call and put prices, the delta, the gamma and the vega at the chosen stock price.
+:::
+
+The code prices the call by @eq:bs and checks put–call parity, solves @eq:pde by the Crank–Nicolson finite-difference method on a grid in log price ([[0.3.4]]), estimates @eq:mart by Monte Carlo with two million antithetic draws, and verifies that implied volatility inverts the formula.
+
+```python
+import numpy as np
+from scipy.stats import norm
+from scipy.optimize import brentq
+S0, K, r, sig, T = 100.0, 100.0, 0.05, 0.20, 1.0
+def bs(S, K, r, sig, T, call=True):                                         # @eq:bs: Black-Scholes formula
+    d1 = (np.log(S / K) + (r + sig ** 2 / 2) * T) / (sig * np.sqrt(T)); d2 = d1 - sig * np.sqrt(T)
+    return S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2) if call else K * np.exp(-r * T) * norm.cdf(-d2) - S * norm.cdf(-d1)
+c, p = bs(S0, K, r, sig, T), bs(S0, K, r, sig, T, False)
+print('call, put and put-call parity check C - P - (S - K e^{-rT}):', round(float(c), 4), round(float(p), 4), f'{float(c - p - (S0 - K * np.exp(-r * T))):.1e}')   # call, put and put-call parity check C - P - (S - K e^{-rT}): 10.4506 5.5735 0.0e+00
+x = np.linspace(np.log(S0) - 5 * sig, np.log(S0) + 5 * sig, 801); dx = x[1] - x[0]; nt = 400; dt = T / nt   # @eq:pde in log price, Crank-Nicolson
+V = np.maximum(np.exp(x) - K, 0); a = 0.5 * sig ** 2 / dx ** 2; b = (r - 0.5 * sig ** 2) / (2 * dx)
+L = np.diag(np.full(801, -2 * a - r)) + np.diag(np.full(800, a + b), 1) + np.diag(np.full(800, a - b), -1)
+A, Bm = np.eye(801) - dt / 2 * L, np.eye(801) + dt / 2 * L
+for k in range(nt):
+    tau = (k + 1) * dt; rhs = Bm @ V; A[0], A[-1] = 0, 0; A[0, 0] = A[-1, -1] = 1
+    rhs[0], rhs[-1] = 0.0, np.exp(x[-1]) - K * np.exp(-r * tau)             # boundary values: deep out of and in the money
+    V = np.linalg.solve(A, rhs)
+print('finite-difference price at S = 100:', round(float(np.interp(np.log(S0), x, V)), 4))   # finite-difference price at S = 100: 10.4504
+rng = np.random.default_rng(0); z = rng.standard_normal(1_000_000); z = np.concatenate([z, -z])   # @eq:mart: Monte Carlo under the risk-neutral measure
+ST = S0 * np.exp((r - sig ** 2 / 2) * T + sig * np.sqrt(T) * z); pay = np.exp(-r * T) * np.maximum(ST - K, 0)
+print('Monte Carlo price and standard error:', round(float(pay.mean()), 4), round(float(pay.std() / np.sqrt(pay.size)), 4))   # Monte Carlo price and standard error: 10.4574 0.0104
+iv = brentq(lambda s: bs(S0, 110, r, s, T) - bs(S0, 110, r, 0.25, T), 1e-4, 3)  # round trip: price at 25 percent volatility, then invert
+print('implied volatility recovered from a price computed at 25 percent:', round(iv, 6))   # implied volatility recovered from a price computed at 25 percent: 0.25
+```
+
+The formula gives a call price of 10.4506 and a put price of 5.5735, satisfying parity exactly. The finite-difference solution gives 10.4504, and the Monte Carlo estimate is 10.4574 with a standard error of 0.0104, within one standard error of the formula. Pricing a call struck at 110 with 25 percent volatility and inverting the formula recovers the volatility exactly.
+
+## Evidence {layer=B}
+
+Before 1987, the model fitted index and stock option prices reasonably well, with modest biases across strikes; Rubinstein (1985) found that the direction of the biases changed over time. After the crash of October 1987, index options developed a persistent skew, with implied volatilities of out-of-the-money puts far above those of at-the-money options, which Bates (1991) and Rubinstein (1994) interpreted as the market pricing crash risk that a lognormal model excludes. Bakshi, Cao and Chen (1997) found that adding stochastic volatility and jumps reduced pricing and hedging errors substantially relative to Black–Scholes.
+
+The model's influence on markets is itself evidence of its usefulness: implied volatility became the standard quotation for options, and the VIX index, computed from S&P 500 option prices, became the benchmark measure of market risk ([[III.2.5]]).
+
+:::validation
+**Data needed:** option prices across strikes and maturities, underlying prices, interest rates. **Tests:** compute implied volatilities and examine their variation with strike and maturity; compare pricing errors of Black–Scholes with richer models; test put–call parity.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Constant volatility | Closed form, one implied volatility | Smile and term structure | [[III.2.1]], [[III.2.3]] |
+| Continuous paths | Perfect replication | Jumps make markets incomplete | [[III.2.2]] |
+| Continuous costless trading | Exact hedge | Discrete hedging error and costs | [[III.1.3]] |
+| Constant interest rate | Simple discounting | Stochastic rates matter for long maturities | Merton (1973) |
+| European exercise | Expectation at a fixed date | Free boundary | [[III.1.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Dividends, other underlyings and numeraires"}
+**Dividends and other underlyings.** Merton (1973) extended the formula to continuous dividend yields, Black (1976) to futures, and Garman and Kohlhagen (1983) to currencies, each by replacing the stock's growth rate under $\mathbb Q$ with the appropriate carry.
+
+**Change of numeraire.** Pricing with the stock or a bond as numeraire, as in Geman, El Karoui and Rochet (1995), simplifies exotic options and interest-rate derivatives and explains the two terms of @eq:bs as prices of asset-or-nothing and cash-or-nothing options.
+
+**Numerical methods.** Finite differences, trees and Monte Carlo methods extend the model to payoffs without closed forms ([[III.1.5]], [[0.3.4]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Delta of a call"}
+Show that $\partial C/\partial S = \Phi(d_1)$.
+
+:::solution
+Differentiating @eq:bs gives $\Phi(d_1) + S\phi(d_1)\partial d_1/\partial S - Ke^{-rT}\phi(d_2)\partial d_2/\partial S$. Since $\partial d_1/\partial S = \partial d_2/\partial S$ and $S\phi(d_1) = Ke^{-rT}\phi(d_2)$, the last two terms cancel.
+:::
+::::
+
+::::exercise{level=2 title="Irrelevance of the drift"}
+Explain why two investors who disagree about the stock's expected return agree on the option price.
+
+:::solution
+Both can replicate the option by the same dynamic strategy, whose cost depends only on volatility and the interest rate, so any price other than the replication cost would let either of them earn an arbitrage profit regardless of their beliefs about $\mu$.
+:::
+::::
+
+::::exercise{level=3 title="Limits of the formula"}
+Find the limits of @eq:bs as $\sigma \to 0$ and $\sigma \to \infty$, and interpret.
+
+:::solution
+As $\sigma \to 0$, $C \to \max(S - Ke^{-rT}, 0)$, the value of the forward payoff when the stock grows deterministically at $r$. As $\sigma \to \infty$, $d_1 \to \infty$ and $d_2 \to -\infty$, so $C \to S$: the call becomes as valuable as the stock itself, since it captures the unbounded upside while losses are capped.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bachelier (1900) modeled prices as Brownian motion; Samuelson (1965) introduced geometric Brownian motion; Black and Scholes (1973) and Merton (1973) derived the pricing equation by replication; Harrison and Kreps (1979) and Harrison and Pliska (1981) provided the martingale foundation.

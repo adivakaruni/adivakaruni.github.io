@@ -60,6 +60,18 @@ tools:
     text: >-
       Filed ranges, offer prices and revisions for every US IPO since 2021, rebuilt from
       SEC filings, with the European comparison alongside.
+  handbook:
+    title: Finance Theory Handbook
+    subtitle: From asset pricing to crypto
+    url: /compendium/
+    text: >-
+      294 theories in 11 volumes, from asset pricing to corporate finance, banking and crypto,
+      each derived step by step with interactive figures, the evidence and the key papers.
+    examples:
+      - label: the equity premium puzzle
+        url: /compendium/#IV-1-1
+      - label: DeFi liquidations
+        url: /compendium/#X-2-4
 
 address:
   - Room 314, Institutt for Økonomi

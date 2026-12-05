@@ -1,0 +1,212 @@
+:::summary
+In continuous time the Bellman equation becomes a partial differential equation, the Hamilton–Jacobi–Bellman (HJB) equation, which says that the required return on the value function, $\rho V$, equals the best flow payoff plus the expected rate of change of the value. Optimal policies are read off from the first-order conditions inside the maximization, so that, for example, consumption equates marginal utility with the marginal value of wealth. A verification theorem confirms that a smooth solution of the HJB equation is the value function, and the theory of viscosity solutions covers cases where it is not smooth. With heterogeneous agents, the HJB equation for individual decisions is paired with a Kolmogorov forward equation for the cross-sectional distribution, and the generator matrix built to solve the first is exactly the transpose of what is needed to solve the second, which makes continuous-time heterogeneous-agent models fast and reliable to compute.
+:::
+
+## Motivation {layer=A}
+
+Merton (1969, 1971) solved lifetime consumption and portfolio choice with dynamic programming in continuous time, and the HJB equation became the workhorse of continuous-time finance: portfolio choice ([[I.4.2]]), the intertemporal CAPM ([[II.4.2]]), dynamic corporate finance ([[VII.5.4]]) and macro-finance models with financial intermediaries ([[VIII.3.2]]). Lasry and Lions (2007) and Achdou, Han, Lasry, Lions and Moll (2022) showed that models with many heterogeneous agents, such as the income fluctuation models behind the wealth distribution, become systems of two coupled differential equations that can be solved in seconds.
+
+Continuous time buys three things. First-order conditions hold with equality at every instant, without the expectations of next-period marginal values that complicate discrete-time Euler equations. Borrowing constraints enter only as boundary conditions. And the matrices that represent the problem are sparse, because a diffusing state moves only to neighbouring grid points in a short interval.
+
+## Mechanism {layer=A}
+
+Over a short interval $dt$, the decision-maker receives a flow payoff and the state moves. The Bellman equation compares the value today with the flow payoff plus the discounted value a moment later. Expanding the value a moment later with Itô's lemma turns the comparison into a statement about rates: the opportunity cost of holding the problem, $\rho V$, equals the flow payoff plus the drift of the value, which has a first-order term from the expected change in the state and a second-order term from its volatility. Optimization happens inside this equation, one instant at a time.
+
+With a population of agents, each agent's state drifts and diffuses according to the policy that solves the HJB equation, and the population's distribution evolves according to the forward equation, which tracks the flow of mass across states. The two equations share one object: the generator of the state process under the optimal policy. The HJB equation applies it to the value function; the forward equation applies its adjoint to the density.
+
+## Environment {layer=B}
+
+:::assumptions
+- **H1 (Controlled diffusion).** The state follows $dx_t = \mu(x_t, a_t)\,dt + \sigma(x_t, a_t)\,dW_t$, possibly with a finite-state Markov component $z_t$ that switches at Poisson rates $\lambda_{zz'}$; controls $a_t$ lie in a set $\mathcal A(x)$.
+- **H2 (Objective).** The agent maximizes $\E_0\int_0^\infty e^{-\rho t}u(x_t, a_t)\,dt$ with $\rho > 0$.
+- **H3 (Regularity).** Coefficients are continuous and grow at most linearly, the flow payoff satisfies growth conditions that make the objective finite, and boundary conditions are specified where the state is constrained.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:generator title="generator"}
+For a fixed control rule $a(x)$, the generator acts on smooth functions as $\mathcal L^af(x) = \mu(x, a)f'(x) + \tfrac12\sigma^2(x, a)f''(x) + \sum_{z'}\lambda_{zz'}\big(f(x, z') - f(x, z)\big)$, the expected rate of change of $f(x_t)$.
+:::
+
+## Derivations and results {layer=B}
+
+### The HJB equation
+
+:::proposition{#prop:hjb title="Hamilton–Jacobi–Bellman equation"}
+Under H1–H3, if the value function $V$ is twice continuously differentiable, it satisfies
+$$ \rho V(x) = \max_{a\in\mathcal A(x)}\Big\{u(x, a) + \mu(x, a)V'(x) + \tfrac12\sigma^2(x, a)V''(x)\Big\} + \sum_{z'}\lambda_{zz'}\big(V(x, z') - V(x, z)\big). $$ {#eq:hjb}
+:::
+
+:::derivation{title="From the Bellman equation over a short interval"}
+$$ V(x_t) = \max_a\Big\{u(x_t, a)\,dt + e^{-\rho\,dt}\E_t\big[V(x_{t+dt})\big]\Big\} + o(dt) $$
+> Bellman's principle over an interval of length $dt$ with the control held fixed.
+$$ \E_t[V(x_{t+dt})] = V(x_t) + \mathcal L^aV(x_t)\,dt + o(dt) $$
+> Itô's lemma ([[0.1.4]]): the $dW$ term has zero expectation, and Poisson switches contribute the jump term.
+$$ V = \max_a\big\{u\,dt + (1 - \rho\,dt)(V + \mathcal L^aV\,dt)\big\} + o(dt) $$
+> Expand $e^{-\rho dt} = 1 - \rho\,dt + o(dt)$.
+$$ \rho V = \max_a\big\{u(x, a) + \mathcal L^aV(x)\big\} $$
+> Subtract $V$, divide by $dt$ and let $dt \to 0$; this is @eq:hjb.
+:::
+
+:::proposition{#prop:verification title="verification theorem"}
+Under H1–H3, let $w$ be a twice continuously differentiable solution of @eq:hjb satisfying a transversality condition $\lim_{T\to\infty}e^{-\rho T}\E[w(x_T)] = 0$ for every admissible control, and let $a^*(x)$ attain the maximum. Then $w = V$ and $a^*$ is optimal.
+:::
+
+:::proof
+For any admissible control, Itô's lemma gives $e^{-\rho T}w(x_T) = w(x_0) + \int_0^Te^{-\rho t}(\mathcal L^aw - \rho w)\,dt + \text{martingale}$. Because $w$ solves @eq:hjb, $\mathcal L^aw - \rho w \le -u$, with equality at $a^*$. Taking expectations and letting $T \to \infty$, $\E\int_0^\infty e^{-\rho t}u\,dt \le w(x_0)$ for every control, with equality for $a^*$.
+:::
+
+When the value function has kinks, as with fixed costs or state constraints, @eq:hjb holds in the viscosity sense of Crandall and Lions (1983), and monotone, stable and consistent numerical schemes converge to the viscosity solution (Barles and Souganidis 1991). This is what justifies the upwind scheme below.
+
+### An example: Merton's problem
+
+:::proposition{#prop:merton title="consumption and portfolio choice"}
+With wealth $dW = (rW + \pi W(\mu - r) - c)\,dt + \pi W\sigma\,dB$ and $u(c) = c^{1 - \gamma}/(1 - \gamma)$, the HJB equation has the solution $V(W) = \nu^{-\gamma}W^{1 - \gamma}/(1 - \gamma)$ with
+$$ \pi^* = \frac{\mu - r}{\gamma\sigma^2}, \qquad \frac{c^*}{W} = \nu = \frac{\rho - (1 - \gamma)\big(r + \frac{(\mu - r)^2}{2\gamma\sigma^2}\big)}{\gamma}. $$ {#eq:merton}
+:::
+
+:::derivation{title="Solving the HJB equation by a power guess"}
+$$ \rho V = \max_{c,\pi}\Big\{u(c) + V'\big(rW + \pi W(\mu - r) - c\big) + \tfrac12V''\pi^2W^2\sigma^2\Big\} $$
+> The HJB equation @eq:hjb for this problem.
+$$ u'(c) = V'(W), \qquad \pi = -\frac{V'}{WV''}\,\frac{\mu - r}{\sigma^2} $$
+> First-order conditions: marginal utility equals the marginal value of wealth, and the risky share is the Sharpe ratio scaled by risk tolerance.
+$$ V = \frac{A}{1 - \gamma}W^{1 - \gamma} \ \Rightarrow\ -\frac{V'}{WV''} = \frac1\gamma, \quad c = A^{-1/\gamma}W $$
+> Homogeneity suggests a power guess; relative risk aversion of $V$ equals $\gamma$.
+$$ \frac{\rho A}{1 - \gamma} = \frac{A^{1 - 1/\gamma}}{1 - \gamma} + A\Big(r + \frac{(\mu - r)^2}{\gamma\sigma^2} - A^{-1/\gamma}\Big) - \frac{\gamma A}{2}\frac{(\mu - r)^2}{\gamma^2\sigma^2} $$
+> Substitute the policies and divide by $W^{1 - \gamma}$.
+$$ A^{-1/\gamma} = \frac{\rho - (1 - \gamma)\big(r + \frac{(\mu - r)^2}{2\gamma\sigma^2}\big)}{\gamma} = \nu $$
+> Multiply by $(1 - \gamma)/A$ and solve for $A^{-1/\gamma}$, which gives @eq:merton.
+:::
+
+### Heterogeneous agents: HJB and Kolmogorov forward equations
+
+:::proposition{#prop:kf title="the forward equation is the adjoint of the HJB generator"}
+Let $\mathcal L^*$ denote the generator under the optimal policy. The cross-sectional density $g_t(x)$ of a continuum of agents with independent idiosyncratic shocks satisfies the Kolmogorov forward equation
+$$ \partial_tg = (\mathcal L^*)^\dagger g = -\partial_x\big(\mu^*g\big) + \tfrac12\partial_{xx}\big(\sigma^{*2}g\big) + \sum_{z'}\big(\lambda_{z'z}g(x, z') - \lambda_{zz'}g(x, z)\big), $$ {#eq:kf}
+and a stationary distribution solves $(\mathcal L^*)^\dagger g = 0$. On a grid, if $\mathbf A$ is the matrix that represents $\mathcal L^*$ in the HJB equation, the stationary distribution solves $\mathbf A'g = 0$.
+:::
+
+:::proof
+For any smooth test function $f$, $\frac{d}{dt}\int fg_t = \int(\mathcal L^*f)g_t = \int f(\mathcal L^*)^\dagger g_t$ by Itô's lemma and integration by parts, which gives @eq:kf. On a grid, the HJB equation reads $\rho V = u + \mathbf AV$, where row $i$ of $\mathbf A$ holds the rates of moving from grid point $i$ to each other point; mass at point $j$ changes by the inflow $\sum_{i\ne j}g_i\mathbf A_{ij}$ less the outflow $g_j\sum_{k\ne j}\mathbf A_{jk}$, which is $(\mathbf A'g)_j$ because each row of $\mathbf A$ sums to zero, so $\mathbf A_{jj} = -\sum_{k\ne j}\mathbf A_{jk}$.
+:::
+
+Achdou et al. (2022) discretize the HJB equation with an upwind scheme: the derivative of $V$ is approximated by a forward difference where the optimal drift is positive and a backward difference where it is negative, which makes the scheme monotone and puts a borrowing constraint $x \ge \underline x$ into the boundary condition $V'(\underline x) \ge u'(y + r\underline x)$. The resulting matrix $\mathbf A$ is sparse and is reused, transposed, for the distribution.
+
+:::keyresult
+The HJB equation $\rho V = \max_a\{u + \mathcal L^aV\}$ is the continuous-time Bellman equation; a smooth solution that satisfies a transversality condition is the value function, and monotone schemes converge to viscosity solutions when it is not smooth. With heterogeneous agents, the stationary distribution solves the forward equation, whose discretization is the transpose of the HJB generator matrix.
+:::
+
+:::confusion
+The borrowing constraint does not appear as a Lagrange multiplier in continuous time; it is a boundary condition. At the constraint, the optimal drift of wealth cannot be negative, so consumption cannot exceed income; agents can sit at the constraint with positive mass, which is why stationary wealth distributions in these models have a point mass at the borrowing limit.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="huggett-ct"}
+The panel solves a Huggett economy in continuous time with the upwind scheme: agents switch between low and high income, save in a bond at rate $r$, and cannot borrow below $\underline a$. The curves are the stationary wealth densities of the two income types; the low-income density piles up at the borrowing limit, where a point mass appears as a spike. With $r = 3.5$ percent, $\rho = 5$ percent and $\gamma = 2$, a point mass of about 1.5 percent of the population sits at the borrowing limit, all of it low-income, and aggregate bond holdings are positive, so the equilibrium rate in a zero-net-supply economy must be lower.
+:::
+
+The code implements the scheme of Achdou et al. (2022). It first checks the solver on a case with a closed form, a consumer with no labour income, for whom consumption is $c = \kappa a$ with $\kappa = (\rho - (1 - \gamma)r)/\gamma$; it then solves the Huggett economy and its stationary distribution.
+
+```python
+import numpy as np
+from scipy.sparse import diags, bmat, identity
+from scipy.sparse.linalg import spsolve
+
+def solve(r, gam, rho, y, lam, amin, amax, I=500, Delta=1000.0, dist=True):
+    a = np.linspace(amin, amax, I); da = a[1] - a[0]; J = len(y)
+    up = lambda c: c ** (-gam); u = lambda c: c ** (1 - gam) / (1 - gam)
+    inc = y[None, :] + r * a[:, None]
+    V = u(np.maximum(inc, 1e-10)) / rho
+    for it in range(500):
+        dVf = np.empty_like(V); dVb = np.empty_like(V)
+        dVf[:-1] = dVb[1:] = (V[1:] - V[:-1]) / da
+        dVf[-1] = up(inc[-1]); dVb[0] = up(np.maximum(inc[0], 1e-10))     # state constraints
+        sf = inc - np.maximum(dVf, 1e-10) ** (-1 / gam); sb = inc - np.maximum(dVb, 1e-10) ** (-1 / gam)
+        If = sf > 0; Ib = (sb < 0) & ~If
+        c = np.where(If, inc - sf, np.where(Ib, inc - sb, inc))             # upwind consumption
+        Z, X = np.where(If, sf, 0) / da, -np.where(Ib, sb, 0) / da
+        blocks = [diags([X[1:, j], -X[:, j] - Z[:, j], Z[:-1, j]], [-1, 0, 1]) for j in range(J)]
+        A = bmat([[blocks[j] - lam[j] * identity(I) if j == k else lam[j] * identity(I) for k in range(J)] for j in range(J)], format='csr')
+        B = (1 / Delta + rho) * identity(I * J) - A
+        Vn = spsolve(B.tocsc(), u(np.maximum(c, 1e-10)).T.ravel() + V.T.ravel() / Delta).reshape(J, I).T
+        if np.abs(Vn - V).max() < 1e-9: V = Vn; break
+        V = Vn
+    if not dist: return a, c, None, da, it
+    AT = A.T.tolil(); b = np.zeros(I * J); AT[0, :] = 0; AT[0, 0] = 1; b[0] = 1.0
+    g = spsolve(AT.tocsc(), b); g = g / (g.sum() * da)
+    return a, c, g.reshape(J, I).T, da, it
+
+gam, rho, r = 2.0, 0.05, 0.03
+kappa = (rho - (1 - gam) * r) / gam
+err = []
+for I in (500, 2000):
+    a, c, _, da, it = solve(r, gam, rho, np.array([0.0]), np.array([0.0]), 0.01, 10.0, I=I, dist=False)
+    mid = (a > 1) & (a < 9)
+    err.append(round(float(np.abs(c[mid, 0] / (kappa * a[mid]) - 1).max()), 4))
+print(round(kappa, 4), err)                          # 0.04 [0.0163, 0.0041]
+
+a, c, g, da, it = solve(0.035, gam, rho, np.array([0.1, 0.2]), np.array([1.5, 1.0]), -0.15, 5.0)
+mass = g.sum(axis=0) * da
+print(it, mass.round(4), round(g[0, 0] * da, 4), round(g[0, 1] * da, 6))                # 9 [0.4 0.6] 0.0151 0.003291
+print(round((a[:, None] * g).sum() * da, 4), round(c[0, 0], 4), round(0.1 + 0.035 * a[0], 4)) # 0.0181 0.0948 0.0948
+```
+
+The first line confirms that the scheme reproduces the closed form, with an error that falls by a factor of four when the grid is four times finer, as expected of a first-order upwind scheme. In the Huggett economy the low-income share is $\lambda_H/(\lambda_L + \lambda_H) = 0.4$, as it must be; the mass at the borrowing limit consists only of low-income agents, whose consumption there equals their income, $y_L + r\underline a$.
+
+## Evidence {layer=B}
+
+The HJB equation is a tool, but its applications carry testable content. In portfolio choice, the Merton rule @eq:merton predicts that the risky share does not depend on wealth or age, which household data contradict: risky shares rise with wealth and vary over the life cycle, which motivates the labour-income and participation-cost extensions of [[I.5.2]] and [[I.5.5]]. In heterogeneous-agent models, the forward equation delivers the full wealth distribution, and Benhabib, Bisin and Zhu (2011) and Gabaix, Lasry, Lions and Moll (2016) show that models with only idiosyncratic labour-income risk cannot produce the thick right tail of wealth or its speed of change, which requires heterogeneity in returns ([[I.5.5]]).
+
+:::validation
+**Data needed:** household wealth and income from the Survey of Consumer Finances or administrative data such as the Norwegian tax registers. **Tests:** calibrate the income process of the Huggett model to the persistence and dispersion of household income, solve for the stationary wealth distribution with the code above, and compare its Gini coefficient, top 1 percent share and the mass of households with near-zero wealth with the data.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| H1 Markov state | A partial differential equation in the state | Path dependence enlarges the state | [[I.4.3]] |
+| H2 time-additive utility | The linear generator in @eq:hjb | Recursive utility adds a nonlinear term | Duffie and Epstein (1992) |
+| H3 smooth value function | Classical verification | Kinks need viscosity solutions | Crandall and Lions (1983) |
+| Idiosyncratic shocks only | A deterministic aggregate distribution | Aggregate shocks make the distribution a state variable | Ahn, Kaplan, Moll, Winberry and Wolf (2018) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Mean-field games, aggregate shocks and master equations"}
+**Mean-field games.** When prices depend on the distribution and the distribution depends on policies, the HJB and forward equations form a mean-field game (Lasry and Lions 2007); stationary equilibria are found by iterating on the price that clears markets, as in the Huggett model's interest rate.
+
+**Aggregate shocks.** With aggregate risk the distribution moves over time and enters each agent's state. Ahn, Kaplan, Moll, Winberry and Wolf (2018) linearize around the stationary equilibrium in the distribution, and the master equation of mean-field game theory treats the full nonlinear problem; deep-learning methods attempt to solve it directly ([[0.3.6]]).
+
+**Singular and impulse control.** Problems with proportional or fixed transaction costs lead to HJB variational inequalities with no-trade regions ([[I.4.5]]), and dividend and cash-management problems in corporate finance have the same structure ([[VII.5.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Consumption out of wealth"}
+For Merton's problem with $\rho = 0.04$, $r = 0.02$, $\mu - r = 0.05$, $\sigma = 0.2$ and $\gamma = 3$, compute the risky share and the consumption–wealth ratio.
+
+:::solution
+$\pi^* = 0.05/(3\times0.04) = 0.417$. The certainty-equivalent return is $r + (\mu - r)^2/(2\gamma\sigma^2) = 0.02 + 0.0025/0.24 = 0.0304$, so $\nu = (0.04 + 2\times0.0304)/3 = 0.0336$.
+:::
+::::
+
+::::exercise{level=2 title="The deterministic savings problem"}
+Show that with no labour income and no borrowing constraint, the HJB equation $\rho V = u(c) + V'(ra - c)$ with $u(c) = c^{1 - \gamma}/(1 - \gamma)$ gives $c = \kappa a$ with $\kappa = (\rho - (1 - \gamma)r)/\gamma$, and that wealth grows at rate $(r - \rho)/\gamma$.
+
+:::solution
+This is Merton's problem with no risky asset, so @eq:merton with $\mu = r$ gives $\nu = (\rho - (1 - \gamma)r)/\gamma = \kappa$. Wealth then evolves as $\dot a = ra - \kappa a = a(r - \rho)/\gamma$, the Euler equation for consumption growth in continuous time.
+:::
+::::
+
+::::exercise{level=3 title="Mass at the borrowing constraint"}
+Explain why, in the Huggett economy with $r < \rho$, high-income agents never sit at the borrowing limit while low-income agents do, and why the stationary density has a point mass there.
+
+:::solution
+At the limit, the low-income agent's unconstrained desire is to dissave, because $r < \rho$ and income is expected to rise; the constraint forces zero drift, so wealth stays at the limit until income switches. A high-income agent at the limit saves, because income is expected to fall, so wealth drifts up immediately. Agents reach the limit in finite time and then remain there for an exponentially distributed spell, which produces positive mass at a single point.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bellman (1957) and Pontryagin et al. (1962) developed dynamic programming and the maximum principle, Merton (1969, 1971) brought stochastic control to finance, and Fleming and Rishel (1975) and Fleming and Soner (2006) wrote the standard texts. Crandall and Lions (1983) introduced viscosity solutions and Barles and Souganidis (1991) the convergence theory for monotone schemes. Lasry and Lions (2007) founded mean-field games, and Achdou, Han, Lasry, Lions and Moll (2022) made continuous-time heterogeneous-agent models a computational standard.

@@ -1,0 +1,229 @@
+:::summary
+Three algorithms solve most dynamic programs in finance. Value function iteration applies the Bellman operator repeatedly and converges at the rate of the discount factor, which is reliable but slow when agents are patient. Policy iteration alternates between valuing a fixed policy exactly, by solving a linear system, and improving it; it is Newton's method applied to the Bellman equation and typically converges in a handful of steps. The endogenous grid method solves consumption–savings problems by working backward from a grid of end-of-period assets: inverting the Euler equation gives consumption at each grid point without any root-finding, and the cash-on-hand that would make that choice optimal follows by adding consumption to assets. On the standard income fluctuation problem it is both faster and several orders of magnitude more accurate than value iteration with a discrete choice, as measured by the error in the Euler equation.
+:::
+
+## Motivation {layer=A}
+
+The theory of [[0.2.2]] guarantees that the Bellman equation has a unique solution; computing it is a separate problem, and the method chosen determines whether a model can be solved once in a second or estimated thousands of times inside a likelihood or a method-of-moments criterion ([[0.4.5]]). Howard (1960) introduced policy iteration for Markov decision processes, Puterman and Brumelle (1979) showed that it is Newton's method, Coleman (1990) solved models by iterating on the Euler equation instead of the value function, and Carroll (2006) found the endogenous grid method, which removes the costly root-finding step from Euler-equation iteration. These methods underlie the buffer-stock savings models of [[I.5.1]], the life-cycle portfolio models of [[I.5.2]] and the heterogeneous-agent models of [[0.2.5]].
+
+## Mechanism {layer=A}
+
+Value iteration improves the guess of the value function by one step of discounting at a time, so with a discount factor of 0.96 each iteration removes only 4 percent of the remaining error, and hundreds of iterations are needed. Policy iteration instead asks, for the current policy, what it would be worth to follow it forever, which is a linear equation that can be solved exactly; the improved policy is then greedy with respect to that value. Because each step uses the exact value of a whole policy, it captures the effect of the future in one move, just as Newton's method uses the slope of a function to jump close to its root.
+
+The endogenous grid method exploits the structure of savings problems. Choosing consumption given cash-on-hand requires solving the Euler equation for consumption, a nonlinear equation at every grid point. Choosing the grid in end-of-period assets instead makes the problem trivial: tomorrow's cash-on-hand depends only on today's savings and tomorrow's shock, so expected marginal utility tomorrow can be computed directly, and the Euler equation gives today's consumption in closed form. Cash-on-hand today is then assets plus consumption, so the grid of cash-on-hand is determined endogenously.
+
+## Environment {layer=B}
+
+:::assumptions
+- **N1 (Income fluctuation problem).** An agent with cash-on-hand $m_t$ chooses consumption $c_t \in (0, m_t]$, saves $a_t = m_t - c_t \ge 0$ at gross return $R$, and receives i.i.d. income $y_{t+1}$ with $\E[y] = 1$, so $m_{t+1} = Ra_t + y_{t+1}$.
+- **N2 (Preferences).** The agent maximizes $\E\sum_t\beta^tu(c_t)$ with $u(c) = c^{1 - \gamma}/(1 - \gamma)$, and $\beta R < 1$, so the agent is impatient relative to the interest rate.
+- **N3 (Discretization).** Income takes finitely many values, from Gauss–Hermite quadrature of a lognormal distribution, and functions are represented on grids with linear interpolation.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:coleman title="Coleman operator and Euler equation error"}
+For a consumption function $\sigma$, the Coleman (time-iteration) operator $K$ returns the function $K\sigma(m) = c$ that solves $u'(c) = \max\{\beta R\,\E[u'(\sigma(R(m - c) + y'))],\ u'(m)\}$. The Euler equation error of an approximate policy $\hat c$ at $m$ is $\log_{10}\big|1 - \tilde c/\hat c(m)\big|$, where $\tilde c$ solves the Euler equation given $\hat c$ next period.
+:::
+
+## Derivations and results {layer=B}
+
+### Policy iteration
+
+:::proposition{#prop:howard title="policy improvement"}
+In a finite Markov decision problem, let $v_\sigma$ be the value of policy $\sigma$ and let $\sigma'$ be $v_\sigma$-greedy. Then $v_{\sigma'} \ge v_\sigma$, with equality only if $\sigma$ is optimal. Policy iteration, which alternates evaluation $v_\sigma = (I - \beta P_\sigma)^{-1}r_\sigma$ and improvement, terminates at an optimal policy in finitely many steps.
+:::
+
+:::derivation{title="Why improvement never lowers value"}
+$$ T_{\sigma'}v_\sigma = Tv_\sigma \ge T_\sigma v_\sigma = v_\sigma $$
+> $\sigma'$ is greedy, so it attains the maximum, which is at least the value under $\sigma$.
+$$ T_{\sigma'}^nv_\sigma \ge v_\sigma \quad \text{for all } n $$
+> $T_{\sigma'}$ is monotone; apply it repeatedly to the inequality.
+$$ v_{\sigma'} = \lim_nT_{\sigma'}^nv_\sigma \ge v_\sigma $$
+> $T_{\sigma'}$ is a contraction with fixed point $v_{\sigma'}$ ([[0.2.2]]).
+$$ v_{\sigma'} = v_\sigma \ \Rightarrow\ Tv_\sigma = v_\sigma $$
+> If value does not rise, $v_\sigma$ is a fixed point of $T$, so $\sigma$ is optimal; with finitely many policies, strict improvement can happen only finitely often.
+:::
+
+:::proposition{#prop:newton title="policy iteration is Newton's method"}
+Write the Bellman equation as $F(v) = Tv - v = 0$. Policy iteration produces $v_{k+1} = v_k - [DF(v_k)]^{-1}F(v_k)$, where $DF(v_k) = \beta P_{\sigma_k} - I$ is the derivative of $F$ at $v_k$ in the direction selected by the greedy policy $\sigma_k$. Near the solution, convergence is quadratic when the optimal policy is locally unique.
+:::
+
+:::proof
+$T v = \max_\sigma\{r_\sigma + \beta P_\sigma v\}$ is piecewise linear in $v$, with slope $\beta P_{\sigma_k}$ where $\sigma_k$ is greedy. Newton's step solves $F(v_k) + DF(v_k)(v - v_k) = 0$, that is, $r_{\sigma_k} + \beta P_{\sigma_k}v - v = 0$, whose solution is $v_{\sigma_k}$, the evaluation step of policy iteration (Puterman and Brumelle 1979).
+:::
+
+Modified policy iteration replaces the exact evaluation by a few applications of $T_\sigma$, which trades the cost of a linear solve against the number of outer iterations; value iteration and policy iteration are its two extremes.
+
+### Time iteration and the endogenous grid method
+
+:::proposition{#prop:coleman title="time iteration converges"}
+Under N1–N2 with $\beta R < 1$, the Coleman operator $K$ has a unique fixed point $\sigma^*$ in the class of continuous, increasing consumption functions with $0 < \sigma(m) \le m$, which is the optimal policy, and $K^n\sigma \to \sigma^*$ from any such starting function.
+:::
+
+:::proof
+$K$ is monotone in $\sigma$, and in the metric $\rho(\sigma, \sigma') = \|u'\circ\sigma - u'\circ\sigma'\|$ it is a contraction under conditions that cover N1–N2 (Li and Stachurski 2014); Ma, Stachurski and Toda (2020) extend the result to unbounded income and returns. A fixed point satisfies the Euler equation with the borrowing constraint, which together with a transversality condition characterizes the optimal policy.
+:::
+
+:::proposition{#prop:egm title="the endogenous grid step"}
+Given next period's consumption function $\sigma$ and a grid $\{a_j\}$ of end-of-period assets, define
+$$ c_j = \Big(\beta R\,\E\big[u'\big(\sigma(Ra_j + y')\big)\big]\Big)^{-1/\gamma}, \qquad m_j = a_j + c_j. $$ {#eq:egm}
+Then $K\sigma(m_j) = c_j$ at every endogenous grid point with $a_j > 0$, and for $m \le m_0 = c_0$ the constraint binds and $K\sigma(m) = m$.
+:::
+
+:::derivation{title="Inverting the Euler equation"}
+$$ u'(c) = \beta R\,\E\big[u'\big(\sigma(R(m - c) + y')\big)\big] $$
+> The Euler equation at an interior choice, with next period's policy $\sigma$.
+$$ a = m - c \ \Rightarrow\ u'(c) = \beta R\,\E\big[u'\big(\sigma(Ra + y')\big)\big] $$
+> Fixing end-of-period assets $a$ rather than $m$ makes the right-hand side known.
+$$ c = \big(u'\big)^{-1}\Big(\beta R\,\E[u'(\sigma(Ra + y'))]\Big) = \Big(\beta R\,\E[\cdots]\Big)^{-1/\gamma} $$
+> Invert marginal utility, which is explicit for power utility.
+$$ m = a + c $$
+> The budget constraint gives the cash-on-hand at which this choice is optimal; at $a = 0$, any $m \le c_0$ makes the constraint bind.
+:::
+
+The method costs one evaluation of expected marginal utility per grid point, against a root-finding problem per grid point for standard time iteration and a maximization per grid point for value iteration.
+
+### Measuring accuracy
+
+:::proposition{#prop:euler title="Euler errors bound welfare errors"}
+For a smooth, strictly concave problem, the error in the value of following an approximate policy $\hat c$ instead of the optimal one is of the order of the square of the sup norm of its Euler equation errors (Santos 2000). An Euler error of $10^{-3}$, one dollar per thousand of consumption, is therefore a negligible error in welfare.
+:::
+
+The intuition is the envelope theorem: at the optimum the value is flat in the policy, so a first-order mistake in the policy costs only a second-order amount of value.
+
+:::keyresult
+Value iteration converges at rate $\beta$; policy iteration is Newton's method on the Bellman equation and converges in a few steps; time iteration on the Euler equation is a contraction for the income fluctuation problem, and the endogenous grid method performs each step in closed form by inverting the Euler equation on a grid of end-of-period assets. Accuracy is measured by Euler equation errors, whose square bounds the welfare loss.
+:::
+
+:::confusion
+A fast method is not an accurate one. Value iteration with a discrete choice of savings converges to the exact solution of the discretized problem, whose policy can differ from the true policy by a grid step; refining the state grid does not help unless the choice grid is refined too. Euler errors expose such discretization error, while the change between iterations does not.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="egm-buffer"}
+The panel solves the buffer-stock problem by the endogenous grid method and plots the consumption function together with the 45-degree line, along which the agent consumes all cash-on-hand, and the locus on which expected cash-on-hand next period equals cash-on-hand today. With $\beta = 0.96$, $R = 1.03$, $\gamma = 2$ and income volatility of 20 percent, the agent consumes everything below cash-on-hand of 0.88, and wealth gravitates toward a target of 1.39, where the marginal propensity to consume is 0.15. Raising income risk raises the target, the signature of precautionary saving ([[I.5.1]]).
+:::
+
+The code solves the same problem three ways and compares iterations and accuracy.
+
+```python
+import numpy as np
+from scipy.sparse import lil_matrix, identity
+from scipy.sparse.linalg import spsolve
+from scipy.optimize import brentq
+
+beta, R, gam, sig = 0.96, 1.03, 2.0, 0.2
+z, w = np.polynomial.hermite_e.hermegauss(7); w = w / w.sum()
+y = np.exp(sig * z - sig**2 / 2)                                  # income draws, mean one
+up = lambda c: c ** (-gam); u = lambda c: c ** (1 - gam) / (1 - gam)
+agrid = 20 * np.linspace(0, 1, 300) ** 2                          # end-of-period assets, dense near zero
+mgrid = agrid + y.min()                                           # cash-on-hand grid for VFI and PI
+
+def cont(V):                                                      # W(a) = E V(R a + y'), by interpolation
+    return sum(wk * np.interp(R * agrid + yk, mgrid, V) for wk, yk in zip(w, y))
+C = mgrid[:, None] - agrid[None, :]; U = np.where(C > 0, u(np.maximum(C, 1e-12)), -1e10)
+
+V = u(mgrid) / (1 - beta); n_vfi = 0                              # value iteration, discrete choice of a
+while True:
+    Vn = (U + beta * cont(V)[None, :]).max(axis=1); n_vfi += 1
+    if np.abs(Vn - V).max() < 1e-8: V = Vn; break
+    V = Vn
+pol_vfi = (U + beta * cont(V)[None, :]).argmax(axis=1)
+
+def evaluate(pol):                                                # exact policy evaluation: (I - beta P) v = r
+    P = lil_matrix((len(mgrid), len(mgrid)))
+    for i, j in enumerate(pol):
+        for wk, yk in zip(w, y):
+            x = np.clip(R * agrid[j] + yk, mgrid[0], mgrid[-1]); k = max(min(np.searchsorted(mgrid, x) - 1, len(mgrid) - 2), 0)
+            t = (x - mgrid[k]) / (mgrid[k + 1] - mgrid[k]); P[i, k] += wk * (1 - t); P[i, k + 1] += wk * t
+    return spsolve((identity(len(mgrid)) - beta * P).tocsc(), U[np.arange(len(mgrid)), pol])
+pol = np.zeros(len(mgrid), dtype=int); n_pi = 0                   # policy iteration
+while True:
+    V = evaluate(pol); new = (U + beta * cont(V)[None, :]).argmax(axis=1); n_pi += 1
+    if (new == pol).all(): break
+    pol = new
+print(n_vfi, n_pi, (pol == pol_vfi).all())                        # 441 9 True
+
+def egm(cm, mm):                                                  # one endogenous-grid step, @eq:egm
+    Eu = sum(wk * up(np.interp(R * agrid + yk, mm, cm)) for wk, yk in zip(w, y))
+    c = (beta * R * Eu) ** (-1 / gam)
+    return np.r_[0.0, c], np.r_[0.0, agrid + c]                   # the origin: c = m below the kink
+mm = np.r_[0.0, 100.0]; cm = mm.copy(); n_egm = 0; test = np.linspace(0.1, 20, 500)
+while True:
+    cn, mn = egm(cm, mm); n_egm += 1
+    done = np.abs(np.interp(test, mn, cn) - np.interp(test, mm, cm)).max() < 1e-10
+    cm, mm = cn, mn
+    if done: break
+c_egm = lambda m: np.interp(m, mm, cm)
+c_vfi = lambda m: np.interp(m, mgrid, mgrid - agrid[pol_vfi])
+
+def euler_err(cf, m):                                             # log10 Euler errors where the constraint is slack
+    c = cf(m); a = m - c; ok = a > 1e-6
+    rhs = beta * R * sum(wk * up(cf(R * a + yk)) for wk, yk in zip(w, y))
+    return np.log10(np.abs(1 - rhs[ok] ** (-1 / gam) / c[ok]))
+mt = np.linspace(1.0, 10.0, 1000); e1, e2 = euler_err(c_vfi, mt), euler_err(c_egm, mt)
+print(n_egm, round(e1.mean(), 2), round(e1.max(), 2), round(e2.mean(), 2), round(e2.max(), 2))   # 204 -2.31 -1.39 -6.04 -3.61
+ms = brentq(lambda m: R * (m - c_egm(m)) + 1 - m, 0.5, 15)        # target: expected m' equals m
+print(round(ms, 3), round(float(c_egm(ms)), 3), round(float((c_egm(ms + 1e-4) - c_egm(ms)) / 1e-4), 3), round(mm[1], 3))   # 1.393 1.011 0.15 0.882
+```
+
+Value iteration needs hundreds of iterations and policy iteration fewer than ten to reach the same discrete-choice policy. The endogenous grid method needs about as many iterations as value iteration, because time iteration also contracts at a rate close to one, but each is far cheaper, and its average Euler error is about $10^{-6}$ against about $10^{-2.3}$ for the discrete-choice solution, an accuracy gain of almost four orders of magnitude.
+
+## Evidence {layer=B}
+
+Numerical accuracy matters for empirical conclusions. Aruoba, Fernández-Villaverde and Rubio-Ramírez (2006) compare solution methods for the stochastic growth model and show that their accuracy, measured by Euler errors, differs by orders of magnitude and that the differences affect simulated moments. In estimation, approximation error in the solution becomes bias in the estimates: Fernández-Villaverde, Rubio-Ramírez and Santos (2006) show that likelihood functions built on approximate solutions converge to the exact likelihood only as the approximation error vanishes at a sufficient rate. For the consumption models of [[I.5.1]], Gourinchas and Parker (2002) estimated a life-cycle buffer-stock model on household data by simulated moments, solving it backward from Euler equations at every trial parameter value; the endogenous grid method makes each such solution far cheaper.
+
+:::validation
+**Data needed:** none for the numerical checks; for an empirical application, household income panels (PSID or Norwegian registers) to estimate the income process. **Tests:** report Euler errors on a fine test grid for each method and grid size, and the time to solution; estimate $\beta$ and $\gamma$ from the wealth-to-income profile with the method of simulated moments and compare estimates obtained with value iteration and with the endogenous grid method.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| N1 one continuous choice | Euler inversion in closed form | Several continuous choices need generalized EGM | Iskhakov, Jørgensen, Rust and Schjerning (2017) |
+| N1 concave problem | A single-valued Euler inverse | Discrete choices create non-concave regions and multiple solutions | Iskhakov et al. (2017) |
+| N2 power utility | An explicit inverse of marginal utility | Other utilities need a numerical inverse once per grid point | Carroll (2006) |
+| N3 linear interpolation | Shape preservation | Higher-order splines can be more accurate but may oscillate | [[0.3.2]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Discrete–continuous choice, many states and acceleration"}
+**Discrete and continuous choices.** With a retirement, default or durable-purchase decision, the value function is not concave and the Euler equation has several solutions. Iskhakov, Jørgensen, Rust and Schjerning (2017) combine the endogenous grid method with an upper envelope over its candidate solutions and with taste shocks that smooth the discrete choice.
+
+**Multiple continuous states.** With two endogenous states, such as liquid and illiquid wealth, the endogenous grid points no longer lie on a rectangular grid; Druedahl and Jørgensen (2017) use triangulation to interpolate on them.
+
+**Acceleration.** Anderson acceleration and multigrid methods speed up value iteration, and many problems are now solved with vectorized code on graphics processors ([[0.3.5]]), or, in high dimensions, with neural networks ([[0.3.6]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How many iterations?"}
+Value iteration with $\beta = 0.96$ starts with an error of 100 utils. How many iterations reduce it below $10^{-6}$?
+
+:::solution
+The error after $n$ iterations is at most $0.96^n\times100$, so $n \ge \ln(10^{-8})/\ln0.96 = 451$, close to the 441 iterations in the code.
+:::
+::::
+
+::::exercise{level=2 title="The kink"}
+Show that the endogenous grid method gives the cash-on-hand below which the agent consumes everything as $\bar m = (\beta R\,\E[u'(\sigma(y'))])^{-1/\gamma}$, and explain why this is positive and finite.
+
+:::solution
+At $a = 0$, @eq:egm gives $c_0 = (\beta R\E[u'(\sigma(y'))])^{-1/\gamma}$ and $m_0 = c_0$. For $m < m_0$ the marginal utility of consuming $m$ exceeds the discounted expected marginal utility of saving, so the constraint binds. Because income is positive in every state, $\sigma(y') > 0$ and the expectation is finite, so $\bar m$ is positive and finite.
+:::
+::::
+
+::::exercise{level=3 title="Newton and policy iteration"}
+For a two-state, two-action problem, write out one policy iteration step and verify that the new value is the Newton step on $F(v) = Tv - v$.
+
+:::solution
+With the current greedy policy $\sigma$, $T v = r_\sigma + \beta P_\sigma v$ near $v$, so $F(v) = r_\sigma + (\beta P_\sigma - I)v$ is linear and the Newton step solves $F(v_{\rm new}) = 0$, giving $v_{\rm new} = (I - \beta P_\sigma)^{-1}r_\sigma$, which is exactly the value of $\sigma$ computed in the evaluation step.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bellman (1957) introduced value iteration and Howard (1960) policy iteration; Puterman and Brumelle (1979) identified policy iteration with Newton's method and Puterman (1994) wrote the standard treatment of Markov decision processes. Coleman (1990) proposed time iteration on the Euler equation, Judd (1992) and Santos (2000) developed Euler-error measures of accuracy, Carroll (2006) introduced the endogenous grid method, and Iskhakov, Jørgensen, Rust and Schjerning (2017) extended it to discrete–continuous choice.

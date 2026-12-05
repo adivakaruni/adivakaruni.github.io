@@ -1,0 +1,168 @@
+:::summary
+Volatility is not constant: it clusters, mean-reverts and tends to rise when prices fall. Stochastic volatility models let the variance of returns follow its own random process, and the model of Heston (1993), in which variance mean-reverts and its shocks are correlated with returns, became the standard because option prices can be computed almost in closed form from its characteristic function. The negative correlation between returns and volatility shocks, the leverage effect, makes out-of-the-money puts more expensive than Black–Scholes implies, producing the downward-sloping implied volatility skew of equity index options. In our calibration with correlation $-0.7$, three-month implied volatility falls from 26.4 percent at a strike of 80 to 14.7 percent at 120; with zero correlation the smile is U-shaped instead. Stochastic volatility explains the skew at long maturities better than at short ones, where jumps matter.
+:::
+
+## Motivation {layer=A}
+
+The Black–Scholes model ([[III.1.2]]) implies a single volatility for all strikes and maturities, but index options show a steep skew and volatility itself varies predictably over time ([[V.4.4]]). Stochastic volatility models address both, and they matter beyond option pricing: they make markets incomplete, so volatility risk has its own price, which underlies the variance risk premium of [[III.2.5]], and they affect hedging, since delta depends on how volatility moves with the price ([[III.1.3]]).
+
+## Mechanism {layer=A}
+
+If volatility is random, the distribution of returns over a period is a mixture of normal distributions with different variances, which has fatter tails than a normal distribution and raises the prices of options far from the money relative to those at the money, producing a smile. If, in addition, volatility tends to rise when prices fall, large declines are more likely than large increases, so the distribution is skewed to the left and out-of-the-money puts become expensive relative to out-of-the-money calls, producing a skew. Mean reversion of volatility makes these effects fade at long maturities, because the average variance over a long horizon is close to its long-run level.
+
+## Environment {layer=B}
+
+:::assumptions
+- **SV1 (Dynamics).** Under the risk-neutral measure, $dS/S = r\,dt + \sqrt{v}\,dZ_1$ and $dv = \kappa(\theta - v)\,dt + \xi\sqrt v\,dZ_2$, with $dZ_1dZ_2 = \rho\,dt$.
+- **SV2 (Calibration).** $S_0 = 100$, $r = 2\%$, $\kappa = 2$, $\theta = v_0 = 0.04$ (20 percent volatility), $\xi = 0.5$ and $\rho = -0.7$, typical of equity index calibrations.
+- **SV3 (Markets).** Options are priced under a risk-neutral measure that includes a price of volatility risk absorbed into $\kappa$ and $\theta$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:heston title="Heston characteristic function"}
+The characteristic function of $\ln S_T$ under the risk-neutral measure is exponential-affine in the state,
+$$ \varphi(u) = \E^{\mathbb Q}\big[e^{iu\ln S_T}\big] = \exp\big(iu(\ln S_0 + rT) + C(u, T) + D(u, T)\,v_0\big), $$ {#eq:hcf}
+with $D(u, T) = \frac{b - d}{\xi^2}\frac{1 - e^{-dT}}{1 - ge^{-dT}}$, $C(u, T) = \frac{\kappa\theta}{\xi^2}\big[(b - d)T - 2\ln\frac{1 - ge^{-dT}}{1 - g}\big]$, $b = \kappa - \rho\xi iu$, $d = \sqrt{b^2 + \xi^2(iu + u^2)}$ and $g = (b - d)/(b + d)$.
+:::
+
+## Derivations and results {layer=B}
+
+### Pricing by Fourier inversion
+
+:::proposition{#prop:hprice title="Heston's call price"}
+The price of a European call is
+$$ C = S_0P_1 - Ke^{-rT}P_2, \qquad P_j = \frac12 + \frac1\pi\int_0^\infty\mathrm{Re}\Big[\frac{e^{-iu\ln K}\varphi_j(u)}{iu}\Big]du, $$ {#eq:hprice}
+where $\varphi_2 = \varphi$ and $\varphi_1(u) = \varphi(u - i)/\varphi(-i)$, so that $P_2$ is the risk-neutral probability of exercise and $P_1$ the same probability under the measure with the stock as numeraire.
+:::
+
+:::derivation{title="Affine structure and the inversion formula"}
+$$ \partial_\tau f = \tfrac12v(f_{xx} - f_x) + \rho\xi vf_{xv} + \tfrac12\xi^2vf_{vv} + \kappa(\theta - v)f_v + rf_x $$
+> The conditional characteristic function $f = \E[e^{iux_T} \mid x, v]$ solves the backward equation of the joint process; because the drift and covariance are affine in $v$, the guess $f = \exp(iux + C + Dv)$ reduces it to Riccati equations for $C$ and $D$ in $\tau$, whose solution gives @eq:hcf.
+$$ \mathbb Q(\ln S_T > \ln K) = \frac12 + \frac1\pi\int_0^\infty\mathrm{Re}\Big[\frac{e^{-iu\ln K}\varphi(u)}{iu}\Big]du $$
+> The Gil-Pelaez inversion theorem recovers a distribution function from its characteristic function; applying it under the two measures gives the probabilities in @eq:hprice, as in Heston (1993).
+:::
+
+### Smile and skew
+
+:::proposition{#prop:skew title="correlation creates the skew"}
+With $\rho = 0$, the call price is the Black–Scholes price averaged over the distribution of integrated variance, $C = \E\big[C^{BS}(\bar\sigma^2)\big]$ with $\bar\sigma^2 = \frac1T\int_0^Tv_t\,dt$, which produces a smile that is approximately symmetric in log-moneyness; with $\rho \ne 0$, the short-maturity slope of implied volatility at the money is approximately
+$$ \frac{\partial\sigma_{\mathrm{imp}}}{\partial\ln K}\Big|_{\text{ATM}} \approx \frac{\rho\,\xi}{4\sqrt{v_0}}. $$ {#eq:skew}
+:::
+
+:::derivation{title="Mixing and small-time expansion"}
+$$ \rho = 0:\quad \ln S_T \mid \{v_t\} \sim N\Big(\ln S_0 + rT - \tfrac12\textstyle\int v\,dt,\; \int v\,dt\Big) $$
+> When volatility shocks are independent of price shocks, conditioning on the variance path makes the stock lognormal, so the price is the expected Black–Scholes price at the realized average variance, the mixing formula of Hull and White (1987); a mixture of normals with the same mean has fat tails on both sides, so implied volatility rises in both wings.
+$$ \rho \ne 0:\quad \mathrm{Cov}\big(\ln S_T, \textstyle\int v\,dt\big) \propto \rho\xi $$
+> With correlation, low returns coincide with high subsequent variance, which fattens the left tail and thins the right; expanding implied volatility in small time gives the slope @eq:skew (Gatheral 2006), negative when $\rho < 0$.
+:::
+
+:::keyresult
+Stochastic volatility turns the distribution of returns into a mixture of normals, which produces a volatility smile, and correlation between return and volatility shocks skews it, so negative correlation makes out-of-the-money puts expensive. The Heston model prices options by inverting an exponential-affine characteristic function, which makes it fast enough to calibrate to whole surfaces.
+:::
+
+:::confusion
+The skew is not evidence that investors expect crashes in the sense of high actual probabilities: it reflects risk-neutral probabilities, which combine beliefs with the high price that investors pay for protection in bad states ([[III.2.6]]). Nor is stochastic volatility enough to fit short-dated index skews: with continuous paths, the skew flattens as maturity shrinks only like @eq:skew allows, whereas observed short-dated skews are steeper, which points to jumps ([[III.2.2]]) or rough volatility. Finally, the risk-neutral parameters of a calibrated Heston model are not estimates of the actual dynamics of volatility; they differ by the price of volatility risk.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="heston-smile"}
+The panel plots implied volatility against the strike for the Heston model, computed by Fourier inversion, for a chosen maturity, correlation and volatility of variance, together with the flat Black–Scholes volatility. The readout reports implied volatilities in the wings and at the money.
+:::
+
+The code implements @eq:hcf and @eq:hprice, computes implied volatilities across strikes at maturities of three months and one year with $\rho = -0.7$ and with $\rho = 0$, compares the at-the-money skew at a very short maturity with @eq:skew, and checks one price by simulating 200,000 paths with a full-truncation Euler scheme.
+
+```python
+import numpy as np
+from scipy.integrate import quad
+from scipy.stats import norm
+from scipy.optimize import brentq
+S0, r = 100.0, 0.02
+par = dict(kap=2.0, th=0.04, xi=0.5, rho=-0.7, v0=0.04)                    # mean reversion, long-run variance, vol of vol, correlation, current variance
+def cf(u, T, kap, th, xi, rho, v0):                                         # @eq:hcf: characteristic function of ln S_T ("little trap" form)
+    b = kap - rho * xi * 1j * u; d = np.sqrt(b ** 2 + xi ** 2 * (1j * u + u ** 2)); g = (b - d) / (b + d); e = np.exp(-d * T)
+    C = kap * th / xi ** 2 * ((b - d) * T - 2 * np.log((1 - g * e) / (1 - g))); D = (b - d) / xi ** 2 * (1 - e) / (1 - g * e)
+    return np.exp(1j * u * (np.log(S0) + r * T) + C + D * v0)
+def call(K, T, **p):                                                        # @eq:hprice: C = S P1 - K e^{-rT} P2
+    f = lambda u, j: np.real(np.exp(-1j * u * np.log(K)) * (cf(u - 1j, T, **p) / cf(-1j, T, **p) if j == 1 else cf(u, T, **p)) / (1j * u))
+    P1 = 0.5 + quad(lambda u: f(u, 1), 1e-8, 200, limit=400)[0] / np.pi; P2 = 0.5 + quad(lambda u: f(u, 2), 1e-8, 200, limit=400)[0] / np.pi
+    return S0 * P1 - K * np.exp(-r * T) * P2
+bsc = lambda K, T, s: S0 * norm.cdf((np.log(S0 / K) + (r + s ** 2 / 2) * T) / (s * np.sqrt(T))) - K * np.exp(-r * T) * norm.cdf((np.log(S0 / K) + (r - s ** 2 / 2) * T) / (s * np.sqrt(T)))
+iv = lambda price, K, T: brentq(lambda s: bsc(K, T, s) - price, 1e-4, 3)
+smile = {T: {K: round(iv(call(K, T, **par), K, T), 4) for K in (80, 90, 100, 110, 120)} for T in (0.25, 1.0)}
+print('implied volatilities by strike, maturities 0.25 and 1 (rho = -0.7):', smile)   # implied volatilities by strike, maturities 0.25 and 1 (rho = -0.7): {0.25: {80: 0.264, 90: 0.2291, 100: 0.1912, 110: 0.1571, 120: 0.1474}, 1.0: {80: 0.2345, 90: 0.2092, 100: 0.1852, 110: 0.1637, 120: 0.148}}
+sym = {K: round(iv(call(K, 0.25, **dict(par, rho=0.0)), K, 0.25), 4) for K in (80, 90, 100, 110, 120)}
+print('implied volatilities with rho = 0, maturity 0.25:', sym)   # implied volatilities with rho = 0, maturity 0.25: {80: 0.2236, 90: 0.2022, 100: 0.1914, 110: 0.199, 120: 0.2141}
+T = 0.02; h = 0.01; k_up, k_dn = S0 * np.exp(r * T + h), S0 * np.exp(r * T - h)
+skew = (iv(call(k_up, T, **par), k_up, T) - iv(call(k_dn, T, **par), k_dn, T)) / (2 * h)
+print('at-the-money skew at maturity 0.02 and the short-maturity approximation rho xi / (4 sqrt(v0)):', round(skew, 4), round(par['rho'] * par['xi'] / (4 * np.sqrt(par['v0'])), 4))   # at-the-money skew at maturity 0.02 and the short-maturity approximation rho xi / (4 sqrt(v0)): -0.4356 -0.4375
+rng = np.random.default_rng(0); M, n, T = 200_000, 200, 1.0; dt = T / n; x = np.full(M, np.log(S0)); v = np.full(M, par['v0'])
+for _ in range(n):                                                          # full-truncation Euler simulation as a check
+    z1 = rng.standard_normal(M); z2 = par['rho'] * z1 + np.sqrt(1 - par['rho'] ** 2) * rng.standard_normal(M); vp = np.maximum(v, 0)
+    x += (r - vp / 2) * dt + np.sqrt(vp * dt) * z1; v += par['kap'] * (par['th'] - vp) * dt + par['xi'] * np.sqrt(vp * dt) * z2
+pay = np.exp(-r * T) * np.maximum(np.exp(x) - 90, 0)
+print('strike 90, maturity 1: transform price, Monte Carlo price and standard error:', round(call(90, 1.0, **par), 4), round(float(pay.mean()), 4), round(float(pay.std() / np.sqrt(M)), 4))   # strike 90, maturity 1: transform price, Monte Carlo price and standard error: 15.0921 15.1095 0.0291
+```
+
+With $\rho = -0.7$, three-month implied volatilities are 26.4, 22.9, 19.1, 15.7 and 14.7 percent at strikes from 80 to 120, a steep skew, and one-year volatilities are 23.5, 20.9, 18.5, 16.4 and 14.8 percent, a flatter one. With zero correlation, three-month volatilities are 22.4, 20.2, 19.1, 19.9 and 21.4 percent, a smile with its minimum near the money. At a maturity of 0.02 years the computed skew is $-0.436$ per unit of log-moneyness, against $-0.4375$ from @eq:skew. For a one-year call struck at 90, the transform gives 15.092 and the simulation 15.110 with a standard error of 0.029.
+
+## Evidence {layer=B}
+
+Volatility is negatively correlated with returns, the leverage effect documented by Black (1976) and Christie (1982), although its size exceeds what financial leverage alone explains, which points to volatility feedback, in which higher expected volatility raises required returns and lowers prices. In options markets, Bakshi, Cao and Chen (1997) found that adding stochastic volatility to Black–Scholes was the most important improvement in pricing S&P 500 options, reducing pricing errors substantially, while adding jumps helped mostly for short-term options.
+
+The term structure of the skew reveals limits of the model. Empirically, the at-the-money skew of index options decays with maturity roughly like a power of maturity, too slowly at long maturities and too steeply at short ones for the Heston model; Gatheral, Jaisson and Rosenbaum (2018) found that log-volatility behaves like a fractional Brownian motion with very low regularity, rough volatility, which reproduces this term structure with few parameters.
+
+:::validation
+**Data needed:** option prices across strikes and maturities, high-frequency returns for realized volatility. **Tests:** calibrate the model to daily surfaces and examine parameter stability; compare risk-neutral and physical volatility dynamics; test the term structure of the skew.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Square-root variance | Affine closed form | Other specifications need simulation | Christoffersen, Jacobs and Mimouni (2010) |
+| Continuous paths | Single diffusion | Short-dated skew too flat | [[III.2.2]] |
+| One volatility factor | Few parameters | Term structure of skew misfit | Christoffersen, Heston and Jacobs (2009) |
+| Markovian volatility | Standard PDE | Rough volatility | Gatheral, Jaisson and Rosenbaum (2018) |
+| Constant risk premia | Fixed parameters | Time-varying volatility risk prices | [[III.2.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Two factors, GARCH option pricing and rough volatility"}
+**Multiple factors.** Christoffersen, Heston and Jacobs (2009) added a second variance factor, which separates the level and slope of the skew and improves the fit across maturities.
+
+**GARCH option pricing.** Heston and Nandi (2000) derived a closed form for options under a discrete-time GARCH process, linking option pricing to the volatility models of [[V.4.4]].
+
+**Rough volatility.** Models in which volatility is driven by fractional Brownian motion with Hurst exponent near 0.1 fit the observed power-law decay of the skew and the behavior of realized volatility, at the cost of non-Markovian dynamics that complicate computation.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Expected average variance"}
+In the Heston model, compute the expected average variance over one year with $v_0 = 0.09$, $\theta = 0.04$ and $\kappa = 2$.
+
+:::solution
+$\E[v_t] = \theta + (v_0 - \theta)e^{-\kappa t}$, so the average over $[0, T]$ is $\theta + (v_0 - \theta)\frac{1 - e^{-\kappa T}}{\kappa T} = 0.04 + 0.05 \times \frac{1 - e^{-2}}{2} = 0.0616$, an average volatility of about 24.8 percent, between the current 30 and the long-run 20 percent.
+:::
+::::
+
+::::exercise{level=2 title="The Feller condition"}
+Explain the condition $2\kappa\theta \ge \xi^2$ and check it for the calibration.
+
+:::solution
+If $2\kappa\theta \ge \xi^2$, the drift pulling variance up near zero dominates its volatility, so the variance process never reaches zero. Here $2 \times 2 \times 0.04 = 0.16 < 0.25$, so the condition fails, as is typical of equity calibrations; variance can touch zero and the simulation scheme must handle it, which is why the code uses full truncation.
+:::
+::::
+
+::::exercise{level=3 title="Hedging with the leverage effect"}
+Explain why, with $\rho < 0$, the delta that minimizes hedging variance is lower than the Black–Scholes delta at the implied volatility.
+
+:::solution
+When the stock rises, volatility tends to fall, which lowers the option's value through vega; the total sensitivity of the option to the stock is therefore $\Delta^{BS} + \mathcal V\,\partial\sigma/\partial S$, and with $\partial\sigma/\partial S < 0$ the second term is negative, so a hedger who ignores it holds too many shares, as Hull and White (2017) found for index options.
+:::
+::::
+
+## Lineage {layer=A}
+
+Hull and White (1987), Scott (1987) and Wiggins (1987) introduced stochastic volatility option models; Heston (1993) found the closed form; Duffie, Pan and Singleton (2000) generalized the affine transform approach; Bakshi, Cao and Chen (1997) tested it empirically; Gatheral, Jaisson and Rosenbaum (2018) proposed rough volatility.

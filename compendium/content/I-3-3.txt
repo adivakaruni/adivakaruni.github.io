@@ -1,0 +1,167 @@
+:::summary
+Mean–variance optimization requires expected returns, and expected returns cannot be estimated precisely from samples of realistic length, so portfolios built from estimated inputs often perform worse than simple rules. The loss is predictable: with a known covariance matrix, the expected certainty equivalent of the plug-in portfolio equals the true optimum minus a penalty proportional to the number of assets divided by the number of observations. In our simulation of 10 assets with 10 years of monthly data, the true optimal portfolio delivers a certainty equivalent of 2.4 percent a year, but the plug-in portfolio delivers $-20.4$ percent, while an equally weighted portfolio scaled by an assumed market premium, the Black–Litterman portfolio without views, delivers 2.0 percent. Remedies shrink the inputs toward a structured target, the equilibrium premia of Black and Litterman (1992), a common mean, or equal weights, and DeMiguel, Garlappi and Uppal (2009) found that none of fourteen optimizing models reliably beat equal weights out of sample.
+:::
+
+## Motivation {layer=A}
+
+The efficient frontier of [[I.3.1]] assumes known means and covariances. In practice, the mean return of a stock market with a volatility of 15 percent a year is estimated from 50 years of data with a standard error above 2 percentage points, comparable to the differences in expected returns that drive portfolio weights, as Merton (1980) emphasized. Because the optimizer invests most heavily in assets whose estimated means are highest, which are disproportionately those whose means are overestimated, estimation error is not averaged away but amplified. Understanding the size of this loss and the remedies is central to practical asset allocation and to the evaluation of factor strategies ([[V.3.5]]).
+
+## Mechanism {layer=A}
+
+An estimated mean is the true mean plus noise, and the plug-in portfolio responds to the noise as if it were signal. With many assets, the noise produces apparent opportunities in many directions, and the optimizer takes large, offsetting positions to exploit them, adding risk without adding expected return. The loss grows with the number of assets and shrinks with the number of observations, and when the true Sharpe ratio is modest, the loss exceeds the gain from optimization. Shrinkage trades a small bias for a large reduction in variance, by pulling estimates toward a target that does not depend on noisy sample means, such as the premia that would make the market portfolio optimal.
+
+## Environment {layer=B}
+
+:::assumptions
+- **EE1 (Returns).** Monthly excess returns of $N$ assets are i.i.d. normal with mean $\mu$ and covariance $\Sigma$; the investor observes $T$ months and estimates $\hat\mu$ and $\hat\Sigma$ by sample moments.
+- **EE2 (Objective).** The investor's certainty equivalent is $w^\top\mu - \frac{\gamma}{2}w^\top\Sigma w$, evaluated at the true parameters.
+- **EE3 (Simulation).** Ten assets follow a one-factor model with betas from 0.6 to 1.4, alphas from $-1$ to $1$ percent a year, a factor premium of 0.5 percent and volatility of 4.5 percent a month, idiosyncratic volatility of 6 percent a month; $T = 120$, $\gamma = 3$, and 4,000 samples.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:plugin title="plug-in and shrinkage rules"}
+The plug-in rule is $\hat w = \hat\Sigma^{-1}\hat\mu/\gamma$. A shrinkage rule replaces $\hat\mu$ by a combination of $\hat\mu$ and a target, or scales $\hat w$ toward zero. The Black–Litterman rule replaces $\hat\mu$ by a posterior mean that combines equilibrium premia $\pi = \delta\Sigma w_{\mathrm{mkt}}$, which make the market portfolio optimal for risk aversion $\delta$, with views.
+:::
+
+## Derivations and results {layer=B}
+
+### The cost of estimating means
+
+:::proposition{#prop:kz title="expected out-of-sample certainty equivalent of the plug-in rule"}
+With $\Sigma$ known and $\hat\mu \sim N(\mu, \Sigma/T)$, the plug-in rule $\hat w = \Sigma^{-1}\hat\mu/\gamma$ has expected certainty equivalent
+$$ \E\big[\mathrm{CE}(\hat w)\big] = \frac{1}{2\gamma}\Big(SR^2 - \frac{N}{T}\Big), $$ {#eq:kz}
+where $SR^2 = \mu^\top\Sigma^{-1}\mu$, and scaling it by $c$ is best at
+$$ c^* = \frac{SR^2}{SR^2 + N/T}, \qquad \E\big[\mathrm{CE}(c^*\hat w)\big] = \frac{1}{2\gamma}\,\frac{SR^4}{SR^2 + N/T}. $$ {#eq:scale}
+:::
+
+:::derivation{title="Mean and variance of the plug-in portfolio"}
+$$ \E[\hat w^\top\mu] = \frac{\mu^\top\Sigma^{-1}\mu}{\gamma} = \frac{SR^2}{\gamma}, \qquad \E[\hat w^\top\Sigma\hat w] = \frac{\E[\hat\mu^\top\Sigma^{-1}\hat\mu]}{\gamma^2} = \frac{SR^2 + \mathrm{tr}(\Sigma^{-1}\Sigma/T)}{\gamma^2} $$
+> The estimation noise has mean zero, so it does not change expected return, but it adds $\mathrm{tr}(I_N)/T = N/T$ to the expected quadratic form, the risk of positions taken on noise.
+$$ \E[\mathrm{CE}(c\,\hat w)] = c\,\frac{SR^2}{\gamma} - \frac{c^2}{2\gamma}\Big(SR^2 + \frac{N}{T}\Big) $$
+> With $c = 1$ this gives @eq:kz; maximizing over $c$ gives @eq:scale, which is always positive, so shrinking toward the riskless asset turns a loss into a gain, although the gain is far below the true optimum $SR^2/(2\gamma)$ when $N/T$ is large relative to $SR^2$.
+:::
+
+### Black–Litterman
+
+:::proposition{#prop:bl title="Black–Litterman posterior mean"}
+With prior $\mu \sim N(\pi, \tau\Sigma)$ and views $P\mu = q + \varepsilon$, $\varepsilon \sim N(0, \Omega)$, the posterior mean of expected returns is
+$$ \mu_{BL} = \big[(\tau\Sigma)^{-1} + P^\top\Omega^{-1}P\big]^{-1}\big[(\tau\Sigma)^{-1}\pi + P^\top\Omega^{-1}q\big]. $$ {#eq:bl}
+Without views, $\mu_{BL} = \pi$ and the optimal portfolio is the market portfolio scaled by $\delta/\gamma$.
+:::
+
+:::derivation{title="Normal updating"}
+$$ p(\mu \mid q) \propto \exp\Big(-\tfrac12(\mu - \pi)^\top(\tau\Sigma)^{-1}(\mu - \pi) - \tfrac12(P\mu - q)^\top\Omega^{-1}(P\mu - q)\Big) $$
+> The posterior combines the normal prior with the normal likelihood of the views, and the exponent is quadratic in $\mu$.
+$$ \text{precision} = (\tau\Sigma)^{-1} + P^\top\Omega^{-1}P, \qquad \text{precision} \times \text{mean} = (\tau\Sigma)^{-1}\pi + P^\top\Omega^{-1}q $$
+> Completing the square gives @eq:bl, a precision-weighted average of the equilibrium premia and the views; with $P = I$, $q = \hat\mu$ and $\Omega = \Sigma/T$, it shrinks the sample means toward $\pi$ with weight $T\tau/(1 + T\tau)$ on the sample, so $\tau = 1/T$ gives equal weights.
+:::
+
+:::keyresult
+Estimation error in expected returns imposes a loss proportional to the number of assets divided by the sample length, which can exceed the entire gain from optimization. Rules that avoid sample means, such as equal weights or equilibrium premia, or that shrink them heavily, usually outperform the plug-in optimizer, which is why structure, priors and constraints matter more in practice than the precision of the optimizer.
+:::
+
+:::confusion
+Estimation error is mainly a problem of means, not covariances: covariances are estimated far more precisely from high-frequency data, and the minimum-variance portfolio, which ignores means, often performs well out of sample, although with many assets the sample covariance matrix is itself ill-conditioned and needs shrinkage. Nor does the success of equal weights show that optimization is useless; it shows that the inputs, not the optimizer, are the problem, and DeMiguel, Garlappi and Uppal (2009) found that the estimation window needed for the plug-in rule to beat equal weights is in the thousands of months. Finally, Black–Litterman is not a forecasting model: its views must come from somewhere, and when the views are themselves noisy sample means, as in our simulation, the posterior inherits much of their noise.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="estimation-error"}
+The panel plots, against the length of the sample in years of monthly data, the expected certainty equivalent of the plug-in rule with a known covariance matrix, of the optimally scaled plug-in rule, and of the true optimum, from @eq:kz and @eq:scale. The readout reports the sample length at which the plug-in rule breaks even with the riskless asset.
+:::
+
+The code simulates 4,000 samples of ten years of monthly returns from the one-factor model, applies seven rules, and evaluates each at the true parameters: the plug-in rule with known covariance, used to check @eq:kz; the full plug-in rule; the plug-in rule scaled by @eq:scale with estimated inputs; the minimum-variance and equal-weight portfolios scaled by their estimated mean–variance ratios; and the Black–Litterman portfolio without views, using an assumed market premium of 0.4 percent a month, and with the sample means as views of the same precision as the prior.
+
+```python
+import numpy as np
+rng = np.random.default_rng(1); N, T, gam = 10, 120, 3.0                  # ten assets, ten years of monthly data, risk aversion 3
+beta = np.linspace(0.6, 1.4, N); alpha = np.linspace(-0.01, 0.01, N) / 12   # one-factor model with small alphas
+mf, sf, se = 0.005, 0.045, 0.06                                             # factor premium and volatility, idiosyncratic volatility (monthly)
+mu = alpha + beta * mf; S = sf ** 2 * np.outer(beta, beta) + se ** 2 * np.eye(N); Si = np.linalg.inv(S)
+SR2 = mu @ Si @ mu                                                          # squared maximal Sharpe ratio, monthly
+sr = lambda w: float(np.sqrt(12) * (w @ mu) / np.sqrt(w @ S @ w))           # true annualized Sharpe ratio of a portfolio
+ce = lambda w: float(12 * (w @ mu - gam / 2 * w @ S @ w))                   # true annualized certainty equivalent
+print('true maximal Sharpe ratio and certainty equivalent (annual):', round(float(np.sqrt(12 * SR2)), 3), round(float(12 * SR2 / (2 * gam)), 4))   # true maximal Sharpe ratio and certainty equivalent (annual): 0.377 0.0237
+e = np.ones(N) / N; d = 0.004 / (e @ S @ e)                                 # assumed market premium of 0.4 percent a month for the prior
+rules = ['plug-in, known covariance', 'plug-in', 'scaled plug-in', 'minimum variance', '1/N', 'Black-Litterman prior', 'Black-Litterman with views']
+CE, SRo = {k: [] for k in rules}, {k: [] for k in rules}
+for _ in range(4000):
+    X = rng.multivariate_normal(mu, S, T); m, C = X.mean(0), np.cov(X.T); Ci = np.linalg.inv(C)
+    w = {'plug-in, known covariance': Si @ m / gam, 'plug-in': Ci @ m / gam}
+    q = m @ Ci @ m; w['scaled plug-in'] = max(q - N / T, 0) / q * Ci @ m / gam      # @eq:scale with estimated inputs
+    g = Ci @ np.ones(N) / (np.ones(N) @ Ci @ np.ones(N)); w['minimum variance'] = g * (g @ m) / (gam * g @ C @ g)
+    w['1/N'] = e * (e @ m) / (gam * e @ C @ e)                              # equal weights scaled by their estimated mean-variance ratio
+    pi = d * C @ e                                                          # @eq:bl prior: premia implied by the equal-weight market
+    w['Black-Litterman prior'] = Ci @ pi / gam
+    w['Black-Litterman with views'] = Ci @ (0.5 * pi + 0.5 * m) / gam       # sample means as views, as precise as the prior (tau = 1/T)
+    for k in rules:
+        CE[k].append(ce(w[k]))
+        if abs(w[k]).sum() > 0: SRo[k].append(sr(w[k]))
+print('expected certainty equivalent of the plug-in rule with known covariance, formula and simulation:', round(float(12 * (SR2 - N / T) / (2 * gam)), 4), round(float(np.mean(CE[rules[0]])), 4))   # expected certainty equivalent of the plug-in rule with known covariance, formula and simulation: -0.1429 -0.1433
+print('average annualized certainty equivalent:', {k: round(float(np.mean(CE[k])), 4) for k in rules[1:]})   # average annualized certainty equivalent: {'plug-in': -0.2039, 'scaled plug-in': -0.0219, 'minimum variance': -0.0155, '1/N': 0.0029, 'Black-Litterman prior': 0.0201, 'Black-Litterman with views': -0.0338}
+print('average out-of-sample Sharpe ratio of the positions taken:', {k: round(float(np.mean(SRo[k])), 3) for k in ['plug-in', 'minimum variance', '1/N', 'Black-Litterman with views']}, 'equal weights held long:', round(sr(e), 3))   # average out-of-sample Sharpe ratio of the positions taken: {'plug-in': 0.125, 'minimum variance': 0.134, '1/N': 0.262, 'Black-Litterman with views': 0.191} equal weights held long: 0.355
+print('certainty equivalent with the optimal scaling @eq:scale computed from true inputs:', round(float(12 * SR2 ** 2 / (2 * gam * (SR2 + N / T))), 4))   # certainty equivalent with the optimal scaling @eq:scale computed from true inputs: 0.003
+```
+
+The true optimal portfolio has a Sharpe ratio of 0.377 and a certainty equivalent of 2.37 percent a year. The plug-in rule with known covariance has an expected certainty equivalent of $-14.3$ percent by @eq:kz, matched by the simulation, and estimating the covariance as well lowers it to $-20.4$ percent. Scaling the plug-in portfolio with estimated inputs raises the certainty equivalent to $-2.2$ percent, and even with the true inputs, optimal scaling would give only 0.3 percent. The minimum-variance portfolio scaled by estimated means gives $-1.6$ percent and equal weights scaled the same way 0.3 percent, because the estimated scale is itself noisy. The Black–Litterman portfolio without views, which never uses sample means, gives 2.0 percent, close to the optimum even though its assumed premium of 4.8 percent a year is below the true 6 percent, whereas adding the sample means as views lowers it to $-3.4$ percent. The Sharpe ratios of the positions taken tell the same story: 0.125 for the plug-in rule against 0.355 for equal weights held long.
+
+## Evidence {layer=B}
+
+DeMiguel, Garlappi and Uppal (2009) compared fourteen models of optimal portfolio choice with equal weights across seven datasets and found that none was consistently better in Sharpe ratio, certainty equivalent or turnover; for parameters calibrated to the US stock market, they estimated that the plug-in rule would need about 3,000 months of data to beat equal weights with 25 assets and about 6,000 months with 50. Subsequent work showed that combining the plug-in rule with equal weights (Tu and Zhou 2011) or using simple timing rules (Kirby and Ostdiek 2012) can beat equal weights, mainly by controlling estimation error rather than by better forecasts.
+
+Shrinkage of covariances is also effective. Ledoit and Wolf (2004) proposed shrinking the sample covariance matrix toward a structured target and found large improvements in minimum-variance portfolios of stocks, and Jagannathan and Ma (2003) showed that imposing no-short-sale constraints acts like shrinking the covariance matrix, which explains why constrained portfolios often perform better out of sample even when the constraints are wrong.
+
+:::validation
+**Data needed:** monthly returns on portfolios of stocks, industries or asset classes. **Tests:** compare rolling-window out-of-sample certainty equivalents and Sharpe ratios of plug-in, shrinkage, Black–Litterman and equal-weight rules; relate the gap to $N/T$; test the significance of Sharpe ratio differences.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| i.i.d. normal returns | Closed-form losses | Fat tails raise estimation error | Kan and Zhou (2007) |
+| Known covariance in @eq:kz | Clean penalty | Estimated covariance adds further loss | Kan and Zhou (2007) |
+| Fixed parameters | Sample moments consistent | Time variation shortens useful samples | Pástor and Stambaugh (2012) |
+| Mean–variance objective | Quadratic loss | Other objectives change penalties | [[I.1.4]] |
+| No transaction costs | Free rebalancing | Turnover costs penalize noisy rules | [[I.4.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Bayesian portfolio choice, covariance shrinkage and machine learning"}
+**Bayesian approaches.** Jorion (1986) applied Bayes–Stein shrinkage of means toward the minimum-variance portfolio's mean, and Pástor (2000) used priors centered on asset pricing models, so that the investor's confidence in a model determines how much sample alphas are trusted.
+
+**Covariance estimation.** Ledoit and Wolf (2004, 2017) developed linear and nonlinear shrinkage of eigenvalues for large covariance matrices, and factor models reduce the number of parameters from $N(N+1)/2$ to a few factor exposures and idiosyncratic variances.
+
+**Machine learning.** Regularized estimators, such as ridge or lasso penalties on portfolio weights, are shrinkage in another guise, and Kozak, Nagel and Santosh (2020) estimated a stochastic discount factor with penalties that shrink toward principal components with high variance ([[V.5.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="When does optimization pay?"}
+With a monthly maximal Sharpe ratio of 0.11 (about 0.38 a year), how many months of data does the plug-in rule with known covariance need to beat the riskless asset with 10 assets? With 100 assets?
+
+:::solution
+By @eq:kz, $T > N/SR^2 = 10/0.0121 = 826$ months, about 69 years, for 10 assets, and 8,264 months, about 690 years, for 100.
+:::
+::::
+
+::::exercise{level=2 title="Black–Litterman with one view"}
+Two assets have equilibrium premia $\pi = (5\%, 3\%)$. An investor's view is that asset 1 will outperform asset 2 by 4 percent, $P = (1, -1)$, with $\Omega$ equal to the variance of $P\mu$ under the prior. What is the posterior expected outperformance?
+
+:::solution
+With $\Omega = P\tau\Sigma P^\top$, the view and the prior are equally precise about $P\mu$, so the posterior mean of $P\mu$ is the average of the prior value $5\% - 3\% = 2\%$ and the view $4\%$, which is 3 percent; the posterior means move in the direction $\tau\Sigma P^\top$, so the adjustment of each asset depends on its covariance with the view portfolio.
+:::
+::::
+
+::::exercise{level=3 title="Shrinkage intensity"}
+Show that the optimal scaling @eq:scale can be written as $1 - (N/T)/\E[\hat{SR}^2]$, where $\hat{SR}^2 = \hat\mu^\top\Sigma^{-1}\hat\mu$, and explain why the estimated version in the simulation can be zero.
+
+:::solution
+$\E[\hat{SR}^2] = SR^2 + N/T$, so $c^* = SR^2/(SR^2 + N/T) = 1 - (N/T)/\E[\hat{SR}^2]$. Replacing the expectation by the realized $\hat{SR}^2$ gives the feasible rule used in the code, $\max(\hat{SR}^2 - N/T, 0)/\hat{SR}^2$, which is zero whenever the sample Sharpe ratio is no larger than what noise alone would produce, so the investor then holds only the riskless asset.
+:::
+::::
+
+## Lineage {layer=A}
+
+Klein and Bawa (1976) and Jorion (1986) introduced Bayesian and shrinkage approaches to estimation risk; Michaud (1989) criticized naive optimization; Black and Litterman (1992) combined equilibrium premia with views; Kan and Zhou (2007) derived exact out-of-sample losses; DeMiguel, Garlappi and Uppal (2009) compared optimizing rules with equal weights; Ledoit and Wolf (2004) developed covariance shrinkage.

@@ -1,0 +1,213 @@
+:::summary
+Decentralized lending protocols let anyone borrow against crypto collateral without a credit check, because every loan is overcollateralized and any outside party can liquidate it, at a discount, as soon as the collateral's value falls below a threshold. Interest rates are set mechanically by how much of the pool is lent out, and they rise steeply near full utilization to protect depositors' ability to withdraw. The cost of this design is fragility: liquidators sell seized collateral immediately, which pushes its price down and triggers further liquidations, so in our calibration a 20 percent price shock becomes a 29 percent fall, and a shallower market turns the same shock into a 48 percent collapse with bad debt for the protocol.
+:::
+
+## Motivation {layer=A}
+
+Lending protocols such as Aave, Compound and MakerDAO hold tens of billions of dollars and perform the functions of a bank, a broker's margin desk and a repo market in software, so their design raises the classic questions of collateralized credit in a setting where every rule is public and enforced automatically. The same feedback between collateral values and forced sales that drives the leverage cycle ([[VIII.3.5]]), fire sales ([[VIII.4.1]]) and liquidity spirals ([[VIII.4.2]]) appears here in its purest form, since liquidations are triggered by an oracle price and executed within seconds on automated market makers ([[X.2.1]]). The protocols also illustrate how rigid contract terms trade efficiency for stability, a theme that runs from collateral constraints ([[VIII.3.1]]) to stablecoins ([[X.1.5]]).
+
+## Mechanism {layer=A}
+
+Depositors supply a token to a pool and borrowers take loans from it against collateral worth more than the loan, and the interest rate on loans rises with the pool's utilization, the share of deposits lent out, while depositors receive the borrowers' payments in proportion to utilization. Each loan carries a health factor, the threshold-adjusted value of its collateral divided by its debt, and when the health factor falls below one anyone can repay part of the debt and receive collateral worth more than the repayment, the liquidation bonus. Because liquidators sell the collateral they receive, a large price fall triggers sales that lower the price further, which can push more loans below their thresholds and, if the cascade is fast enough, leave loans whose collateral no longer covers their debt.
+
+## Environment {layer=B}
+
+:::assumptions
+- **DL1 (Pool).** Depositors supply $S$ units of a stablecoin and borrowers take $B$; the utilization is $U = B/S$, and rates follow a kinked schedule with kink $U^* = 0.9$, slopes $s_1 = 4\%$ and $s_2 = 60\%$, and a reserve factor $\rho = 10\%$ kept by the protocol. Borrowing demand is $B = \bar B(1 - r_b/0.15)$ and deposits are $S = e^{10 r_s}$.
+- **DL2 (Positions).** A position posts $c$ units of a volatile collateral and borrows $D$ stablecoins; the liquidation threshold is $\mathrm{LT} = 0.83$, the liquidation bonus is $\beta = 5\%$ and the close factor, the share of debt a liquidator may repay at once, is $\delta = 0.5$. The collateral price follows a driftless geometric Brownian motion with volatility 75 percent a year, observed continuously by the oracle.
+- **DL3 (Cascade).** One million units of collateral (ETH, at an initial price of \$3,000) back positions whose initial health factors are lognormal with median 1.5 and log standard deviation 0.25, truncated at 1.05. Liquidators sell seized collateral immediately in a constant-product pool holding 5 million ETH at the initial price, and liquidated positions are closed in full at the post-cascade price.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:pool title="lending pool and liquidation rule"}
+A lending pool sets the borrow rate $r_b$ and the deposit rate $r_s$ as functions of utilization,
+$$ r_b(U) = \begin{cases} s_1 U/U^* & U \le U^*,\\ s_1 + s_2\,\dfrac{U - U^*}{1 - U^*} & U > U^*,\end{cases} \qquad r_s(U) = (1 - \rho)\,U\,r_b(U), $$ {#eq:rates}
+and an equilibrium utilization equates $U$ to the ratio of borrowing demand at $r_b(U)$ to deposits at $r_s(U)$. A position with collateral $c$, price $p_t$ and debt $D$ has health factor
+$$ H_t = \frac{\mathrm{LT}\,p_t c}{D}, $$ {#eq:health}
+and it can be liquidated when $H_t < 1$: a liquidator repays $\delta D$ and receives collateral worth $(1 + \beta)\delta D$.
+:::
+
+## Derivations and results {layer=B}
+
+### Liquidation risk of a single position
+
+:::proposition{#prop:passage title="the probability of liquidation and when liquidation helps"}
+Under DL2, a position opened at loan-to-value $\ell_0 = D/(p_0 c)$ is liquidated when the log price falls by $b = \ln(\ell_0/\mathrm{LT}) < 0$, and with log drift $\nu = -\sigma^2/2$ the probability that this happens within $T$ years is
+$$ \Pr(\tau \le T) = \Phi\!\left(\frac{b - \nu T}{\sigma\sqrt T}\right) + e^{2\nu b/\sigma^2}\,\Phi\!\left(\frac{b + \nu T}{\sigma\sqrt T}\right). $$ {#eq:passage}
+A partial liquidation raises the position's health factor if and only if $H > \mathrm{LT}(1 + \beta)$; below that level each liquidation leaves the position less healthy than before.
+:::
+
+:::derivation{title="first passage and the arithmetic of partial liquidation"}
+$$ H_t < 1 \iff \ln\frac{p_t}{p_0} < \ln\frac{D}{\mathrm{LT}\,p_0 c} = \ln\frac{\ell_0}{\mathrm{LT}} = b $$
+> By @eq:health, liquidation occurs when the log price first falls below the barrier $b$, which is negative because positions are opened with $\ell_0 < \mathrm{LT}$.
+$$ \Pr\Big(\min_{t \le T} X_t \le b\Big) = \Phi\!\left(\frac{b - \nu T}{\sigma\sqrt T}\right) + e^{2\nu b/\sigma^2}\,\Phi\!\left(\frac{b + \nu T}{\sigma\sqrt T}\right) $$
+> The log price $X_t = \nu t + \sigma W_t$ is a Brownian motion with drift, and the reflection principle with a Girsanov change of drift gives the distribution of its running minimum, which is @eq:passage.
+$$ H' = \frac{\mathrm{LT}\,\big(V - (1 + \beta)\delta D\big)}{(1 - \delta)D}, \qquad V = p c $$
+> After a liquidation the debt falls by $\delta D$ and the collateral by value $(1 + \beta)\delta D$.
+$$ H' > H = \frac{\mathrm{LT}\,V}{D} \iff V - (1 + \beta)\delta D > (1 - \delta)V \iff \frac{V}{D} > 1 + \beta \iff H > \mathrm{LT}(1 + \beta) $$
+> Rearranging shows that a liquidation improves health only while the collateral still covers the debt plus the bonus.
+:::
+
+### Liquidation cascades
+
+:::proposition{#prop:cascade title="a price shock is amplified through forced sales"}
+Under DL3, let $Q(p)$ be the collateral sold by all positions liquidated when the price is $p$. After an exogenous shock that moves the pool price to $p_1 = p_0(1 - s)$, the post-cascade price is the largest solution below $p_1$ of
+$$ p = p_1\left(\frac{x_1}{x_1 + Q(p)}\right)^{2}, \qquad x_1 = x_0\sqrt{p_0/p_1}, $$ {#eq:cascade}
+where $x_0$ is the pool's collateral holding at $p_0$. The solution exists, is reached by iterating @eq:cascade from $p_1$, and implies an amplification $(1 - p^*/p_0)/s \ge 1$ that rises as the pool becomes shallower.
+:::
+
+:::derivation{title="constant-product price impact and a monotone fixed point"}
+$$ x\,y = k = x_0^2 p_0, \qquad p = \frac{y}{x} = \frac{k}{x^2} \quad\Longrightarrow\quad x_1 = \sqrt{k/p_1} = x_0\sqrt{p_0/p_1} $$
+> Arbitrage first aligns the constant-product pool of [[X.2.1]] with the shocked price $p_1$, which fixes its collateral holding $x_1$.
+$$ x = x_1 + Q \quad\Longrightarrow\quad p = \frac{k}{(x_1 + Q)^2} = p_1\left(\frac{x_1}{x_1 + Q}\right)^2 $$
+> Selling $Q$ units into the pool raises its holding to $x_1 + Q$ and lowers the price, which gives the right side of @eq:cascade.
+$$ Q(p) = \sum_i \mathbf 1\{p \le p_0/H_{i,0}\}\,\min\!\Big(c,\ \frac{(1 + \beta)D_i}{p}\Big) $$
+> A lower price liquidates more positions and requires more collateral units per unit of debt, so $Q$ rises as $p$ falls and the right side of @eq:cascade is increasing in $p$.
+$$ T(p) \equiv p_1\left(\frac{x_1}{x_1 + Q(p)}\right)^2: [0, p_1] \to [0, p_1], \qquad p_{k+1} = T(p_k),\ p_0 = p_1 $$
+> An increasing map of an interval into itself has a largest fixed point (Tarski's theorem), and the iteration from $p_1$ decreases monotonically to it, so the cascade stops at the first price at which forced sales no longer push the price lower.
+:::
+
+:::keyresult
+Overcollateralized lending makes credit available without screening, but liquidations transmit price shocks back into prices. A single position's liquidation risk is a first-passage probability that rises steeply with its loan-to-value, and partial liquidations help only while collateral still covers debt plus the bonus. Across positions, forced sales into automated markets amplify price shocks through a monotone fixed point, and the amplification and the resulting bad debt rise sharply as market depth falls.
+:::
+
+:::confusion
+A protocol's overcollateralization does not make it safe: it protects lenders only if liquidations happen before collateral values fall below debts, which fails when prices gap, when blockchains are congested, or when oracles misreport. The liquidation bonus is also not a pure transfer from borrowers to liquidators that leaves prices unchanged, since liquidators sell immediately and their sales lower the price for everyone. Finally, a kinked interest-rate schedule does not set rates by supply and demand in the usual sense: it is a fixed rule chosen by governance, and utilization adjusts until borrowers and depositors accept the rates it implies.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="defi-cascade"}
+The panel plots the final price fall against the initial shock, with the 45-degree line marking no amplification. Sliders set the pool's depth, the median health factor of positions and the liquidation bonus; the readout reports the final fall, the amplification, the share of positions liquidated and the protocol's bad debt for the chosen shock.
+:::
+
+The code computes equilibrium utilization and rates for three levels of borrowing demand, liquidation probabilities by formula and by simulation with a Brownian-bridge crossing correction, the effect of partial liquidations, and the cascade fixed point for three shocks, checked against randomly drawn positions and for two other pool depths.
+
+```python
+import numpy as np
+from scipy.stats import norm
+from scipy.optimize import brentq
+rng = np.random.default_rng(11)
+# (a) pool interest rates: kinked borrow rate, supply rate, and equilibrium utilization
+Ustar, s1, s2, rho = 0.9, 0.04, 0.60, 0.10
+def rb(U): return s1 * U / Ustar if U <= Ustar else s1 + s2 * (U - Ustar) / (1 - Ustar)
+def rs(U): return U * rb(U) * (1 - rho)
+def eqU(Bbar, abar=0.15, S0=1.0, eta=10.0):                 # borrowing B = Bbar(1 - r_b/abar); deposits S = S0 exp(eta r_s)
+    return brentq(lambda U: U - Bbar * max(0.0, 1 - rb(U) / abar) / (S0 * np.exp(eta * rs(U))), 1e-9, 1 - 1e-9)
+for Bbar in (1.0, 1.5, 2.5):
+    U = eqU(Bbar)
+    print(f'borrowing demand scale {Bbar}: utilization, borrow rate and deposit rate:', round(U, 3), round(rb(U), 4), round(rs(U), 4))   # borrowing demand scale 2.5: utilization, borrow rate and deposit rate: 0.903 0.061 0.0496
+# (b) probability that a position is liquidated within 30 days: first passage of the log price to b = ln(1/H0)
+sig, T, LT = 0.75, 30 / 365, 0.83
+def p_liq(ltv, sig=sig, T=T):
+    b, nu = np.log(ltv / LT), -0.5 * sig ** 2                # H0 = LT/ltv; liquidation when p/p0 < 1/H0
+    return norm.cdf((b - nu * T) / (sig * np.sqrt(T))) + np.exp(2 * nu * b / sig ** 2) * norm.cdf((b + nu * T) / (sig * np.sqrt(T)))
+def p_liq_mc(ltv, n=200000, steps=30):
+    b, nu, dt = np.log(ltv / LT), -0.5 * sig ** 2, T / steps
+    x, alive = np.zeros(n), np.ones(n, bool)
+    for _ in range(steps):
+        x1 = x + nu * dt + sig * np.sqrt(dt) * rng.standard_normal(n)
+        cross = (x1 <= b) | (rng.random(n) < np.exp(-2 * np.maximum(x - b, 0) * np.maximum(x1 - b, 0) / (sig ** 2 * dt)))   # Brownian-bridge crossing
+        alive &= ~cross
+        x = x1
+    return 1 - alive.mean()
+for ltv in (0.4, 0.6, 0.75):
+    print(f'loan-to-value {ltv}: health factor, price fall that triggers liquidation, 30-day liquidation probability (formula, simulation):', round(LT / ltv, 3), round(1 - ltv / LT, 3), round(float(p_liq(ltv)), 4), round(float(p_liq_mc(ltv)), 4))   # loan-to-value 0.75: health factor, price fall that triggers liquidation, 30-day liquidation probability (formula, simulation): 1.107 0.096 0.6693 0.6709
+# (c) does a partial liquidation restore health? repay delta*D, seize delta*D*(1+beta) of collateral value
+beta, delta = 0.05, 0.5
+for H in (0.95, 0.85):
+    V = H / LT                                               # collateral value with debt normalized to 1
+    Hn = LT * (V - delta * (1 + beta)) / (1 - delta)
+    print(f'health factor {H} before a 50% liquidation, health factor after, threshold LT(1+beta):', round(Hn, 4), round(LT * (1 + beta), 4))   # health factor 0.85 before a 50% liquidation, health factor after, threshold LT(1+beta): 0.8285 0.8715
+# (d) liquidation cascade: positions sell seized collateral into a constant-product pool
+p0, Ctot, m, s, Hmin, J = 3000.0, 1.0e6, 1.5, 0.25, 1.05, 400
+u = norm.cdf((np.log(Hmin) - np.log(m)) / s) + (1 - norm.cdf((np.log(Hmin) - np.log(m)) / s)) * (np.arange(J) + 0.5) / J
+Hgrid = np.exp(np.log(m) + s * norm.ppf(u))                 # quantiles of a lognormal truncated at Hmin
+def cascade(shock, H, depth=5.0e6, beta=0.05, cpos=None):
+    c = Ctot / len(H) if cpos is None else cpos
+    D = LT * p0 * c / H                                     # debt of each position
+    p1 = p0 * (1 - shock); x1 = depth * np.sqrt(p0 / p1)    # pool re-arbitraged to the shocked price: x = sqrt(k/p)
+    p = p1
+    for _ in range(5000):
+        liq = p <= p0 / H                                   # health factor H p/p0 below one
+        Q = np.minimum(c, D * (1 + beta) / p)[liq].sum()     # collateral units seized and sold
+        pn = p1 * (x1 / (x1 + Q)) ** 2                      # @eq:cascade constant-product price after sales
+        if abs(pn - p) < 1e-10: break
+        p = pn
+    liq = p <= p0 / H
+    bad = np.maximum(D - c * p / (1 + beta), 0)[liq].sum()   # debt not covered by seized collateral
+    return float(p), float(liq.mean()), float(bad)
+for shock in (0.1, 0.2, 0.3):
+    p, share, bad = cascade(shock, Hgrid)
+    print(f'shock {shock}: final price fall, amplification, share of positions liquidated, bad debt (USD million):', round(1 - p / p0, 4), round((1 - p / p0) / shock, 3), round(float(share), 3), round(float(bad) / 1e6, 1))   # shock 0.3: final price fall, amplification, share of positions liquidated, bad debt (USD million): 0.4448 1.483 0.748 164.5
+ulo = norm.cdf((np.log(Hmin) - np.log(m)) / s)
+Hsample = np.exp(np.log(m) + s * norm.ppf(rng.uniform(ulo, 1, 20000)))   # 20,000 random positions from the same truncated lognormal
+p, share, bad = cascade(0.2, Hsample, cpos=Ctot / len(Hsample))
+print('shock 0.2 with 20,000 randomly drawn positions: final price fall and share liquidated:', round(1 - p / p0, 4), round(float(share), 3))   # shock 0.2 with 20,000 randomly drawn positions: final price fall and share liquidated: 0.2869 0.345
+for depth in (3.0e6, 10.0e6):
+    p, share, bad = cascade(0.2, Hgrid, depth=depth)
+    print(f'shock 0.2, pool depth {depth / 1e6:.1f} million ETH: final price fall and amplification:', round(1 - p / p0, 4), round((1 - p / p0) / 0.2, 3))   # shock 0.2, pool depth 10.0 million ETH: final price fall and amplification: 0.229 1.145
+```
+
+As borrowing demand rises, utilization climbs from 67 to 84.5 percent with borrow rates of 3.0 and 3.8 percent, but a further increase moves utilization only to 90.3 percent because the borrow rate jumps to 6.1 percent once the kink is passed, which keeps funds available for withdrawals. A position opened at a loan-to-value of 0.6 is liquidated after a 27.7 percent price fall, which happens within 30 days with probability 15.4 percent (15.4 percent in simulation), against 0.1 percent at a loan-to-value of 0.4 and 66.9 percent at 0.75. A 50 percent liquidation lifts a health factor of 0.95 to 1.03 but lowers one of 0.85 to 0.83, below the threshold of 0.87. Shocks of 10, 20 and 30 percent become falls of 11.8, 28.6 and 44.5 percent, liquidating 6, 34 and 75 percent of positions and leaving bad debt of \$0, \$19.8 million and \$164.5 million; 20,000 randomly drawn positions give a 28.7 percent fall, and reducing the pool's depth to 3 million ETH turns the 20 percent shock into a 48.5 percent fall, while a depth of 10 million ETH limits it to 22.9 percent.
+
+## Evidence {layer=B}
+
+Liquidations are large and frequent. Qin, Zhou, Gamito, Jovanovic and Gervais (2021) study Aave, Compound, MakerDAO and dYdX, which together held over 85 percent of Ethereum's lending market, and find 28,138 liquidations with cumulative proceeds of \$807 million over two years; they conclude that the designs reward liquidators well but sell more discounted collateral than needed, at borrowers' expense, consistent with the partial-liquidation arithmetic of @prop:passage. Lehar and Parlour (2022) examine about \$2.5 billion of liquidations on Compound and Aave and show that liquidators sell collateral immediately on decentralized exchanges, with temporary and permanent price impacts that spread across exchanges and to oracle prices, the feedback behind @prop:cascade.
+
+Two episodes show the failure modes. On March 12, 2020, when the price of ETH fell by about 43 percent in a day and Ethereum was congested, 1,462 of MakerDAO's 3,994 collateral auctions were won with bids of zero, transferring about \$8.3 million of collateral for nothing and leaving a shortfall of about 5.4 million DAI that MakerDAO covered by issuing new MKR tokens. On November 26, 2020, the price of DAI briefly reached \$1.30 on Coinbase Pro, the source of Compound's oracle, and about \$89 million of positions were liquidated although DAI traded near \$1 elsewhere. Chiu, Ozdenoren, Yuan and Zhang (2023) show that rigid collateral terms can generate a price-liquidity feedback with multiple self-fulfilling equilibria, and that letting contract terms respond to prices restores uniqueness.
+
+:::validation
+**Data needed:** on-chain positions, oracle prices, liquidation events, decentralized-exchange trades and pool reserves, protocol parameters, and gas prices. **Tests:** compare realized liquidation frequencies with first-passage probabilities; measure the price impact of liquidation sales and its propagation to oracles; estimate cascade amplification around large price moves; relate bad debt to congestion, oracle errors and market depth.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Continuous oracle and instant liquidation | First-passage liquidation | Gaps, congestion and bad debt | Qin et al. (2021) |
+| Immediate sale of seized collateral | Fire-sale feedback | Liquidators who hold or hedge collateral | Lehar and Parlour (2022) |
+| One constant-product pool | Closed-form price impact | Routing across venues and centralized exchanges | [[X.2.1]] |
+| Fixed protocol parameters | Mechanical rates and thresholds | Governance responses and dynamic haircuts | Chiu et al. (2023) |
+| Single collateral asset | Simple cascade | Cross-collateral contagion and stablecoin depegs | [[X.1.5]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Auctions, dynamic parameters and leverage loops"}
+**Liquidation design.** Dutch auctions, which MakerDAO adopted after March 2020, and dynamic bonuses reduce the excess discount and the dependence on fast bidding.
+
+**Dynamic parameters.** Loan-to-value limits and thresholds that respond to volatility trade some of the automation for stability, as in the analysis of rigid versus flexible haircuts.
+
+**Leverage loops.** Borrowers who redeposit borrowed assets as collateral build leverage that is invisible in aggregate collateral ratios and amplifies cascades.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Health factor"}
+A position posts 10 ETH at \$2,000 and borrows 12,000 stablecoins with a liquidation threshold of 0.8. What is its health factor, and what price triggers liquidation?
+
+:::solution
+By @eq:health, $H = 0.8 \cdot 20{,}000/12{,}000 = 1.33$; liquidation occurs when $0.8 \cdot 10\,p = 12{,}000$, that is, at $p = 1{,}500$.
+:::
+::::
+
+::::exercise{level=2 title="When liquidation hurts"}
+With a threshold of 0.8 and a bonus of 10 percent, below what health factor does a partial liquidation lower the position's health?
+
+:::solution
+By @prop:passage, when $H < \mathrm{LT}(1 + \beta) = 0.88$.
+:::
+::::
+
+::::exercise{level=3 title="Depth and amplification"}
+Explain why amplification in @eq:cascade can jump discontinuously as the pool's depth falls.
+
+:::solution
+Because $T(p)$ is increasing and can cross the 45-degree line several times, a small fall in depth can remove the largest fixed point near $p_1$, so the iteration continues to a much lower fixed point: the cascade tips from a small to a large price fall.
+:::
+::::
+
+## Lineage {layer=A}
+
+Shleifer and Vishny (1992) analyzed fire sales and Brunnermeier and Pedersen (2009) liquidity spirals; Geanakoplos (2010) modeled the leverage cycle; Gudgeon, Werner, Perez and Knottenbelt (2020) and Perez, Werner, Xu and Livshits (2021) analyzed interest-rate models and liquidations in DeFi lending; Qin and coauthors (2021) and Lehar and Parlour (2022) measured liquidations and their price impact; Chiu, Ozdenoren, Yuan and Zhang (2023) modeled the fragility of DeFi lending.

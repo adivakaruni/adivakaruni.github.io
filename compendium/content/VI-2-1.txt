@@ -1,0 +1,171 @@
+:::summary
+In Kyle's (1985) model, a single trader with private information about an asset's value trades against noise traders through a competitive market maker who sets prices to break even given the total order flow. The insider trades strategically, buying more when the asset is more underpriced but holding back so as not to reveal too much, and the market maker protects himself by moving the price in proportion to order flow, with a slope, Kyle's lambda, that measures illiquidity. In a single auction the insider reveals exactly half his information and earns half the product of the fundamental's and the noise's standard deviations; with many auctions he trades gradually, information is incorporated at a constant rate, and his profit doubles. In our computations with unit variances, lambda is 0.5 with one auction and approaches one as trading becomes continuous, while the insider's profit rises from 0.5 to 0.97 with 100 auctions.
+:::
+
+## Motivation {layer=A}
+
+The competitive models of [[VI.1.3]] assume that informed traders take prices as given, which is implausible for an investor whose information is large relative to the market; such a trader knows his orders move prices and trades to exploit that. Kyle's model makes the informed trader strategic and the price-setter a rational market maker, which yields a theory of how fast private information is incorporated into prices and of market depth, the inverse of price impact. Kyle's lambda is the theoretical foundation for empirical measures of price impact ([[VI.2.7]]) and for models of optimal execution ([[VI.2.5]]).
+
+## Mechanism {layer=A}
+
+The market maker sees only the net order flow, which mixes the insider's informed demand with noise traders' random orders, so he cannot tell whether a large buy order comes from good news or from noise and raises the price by a fraction of it. The insider, anticipating this, trades less than he would if prices did not respond, because each extra unit he buys raises the price on all his units. In equilibrium, the more noise trading there is, the more the insider can trade without being detected, so he trades more aggressively in proportion, which keeps the share of his information revealed by the price unchanged while making the market deeper. With many trading rounds, he spreads his trades over time so that the price learns his information steadily, and he extracts more profit from noise traders.
+
+## Environment {layer=B}
+
+:::assumptions
+- **KY1 (Asset).** The asset's liquidation value is $v \sim N(p_0, \Sigma_0)$ with $p_0 = 0$ and $\Sigma_0 = 1$.
+- **KY2 (Traders).** A risk-neutral insider who knows $v$ submits orders $x$; noise traders submit orders $u \sim N(0, \sigma_u^2)$ per unit of time, with $\sigma_u = 1$, independent of $v$.
+- **KY3 (Market maker).** A competitive, risk-neutral market maker observes total order flow $y = x + u$ and sets the price equal to the expected value of $v$ given the order flow, $p = \E[v \mid y]$; trading occurs in $N$ equally spaced auctions over $[0, 1]$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:kyle title="Kyle equilibrium"}
+An equilibrium is a trading strategy for the insider and a pricing rule for the market maker such that the insider's strategy maximizes his expected profit given the pricing rule, and the pricing rule satisfies market efficiency, $p = \E[v \mid \text{order flows}]$, given the strategy. In a linear equilibrium of a single auction,
+$$ x = \beta(v - p_0), \qquad p = p_0 + \lambda(x + u), $$ {#eq:lin}
+where $\lambda$ is the price impact of order flow and $1/\lambda$ is market depth.
+:::
+
+## Derivations and results {layer=B}
+
+### One auction
+
+:::proposition{#prop:one title="the single-auction equilibrium"}
+With one auction, the unique linear equilibrium has
+$$ \beta = \frac{\sigma_u}{\sqrt{\Sigma_0}}, \qquad \lambda = \frac{\sqrt{\Sigma_0}}{2\sigma_u}, $$ {#eq:kyle1}
+the price reveals half of the insider's information, $\mathrm{Var}(v \mid y) = \Sigma_0/2$, and the insider's expected profit is $\sqrt{\Sigma_0}\,\sigma_u/2$, paid by noise traders.
+:::
+
+:::derivation{title="best response and market efficiency"}
+$$ \max_x\ \E\big[(v - p_0 - \lambda(x + u))x \mid v\big] \;\Rightarrow\; x = \frac{v - p_0}{2\lambda} $$
+> Given a linear pricing rule, the insider's expected profit is quadratic in his order, and the first-order condition gives $\beta = 1/(2\lambda)$.
+$$ \lambda = \frac{\mathrm{Cov}(v, y)}{\mathrm{Var}(y)} = \frac{\beta\Sigma_0}{\beta^2\Sigma_0 + \sigma_u^2} $$
+> Market efficiency with normal variables makes the price a linear projection of $v$ on order flow; substituting $\beta = 1/(2\lambda)$ gives $\beta^2\Sigma_0 = \sigma_u^2$, hence @eq:kyle1. The posterior variance is $\Sigma_0(1 - \beta\lambda) = \Sigma_0/2$, and expected profit is $\E[(v - p_0)x]/2 = \beta\Sigma_0/2 = \sqrt{\Sigma_0}\sigma_u/2$.
+:::
+
+### Many auctions
+
+:::proposition{#prop:many title="gradual trading and the continuous-time limit"}
+With $N$ auctions, the linear equilibrium solves the backward recursion
+$$ \lambda_n = \frac{\beta_n\Sigma_n}{\sigma_u^2}, \quad \Sigma_n = (1 - \beta_n\lambda_n\Delta t)\Sigma_{n-1}, \quad \beta_n\Delta t = \frac{1 - 2\alpha_n\lambda_n}{2\lambda_n(1 - \alpha_n\lambda_n)}, \quad \alpha_{n-1} = \frac{1}{4\lambda_n(1 - \alpha_n\lambda_n)}, $$ {#eq:rec}
+with $\alpha_N = 0$, where $\alpha_n(v - p_n)^2$ is the insider's continuation value. As $N \to \infty$, $\lambda$ becomes constant at $\sqrt{\Sigma_0}/\sigma_u$, the residual variance falls linearly, $\Sigma_t = (1 - t)\Sigma_0$, all information is in the price at $t = 1$, and the insider's expected profit rises to $\sqrt{\Sigma_0}\,\sigma_u$.
+:::
+
+:::derivation{title="dynamic programming against a learning market maker"}
+$$ \alpha_{n-1}(v - p_{n-1})^2 + \delta_{n-1} = \max_{\Delta x}\ \E\big[(v - p_n)\Delta x + \alpha_n(v - p_n)^2 + \delta_n\big] $$
+> The insider's value is quadratic in his informational advantage; with $p_n = p_{n-1} + \lambda_n(\Delta x + \Delta u)$, the first-order condition gives $\beta_n\Delta t$ in @eq:rec and the envelope gives $\alpha_{n-1}$, as in Kyle (1985), while the market maker's projection gives $\lambda_n$ and the variance update.
+$$ \Delta t \to 0: \quad \lambda = \frac{\sqrt{\Sigma_0}}{\sigma_u}, \qquad \beta_t = \frac{\sigma_u}{\sqrt{\Sigma_0}(1 - t)}, \qquad \frac{d\Sigma_t}{dt} = -\beta_t\lambda\Sigma_t = -\frac{\Sigma_t}{1 - t} $$
+> In the continuous limit, the insider trades at a rate that rises as the deadline approaches, exactly offsetting the decline in his advantage, so the market maker learns at a constant rate and $\Sigma_t = (1 - t)\Sigma_0$; total profit equals noise traders' losses, $\lambda\sigma_u^2 = \sqrt{\Sigma_0}\sigma_u$, twice the single-auction profit.
+:::
+
+:::keyresult
+A strategic insider trades so as to exploit but not reveal his information too quickly, and a competitive market maker sets prices with an impact coefficient, Kyle's lambda, proportional to the ratio of fundamental uncertainty to noise trading. More noise trading makes markets deeper without making prices less informative, and with continuous trading information enters prices at a constant rate and is fully incorporated by the end.
+:::
+
+:::confusion
+Kyle's lambda measures adverse selection, not inventory risk or transaction costs: the market maker is risk-neutral and earns zero profit, and the price moves because order flow is informative. Noise traders are essential but not irrational in the model; they stand for trades driven by liquidity needs, and their losses, equal to the insider's profits, are the cost of immediacy that they pay. Finally, more noise trading does not make prices less informative here, because the insider scales up his trading in proportion; this differs from competitive models with a fixed number of informed traders and parallels the free-entry result of [[VI.1.2]].
+:::
+
+## Computation {layer=B}
+
+:::widget{type="kyle"}
+The panel plots the residual variance of the asset value, the information not yet in the price, over the trading day for a chosen number of auctions, against the continuous-time line. The readout reports the insider's expected profit, the residual variance at the end and the range of price impact across auctions.
+:::
+
+The code computes the single-auction equilibrium and verifies it by simulation, then solves the multi-auction recursion @eq:rec backward from a terminal variance chosen so that the initial variance is one, for 1, 4, 20 and 100 auctions, and compares with the continuous-time limit.
+
+```python
+import numpy as np
+from scipy.optimize import brentq
+S0, su, p0 = 1.0, 1.0, 0.0                                                    # prior variance of v, variance of noise trading per unit time, prior mean
+lam1 = np.sqrt(S0) / (2 * su); beta1 = su / np.sqrt(S0)                       # @eq:kyle1: single auction
+print('single auction: lambda, beta, posterior variance share, insider expected profit and sqrt(S0) su / 2:', round(lam1, 4), round(beta1, 4), round(1 - beta1 * lam1, 4), round(float(beta1 * S0 * (1 - beta1 * lam1)), 4), round(np.sqrt(S0) * su / 2, 4))   # single auction: lambda, beta, posterior variance share, insider expected profit and sqrt(S0) su / 2: 0.5 1.0 0.5 0.5 0.5
+rng = np.random.default_rng(1); D = 1000000
+v = p0 + np.sqrt(S0) * rng.standard_normal(D); u = su * rng.standard_normal(D)
+best = lambda lam: (v - p0) / (2 * lam)                                       # insider's best response to a given lambda
+x = best(lam1); P = p0 + lam1 * (x + u)
+print('simulation: insider best response slope equals beta, market maker expected profit, insider expected profit:', round(1 / (2 * lam1), 4), f'{float(np.mean((P - v) * (x + u))):.4f}', round(float(np.mean((v - P) * x)), 4))   # simulation: insider best response slope equals beta, market maker expected profit, insider expected profit: 1.0 0.0011 0.4982
+def backward(N, SN):                                                          # Kyle (1985) recursion for N auctions on [0, 1], from terminal variance SN
+    dt = 1 / N; al, de, Sn = 0.0, 0.0, SN; out = []
+    for n in range(N, 0, -1):
+        f = lambda l: 2 * dt * su ** 2 * l ** 2 * (1 - al * l) - Sn * (1 - 2 * al * l)
+        hi = 1 / (2 * al) if al > 0 else 1e6
+        lam = brentq(f, 1e-12, hi * (1 - 1e-12))                              # root satisfying the second-order condition
+        bdt = (1 - 2 * al * lam) / (2 * lam * (1 - al * lam))
+        Sprev = Sn / (1 - bdt * lam); out.append((n, lam, Sn))
+        de = de + al * lam ** 2 * su ** 2 * dt; al = 1 / (4 * lam * (1 - al * lam)); Sn = Sprev
+    return Sn, al, de, out[::-1]
+def kyle(N):                                                                  # choose the terminal variance so that Sigma_0 = S0
+    SN = brentq(lambda s: np.log(backward(N, s)[0]) - np.log(S0), 1e-12, S0)
+    S0c, al0, de0, path = backward(N, SN)
+    return al0 * S0 + de0, SN, path                                           # expected profit E[alpha_0 (v - p0)^2 + delta_0]
+for N in (1, 4, 20, 100):
+    prof, SN, path = kyle(N)
+    lams = [l for _, l, _ in path]
+    print(f'N = {N}: insider expected profit, residual variance at the end, lambda in the first and last auction:', round(float(prof), 4), round(float(SN), 4), round(float(lams[0]), 4), round(float(lams[-1]), 4))   # N = 100: insider expected profit, residual variance at the end, lambda in the first and last auction: 0.9714 0.0138 0.9745 0.8322
+prof, SN, path = kyle(100)
+mid = [S for n, _, S in path if n == 50][0]
+print('continuous-time limit: profit sqrt(S0) su and lambda sqrt(S0)/su; N = 100 residual variance at t = 0.5:', round(np.sqrt(S0) * su, 4), round(np.sqrt(S0) / su, 4), round(float(mid), 4))   # continuous-time limit: profit sqrt(S0) su and lambda sqrt(S0)/su; N = 100 residual variance at t = 0.5: 1.0 1.0 0.519
+```
+
+With one auction, lambda is 0.5, beta is one, half the information is revealed and the insider earns 0.5; in a million simulated draws, the market maker's average profit is 0.001 and the insider's 0.498. With 4, 20 and 100 auctions, the insider's profit rises to 0.73, 0.90 and 0.97, the variance left at the end falls to 0.22, 0.06 and 0.014, and lambda rises toward its continuous-time value of one; with 100 auctions, the residual variance at midday is 0.52, close to the linear path's 0.5.
+
+## Evidence {layer=B}
+
+Empirical estimates of price impact support the core prediction that order flow moves prices because it carries information. Glosten and Harris (1988) and Hasbrouck (1991) separated the transitory and permanent components of price changes after trades and found a substantial permanent, information-related component, and Kyle and Obizhaeva (2016) found that price impact scales with trading activity and volatility across stocks in the way their invariance hypothesis, derived from Kyle-type models, predicts ([[VI.2.7]]).
+
+Direct evidence on how informed traders trade is consistent with stealth trading. Meulbroek (1992) found that a large share of the price adjustment to news in insider trading cases occurs on days when insiders traded illegally, Barclay and Warner (1993) found that most of the cumulative price change is due to medium-sized trades, which informed traders use to hide their orders, and Collin-Dufresne and Fos (2015) found that when activist investors accumulate stakes before disclosure, measures of illiquidity fall rather than rise, because activists trade when liquidity is high, consistent with strategic informed trading and a challenge to adverse-selection measures.
+
+:::validation
+**Data needed:** intraday trades and quotes, insider trading records, Schedule 13D filings. **Tests:** estimate lambda as the slope of price changes on signed order flow; relate it to volatility and volume; examine price impact and liquidity measures on days of informed trading.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Single insider | Monopoly over information | Competition among insiders speeds revelation | Holden and Subrahmanyam (1992) |
+| Risk-neutral market maker | Zero-profit pricing | Inventory effects | [[VI.2.3]] |
+| Exogenous noise trading | Camouflage for the insider | Strategic liquidity traders | Admati and Pfleiderer (1988) |
+| Normal distributions | Linear equilibrium | Nonlinear strategies | Back (1992) |
+| Known horizon | Full revelation by the end | Uncertain public release | Back and Baruch (2004) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Competing insiders, continuous time and intraday patterns"}
+**Competing insiders.** Holden and Subrahmanyam (1992) showed that with several identically informed insiders, competition makes them trade aggressively and information is revealed almost immediately, while Foster and Viswanathan (1996) showed that with heterogeneous information insiders trade cautiously at first.
+
+**Continuous time.** Back (1992) derived the continuous-time Kyle equilibrium for general distributions, showing that the insider's strategy makes the order flow look like Brownian motion to the market maker.
+
+**Intraday patterns.** Admati and Pfleiderer (1988) showed that discretionary liquidity traders who choose when to trade concentrate their orders, and informed traders follow them, which explains intraday clustering of volume and volatility.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Doubling noise"}
+In the single-auction model, what happens to lambda, beta, price informativeness and the insider's profit when $\sigma_u$ doubles?
+
+:::solution
+Lambda halves and beta doubles, so the insider trades twice as much while the price moves half as much per unit; the share of information revealed, $\beta\lambda = 1/2$, is unchanged, and the insider's profit $\sqrt{\Sigma_0}\sigma_u/2$ doubles.
+:::
+::::
+
+::::exercise{level=2 title="Noise traders' losses"}
+Show that noise traders' expected losses equal the insider's expected profit in the single auction.
+
+:::solution
+The market maker earns zero, so trading gains sum to zero between insider and noise traders; noise traders' expected loss is $\E[(p - v)u] = \lambda\E[u^2] = \lambda\sigma_u^2 = \sqrt{\Sigma_0}\sigma_u/2$, the insider's profit.
+:::
+::::
+
+::::exercise{level=3 title="Why trade gradually"}
+Explain why, with many auctions, the insider does not trade all his information away in the first auction.
+
+:::solution
+Trading aggressively early moves the price toward $v$ quickly, which destroys the advantage he could exploit in later auctions; by trading a little each time, he faces a price that adjusts only to the extent the market maker can infer his information from noisy flow, so the marginal cost of trading today, the reduced future advantage, balances the marginal gain, and in the limit he trades at a rate that keeps the price's learning constant.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bagehot (1971) distinguished informed and liquidity traders; Kyle (1985) built the strategic model; Glosten and Milgrom (1985) built the sequential-trade alternative ([[VI.2.2]]); Admati and Pfleiderer (1988) explained intraday patterns; Back (1992) generalized the continuous-time model; Holden and Subrahmanyam (1992) and Foster and Viswanathan (1996) added competing insiders; Kyle and Obizhaeva (2016) derived invariance relations.

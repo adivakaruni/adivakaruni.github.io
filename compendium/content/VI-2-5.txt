@@ -1,0 +1,165 @@
+:::summary
+An investor who must buy or sell a large position faces a trade-off: trading quickly moves the price against him, while trading slowly exposes him to price risk while the order is outstanding. Almgren and Chriss (2001) solved this problem when each trade has a temporary impact proportional to its speed: a risk-neutral trader spreads trades evenly, and a risk-averse one front-loads them, with holdings decaying like a hyperbolic sine, which traces an efficient frontier between expected cost and risk. Obizhaeva and Wang (2013) showed that when the order book replenishes gradually after each trade, the optimal schedule instead combines blocks at the start and end with steady trading in between. In our examples, risk aversion of one cuts the variance of execution cost by more than half at a 50 percent higher expected cost, and with resilience of five per horizon, the opening and closing blocks are each a seventh of the order.
+:::
+
+## Motivation {layer=A}
+
+Institutional investors trade orders that are large relative to market depth, and execution costs can consume a large share of the returns of active strategies, so how to trade is as important as what to trade. The question links microstructure models of price impact ([[VI.2.1]], [[VI.2.4]]) to portfolio choice: the optimal speed of trading depends on how prices respond to order flow and on how much risk the trader is willing to bear. The same trade-off appears in the dynamic portfolio models with transaction costs of [[I.4.5]].
+
+## Mechanism {layer=A}
+
+Selling a block all at once pushes the price down by a large amount, because the trade consumes the depth of the book or signals selling pressure, whereas splitting it into small pieces lets the market absorb each one, so expected costs fall with the length of the execution. But while the order is being worked, the price moves randomly, and the unexecuted shares are exposed to that risk, so a trader who dislikes risk sells faster at the beginning, when his exposure is largest. If the book refills only gradually after a trade, part of each trade's impact decays, and a trader exploits this by trading a block, waiting for resilience to restore depth, and trading at the rate at which depth recovers.
+
+## Environment {layer=B}
+
+:::assumptions
+- **EX1 (Order).** A trader must sell $X = 1$ unit over $[0, T]$ with $T = 1$; the unaffected price follows $dS = \sigma\,dW$ with $\sigma = 1$.
+- **EX2 (Almgren–Chriss impact).** Selling at rate $v_t$ depresses the execution price by $\eta v_t$ with $\eta = 0.1$ (temporary) and the market price by $\gamma = 0.05$ per unit sold (permanent); the trader minimizes $\E[C] + \lambda\,\mathrm{Var}[C]$ for execution cost $C$.
+- **EX3 (Obizhaeva–Wang impact).** Each trade of size $x$ moves the price by $x/q$ with depth $q = 1$, and this displacement decays at rate $\rho = 5$ as the book replenishes; the trader is risk-neutral.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:cost title="execution cost"}
+Execution cost is the shortfall relative to the price at the start, $C = XS_0 - \sum_kx_kp_k$, the implementation shortfall; under EX2 with holdings $x(t)$,
+$$ \E[C] = \tfrac{1}{2}\gamma X^2 + \eta\int_0^T\dot x(t)^2\,dt, \qquad \mathrm{Var}[C] = \sigma^2\int_0^Tx(t)^2\,dt. $$ {#eq:cost}
+:::
+
+## Derivations and results {layer=B}
+
+### The Almgren–Chriss frontier
+
+:::proposition{#prop:ac title="optimal liquidation with linear temporary impact"}
+Minimizing $\E[C] + \lambda\mathrm{Var}[C]$ gives holdings
+$$ x(t) = X\frac{\sinh\big(\kappa(T - t)\big)}{\sinh(\kappa T)}, \qquad \kappa = \sqrt{\frac{\lambda\sigma^2}{\eta}}, $$ {#eq:ac}
+which reduces to the straight line $X(1 - t/T)$ for $\lambda = 0$; as $\lambda$ varies, the pairs $(\E[C], \mathrm{Var}[C])$ trace an efficient frontier, and permanent impact adds the constant $\tfrac{1}{2}\gamma X^2$ regardless of the schedule.
+:::
+
+:::derivation{title="the Euler–Lagrange equation"}
+$$ \min_{x(\cdot)}\int_0^T\big(\eta\dot x^2 + \lambda\sigma^2x^2\big)dt, \qquad x(0) = X,\ x(T) = 0 $$
+> By @eq:cost, the objective is a quadratic functional of the holdings path, since permanent impact costs $\tfrac{1}{2}\gamma X^2$ for any path that sells $X$.
+$$ \eta\ddot x = \lambda\sigma^2x \;\Rightarrow\; x(t) = A\sinh\big(\kappa(T - t)\big) + B\sinh(\kappa t) $$
+> The Euler–Lagrange equation is linear with characteristic rate $\kappa$; the boundary conditions give $B = 0$ and $A = X/\sinh(\kappa T)$, which is @eq:ac, as in Almgren and Chriss (2001). The half-life of holdings is about $\ln2/\kappa$ when $\kappa T$ is large, so more risk aversion or volatility, or less impact, means faster liquidation.
+:::
+
+### Transient impact and resilience
+
+:::proposition{#prop:ow title="the Obizhaeva–Wang schedule"}
+Under EX3, the cost-minimizing strategy trades a block $X/(\rho T + 2)$ at $t = 0$, sells continuously at rate $\rho X/(\rho T + 2)$ on $(0, T)$ and trades a final block $X/(\rho T + 2)$ at $T$, with expected transient-impact cost
+$$ C^* = \frac{X^2}{q(\rho T + 2)}. $$ {#eq:ow}
+:::
+
+:::derivation{title="first-order conditions with an exponential kernel"}
+$$ C = \tfrac{1}{2}\sum_{i,j}x_iK(t_i - t_j)x_j, \qquad K(\tau) = \frac{e^{-\rho|\tau|}}{q} $$
+> With exponentially decaying impact, the cost of a sequence of trades is a quadratic form in the trade sizes with kernel $K$, each trade paying half its own impact and the full residual impact of earlier trades.
+$$ \sum_jK(t_i - t_j)x_j = \mu \quad \text{for all } i $$
+> Minimizing subject to $\sum_ix_i = X$ requires the price displacement at each trading time to be the same constant $\mu$; trading at the rate $\rho\mu q$ at which the book recovers keeps the displacement constant, and initial and final blocks of $\mu q$ set it in the first place and use up the remaining depth, which together with $\sum x = X$ gives the schedule and @eq:ow.
+:::
+
+:::keyresult
+Optimal execution balances price impact against price risk: with temporary impact, a risk-neutral trader trades at a constant rate and a risk-averse trader front-loads, with holdings decaying at a rate set by risk aversion, volatility and impact. When impact decays as the book replenishes, optimal trading combines discrete blocks at the start and end with continuous trading at the rate of resilience.
+:::
+
+:::confusion
+Permanent impact, the part of a trade's effect that reflects information or a lasting change in demand, cannot be avoided by trading slowly, since it depends only on the total quantity, so it does not affect the optimal schedule in these models; only temporary or transient impact does. Linear impact is an assumption of convenience: empirically impact is concave in order size, roughly proportional to its square root, which changes the cost of large orders and the optimal speed. Finally, minimizing expected cost alone in the Almgren–Chriss model leads to a constant rate, not to the slowest possible trading, because the deadline is binding.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="execution"}
+The panel plots the holdings remaining during the execution under the Almgren–Chriss schedule for a chosen risk aversion, the constant-rate schedule and the Obizhaeva–Wang schedule for a chosen resilience. The readout reports the expected cost and variance of the Almgren–Chriss schedule and the block size and cost of the Obizhaeva–Wang schedule.
+:::
+
+The code evaluates the Almgren–Chriss schedule and its cost moments for three levels of risk aversion, checks them by Monte Carlo with 100 discrete trades, solves the discretized Obizhaeva–Wang problem as a quadratic program with 201 trading times, and compares its cost with an equal-split schedule and with @eq:ow.
+
+```python
+import numpy as np
+X, T, sig, eta, gam = 1.0, 1.0, 1.0, 0.1, 0.05                                # shares to sell, horizon, volatility, temporary and permanent impact
+def ac(lam, t):                                                               # @eq:ac: Almgren-Chriss holdings x(t)
+    if lam == 0: return X * (1 - t / T)
+    k = np.sqrt(lam * sig ** 2 / eta); return X * np.sinh(k * (T - t)) / np.sinh(k * T)
+tg = np.linspace(0, T, 20001); dt = tg[1] - tg[0]
+def EV(lam):
+    x = ac(lam, tg); v = -np.gradient(x, tg)
+    return 0.5 * gam * X ** 2 + eta * np.trapezoid(v ** 2, tg), sig ** 2 * np.trapezoid(x ** 2, tg)
+for lam in (0.0, 1.0, 10.0):
+    E, V = EV(lam)
+    print(f'risk aversion {lam:.0f}: expected cost, variance of cost, holdings at mid-horizon:', round(float(E), 4), round(float(V), 4), round(float(ac(lam, 0.5)), 4))   # risk aversion 10: expected cost, variance of cost, holdings at mid-horizon: 0.525 0.05 0.0067
+N = 100; tn = np.linspace(0, T, N + 1); xs = ac(1.0, tn); trades = -np.diff(xs); tau = T / N   # discrete schedule and Monte Carlo cost
+rng = np.random.default_rng(2); M = 200000; S0 = 0.0
+dW = rng.standard_normal((M, N)) * sig * np.sqrt(tau)
+P = S0 + np.cumsum(dW, axis=1) - gam * np.cumsum(trades)[None, :]            # price path with permanent impact, before each trade's own impact
+Pex = np.concatenate([np.full((M, 1), S0), P[:, :-1]], axis=1) - eta * trades / tau  # execution prices with temporary impact
+cost = X * S0 - (Pex * trades).sum(1)
+print('risk aversion 1, 100 trades: Monte Carlo mean and variance of cost against the continuous formulas:', round(float(cost.mean()), 4), round(float(cost.var()), 4), [round(float(v), 4) for v in EV(1.0)])   # risk aversion 1, 100 trades: Monte Carlo mean and variance of cost against the continuous formulas: 0.1866 0.1497 [0.1873, 0.1551]
+q, rho, Nw = 1.0, 5.0, 200                                                    # Obizhaeva-Wang: depth q, resilience rho
+t = np.linspace(0, T, Nw + 1)
+K = np.exp(-rho * np.abs(t[:, None] - t[None, :])) / q                        # @eq:ow: transient impact kernel
+w = np.linalg.solve(K, np.ones(Nw + 1)); x = X * w / w.sum()                  # cost minimization: K x proportional to 1
+print('Obizhaeva-Wang, rho T = 5: first and last trade and the formula X/(rho T + 2), interior rate per unit time and rho X/(rho T + 2):', round(float(x[0]), 4), round(float(x[-1]), 4), round(X / (rho * T + 2), 4), round(float(x[Nw // 2] * Nw / T), 4), round(rho * X / (rho * T + 2), 4))   # Obizhaeva-Wang, rho T = 5: first and last trade and the formula X/(rho T + 2), interior rate per unit time and rho X/(rho T + 2): 0.1446 0.1446 0.1429 0.7143 0.7143
+cost_q = lambda v: float(0.5 * v @ K @ v)                                     # cost of a discrete schedule: own impact half, past impact in full (symmetric form)
+twap = np.full(Nw + 1, X / (Nw + 1))
+print('transient-impact cost of the optimal schedule, of an equal-split schedule, and the formula X^2/(q (rho T + 2)):', round(cost_q(x), 4), round(cost_q(twap), 4), round(X ** 2 / (q * (rho * T + 2)), 4))   # transient-impact cost of the optimal schedule, of an equal-split schedule, and the formula X^2/(q (rho T + 2)): 0.1429 0.1597 0.1429
+```
+
+A risk-neutral trader sells at a constant rate, with expected cost 0.125 and variance 0.333; risk aversion of one front-loads the sales, leaving 0.20 of the position at mid-horizon, and lowers the variance to 0.155 at an expected cost of 0.187, while risk aversion of 10 sells almost everything early, at a cost of 0.525 and a variance of 0.05. A Monte Carlo of the discrete schedule gives a mean of 0.187 and a variance of 0.150, the gap from the continuous variance reflecting discretization. With resilience of five, the quadratic program puts 0.145 of the order in each of the first and last trades, against 1/7 = 0.143 in the continuous solution, trades at rate 0.714 in between, and costs 0.143, as @eq:ow predicts, against 0.160 for equal splits.
+
+## Evidence {layer=B}
+
+Studies of institutional executions measure price impact directly. Almgren, Thum, Hauptmann and Li (2005) estimated from a large set of executions that temporary impact rises less than proportionally with the trading rate, and Frazzini, Israel and Moskowitz (2018) analyzed over a trillion dollars of live trades by a large asset manager and found that price impact is concave in trade size, roughly following a square-root law, and that actual trading costs are much smaller than those implied by earlier academic estimates, which changes the capacity of anomaly-based strategies ([[V.3.5]]).
+
+The resilience of the book and the decay of impact are also measurable. Studies of metaorders, sequences of trades executing one decision, find that impact builds up during execution and partially decays afterwards, with a permanent component of roughly half to two-thirds of the peak, consistent with transient-impact models, and Kyle and Obizhaeva (2016) found that impact scales across stocks with trading volume and volatility as microstructure invariance predicts ([[VI.2.1]]).
+
+:::validation
+**Data needed:** institutional execution records with parent orders, child trades and benchmark prices, intraday order books. **Tests:** estimate implementation shortfall as a function of order size relative to volume; estimate the decay of impact after execution; compare realized schedules with optimal ones.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Linear temporary impact | Quadratic problem, closed form | Concave impact | Almgren, Thum, Hauptmann and Li (2005) |
+| Arithmetic Brownian price | Constant risk per share | Volatility clustering | Stochastic-volatility extensions |
+| Exogenous impact | No strategic response | Predatory trading | Brunnermeier and Pedersen (2005) |
+| Mean–variance objective | Frontier of schedules | Utility-based objectives | Schied and Schöneborn (2009) |
+| Exponential resilience | Closed-form blocks | General decay kernels | Gatheral (2010) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Predatory trading, no-dynamic-arbitrage and alpha"}
+**Predatory trading.** Brunnermeier and Pedersen (2005) showed that traders who know a large seller must liquidate can trade ahead of him and profit, which raises his costs and can amplify crises ([[VI.4.4]]).
+
+**Consistency of impact models.** Gatheral (2010) showed that some combinations of impact functions and decay kernels admit price manipulation, which restricts the models that can be used.
+
+**Trading with a signal.** Gârleanu and Pedersen (2013) solved the problem of an investor with predictable returns and quadratic costs, whose optimal policy trades partially toward a target that is a weighted average of current and future optimal portfolios ([[I.4.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Constant-rate cost"}
+Show that selling at a constant rate over $[0, T]$ has expected temporary cost $\eta X^2/T$ and variance $\sigma^2X^2T/3$.
+
+:::solution
+With $x(t) = X(1 - t/T)$, $\dot x = -X/T$, so $\eta\int_0^T\dot x^2 = \eta X^2/T$, and $\sigma^2\int_0^Tx^2 = \sigma^2X^2T/3$, which gives 0.1 and 0.333 here, plus the permanent cost 0.025.
+:::
+::::
+
+::::exercise{level=2 title="Half-life"}
+With $\lambda = 10$, $\sigma = 1$ and $\eta = 0.1$, what is the approximate half-life of holdings?
+
+:::solution
+$\kappa = \sqrt{10/0.1} = 10$, so the half-life is about $\ln2/10 = 0.07$ of the horizon, which is why little of the position remains at mid-horizon.
+:::
+::::
+
+::::exercise{level=3 title="No resilience"}
+What does @eq:ow imply as $\rho \to 0$ and as $\rho \to \infty$, and why?
+
+:::solution
+As $\rho \to 0$ the cost tends to $X^2/(2q)$ and the blocks to $X/2$ each, but with no resilience all trades have the same total impact, so any schedule is optimal; as $\rho \to \infty$ the cost tends to zero and almost all trading is continuous, since impact disappears instantly and spreading trades eliminates it.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bertsimas and Lo (1998) posed optimal execution as dynamic programming; Almgren and Chriss (2001) derived the mean–variance frontier; Obizhaeva and Wang (2013) introduced transient impact with resilience; Gatheral (2010) studied no-dynamic-arbitrage conditions; Almgren, Thum, Hauptmann and Li (2005) and Frazzini, Israel and Moskowitz (2018) estimated impact from institutional trades.

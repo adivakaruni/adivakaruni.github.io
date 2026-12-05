@@ -1,0 +1,167 @@
+:::summary
+Demand-system asset pricing models prices the way industrial organization models product markets: each investor has a demand curve for each asset that depends on its price and characteristics, and prices clear the market given the supply. Koijen and Yogo (2019) specify a logit demand system in which an investor's portfolio weight on a stock depends on its market equity, its characteristics and an unobserved latent demand, and they estimate it with an instrument built from investment mandates, which shift the set of stocks that institutions may hold independently of latent demand. The approach treats the elasticity of demand as a parameter to be estimated rather than as infinite, as in frictionless models, and finds it to be low: the median stock's aggregate demand elasticity is about 0.4, so a one percent demand shock moves prices by more than two percent. In our simulated market, least squares overstates the coefficient on market equity, 0.96 instead of 0.6, because latent demand raises prices, while the mandate-based instrument recovers 0.63.
+:::
+
+## Motivation {layer=A}
+
+Standard asset pricing models determine prices from a stochastic discount factor and say little about who holds what. In those models, investors' demand curves are nearly flat, since any deviation of price from fundamental value would be arbitraged away, so changes in holdings do not move prices. A large body of evidence shows otherwise: index additions, fund flows and mandate changes move prices substantially and persistently (Shleifer 1986; Harris and Gurel 1986). Koijen and Yogo (2019) proposed modelling asset demand directly, borrowing the characteristics-based demand systems of empirical industrial organization (Berry 1994; Berry, Levinsohn and Pakes 1995), and estimating it with holdings data from 13F filings. The approach makes it possible to ask which investors drive prices, how elastic demand is and how prices would respond to changes in the investor base ([[IV.5.3]]).
+
+## Mechanism {layer=A}
+
+Each investor allocates its assets across stocks according to a demand function that rises with characteristics the investor likes, such as profitability, and falls with price, holding characteristics fixed, as long as the coefficient on market equity is below one. The elasticity of each investor's demand is therefore finite, and the market clears at the price at which the sum of investors' dollar demands equals the value of shares outstanding. A shift in an investor's demand, for instance because it receives inflows or changes mandates, must be absorbed by others, which requires a price change that is larger the less elastic their demand.
+
+Estimating the demand curves requires exogenous variation in prices. Prices are high precisely when latent demand, the part of demand not explained by characteristics, is high, so regressing holdings on prices confounds the demand curve with the demand shifter and biases the estimated price sensitivity toward zero, making demand look less elastic than it is. Koijen and Yogo use the fact that institutions' investment universes are restricted by mandates, such as index membership or size limits. A stock that falls inside many large investors' universes would have a high market equity even if all investors held equal weights within their universes, and that counterfactual market equity shifts the stock's price for reasons unrelated to any one investor's latent demand.
+
+## Environment {layer=B}
+
+:::assumptions
+- **D1 (Investors and universes).** Investors $i = 1, \dots, I$ with assets $A_i$ choose portfolio weights over stocks in their investment universe $\mathcal B_i$ and an outside asset.
+- **D2 (Logit demand).** For $n \in \mathcal B_i$, $w_i(n)/w_i(0) = \delta_i(n) = \exp\big(\beta_{0,i}\,me(n) + \beta_1x(n) + c_i + \epsilon_i(n)\big)$, where $me$ is log market equity, $x$ a characteristic and $\epsilon_i(n)$ latent demand.
+- **D3 (Market clearing).** Market equity equals the sum of investors' dollar demands, $ME(n) = \sum_iA_iw_i(n)$.
+- **D4 (Identification).** Investment universes and assets under management are exogenous to latent demand.
+- **D5 (Simulation).** 2,000 stocks, 40 investors with log-normal assets, universes that include each stock with probability one half, $\beta_0 = 0.6$, $\beta_1 = 0.5$, and latent demand with a common component of standard deviation 0.6 and an investor-specific one of 0.4.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:el title="demand elasticity and price impact"}
+Investor $i$'s elasticity of demand for stock $n$, the percentage fall in the number of shares demanded for a one percent rise in price, is $\zeta_i(n) = 1 - \beta_{0,i}\big(1 - w_i(n)\big)$. The aggregate elasticity is the holdings-weighted average $\zeta(n) = \sum_iA_iw_i(n)\zeta_i(n)/ME(n)$, and the price impact of a uniform one percent demand shock is $1/\zeta(n)$ percent.
+:::
+
+## Derivations and results {layer=B}
+
+### The elasticity of demand
+
+:::proposition{#prop:el title="elasticity of logit demand"}
+Under D2, holding characteristics and other prices fixed, $\partial\ln w_i(n)/\partial me(n) = \beta_{0,i}(1 - w_i(n))$, and the number of shares demanded, $q_i(n) = A_iw_i(n)/P(n)$, has elasticity $\zeta_i(n) = 1 - \beta_{0,i}(1 - w_i(n))$ with respect to price. Demand slopes down if and only if $\beta_{0,i} < 1/(1 - w_i(n))$; in frictionless mean-variance models, demand is close to perfectly elastic.
+:::
+
+:::derivation{title="Logit weights and elasticities"}
+$$ w_i(n) = \frac{\delta_i(n)}{1 + \sum_{m\in\mathcal B_i}\delta_i(m)} $$
+> Portfolio weights from D2, with the outside asset's weight $w_i(0) = 1/(1 + \sum_m\delta_i(m))$.
+$$ \frac{\partial\ln w_i(n)}{\partial me(n)} = \beta_{0,i} - \beta_{0,i}w_i(n) = \beta_{0,i}\big(1 - w_i(n)\big) $$
+> Differentiate the logit: the own term contributes $\beta_{0,i}$ and the denominator $-\beta_{0,i}w_i(n)$.
+$$ \ln q_i(n) = \ln A_i + \ln w_i(n) - \ln P(n), \qquad me(n) = \ln P(n) + \ln S(n) $$
+> Shares demanded are dollars divided by price; with shares outstanding $S$ fixed, $d\,me = d\ln P$.
+$$ \zeta_i(n) = -\frac{\partial\ln q_i(n)}{\partial\ln P(n)} = 1 - \beta_{0,i}\big(1 - w_i(n)\big) $$
+> Combine the two lines.
+:::
+
+### Identification with investment mandates
+
+:::proposition{#prop:iv title="why least squares fails and the mandate instrument"}
+Market clearing makes $me(n)$ increasing in every investor's latent demand $\epsilon_j(n)$, so least squares estimates of $\beta_0$ from D2 are biased upward when latent demand has a common component, and estimates of $\beta_1$ are biased if characteristics correlate with $me$. The instrument
+$$ \widehat{me}_i(n) = \ln\sum_{j\ne i}A_j\frac{\mathbb 1\{n\in\mathcal B_j\}}{1 + |\mathcal B_j|}, $$ {#eq:iv}
+the log market equity that stock $n$ would have if other investors held equal weights within their universes, is correlated with $me(n)$ and, under D4, uncorrelated with $\epsilon_i(n)$, so two-stage least squares is consistent.
+:::
+
+:::proof
+By D3, $me(n) = \ln\sum_jA_jw_j(n)$, and each $w_j(n)$ rises with $\epsilon_j(n)$; with a common component in latent demand, $\cov(me(n), \epsilon_i(n)) > 0$, which biases the least-squares coefficient on $me$ upward. The instrument depends only on assets under management and investment universes of other investors, which are exogenous by D4, and it predicts market equity because a stock in more and larger universes receives more demand.
+:::
+
+:::keyresult
+In a characteristics-based demand system, investor $i$'s demand elasticity for stock $n$ is $1 - \beta_{0,i}(1 - w_i(n))$, and prices clear the market given these finite elasticities. Least squares confounds demand curves with latent demand; an instrument built from investment mandates identifies them. Estimated demand is inelastic, about 0.4 for the median stock, so demand shocks move prices substantially and latent demand explains much of the variation in valuations.
+:::
+
+:::confusion
+An upward bias in $\beta_0$ means a downward bias in the elasticity, since $\zeta = 1 - \beta_0(1 - w)$. Least squares therefore makes demand look less elastic than it is; correcting for endogeneity raises the estimated elasticity, yet Koijen and Yogo still find it low, which strengthens the conclusion that demand is inelastic.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="demand-elast"}
+The panel plots the price impact of a uniform one percent demand shock, $1/\zeta$, against the coefficient on log market equity, for an investor holding a small and a large portfolio weight. As the coefficient approaches one, demand becomes perfectly inelastic in shares and price impact explodes; frictionless models correspond to large negative coefficients and near-zero price impact.
+:::
+
+The code simulates the market in D5, solves for market-clearing market equity by fixed-point iteration, and estimates D2 by least squares and by two-stage least squares with the instrument @eq:iv and investor fixed effects. It reports both sets of estimates of $(\beta_0, \beta_1)$, the first-stage correlation, the median aggregate demand elasticity and price impact across stocks, and the share of the cross-sectional variance of log market equity that disappears when latent demand is set to zero.
+
+```python
+import numpy as np
+rng = np.random.default_rng(7); N, I = 2000, 40
+b0, b1 = 0.6, 0.5                                               # true coefficients on log market equity and a characteristic
+A = np.exp(rng.normal(np.log(50), 1.0, I))                      # assets under management
+B = rng.random((I, N)) < 0.5                                     # investment universes (mandates)
+x = rng.standard_normal(N); c = rng.normal(-6, 0.3, I)           # characteristic; investor intercepts
+eps = 0.6 * rng.standard_normal(N)[None, :] + 0.4 * rng.standard_normal((I, N))   # latent demand: common + investor-specific
+def clear(eps, b0=b0, iters=3000):                              # solve me(n) = log sum_i A_i w_i(n) by damped fixed-point iteration
+    me = np.zeros(N)
+    for _ in range(iters):
+        d = np.where(B, np.exp(b0 * me[None, :] + b1 * x[None, :] + c[:, None] + eps), 0.0)
+        w = d / (1 + d.sum(1, keepdims=True)); me_new = np.log((A[:, None] * w).sum(0))
+        if np.max(abs(me_new - me)) < 1e-12: break
+        me = 0.5 * me + 0.5 * me_new
+    return me, w
+me, w = clear(eps)
+ii, nn = np.nonzero(B)                                          # held (investor, stock) pairs
+Y = np.log(w[ii, nn] / (1 - w.sum(1))[ii])                      # log(w_i(n) / w_i(0))
+eq = A[:, None] * B / (1 + B.sum(1, keepdims=True))             # equal weights within each investor's universe
+iv = np.log(eq.sum(0)[None, :] - eq)                            # @eq:iv: counterfactual market equity from other investors' mandates
+D = np.zeros((ii.size, I)); D[np.arange(ii.size), ii] = 1      # investor fixed effects
+X = np.column_stack([me[nn], x[nn], D]); Z = np.column_stack([iv[ii, nn], x[nn], D])
+ols = np.linalg.lstsq(X, Y, rcond=None)[0][:2]
+Xh = Z @ np.linalg.lstsq(Z, X, rcond=None)[0]; tsls = np.linalg.lstsq(Xh, Y, rcond=None)[0][:2]
+fs = np.corrcoef(iv[ii, nn], me[nn])[0, 1]
+zeta = 1 - (A[:, None] * w * b0 * (1 - w)).sum(0) / (A[:, None] * w).sum(0)   # aggregate demand elasticity of each stock
+me0, _ = clear(np.zeros_like(eps))
+print(np.round(ols, 3), np.round(tsls, 3), round(float(fs), 3), round(float(np.median(zeta)), 3), round(float(np.median(1 / zeta)), 2), round(float(1 - np.var(me0) / np.var(me)), 3))   # [0.956 0.055] [0.627 0.473] 0.241 0.4 2.5 0.563
+```
+
+Least squares estimates the coefficient on log market equity at 0.96 and the coefficient on the characteristic at 0.06, both badly biased: the first implies an elasticity near zero and the second hides most of the characteristic's effect, because latent demand both raises prices and is absorbed by the price term. Two-stage least squares with the mandate instrument, whose correlation with market equity is 0.24, recovers 0.63 and 0.47, close to the true 0.6 and 0.5. With these coefficients, the median stock's aggregate demand elasticity is 0.40 and its price impact 2.5, so a one percent demand shock raises its price by 2.5 percent, and setting latent demand to zero removes 56 percent of the cross-sectional variance of log market equity.
+
+## Evidence {layer=B}
+
+Koijen and Yogo (2019) estimate the demand system for U.S. stocks with 13F holdings of institutions and households and find that demand is inelastic, with a median aggregate elasticity across stocks of about 0.4, that price impact is countercyclical because elasticities fall in recessions, and that latent demand, rather than observed characteristics, explains most of the cross-sectional variation in valuations and returns. Koijen, Richmond and Yogo (2024) extend the system to international equities and attribute variation in valuations and expected returns to specific investor types, and Koijen, Koulischer, Nguyen and Yogo (2021) apply it to euro-area government bonds during quantitative easing. Independent evidence of inelastic demand comes from index inclusions and fund flows (Shleifer 1986; Chang, Hong and Liskovich 2015) and from the aggregate-market estimates of Gabaix and Koijen ([[IV.5.3]]). Critics question whether logit demand is consistent with optimal portfolio choice for investors who hold many correlated assets, and van der Beck (2022) and others propose alternative specifications and identification strategies.
+
+:::validation
+**Data needed:** quarterly 13F institutional holdings (Thomson Reuters or FactSet), CRSP market equity, Compustat characteristics, and investment-universe definitions (prior holdings, index membership). **Tests:** estimate D2 by investor or investor group with the mandate instrument and compare with least-squares estimates; compute the implied elasticities and price impacts by stock and over time; decompose the cross-sectional variance of returns into contributions from changes in characteristics, assets under management, coefficients and latent demand.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| D2 logit demand | Closed-form elasticities | Substitution patterns are restrictive (IIA) | van der Beck (2022) |
+| Characteristics summarize assets | Low-dimensional demand | Covariances across assets matter for optimal portfolios | Koijen–Yogo (2019) |
+| D4 exogenous mandates | Identification of $\beta_0$ | Mandates chosen with latent demand bias the instrument | Koijen–Yogo (2019) |
+| Static demand | One-period clearing | Dynamics in latent demand drive predictability | Koijen–Richmond–Yogo (2024) |
+| Fixed supply | Prices adjust alone | Issuance and buybacks respond to prices | [[IV.5.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Bonds, currencies and macro-finance"}
+**Government bonds and QE.** Demand systems for bonds estimate how purchases by central banks are absorbed by other investor sectors and how much yields must move, with direct relevance for quantitative easing ([[IV.6.1]], [[IV.5.4]]).
+
+**International portfolios.** Koijen and Yogo (2020) estimate a demand system for international bonds and equities and use it to explain exchange rates and the dollar's role, linking portfolio demand to currency risk premia.
+
+**Connecting to the SDF.** A demand system is not inconsistent with a stochastic discount factor; it describes how the SDF, and hence prices, would change when the investor base changes. Recent work derives demand systems from portfolio choice with heterogeneous beliefs and constraints, which disciplines the specification ([[IV.3.3]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Elasticity and price impact"}
+An investor has $\beta_0 = 0.8$ and a weight of 2 percent in a stock. What is its demand elasticity and the price impact of a one percent demand shock if it were the only investor?
+
+:::solution
+$\zeta = 1 - 0.8\times0.98 = 0.216$, so the price impact is $1/0.216 = 4.6$ percent per one percent demand shock.
+:::
+::::
+
+::::exercise{level=2 title="The direction of the least-squares bias"}
+Suppose $me(n) = a + \sum_j\theta_j\epsilon_j(n) + u(n)$ with $\theta_j > 0$, and latent demand has a common component. Show that the least-squares coefficient on $me$ in investor $i$'s demand equation is biased upward and interpret the bias in terms of elasticities.
+
+:::solution
+The regression error $\epsilon_i(n)$ is positively correlated with $me(n)$, both through $\theta_i\epsilon_i(n)$ and through the common component in the other $\epsilon_j(n)$, so $\mathrm{plim}\,\hat\beta_0 = \beta_0 + \cov(me, \epsilon_i)/\var(me) > \beta_0$. A higher $\beta_0$ means a lower elasticity $1 - \beta_0(1 - w)$, so least squares exaggerates how inelastic demand is.
+:::
+::::
+
+::::exercise{level=3 title="Who absorbs a demand shock?"}
+Suppose index funds, with $\beta_0 = 1$ (they hold market weights), receive an inflow that raises their demand for every stock by one percent, and the other investors have $\beta_0 = 0.6$ and small weights. Explain why the index inflow raises prices even though index funds buy in proportion to market equity, and what determines the size of the effect.
+
+:::solution
+Index funds' demand is perfectly inelastic in shares, since their weights move one for one with prices, so their inflow must be absorbed by the other investors, whose elasticity is about $1 - 0.6 = 0.4$. Market clearing requires prices to rise until the others sell the shares that index funds buy; the price impact is roughly the index funds' share of ownership times the inflow divided by the others' aggregate elasticity, so the effect grows with passive ownership and shrinks with the elasticity of active investors, which is the logic of inelastic markets.
+:::
+::::
+
+## Lineage {layer=A}
+
+Shleifer (1986) and Harris and Gurel (1986) showed that demand shocks move prices, Berry (1994) and Berry, Levinsohn and Pakes (1995) developed characteristics-based demand estimation in industrial organization, and Koijen and Yogo (2019) built the demand-system approach to asset pricing. Koijen and Yogo (2020) and Koijen, Richmond and Yogo (2024) extended it to international markets, and Gabaix and Koijen developed the macro counterpart in inelastic markets.

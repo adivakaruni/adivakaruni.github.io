@@ -1,0 +1,180 @@
+:::summary
+Default-free bonds of different maturities are priced by a single discount function, and the zero-coupon yield curve, the forward-rate curve and the par yield curve are three equivalent ways of describing it: the yield to any maturity is the average of the forward rates up to that maturity, and par yields follow from discount factors and back by bootstrapping. Duration measures a bond's exposure to a parallel shift in yields and convexity its second-order exposure, so that together they approximate price changes closely for moves of a percentage point. Because a barbell of short and long bonds has more convexity than a bullet of the same duration, it would earn riskless profits if the curve were flat and moved only in parallel; in our example, the barbell gains 0.6 to 0.8 percent against the bullet under 100-basis-point parallel shifts, but it yields 0.54 percentage points less a year, which is the price of convexity, and it loses 2.4 percent when the curve steepens.
+:::
+
+## Motivation {layer=A}
+
+Bonds are the largest asset class, and the yield curve is the input to the valuation of every other fixed income security, from swaps to mortgages, as well as the main channel through which monetary policy reaches asset prices. Before modeling why yields move ([[III.3.3]], [[III.3.4]]) or what premium they contain ([[III.3.6]]), one needs a precise vocabulary for what the curve is and how bond prices respond to it, since the same curve can be quoted as zero yields, forward rates or par yields, and confusion between them is a frequent source of error. The no-arbitrage logic of [[II.1.2]] is enough for everything here.
+
+## Mechanism {layer=A}
+
+A coupon bond is a portfolio of zero-coupon bonds, one for each payment, so by the law of one price its value is the sum of its cash flows multiplied by the discount factors for their dates. A forward rate is the rate that can be locked in today for borrowing between two future dates, by buying one zero and selling another, and the yield on a long zero is the average of the forward rates along the way, which is why forward rates lie above yields when the curve slopes up. When all yields rise by the same amount, a bond loses value in proportion to the average timing of its cash flows, weighted by their present values, which is its duration; the loss is less than proportional for large moves, because the price is a convex function of yield, and a portfolio whose cash flows are more dispersed in time has more of this convexity.
+
+## Environment {layer=B}
+
+:::assumptions
+- **BP1 (Discount function).** Default-free zero-coupon bond prices $P(T) = e^{-y(T)T}$ exist for all maturities, with continuously compounded zero yield $y(T)$.
+- **BP2 (Curve).** The curve follows the Nelson–Siegel form with level 4.5 percent, slope $-2$ percent, curvature $-1$ percent and decay 2 years.
+- **BP3 (Bonds).** Coupon bonds pay annual coupons, and portfolios are formed without frictions.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:fwd title="the forward rate and the Nelson–Siegel curve"}
+The instantaneous forward rate for maturity $T$ is
+$$ f(T) = -\frac{\partial\ln P(T)}{\partial T}, $$ {#eq:fwd}
+the rate agreed today for borrowing over $[T, T + dT]$. The Nelson–Siegel curve specifies
+$$ f(T) = \beta_0 + \beta_1e^{-T/\tau} + \beta_2\frac{T}{\tau}e^{-T/\tau}, $$ {#eq:ns}
+with $\beta_0$ the long-run level, $\beta_1$ the slope and $\beta_2$ the curvature. The duration and convexity of a bond with cash flows $c_i$ at dates $t_i$ are $D = \sum_iw_it_i$ and $C = \sum_iw_it_i^2$, with present-value weights $w_i = c_iP(t_i)/B$.
+:::
+
+## Derivations and results {layer=B}
+
+### Yields, forwards and par yields
+
+:::proposition{#prop:curves title="three descriptions of one curve"}
+The zero yield is the average forward rate, and the par yield on an $n$-year annual-coupon bond is determined by the discount factors:
+$$ y(T) = \frac{1}{T}\int_0^Tf(s)\,ds, \qquad c_n = \frac{1 - P(n)}{\sum_{k=1}^nP(k)}. $$ {#eq:yf}
+Conversely, discount factors follow recursively from par yields, $P(n) = \big(1 - c_n\sum_{k<n}P(k)\big)/(1 + c_n)$.
+:::
+
+:::derivation{title="integration and the law of one price"}
+$$ \ln P(T) = -\int_0^Tf(s)\,ds = -y(T)T $$
+> Integrating @eq:fwd from zero, with $P(0) = 1$, and comparing with BP1 gives the first part of @eq:yf; differentiating gives $f = y + Ty'$, so forwards exceed yields where the curve slopes up.
+$$ 1 = c_n\sum_{k=1}^nP(k) + P(n) $$
+> A par bond is worth its face value, and by the law of one price its value is the sum of its coupons and principal discounted at the zero prices, which gives the par yield in @eq:yf and, solved for $P(n)$, the bootstrap recursion.
+:::
+
+### Duration, convexity and the barbell
+
+:::proposition{#prop:convex title="price sensitivity and the value of convexity"}
+For a parallel shift $\Delta$ in zero yields, the bond's return is
+$$ \frac{B(\Delta) - B}{B} = -D\Delta + \tfrac{1}{2}C\Delta^2 + O(\Delta^3). $$ {#eq:dur}
+A portfolio of zeros with the same value and duration as a single zero of maturity $D$ has convexity higher by the present-value variance of its maturities, and it outperforms the bullet for every parallel shift; hence a flat curve that moves only in parallel admits arbitrage.
+:::
+
+:::derivation{title="Taylor expansion and Jensen's inequality"}
+$$ \frac{\partial B}{\partial\Delta} = -\sum_it_ic_ie^{-(y_i + \Delta)t_i} = -DB, \qquad \frac{\partial^2B}{\partial\Delta^2} = CB $$
+> Differentiating the bond's value under the shifted curve gives the duration and convexity defined above, and a second-order expansion gives @eq:dur.
+$$ \sum_iw_ie^{-\Delta t_i} \ge e^{-\Delta\sum_iw_it_i} = e^{-\Delta D}, \qquad C - D^2 = \sum_iw_i(t_i - D)^2 \ge 0 $$
+> Because $e^{-\Delta t}$ is convex in $t$, Jensen's inequality shows that the barbell's value after any parallel shift exceeds the bullet's, with equality only if all cash flows fall at $D$. On a flat curve the two portfolios also have the same yield, so the barbell dominates, which is the arbitrage identified by Ingersoll, Skelton and Weil (1978); in arbitrage-free models the curve is not flat, and the barbell's lower yield pays for its convexity.
+:::
+
+:::keyresult
+Zero yields, forward rates and par yields are equivalent descriptions of the discount function, with the yield equal to the average forward rate. Duration and convexity give a bond's first- and second-order exposure to parallel shifts, and since convexity is valuable it must be paid for through a lower yield, so that hedging by duration leaves exposure to changes in the slope and shape of the curve.
+:::
+
+:::confusion
+Duration is not the maturity of a coupon bond but the present-value-weighted average time of its cash flows, and a bond's duration with respect to its own yield to maturity differs from its exposure to a parallel shift in the zero curve unless the curve is flat. A positive convexity is not a free source of return: in any arbitrage-free model, its value is reflected in a lower yield, so that a convexity trade is a bet that realized volatility of yields exceeds what the curve prices. Finally, a forward rate is not a forecast of the future short rate, since it also contains a term premium and a convexity adjustment, which is the subject of [[III.3.2]].
+:::
+
+## Computation {layer=B}
+
+:::widget{type="yield-curve"}
+The panel plots the Nelson–Siegel zero and forward curves for chosen level, slope and curvature. The readout reports the duration and convexity of a ten-year 4 percent bond and its exact and approximated returns for a chosen parallel shift.
+:::
+
+The code builds the curve, verifies that the ten-year yield equals the average forward rate, bootstraps discount factors from par yields, computes the duration and convexity of a ten-year bond and compares exact and approximate returns, and compares a duration-matched barbell of two- and thirty-year zeros with a bullet.
+
+```python
+import numpy as np
+b0, b1, b2, tau = 0.045, -0.02, -0.01, 2.0                                  # Nelson-Siegel curve, continuously compounded
+def y(T):
+    T = np.asarray(T, float); x = T / tau; L = (1 - np.exp(-x)) / x
+    return b0 + b1 * L + b2 * (L - np.exp(-x))
+def f(T):                                                                    # instantaneous forward, f = y + T y'(T)
+    x = np.asarray(T, float) / tau
+    return b0 + b1 * np.exp(-x) + b2 * x * np.exp(-x)
+P = lambda T: np.exp(-y(T) * T)
+mats = np.array([1, 2, 5, 10, 30])
+print('zero yields at 1, 2, 5, 10, 30 years (%):', [round(float(v) * 100, 3) for v in y(mats)])   # zero yields at 1, 2, 5, 10, 30 years (%): [2.746, 2.972, 3.481, 3.911, 4.3]
+print('instantaneous forwards at 1, 2, 5, 10, 30 years (%):', [round(float(v) * 100, 3) for v in f(mats)])   # instantaneous forwards at 1, 2, 5, 10, 30 years (%): [2.984, 3.396, 4.131, 4.453, 4.5]
+Tg = np.linspace(1e-6, 10, 20001); avg = np.trapezoid(f(Tg), Tg) / 10                  # @eq:yf: the yield is the average forward
+print('10-year yield and average forward over 10 years (%):', round(float(y(10)) * 100, 4), round(float(avg) * 100, 4))   # 10-year yield and average forward over 10 years (%): 3.9108 3.9108
+t = np.arange(1, 31); D = P(t)                                               # bootstrap: par yields from discount factors, then back
+par = (1 - D) / np.cumsum(D)
+Db = np.zeros(30)
+for n in range(30):
+    Db[n] = (1 - par[n] * Db[:n].sum()) / (1 + par[n])
+print('par yields at 2, 10, 30 years (%, annual coupons) and largest bootstrap error:', [round(float(par[k]) * 100, 3) for k in (1, 9, 29)], f'{float(np.abs(Db - D).max()):.1e}')   # par yields at 2, 10, 30 years (%, annual coupons) and largest bootstrap error: [3.013, 3.928, 4.271] 2.2e-16
+c, ti = 0.04, np.arange(1, 11); cf = np.full(10, c); cf[-1] += 1            # ten-year 4% annual-coupon bond
+def price(shift):
+    return float(np.sum(cf * np.exp(-(y(ti) + shift) * ti)))
+B = price(0.0); w = cf * np.exp(-y(ti) * ti) / B
+Dur, Cvx = float(w @ ti), float(w @ ti ** 2)                                  # @eq:dur under parallel continuously compounded shifts
+print('price, duration and convexity of the ten-year 4% bond:', round(B, 4), round(Dur, 4), round(Cvx, 3))   # price, duration and convexity of the ten-year 4% bond: 1.0059 8.416 78.646
+for dy in (0.01, -0.01, 0.03):
+    print(f'shift {dy*1e4:+.0f}bp: exact, duration-only and duration-plus-convexity returns (%):', round((price(dy) / B - 1) * 100, 3), round(-Dur * dy * 100, 3), round((-Dur * dy + 0.5 * Cvx * dy ** 2) * 100, 3))   # shift +300bp: exact, duration-only and duration-plus-convexity returns (%): -22.027 -25.248 -21.709
+# barbell (2y and 30y zeros) against a bullet with the same value and duration
+Tb = Dur; a = (30 - Tb) / 28                                                  # weight on the 2-year zero so that durations match
+cb = a * 4 + (1 - a) * 900                                                    # barbell convexity, value-weighted squared maturities
+print('bullet maturity, barbell weight on 2-year zero, convexities of bullet and barbell:', round(Tb, 3), round(a, 4), round(Tb ** 2, 2), round(cb, 2))   # bullet maturity, barbell weight on 2-year zero, convexities of bullet and barbell: 8.416 0.7709 70.83 209.31
+def pnl(s2, s30, sb):                                                         # return of barbell minus bullet for given yield changes
+    rb = a * (np.exp(-s2 * 2) - 1) + (1 - a) * (np.exp(-s30 * 30) - 1)
+    return float((rb - (np.exp(-sb * Tb) - 1)) * 100)
+print('barbell minus bullet return (%), parallel shifts of +100bp and -100bp:', round(pnl(0.01, 0.01, 0.01), 3), round(pnl(-0.01, -0.01, -0.01), 3))   # barbell minus bullet return (%), parallel shifts of +100bp and -100bp: 0.606 0.794
+print('barbell minus bullet return (%), curve steepens with 2y -50bp, bullet 0, 30y +50bp:', round(pnl(-0.005, 0.005, 0.0), 3))   # barbell minus bullet return (%), curve steepens with 2y -50bp, bullet 0, 30y +50bp: -2.417
+print('yield of barbell and bullet (%), value-weighted:', round(float(a * y(2) + (1 - a) * y(30)) * 100, 3), round(float(y(Tb)) * 100, 3))   # yield of barbell and bullet (%), value-weighted: 3.276 3.813
+```
+
+The ten-year yield of 3.91 percent equals the average of forward rates over ten years, and bootstrapping recovers the discount factors to machine precision. The ten-year bond has duration 8.42 and convexity 78.6, so that duration alone overstates the loss from a 100-basis-point rise by 0.38 percentage points, whereas adding convexity brings the error down to 0.01 points; for a 300-basis-point rise, the second-order approximation is still off by 0.32 points. The barbell holds 77 percent of its value in the two-year zero, has convexity 209 against 71 for the bullet, and outperforms by 0.61 percent if yields rise 100 basis points and 0.79 percent if they fall, but it yields 3.28 percent against 3.81 percent, and it loses 2.42 percent relative to the bullet if the two-year yield falls and the thirty-year yield rises by 50 basis points.
+
+## Evidence {layer=B}
+
+Daily zero-coupon curves for the U.S. Treasury market are estimated by Gürkaynak, Sack and Wright (2007), who fit the Svensson (1994) extension of the Nelson–Siegel form to off-the-run coupon securities since 1961 and find that it prices the bonds closely; they add the second hump precisely to capture the effect of convexity, which pulls long-maturity yields and forward rates below what expected short rates and term premia alone would imply. The Federal Reserve publishes these curves, which are the standard source for the empirical work in this volume.
+
+The adequacy of duration hedging depends on how curves move. Litterman and Scheinkman (1991) found that three factors, which they called level, steepness and curvature, account for nearly all of the variation in Treasury returns across maturities, with the level factor, a roughly parallel shift, explaining the largest share, so that duration hedging removes most but not all risk, and hedges against slope and curvature are needed for spread positions like the barbell and bullet.
+
+:::validation
+**Data needed:** the Gürkaynak–Sack–Wright zero curve, CRSP Treasury prices. **Tests:** compute forwards and par yields from the zero curve; evaluate duration and duration-plus-convexity hedges of coupon bonds; extract principal components of yield changes and measure the share of the level factor.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Default-free bonds | One discount function | Credit spreads enter | [[III.4.2]] |
+| No frictions | Law of one price across bonds | On-the-run premia, convenience yields | [[III.5.1]] |
+| Parallel shifts | Duration as a sufficient statistic | Slope and curvature risk | Litterman and Scheinkman (1991) |
+| Parametric curve | Smooth interpolation | Spline or nonparametric fitting | McCulloch (1971) |
+| Static analysis | No model of dynamics | Dynamics and term premia | [[III.3.3]], [[III.3.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Key-rate durations, immunization and curve fitting"}
+**Key-rate durations.** Exposures to shifts at particular maturities, or to the level, slope and curvature factors, generalize duration to non-parallel moves and are standard in risk management.
+
+**Immunization.** Redington (1952) and Fisher and Weil (1971) showed that matching the duration of assets and liabilities protects a fixed-income portfolio against parallel shifts, which is the basis for liability-driven investment by pension funds and insurers.
+
+**Curve fitting.** Smoothing splines and nonparametric methods fit the curve with fewer restrictions than Nelson–Siegel, and Liu and Wu (2021) proposed a kernel-ridge method that fits Treasury prices more precisely than parametric curves.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A forward rate"}
+With continuously compounded zero yields of 3 percent at one year and 4 percent at two years, find the forward rate between years one and two.
+
+:::solution
+Since $y(2)\cdot2 = y(1)\cdot1 + f_{1,2}\cdot1$, the forward rate is $f_{1,2} = 2(0.04) - 0.03 = 5$ percent, above both yields because the curve slopes up.
+:::
+::::
+
+::::exercise{level=2 title="Duration of a perpetuity"}
+On a flat curve at yield $y$, find the duration of a perpetuity paying continuously.
+
+:::solution
+The duration is $\int_0^\infty te^{-yt}\,dt/\int_0^\infty e^{-yt}\,dt = (1/y^2)/(1/y) = 1/y$, so a perpetuity at a 4 percent yield has duration 25 years.
+:::
+::::
+
+::::exercise{level=3 title="The cost of convexity"}
+Explain why, in an arbitrage-free model with stochastic rates, the yield curve must slope down at long maturities if expected short rates and term premia are constant beyond some horizon.
+
+:::solution
+Long bonds have convexity that grows with the square of maturity, and convexity is valuable when rates are volatile, so their prices exceed what expected short rates and term premia imply, and their yields are lower; with expected short rates and premia flat beyond a horizon, this convexity effect, which is a Jensen term of order $\sigma^2T^2$ in the log price, pulls long forwards and yields down, as the Gürkaynak–Sack–Wright curves show.
+:::
+::::
+
+## Lineage {layer=A}
+
+Macaulay (1938) defined duration and Hicks (1939) the elasticity of value with respect to the discount factor; Redington (1952) and Fisher and Weil (1971) developed immunization; McCulloch (1971) fitted the discount function by splines; Ingersoll, Skelton and Weil (1978) showed that parallel shifts of a flat curve admit arbitrage; Nelson and Siegel (1987) and Svensson (1994) proposed the parametric curves; Litterman and Scheinkman (1991) identified the factors; Gürkaynak, Sack and Wright (2007) produced the standard Treasury curves.

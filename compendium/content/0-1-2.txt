@@ -1,0 +1,198 @@
+:::summary
+A martingale is a process whose best forecast of its future value is its current value, so that its increments are unpredictable from past information. Martingales are the mathematical form of a fair game, and asset pricing is built on them: under the risk-neutral measure, deflated prices are martingales ([[II.1.3]]), and any conditional expectation of a fixed future payoff is a martingale in its own right. The optional sampling theorem says that no trading rule with bounded holdings and a bounded horizon can turn a fair game into a favorable one, which is the probabilistic core of the absence of arbitrage. The theorem fails for strategies that can run forever with unlimited credit, such as doubling, which is why continuous-time finance must restrict admissible strategies. Optional sampling also gives exact formulas for the probability of hitting one barrier before another, used for default, stop-loss and first-passage problems.
+:::
+
+## Motivation {layer=A}
+
+Samuelson (1965) asked why speculative prices should look like random walks and answered that, if futures prices equal expected spot prices at delivery, they must be martingales: tomorrow's price is today's expectation updated with tomorrow's news, and news is by definition unpredictable. The argument made the martingale the null model of informational efficiency ([[V.1.1]]). LeRoy (1973) and Lucas (1978) then showed that with risk aversion, prices are not martingales under the physical measure, because expected returns include risk premia; the martingale property belongs to prices deflated by a discount factor, or to prices under a risk-neutral measure.
+
+Martingale theory supplies the tools to make these statements rigorous and to use them. Optional sampling turns the fair-game property into a constraint on all trading strategies; the martingale representation of conditional expectations gives the dynamic version of the fundamental theorem; and first-passage formulas price claims that depend on whether a price crosses a barrier.
+
+## Mechanism {layer=A}
+
+A fair game stays fair however one chooses when to bet or when to stop, as long as the choices use only past information and the game cannot go on forever. Each bet has zero expected value given what is known when it is placed, so the sum of bets, however sized, has zero expected value. Stopping at a cleverly chosen time is just a particular way of sizing bets, betting one unit until the stopping rule says stop and nothing afterwards, so it cannot help either.
+
+The doubling strategy seems to beat this logic: bet one unit, double after every loss, and stop at the first win, which is certain to come eventually and leaves a profit of one unit. The catch is that the losses before the win are unbounded. With any limit on credit or time, the rare sequence of losses that exhausts the limit exactly offsets the frequent small gains, and the expected profit is zero.
+
+## Environment {layer=B}
+
+:::assumptions
+- **M1 (Filtered space).** A probability space with a filtration $\{\mathcal F_t\}_{t=0,1,\ldots}$ as in [[0.1.1]].
+- **M2 (Adapted processes).** A process $\{X_t\}$ is adapted if each $X_t$ is $\mathcal F_t$-measurable, and predictable if each $X_t$ is $\mathcal F_{t-1}$-measurable.
+- **M3 (Stopping times).** A stopping time $\tau$ is a random time with $\{\tau \le t\} \in \mathcal F_t$ for every $t$: whether to stop by $t$ is decided with information available at $t$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:mart title="martingale"}
+An adapted process with $\E|M_t| < \infty$ is a martingale if $\E_t[M_{t+1}] = M_t$ for every $t$, a supermartingale if $\E_t[M_{t+1}] \le M_t$ and a submartingale if $\E_t[M_{t+1}] \ge M_t$.
+:::
+
+Three examples recur throughout finance: a random walk with mean-zero increments; the conditional expectation $M_t = \E_t[X]$ of a fixed integrable payoff $X$, by the tower property ([[0.1.1]]); and the price of a traded asset deflated by the money-market account under the risk-neutral measure ([[II.1.3]]).
+
+## Derivations and results {layer=B}
+
+### Fair games stay fair
+
+:::proposition{#prop:transform title="martingale transforms"}
+If $M$ is a martingale and $\theta$ is predictable and bounded, then the gains process $G_t = \sum_{s=1}^t\theta_s(M_s - M_{s-1})$ is a martingale with $G_0 = 0$; in particular $\E[G_t] = 0$ for every $t$.
+:::
+
+:::proof
+$\E_{s-1}[\theta_s(M_s - M_{s-1})] = \theta_s\E_{s-1}[M_s - M_{s-1}] = 0$ by taking out what is known, and boundedness makes each term integrable; sum and apply the tower property.
+:::
+
+:::proposition{#prop:os title="optional sampling with a bounded stopping time"}
+If $M$ is a martingale and $\tau$ is a stopping time with $\tau \le T$ for some fixed $T$, then $\E[M_\tau] = M_0$.
+:::
+
+:::derivation{title="Stopping as a trading strategy"}
+$$ M_\tau = M_0 + \sum_{t=1}^{T}\one_{\{\tau \ge t\}}(M_t - M_{t-1}) $$
+> Telescoping: the increments are added up to time $\tau$ and not after.
+$$ \{\tau \ge t\} = \{\tau \le t-1\}^c \in \mathcal F_{t-1} $$
+> M3: the decision to continue into period $t$ is made at $t-1$, so $\theta_t = \one_{\{\tau \ge t\}}$ is predictable and bounded.
+$$ \E[M_\tau] = M_0 + \E[G_T] = M_0 $$
+> Proposition 1 applied to the strategy $\theta_t$.
+:::
+
+The bound on $\tau$ can be replaced by uniform integrability of the stopped process, but not dropped. The next result shows why.
+
+:::proposition{#prop:doubling title="the doubling strategy"}
+Let $M$ be a symmetric random walk with steps $\pm1$, and bet $2^{t-1}$ on the $t$-th step until the first win. Then the first win occurs with probability one and the gain at that time is $+1$, so $\E[G_\tau] = 1 \ne 0$; but if the strategy is stopped after at most $m$ losses, the expected gain is exactly zero, and the expected maximum loss before stopping is infinite without the cap.
+:::
+
+:::proof
+After $k$ consecutive losses the cumulative loss is $2^k - 1$, and a win at step $k+1$ gains $2^k$, leaving $+1$. The probability of $k$ consecutive losses is $2^{-k} \to 0$, so a win arrives almost surely. With a cap at $m$ losses, the gain is $+1$ with probability $1 - 2^{-m}$ and $-(2^m - 1)$ with probability $2^{-m}$, whose expectation is zero, as Proposition 2 requires for the bounded time $\min(\tau, m)$. Without the cap, $\E[\max \text{loss}] = \sum_k 2^{-(k+1)}(2^k - 1) = \infty$.
+:::
+
+The proposition is why continuous-time asset pricing restricts trading strategies to be admissible, for example by bounding wealth from below: without such a restriction, a doubling strategy in continuous time creates arbitrage even in the Black–Scholes market ([[II.1.3]]).
+
+### First passage: which barrier is hit first
+
+:::proposition{#prop:ruin title="hitting probabilities for a random walk"}
+Let $S_t = x + \sum_{s\le t}\varepsilon_s$ with i.i.d. steps $\varepsilon_s = +1$ with probability $p$ and $-1$ with probability $q = 1 - p$, starting at an integer $0 < x < N$, and let $\tau$ be the first time $S$ hits $0$ or $N$. Then
+$$ \Prob(S_\tau = N) = \begin{cases} x/N, & p = \tfrac12,\\[4pt] \dfrac{1 - (q/p)^x}{1 - (q/p)^N}, & p \ne \tfrac12. \end{cases} $$ {#eq:ruin}
+:::
+
+:::proof
+For $p = \tfrac12$, $S$ is a martingale bounded between 0 and $N$ before $\tau$; $\tau$ is finite almost surely, so optional sampling (with the bounded stopped process) gives $x = \E[S_\tau] = N\,\Prob(S_\tau = N)$. For $p \ne \tfrac12$, $Z_t = (q/p)^{S_t}$ is a martingale, since $\E_t[(q/p)^{\varepsilon}] = p(q/p) + q(p/q) = 1$, and it is bounded before $\tau$; hence $(q/p)^x = \Prob(S_\tau = N)(q/p)^N + (1 - \Prob(S_\tau = N))$, which rearranges to @eq:ruin.
+:::
+
+The continuous-time analogue for a Brownian motion with drift $\mu$ and volatility $\sigma$ replaces $(q/p)^x$ by $e^{-2\mu x/\sigma^2}$, and it prices barrier options and gives default probabilities in first-passage credit models ([[III.4.1]]).
+
+### Decomposing any process
+
+:::proposition{#prop:doob title="Doob decomposition"}
+Every adapted integrable process can be written uniquely as $X_t = X_0 + A_t + M_t$ with $A$ predictable, $A_0 = 0$, and $M$ a martingale with $M_0 = 0$, where $A_t = \sum_{s=1}^t\E_{s-1}[X_s - X_{s-1}]$.
+:::
+
+:::proof
+Define $A$ as stated and $M_t = X_t - X_0 - A_t$; then $\E_{t-1}[M_t - M_{t-1}] = \E_{t-1}[X_t - X_{t-1}] - (A_t - A_{t-1}) = 0$. Uniqueness: the difference of two decompositions is a predictable martingale starting at zero, hence identically zero.
+:::
+
+Applied to asset prices, the predictable part is the cumulative expected return and the martingale part the cumulative news; the decomposition is the discrete-time version of the drift–diffusion split of [[0.1.4]].
+
+:::keyresult
+Martingales are fair games: bounded predictable strategies have zero expected gains, and stopping at a bounded stopping time does not change the expectation. Without bounds the conclusion fails, as the doubling strategy shows, which is why admissibility constraints are part of the definition of arbitrage. Optional sampling gives hitting probabilities such as $x/N$ for a fair random walk.
+:::
+
+:::confusion
+Efficient markets do not imply that prices are martingales under the physical measure. With risk-averse investors, prices drift upward at the expected return, which includes a risk premium; it is the price deflated by the discount factor, $M_{0,t}P_t$ plus accumulated deflated dividends, that is a martingale, or the discounted price under the risk-neutral measure.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="ruin"}
+The curves give the probability of reaching the upper barrier $N$ before zero, as a function of the starting point, for a fair walk (a straight line) and for a walk with a small drift. With $N = 50$ and an up-probability of 0.52, a walk starting halfway has an 88 percent chance of reaching the top first: a small per-step edge becomes overwhelming over many steps, which is why tiny predictable components in returns matter for long-horizon investors.
+:::
+
+The code verifies the hitting probabilities @eq:ruin by simulation and checks that a doubling strategy with a cap on the number of doublings has zero expected gain.
+
+```python
+import numpy as np
+
+def ruin_prob(x, N, p):
+    """Probability that a +/-1 walk from x hits N before 0, eq. (ruin)."""
+    if p == 0.5:
+        return x / N
+    r = (1 - p) / p
+    return (1 - r**x) / (1 - r**N)
+
+rng = np.random.default_rng(1)
+def simulate(x, N, p, reps=100_000):
+    S = np.full(reps, x); alive = np.ones(reps, bool)
+    while alive.any():
+        S[alive] += np.where(rng.random(alive.sum()) < p, 1, -1)
+        alive &= (S > 0) & (S < N)
+    return (S == N).mean()
+
+print(round(ruin_prob(25, 50, 0.52), 4), round(simulate(25, 50, 0.52), 4))   # 0.8809 0.8812
+print(round(ruin_prob(10, 50, 0.5), 4), round(simulate(10, 50, 0.5), 4))     # 0.2 0.2005
+
+m = 10                                               # at most m losses, then stop
+win = rng.random((1_000_000, m)) < 0.5
+first = np.where(win.any(axis=1), win.argmax(axis=1), m)
+gain = np.where(first < m, 1.0, -(2.0**m - 1))
+print(round(gain.mean(), 3), round(1 - 2.0**-m, 4))  # 0.031 0.999
+```
+
+The hitting probabilities match @eq:ruin to simulation error. In the doubling experiment, 99.9 percent of runs end with a gain of one, and the average gain of 0.03 is within one standard error of zero, since the rare loss of 1,023 units makes the standard error about 0.03.
+
+## Evidence {layer=B}
+
+Martingale tests are the oldest tests of market efficiency. Variance-ratio tests (Lo and MacKinlay 1988) reject the random-walk hypothesis for weekly US stock index returns, mainly because of positive autocorrelation in portfolios of small stocks, while individual stocks show weak and on average slightly negative autocorrelation. Since risk premia can vary over time, the rejection of the martingale property under the physical measure is consistent with efficiency, as Fama (1970, 1991) emphasizes: tests of efficiency are joint tests with a model of expected returns ([[V.1.1]]).
+
+The doubling strategy has practical counterparts. Strategies that sell deep out-of-the-money options or follow martingale betting rules earn small steady gains punctuated by rare large losses, and their apparent Sharpe ratios in short samples overstate their value; admissibility constraints in theory correspond to margin and capital requirements in practice ([[VI.4.4]]).
+
+:::validation
+**Data needed:** daily and weekly returns on the CRSP value- and equal-weighted indices and on individual stocks; daily futures prices. **Tests:** compute variance ratios at horizons of 2 to 16 weeks with heteroskedasticity-robust standard errors; test whether futures price changes are predictable from past changes and from the basis; for a barrier application, compare the empirical frequency with which a stock index hits an upper before a lower band with @eq:ruin for estimated drift and volatility.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| M1 discrete time | Elementary proofs | Continuous time needs right-continuous filtrations and local martingales | [[0.1.4]] |
+| Bounded stopping times or uniform integrability | Optional sampling | Doubling strategies create spurious arbitrage | Proposition 3 |
+| Bounded predictable strategies | Martingale transforms are martingales | Unbounded strategies give local martingales only | [[II.1.3]] |
+| i.i.d. steps in the ruin problem | Closed-form hitting probabilities | Time-varying drift needs numerical first-passage methods | [[0.3.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Convergence, local martingales and bubbles"}
+**Martingale convergence.** A martingale bounded in $L^1$ converges almost surely, so beliefs updated by Bayes' rule converge; in learning models this governs whether investors eventually learn parameters ([[IV.2.5]]).
+
+**Local martingales and bubbles.** In continuous time, a process can be a local martingale without being a martingale; deflated prices that are strict local martingales have prices above their fundamental value, which is one formal definition of a rational bubble (Heston, Loewenstein and Willard 2007; [[VI.6.2]]).
+
+**Optimal stopping.** Choosing when to exercise an American option is choosing a stopping time to maximize an expected payoff; its value is the smallest supermartingale above the payoff, the Snell envelope ([[0.2.4]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A conditional expectation is a martingale"}
+Show that $M_t = \E_t[X]$ is a martingale for any integrable $X$, and interpret it for a stock's discounted terminal payoff under the risk-neutral measure.
+
+:::solution
+$\E_t[M_{t+1}] = \E_t[\E_{t+1}[X]] = \E_t[X] = M_t$ by the tower property. Under the risk-neutral measure the discounted price of a claim to $X$ at $T$ is $\E^{\Q}_t[X/B_T]$, so it is a martingale by the same argument.
+:::
+::::
+
+::::exercise{level=2 title="Expected duration of a fair game"}
+For the symmetric walk of Proposition 4, show that $S_t^2 - t$ is a martingale and use it to find $\E[\tau] = x(N - x)$.
+
+:::solution
+$\E_t[S_{t+1}^2] = S_t^2 + 2S_t\E[\varepsilon] + \E[\varepsilon^2] = S_t^2 + 1$, so $S_t^2 - t$ is a martingale. Optional sampling (justified because $\tau$ has finite expectation and the increments are bounded) gives $x^2 = \E[S_\tau^2] - \E[\tau] = N^2\cdot x/N - \E[\tau]$, so $\E[\tau] = xN - x^2 = x(N-x)$.
+:::
+::::
+
+::::exercise{level=3 title="Prices are not martingales with risk aversion"}
+In the i.i.d. Lucas tree of [[II.2.2]], show that the stock price is not a martingale under the physical measure but that $\delta^t u'(C_t)P_t + \sum_{s\le t}\delta^su'(C_s)D_s$ is.
+
+:::solution
+$P_t = v D_t$ with $v$ constant, so $\E_t[P_{t+1}] = v D_t\E[G] = P_t\E[G] \ne P_t$ unless $\E[G] = 1$. The Euler equation $u'(C_t)P_t = \delta\E_t[u'(C_{t+1})(P_{t+1} + D_{t+1})]$, multiplied by $\delta^t$, says that $\delta^tu'(C_t)P_t$ equals the conditional expectation of next period's deflated price plus deflated dividend, which is the martingale property of the deflated gains process.
+:::
+::::
+
+## Lineage {layer=A}
+
+Lévy and Ville introduced martingales in the 1930s, and Doob (1953) developed their theory, including optional sampling and convergence. Samuelson (1965) and Mandelbrot (1966) made them the model of efficient prices, LeRoy (1973) and Lucas (1978) showed why risk aversion breaks the physical martingale property, and Harrison and Kreps (1979) located the martingale property in deflated prices under an equivalent measure.

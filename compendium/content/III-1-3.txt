@@ -1,0 +1,158 @@
+:::summary
+The sensitivities of an option's price to the stock price, time, volatility and interest rates, called the Greeks, tell a dealer how to hedge and what risks remain. Delta-hedging removes exposure to small stock moves; what is left is a bet on volatility, since a hedged short option position earns its time decay but loses when the stock moves more than the volatility used to hedge it. Hedging at discrete intervals leaves an error that shrinks only with the square root of the number of rebalancings: for a three-month at-the-money call worth 4.62, the standard deviation of the hedging error is 0.92 with weekly rebalancing, 0.43 with daily rebalancing and 0.22 with four rebalancings a day, close to the approximation of Kamal and Derman. If realized volatility is 25 percent rather than the 20 percent used to price and hedge, the hedged seller loses 0.98 on average, almost exactly the difference between the two option prices.
+:::
+
+## Motivation {layer=A}
+
+Option dealers make markets by selling options to customers and hedging the resulting exposure, so the economics of hedging determines their costs, their risks and, ultimately, option prices. The Greeks are the language of risk management in derivatives desks, and the decomposition of a hedged position's profit into gamma and theta shows that options are instruments for trading volatility, which underlies variance swaps and the variance risk premium of [[III.2.5]]. The Black–Scholes model of [[III.1.2]] assumes continuous hedging; this entry asks what happens when hedging is discrete or volatility is misjudged.
+
+## Mechanism {layer=A}
+
+An option's price is a convex function of the stock price, so a hedge that offsets the first-order effect of a stock move leaves a second-order effect, proportional to gamma times the squared move. The option's time decay, theta, pays for this convexity: in the model, the expected gain from convexity exactly offsets the decay when the stock moves with the assumed volatility. A hedged option buyer therefore profits if the stock moves more than expected and loses if it moves less, and a seller the reverse. Rebalancing only at discrete times lets the squared moves accumulate randomly between hedges, which leaves an error that averages out slowly.
+
+## Environment {layer=B}
+
+:::assumptions
+- **GK1 (Option).** A European call with $S_0 = K = 100$, $r = 5\%$ and $T = 0.25$, priced with volatility $\sigma = 20\%$.
+- **GK2 (Hedging).** The seller holds the Black–Scholes delta, rebalanced $N$ times over the option's life, financing positions at the riskless rate, without transaction costs.
+- **GK3 (Stock).** The stock follows geometric Brownian motion with realized volatility equal to 20 percent, or 25 percent in the misspecified case; 20,000 simulated paths.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:greeks title="the Greeks"}
+For an option price $V(S, t; \sigma, r)$, delta is $\Delta = V_S$, gamma $\Gamma = V_{SS}$, theta $\Theta = V_t$, vega $\mathcal V = V_\sigma$ and rho $\rho = V_r$. For a call in the Black–Scholes model,
+$$ \Delta = \Phi(d_1), \qquad \Gamma = \frac{\phi(d_1)}{S\sigma\sqrt\tau}, \qquad \mathcal V = S\phi(d_1)\sqrt\tau. $$ {#eq:greeks}
+:::
+
+## Derivations and results {layer=B}
+
+### Gamma, theta and the profit of a hedged option
+
+:::proposition{#prop:gt title="theta pays for gamma"}
+The Greeks satisfy $\Theta + rS\Delta + \frac12\sigma^2S^2\Gamma = rV$, and over a short interval the profit of a long option hedged with $\Delta$ shares, net of financing, is
+$$ d\Pi - r\Pi\,dt = \tfrac12\Gamma S^2\Big[\Big(\frac{dS}{S}\Big)^2 - \sigma^2dt\Big]. $$ {#eq:gt}
+:::
+
+:::derivation{title="Taylor expansion of the hedged position"}
+$$ dV = \Theta\,dt + \Delta\,dS + \tfrac12\Gamma\,(dS)^2 $$
+> To second order in the stock move, the option's change has a time-decay term, a linear term removed by the hedge, and a convexity term.
+$$ d\Pi - r\Pi\,dt = \Theta\,dt + \tfrac12\Gamma(dS)^2 - r(V - \Delta S)\,dt = \tfrac12\Gamma(dS)^2 - \tfrac12\sigma^2S^2\Gamma\,dt $$
+> Subtracting the financing cost of the position $\Pi = V - \Delta S$ and using the Black–Scholes equation, which is the identity in the proposition, to replace $\Theta - r(V - \Delta S)$ gives @eq:gt: the hedged option gains when the squared return exceeds $\sigma^2dt$ and loses otherwise.
+:::
+
+### Discrete hedging and misspecified volatility
+
+:::proposition{#prop:disc title="hedging error and volatility P&L"}
+With $N$ equally spaced rebalancings of an at-the-money option, the standard deviation of the hedging error is approximately
+$$ \mathrm{sd}(\text{error}) \approx \sqrt{\frac{\pi}{4}}\,\frac{\mathcal V\,\sigma}{\sqrt N}, $$ {#eq:kd}
+and if the option is priced and hedged with volatility $\sigma_h$ while the stock's realized volatility is $\sigma_r$, the discounted profit of the hedged long option is $\int_0^T e^{-rt}\frac12\Gamma_tS_t^2(\sigma_r^2 - \sigma_h^2)\,dt$.
+:::
+
+:::derivation{title="Summing squared shocks between rebalancings"}
+$$ \text{error} \approx \sum_{k=1}^N \tfrac12\Gamma_kS_k^2\sigma^2\Delta t\,(z_k^2 - 1), \qquad \mathrm{Var}(z^2 - 1) = 2 $$
+> Applying @eq:gt over each interval $\Delta t = T/N$ with standard normal shocks $z_k$, the errors are uncorrelated with mean zero, and their variance adds up to $\frac12\sum(\Gamma_kS_k^2\sigma^2)^2\Delta t^2$, which is of order $1/N$.
+$$ \E\big[(\Gamma_tS_t^2\sigma^2)^2\big] \text{ integrated over } [0, T] \;\Rightarrow\; \mathrm{sd} \approx \sqrt{\tfrac{\pi}{4}}\,\mathcal V\sigma/\sqrt N $$
+> For an at-the-money option, gamma rises as maturity approaches, and integrating its square against the lognormal distribution gives the constant $\sqrt{\pi/4}$, as Kamal and Derman (1999) showed; with misspecified volatility, the expected value of $(dS/S)^2 - \sigma_h^2dt$ is $(\sigma_r^2 - \sigma_h^2)dt$, which accumulates into the volatility profit.
+:::
+
+:::keyresult
+A delta-hedged option is a position in realized volatility: its profit over each interval is half its gamma times the difference between the squared return and the implied variance. Discrete hedging leaves an error whose standard deviation falls with the square root of the number of rebalancings, and hedging at the wrong volatility produces a gain or loss approximately equal to the difference between the option's values at the realized and implied volatilities.
+:::
+
+:::confusion
+Delta-hedging does not remove all risk: it removes the first-order exposure to the stock, but leaves exposure to realized volatility, to jumps, which cannot be hedged with the stock, and to changes in implied volatility, which affect the position's market value through vega. Nor does more frequent hedging solve the problem cheaply: with transaction costs, each rebalancing costs money, so the variance of the hedging error must be traded against costs, as Leland (1985) showed. Finally, the Black–Scholes delta is not the variance-minimizing hedge when volatility moves with the stock price; with a negative correlation, as in equity indices, the minimum-variance delta is lower.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="hedging-error"}
+The panel plots the standard deviation of the discrete hedging error against the number of rebalancings from @eq:kd, and the expected profit of a hedged short option when realized volatility differs from the volatility used for pricing. The readout reports the Greeks and both quantities at the chosen settings.
+:::
+
+The code computes the Greeks of the three-month call and checks the identity of the proposition, simulates delta-hedging of a sold call with 13, 63 and 252 rebalancings and compares the standard deviation of the hedging error with @eq:kd, and then hedges at 20 percent while the stock's realized volatility is 25 percent.
+
+```python
+import numpy as np
+from scipy.stats import norm
+S0, K, r, sig, T = 100.0, 100.0, 0.05, 0.20, 0.25                          # three-month at-the-money call
+def bsg(S, t, s=sig):                                                       # price, delta and gamma with time to maturity t
+    t = np.maximum(t, 1e-12); d1 = (np.log(S / K) + (r + s ** 2 / 2) * t) / (s * np.sqrt(t))
+    return S * norm.cdf(d1) - K * np.exp(-r * t) * norm.cdf(d1 - s * np.sqrt(t)), norm.cdf(d1), norm.pdf(d1) / (S * s * np.sqrt(t))
+C0, D0, G0 = bsg(S0, T); vega = S0 * norm.pdf((np.log(S0 / K) + (r + sig ** 2 / 2) * T) / (sig * np.sqrt(T))) * np.sqrt(T)
+theta = -S0 * norm.pdf((np.log(S0 / K) + (r + sig ** 2 / 2) * T) / (sig * np.sqrt(T))) * sig / (2 * np.sqrt(T)) - r * K * np.exp(-r * T) * norm.cdf((np.log(S0 / K) + (r - sig ** 2 / 2) * T) / (sig * np.sqrt(T)))
+print('price, delta, gamma, vega, theta; check of theta + r S delta + sigma^2 S^2 gamma / 2 - r V:', [round(float(v), 4) for v in (C0, D0, G0, vega, theta)], f'{float(theta + r * S0 * D0 + 0.5 * sig ** 2 * S0 ** 2 * G0 - r * C0):.1e}')   # price, delta, gamma, vega, theta; check of theta + r S delta + sigma^2 S^2 gamma / 2 - r V: [4.615, 0.5695, 0.0393, 19.644, -10.4742] 2.1e-15
+def hedge(N, sig_real=sig, sig_hedge=sig, paths=20000, seed=0):            # sell the call at the model price, delta-hedge N times, report P&L at maturity
+    rng = np.random.default_rng(seed); dt = T / N; S = np.full(paths, S0)
+    V0, D, _ = bsg(S, T, sig_hedge); cash = V0 - D * S
+    for k in range(1, N + 1):
+        S = S * np.exp((r - sig_real ** 2 / 2) * dt + sig_real * np.sqrt(dt) * rng.standard_normal(paths)); cash *= np.exp(r * dt)
+        if k < N: _, Dn, _ = bsg(S, T - k * dt, sig_hedge); cash -= (Dn - D) * S; D = Dn
+    return np.exp(-r * T) * (cash + D * S - np.maximum(S - K, 0))          # discounted P&L of the hedged short position
+res = {N: (round(float(hedge(N).std()), 4), round(float(np.sqrt(np.pi / 4) * vega * sig / np.sqrt(N)), 4)) for N in (13, 63, 252)}
+print('standard deviation of the hedging error and the Kamal-Derman approximation, for 13, 63 and 252 rebalancings:', res)   # standard deviation of the hedging error and the Kamal-Derman approximation, for 13, 63 and 252 rebalancings: {13: (0.9239, 0.9657), 63: (0.431, 0.4387), 252: (0.2175, 0.2193)}
+pl = hedge(252, sig_real=0.25)                                              # realized volatility above the volatility used to price and hedge
+print('mean P&L of the short call hedged at 20 percent when realized volatility is 25 percent; price difference:', round(float(pl.mean()), 4), round(float(bsg(S0, T, 0.25)[0] - C0), 4))   # mean P&L of the short call hedged at 20 percent when realized volatility is 25 percent; price difference: -0.9823 0.9834
+```
+
+The call is worth 4.615, with delta 0.5695, gamma 0.0393, vega 19.64 and theta $-10.47$ a year, and the identity holds to machine precision. The standard deviation of the hedging error is 0.924 with weekly rebalancing, 0.431 with rebalancing every trading day of a quarter's worth of 63, and 0.218 with 252 rebalancings, against approximations of 0.966, 0.439 and 0.219. When realized volatility is 25 percent, the hedged seller loses 0.982 on average, almost exactly the 0.983 difference between the option's values at 25 and 20 percent volatility.
+
+## Evidence {layer=B}
+
+The volatility exposure of delta-hedged options reveals how volatility risk is priced. Bakshi and Kapadia (2003) found that delta-hedged positions in S&P 500 index options lost money on average, more so when volatility was high, and attributed the losses to a negative market price of volatility risk: option buyers pay a premium for protection against rising volatility, which sellers earn as compensation ([[III.2.5]]). Hedging errors also matter for market makers' costs; Figlewski (1989) showed that transaction costs and discrete rebalancing make arbitrage between options and the underlying risky and costly, so option prices can deviate from model values within wide bands.
+
+Practitioners adjust the Black–Scholes delta for the correlation between price and volatility: Hull and White (2017) showed that the minimum-variance delta for equity index options is substantially below the Black–Scholes delta, reducing hedging error variance, consistent with the leverage effect of [[III.2.1]].
+
+:::validation
+**Data needed:** option prices, underlying prices at high frequency, implied volatilities. **Tests:** compute delta-hedged option returns and relate them to the gap between implied and realized variance; estimate hedging error by rebalancing frequency; compare Black–Scholes and minimum-variance deltas out of sample.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Geometric Brownian motion | Closed-form Greeks | Jumps leave unhedgeable risk | [[III.2.2]] |
+| No transaction costs | Free rebalancing | Trade-off between error and cost | Leland (1985) |
+| Constant implied volatility | Vega P&L absent | Vega risk from implied volatility changes | [[III.2.1]] |
+| Black–Scholes delta | Simple hedge | Minimum-variance delta differs | Hull and White (2017) |
+| Equal time steps | Simple error formula | Move-based rebalancing reduces error | Whalley and Wilmott (1997) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Gamma trading, variance swaps and hedging with costs"}
+**Volatility trading.** Integrating @eq:gt shows that a delta-hedged option is a weighted variance swap with weights $\frac12\Gamma S^2$; a portfolio of options across strikes with weights proportional to $1/K^2$ makes these weights constant and replicates a variance swap ([[III.2.5]]).
+
+**Hedging with costs.** Whalley and Wilmott (1997) derived asymptotically optimal hedging bands around the Black–Scholes delta under proportional costs, which resemble the no-trade regions of [[I.4.5]].
+
+**Dealer inventories.** When dealers cannot hedge perfectly, their inventories affect option prices: Gârleanu, Pedersen and Poteshman (2009) found that end-user demand pressure raises the prices of options that dealers must hold.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The gamma–theta trade-off"}
+Using the numbers above, compute the daily theta of the call and the stock move at which a hedged long call breaks even over one day.
+
+:::solution
+Daily theta is $-10.47/365 = -0.0287$. Ignoring financing, the hedged position gains $\frac12\Gamma(\Delta S)^2$, so breaking even requires $\frac12 \times 0.0393 \times (\Delta S)^2 = 0.0287$, that is $|\Delta S| = 1.21$, somewhat more than the daily standard deviation of $100 \times 0.2/\sqrt{365} = 1.05$, because theta includes the interest on the strike, which the financing of the hedge offsets; net of financing, the break-even move is exactly one standard deviation.
+:::
+::::
+
+::::exercise{level=2 title="How often to hedge"}
+By @eq:kd, how many rebalancings are needed to halve the hedging error of a weekly-hedged position?
+
+:::solution
+The error falls with $\sqrt N$, so halving it requires four times as many rebalancings: from 13 to 52 over three months, that is from weekly to about four times a week.
+:::
+::::
+
+::::exercise{level=3 title="Who profits from higher volatility?"}
+An investor buys a call at 20 percent implied volatility and delta-hedges it at 20 percent while realized volatility turns out to be 25 percent. Explain why her profit depends on the path of the stock even though the expected profit is close to the price difference.
+
+:::solution
+The profit is $\int e^{-rt}\frac12\Gamma_tS_t^2(\sigma_r^2 - \sigma_h^2)\,dt$, which weights the excess variance by gamma along the path; if the stock drifts far from the strike, gamma becomes small and the excess variance earns little, while if it stays near the strike as maturity approaches, gamma is large and the profit is large. Hedging at the realized volatility instead would lock in the price difference, but that volatility is unknown in advance.
+:::
+::::
+
+## Lineage {layer=A}
+
+Black and Scholes (1973) introduced the delta hedge; Boyle and Emanuel (1980) analyzed discrete hedging errors; Leland (1985) incorporated transaction costs; Kamal and Derman (1999) derived the approximation for hedging error; Bakshi and Kapadia (2003) used delta-hedged returns to measure volatility risk premia.

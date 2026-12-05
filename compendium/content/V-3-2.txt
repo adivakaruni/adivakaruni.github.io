@@ -1,0 +1,172 @@
+:::summary
+Stocks that have done well over the past year tend to keep outperforming stocks that have done poorly over the next few months. Jegadeesh and Titman (1993) showed that a strategy buying past winners and selling past losers earned about one percent a month in U.S. stocks from 1965 to 1989, and Carhart (1997) added a momentum factor to the three-factor model. Momentum is large, pervasive across markets and asset classes, and hard to explain with risk, but it has rare, severe crashes: after a prolonged market decline, the losers it shorts are high-beta stocks, so the strategy loses heavily when the market rebounds. We derive the sources of momentum profits and the time-varying market beta that causes crashes, and show in a simulation that scaling the strategy by its recent volatility raises its Sharpe ratio from 0.85 to 0.96.
+:::
+
+## Motivation {layer=A}
+
+Return continuation was the anomaly that efficient-markets research found hardest to accommodate ([[V.1.1]]). Short-horizon reversal at one month (Jegadeesh 1990) and long-horizon reversal at three to five years (De Bondt and Thaler 1985) had suggested overreaction, but Jegadeesh and Titman (1993) found the opposite at intermediate horizons: portfolios formed on returns over the past three to twelve months continued in the same direction over the next three to twelve months. Fama and French (1996) found that their three-factor model, which explains many other anomalies, cannot explain momentum ([[V.3.1]]), and Carhart (1997) used a momentum factor to show that much of the apparent persistence in mutual fund performance reflects funds' holdings of winning stocks ([[VIII.7.1]]). Momentum has since become a standard factor, a benchmark for behavioural models of underreaction ([[VI.5.2]]), and a central example of an anomaly with crash risk.
+
+## Mechanism {layer=A}
+
+Momentum profits require that past returns forecast future returns in the cross-section. The simplest explanation is underreaction: if prices incorporate firm news gradually, because investors attend to it slowly, information diffuses through the investor base, or investors anchor on old valuations, then a stock that has received good news will keep rising as the rest of the news is priced. Post-earnings-announcement drift is the event-time version of the same pattern ([[V.1.3]]). Alternative explanations include delayed overreaction, in which overconfident investors push prices too far and later reverse, and rational stories in which past winners are firms whose risk has risen.
+
+Momentum crashes have a separate and well-understood mechanism. A stock's past return reflects both its firm-specific news and its exposure to the market, so in a period when the market has fallen, the worst performers are disproportionately high-beta stocks and the best performers low-beta stocks. A strategy that is long winners and short losers is then short the market, and it loses heavily when the market rebounds sharply, as in 1932 and 2009.
+
+## Environment {layer=B}
+
+:::assumptions
+- **M1 (Strategy).** Each month $t$, stocks are ranked on their cumulative return from $t - 12$ to $t - 2$, skipping the most recent month to avoid short-term reversal; the strategy (winners minus losers, WML) buys the top decile and sells the bottom decile, equally weighted, and holds for one month.
+- **M2 (Returns).** Stock returns are $r_{it} = \beta_im_t + \varepsilon_{it}$, where $\beta_i$ varies across stocks with mean $\bar\beta$ and variance $\sigma_\beta^2$, $m_t$ is the market return, and firm-specific news enters $\varepsilon_{it}$ gradually.
+- **M3 (Simulation).** 1,500 stocks with betas uniform on $[0.3, 2.0]$; firm news with volatility eight percent a month, 85 percent of which is priced at once and the rest over the next eleven months; independent noise with volatility ten percent; and a GARCH market with $t$-distributed shocks, a mean of 0.6 percent a month and an expected return that rises with variance. We simulate 960 months.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:wml title="momentum factor"}
+The momentum factor is the return on past winners minus the return on past losers, $WML_t = \bar r_{W,t} - \bar r_{L,t}$, where winners and losers are the top and bottom deciles (or, in the Fama–French UMD factor, the top and bottom 30 percent within size groups) of the $t - 12$ to $t - 2$ return.
+:::
+
+## Derivations and results {layer=B}
+
+### Where momentum profits come from
+
+:::proposition{#prop:lm title="decomposition of relative-strength profits"}
+For the strategy with weights $w_{it} = \frac1N(r_{i,t-1} - \bar r_{t-1})$, which buys stocks in proportion to their past return relative to the equal-weighted average, the expected profit is
+$$ \E[\pi_t] = \underbrace{\frac{N - 1}{N^2}\sum_i\gamma_i}_{\text{own autocovariance}} - \underbrace{\frac1{N^2}\sum_{i\ne j}\gamma_{ij}}_{\text{cross-autocovariance}} + \underbrace{\sigma_\mu^2}_{\text{dispersion in means}}, $$ {#eq:lm}
+where $\gamma_{ij} = \cov(r_{i,t-1}, r_{jt})$, $\gamma_i = \gamma_{ii}$, and $\sigma_\mu^2 = \frac1N\sum_i(\mu_i - \bar\mu)^2$.
+:::
+
+:::derivation{title="Lo–MacKinlay decomposition"}
+$$ \pi_t = \sum_iw_{it}r_{it} = \frac1N\sum_ir_{i,t-1}r_{it} - \bar r_{t-1}\bar r_t $$
+> Expand the weights; the second term uses $\frac1N\sum_ir_{it} = \bar r_t$.
+$$ \E[\pi_t] = \frac1N\sum_i\big(\gamma_i + \mu_i^2\big) - \big(\gamma_m + \bar\mu^2\big) $$
+> $\E[xy] = \cov(x, y) + \E[x]\E[y]$, with $\gamma_m$ the first-order autocovariance of the equal-weighted index.
+$$ \gamma_m = \frac1{N^2}\sum_i\sum_j\gamma_{ij}, \qquad \frac1N\sum_i\mu_i^2 - \bar\mu^2 = \sigma_\mu^2 $$
+> The index autocovariance is the average of all own and cross-autocovariances.
+$$ \E[\pi_t] = \frac{N - 1}{N^2}\sum_i\gamma_i - \frac1{N^2}\sum_{i\ne j}\gamma_{ij} + \sigma_\mu^2 $$
+> Collect the own terms.
+:::
+
+Momentum profits therefore arise from positive own autocovariance (underreaction), from negative cross-autocovariance (one stock's return predicting another's in the opposite direction), or from cross-sectional dispersion in unconditional expected returns, which would generate profits even if no stock's return were predictable over time (Conrad and Kaul 1998). The decomposition is the reason the post-holding-period reversal documented by Jegadeesh and Titman (2001) is informative: dispersion in unconditional means implies that winners outperform forever, whereas underreaction implies that the outperformance stops once the news is priced.
+
+### Why momentum crashes
+
+:::proposition{#prop:beta title="the market beta of momentum depends on the past market"}
+Suppose that over the formation period $R_i = \beta_iM + e_i$, with $\beta_i \sim N(\bar\beta, \sigma_\beta^2)$ and $e_i \sim N(0, \sigma_e^2)$ independent across stocks, where $M$ is the past market return. If winners and losers are the top and bottom deciles of $R_i$, the market beta of WML is
+$$ \beta_{WML}(M) = \frac{2k\,\sigma_\beta^2\,M}{\sqrt{\sigma_\beta^2M^2 + \sigma_e^2}}, \qquad k = \frac{\phi(z_{0.9})}{0.1} \approx 1.755, $$ {#eq:bwml}
+which has the sign of the past market return and approaches $\pm2k\sigma_\beta$ after large market moves.
+:::
+
+:::derivation{title="Selecting on past returns selects on beta"}
+$$ R_i \mid M \sim N\big(\bar\beta M, \; s^2\big), \qquad s^2 = \sigma_\beta^2M^2 + \sigma_e^2, \qquad \cov(\beta_i, R_i \mid M) = \sigma_\beta^2M $$
+> Given the market's past return, each stock's formation return is normal.
+$$ \E[\beta_i \mid R_i, M] = \bar\beta + \frac{\sigma_\beta^2M}{s^2}\big(R_i - \bar\beta M\big) $$
+> Normal projection of $\beta_i$ on $R_i$.
+$$ \E[R_i - \bar\beta M \mid \text{top decile}] = k\,s, \qquad \E[R_i - \bar\beta M \mid \text{bottom decile}] = -k\,s $$
+> The mean of a standard normal above its 90th percentile is $\phi(1.2816)/0.1 = 1.755$.
+$$ \beta_{WML} = \E[\beta_i \mid W] - \E[\beta_i \mid L] = \frac{2k\,\sigma_\beta^2M}{s} $$
+> The strategy's holding-period beta is the difference in the average betas of its two legs.
+:::
+
+:::keyresult
+Momentum profits come from autocovariance in individual returns, negative cross-autocovariance, or dispersion in unconditional means; the evidence points mainly to underreaction. Because sorting on past returns also sorts on beta, momentum is short the market after market declines and long it after market rises, which is why it crashes when markets rebound from a bear market.
+:::
+
+:::confusion
+Momentum crashes are not evidence that momentum is compensation for crash risk in the usual sense. The crashes are concentrated in predictable states, after market declines and when volatility is high, in which expected momentum returns are also low (Daniel and Moskowitz 2016). An investor who scales down momentum in those states avoids most of the crash risk and earns a higher Sharpe ratio, which makes risk-managed momentum a harder puzzle for risk-based explanations, not an easier one.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="mom-beta"}
+The panel plots the average betas of past winners and losers and the beta of the long-short strategy as functions of the market's return over the formation period, from @eq:bwml. Moving the marker to a large negative past market return shows the state in which momentum is most exposed to a market rebound.
+:::
+
+The code simulates the economy in M3, forms the decile strategy each month, and reports its mean monthly return and annualized Sharpe ratio; its market beta in months that follow a negative two-year market return (bear states) and in other months, together with the share of bear months; and the average of its three worst months and the Sharpe ratio of a version scaled by its realized volatility over the previous six months.
+
+```python
+import numpy as np
+rng = np.random.default_rng(31); N, T = 1500, 960
+beta = rng.uniform(0.3, 2.0, N)                                    # market betas (M3)
+w = np.r_[0.85, 0.15 * 0.75**np.arange(11) / (0.75**np.arange(11)).sum()]   # firm news enters prices over 12 months
+e = 0.08 * rng.standard_normal((T + 12, N))
+news = sum(w[j] * e[12 - j: T + 12 - j] for j in range(12))       # gradual incorporation of firm news (underreaction)
+vol = np.full(T, 0.05); m = np.full(T, 0.006)
+for t in range(1, T):                                             # GARCH market; expected return rises with variance
+    vol[t] = np.sqrt(0.0025 * 0.05 + 0.85 * vol[t - 1]**2 + 0.1 * (m[t - 1] - 0.006)**2)
+    m[t] = 0.006 + 3 * (vol[t]**2 - 0.0025) + vol[t] * rng.standard_t(5) / np.sqrt(5 / 3)
+r = beta[None, :] * m[:, None] + news + 0.10 * rng.standard_normal((T, N))   # monthly stock returns
+wml, mpast = [], []
+for t in range(24, T):
+    past = r[t - 12:t - 1].sum(0)                                 # M1: 12-1 formation period
+    W_, L_ = past >= np.quantile(past, 0.9), past <= np.quantile(past, 0.1)
+    wml.append(r[t, W_].mean() - r[t, L_].mean()); mpast.append(m[t - 24:t].sum())
+wml, mpast, mt = np.array(wml), np.array(mpast), m[24:]
+bear = mpast < 0                                                  # market down over the past two years
+b_bear, b_bull = np.polyfit(mt[bear], wml[bear], 1)[0], np.polyfit(mt[~bear], wml[~bear], 1)[0]
+rv = np.array([wml[max(0, t - 6):t].std() if t >= 6 else wml[:6].std() for t in range(len(wml))])
+scaled = wml * (wml.std() / rv)                                  # volatility-managed momentum
+print(round(float(wml.mean()), 4), round(float(wml.mean() / wml.std() * np.sqrt(12)), 2))   # 0.0063 0.85
+print(round(float(b_bear), 2), round(float(b_bull), 2), round(float(bear.mean()), 2))   # -0.18 0.29 0.35
+print(round(float(np.sort(wml)[:3].mean()), 3), round(float(scaled.mean() / scaled.std() * np.sqrt(12)), 2))   # -0.115 0.96
+```
+
+The strategy earns 0.63 percent a month with an annualized Sharpe ratio of 0.85, generated by the slow incorporation of firm news. Its market beta is $-0.18$ in the 35 percent of months that follow a two-year market decline and $0.29$ otherwise, the sign switch that Proposition @prop:beta predicts, and its three worst months lose 11.5 percent on average. Scaling the position by its recent volatility raises the Sharpe ratio to 0.96, because high-volatility periods are those in which the strategy's beta exposure, and hence its crash risk, is largest.
+
+## Evidence {layer=B}
+
+Jegadeesh and Titman (1993) found that a strategy formed on six-month past returns and held for six months earned about one percent a month over 1965–1989, and Jegadeesh and Titman (2001) found that the profits continued after publication and partly reversed in years two to five, which favours behavioural explanations over dispersion in unconditional means. Momentum exists in nearly every equity market studied (Rouwenhorst 1998), with Japan a notable exception, and in industries (Moskowitz and Grinblatt 1999), country indices, bonds, currencies and commodities ([[V.6.1]]). Hong, Lim and Stein (2000) found stronger momentum among small stocks with low analyst coverage, especially on the loser side, consistent with slow diffusion of bad news. Novy-Marx (2012) showed that returns from twelve to seven months before formation predict returns better than recent returns, which is difficult for some underreaction stories. Daniel and Moskowitz (2016) documented that, from March to May 2009, the loser decile rose by 163 percent while the winner decile gained 8 percent, and that in July and August 1932 losers gained 232 percent against 32 percent for winners; both crashes followed market declines and occurred during rebounds. Barroso and Santa-Clara (2015) found that scaling momentum by its realized volatility over 1927–2011 nearly doubled its Sharpe ratio, from 0.53 to 0.97. Because the strategy trades heavily in small and illiquid stocks, its net profits are considerably smaller than its gross returns, particularly for large investors (Lesmond, Schill and Zhou 2004; Novy-Marx and Velikov 2016).
+
+:::validation
+**Data needed:** CRSP monthly and daily returns, the market return and the Fama–French UMD factor. **Tests:** construct decile 12–1 momentum portfolios and the post-holding-period returns for months 13 to 60; estimate the decomposition @eq:lm with individual-stock autocovariances; estimate WML's market beta conditional on bear-market indicators and on the past market return, and compare with @eq:bwml using estimated beta dispersion; implement volatility-scaled momentum and its Sharpe ratio net of turnover costs.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Gradual incorporation of news | Positive own autocovariance | Momentum must come from risk or dispersion in means | [[VI.5.2]] |
+| Normal betas and idiosyncratic returns | Closed-form strategy beta @eq:bwml | Fat tails change the magnitudes, not the sign | Daniel–Moskowitz (2016) |
+| One-month skip | Separates momentum from reversal | Short-term reversal contaminates profits | Jegadeesh (1990) |
+| Equal weights, decile breakpoints | Large measured profits | Value weights and costs shrink profits | Lesmond, Schill and Zhou (2004) |
+| Constant volatility | Unscaled strategy is efficient | Volatility timing raises the Sharpe ratio | Barroso and Santa-Clara (2015) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Explanations, residual momentum and factor momentum"}
+**Behavioural theories.** Barberis, Shleifer and Vishny (1998) generate underreaction from conservatism, Daniel, Hirshleifer and Subrahmanyam (1998) generate continuation and later reversal from overconfidence and biased self-attribution, and Hong and Stein (1999) from the interaction of news-watchers who underreact and momentum traders who eventually overreact ([[VI.5.2]]).
+
+**Rational theories.** In Berk, Green and Naik (1999) and Johnson (2002), expected returns change with firms' growth options or growth rates, and past winners are firms whose risk has risen, so momentum is a consequence of time-varying expected returns rather than mispricing ([[IV.4.2]]).
+
+**Residual and factor momentum.** Sorting on returns net of factor exposures (Blitz, Huij and Martens 2011) removes much of the crash risk, and Ehsani and Linnainmaa (2022) argue that momentum in individual stocks largely reflects momentum in the factors that drive their returns ([[V.3.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Sources of profits"}
+With $N = 100$, suppose every stock has own autocovariance $\gamma_i = 0.0002$, every cross-autocovariance is $\gamma_{ij} = 0.00005$, and $\sigma_\mu^2 = 0.00001$. Compute the expected profit from @eq:lm and the share due to own autocovariance.
+
+:::solution
+The own term is $99\times(100\times0.0002)/10{,}000 = 0.000198$, the cross term is $-9{,}900\times0.00005/10{,}000 = -0.0000495$, and the dispersion term is $0.00001$, so $\E[\pi] = 0.0001585$, about 0.16 percent a month. The own term is 125 percent of the total, because positive cross-autocovariance offsets a quarter of it.
+:::
+::::
+
+::::exercise{level=2 title="Momentum beta after a crash"}
+With $\sigma_\beta = 0.5$ and $\sigma_e = 0.4$, compute the beta of WML when the past market return is $-40$ percent, and the betas of the two legs if $\bar\beta = 1$.
+
+:::solution
+$s = \sqrt{0.25\times0.16 + 0.16} = 0.447$, so $\beta_{WML} = 2\times1.755\times0.25\times(-0.4)/0.447 = -0.785$. The winners' beta is $1 - 0.393 = 0.61$ and the losers' $1.39$; a 20 percent market rebound would then cost the strategy about 16 percent.
+:::
+::::
+
+::::exercise{level=3 title="Testing dispersion against underreaction"}
+Explain why a model in which all momentum profits come from $\sigma_\mu^2$ implies that the return spread between past winners and losers stays positive in every month after formation, and how Jegadeesh and Titman (2001) used this to discriminate between explanations.
+
+:::solution
+If expected returns are constant and differ across stocks, past winners are, on average, stocks with high expected returns, and they keep those expected returns indefinitely, so the spread stays positive for any holding horizon. Underreaction implies that the spread disappears once the news is priced, and delayed overreaction implies that it turns negative. Jegadeesh and Titman found negative returns to past winners minus past losers in years two to five, which rejects the pure dispersion explanation and is consistent with delayed overreaction.
+:::
+::::
+
+## Lineage {layer=A}
+
+De Bondt and Thaler (1985) found long-run reversal, Jegadeesh (1990) short-run reversal, and Lo and MacKinlay (1990) the decomposition of contrarian profits. Jegadeesh and Titman (1993) documented momentum, Carhart (1997) made it a factor, Rouwenhorst (1998) and Asness, Moskowitz and Pedersen (2013) extended it internationally and across asset classes, Grundy and Martin (2001) and Daniel and Moskowitz (2016) explained its time-varying beta and crashes, and Barroso and Santa-Clara (2015) showed how to manage its risk.

@@ -1,0 +1,163 @@
+:::summary
+An event study measures how a security's price responds to a specific event, such as an earnings announcement, a merger or a regulatory change, by comparing returns around the event with what a model of normal returns predicts. Fama, Fisher, Jensen and Roll (1969) introduced the method to study stock splits, and it has become the most widely used tool in empirical finance and law and economics. The method rests on three choices: the model of normal returns, the event window and the test statistic. With daily data and a market model, short-window event studies are well specified and powerful, but two problems are common: events often raise return variance, which makes tests that use pre-event variance reject too often, and events that cluster in time have correlated abnormal returns, which makes all standard tests reject far too often. In our simulation, a tripling of event-day variance raises the rejection rate of the traditional test from 5 to 25 percent under the null, and clustering with a residual correlation of 0.3 raises rejection rates to over 60 percent unless the test is adjusted.
+:::
+
+## Motivation {layer=A}
+
+Whether a piece of information affects firm value is often the central question in corporate finance, accounting and regulation: do acquisitions create value for bidders, do dividend changes convey information, did a court ruling hurt an industry? With efficient markets, the price reaction to the event measures its effect on expected cash flows and discount rates ([[V.1.1]]). Fama, Fisher, Jensen and Roll (1969) showed how to measure the reaction by cumulating abnormal returns around stock splits, Ball and Brown (1968) applied the idea to earnings announcements, and Brown and Warner (1980, 1985) used simulations to establish which methods are well specified and powerful. MacKinlay (1997) provides the standard exposition, and later work addresses long-horizon events, event-induced variance and clustering.
+
+## Mechanism {layer=A}
+
+The researcher first estimates how a stock normally moves with the market over a period before the event, typically a year of daily returns, and uses that relation to predict its return on the event day. The difference between the actual and predicted return is the abnormal return, which isolates the effect of the event from market-wide movements. Averaging abnormal returns across many firms experiencing the same type of event removes firm-specific noise, and cumulating them over a few days captures leakage before and slow adjustment after the event.
+
+Inference requires an estimate of the noise in abnormal returns. Using the variance from the estimation window is efficient if the event does not change volatility, but events often bring uncertainty, so event-day variance rises and tests based on pre-event variance overstate significance. Using the cross-sectional variance of event-day abnormal returns is robust to this. Both approaches assume that abnormal returns are independent across firms, which fails when events share a date, such as a regulatory announcement affecting a whole industry; then the effective number of independent observations is much smaller than the number of firms, and tests must account for cross-correlation.
+
+## Environment {layer=B}
+
+:::assumptions
+- **V1 (Normal returns).** Returns follow the market model $R_{it} = \alpha_i + \beta_iR_{mt} + \varepsilon_{it}$ with $\var(\varepsilon_{it}) = \sigma_i^2$, estimated over $L$ days before the event.
+- **V2 (Event).** On event day zero, $R_{i0} = \alpha_i + \beta_iR_{m0} + A + \sqrt k\,\varepsilon_{i0}$, where $A$ is the average abnormal return and $k \ge 1$ captures event-induced variance.
+- **V3 (Clustering).** When events share a calendar date, residuals have common correlation $\rho$ across firms.
+- **V4 (Simulation).** $L = 250$ days, $N = 50$ events, $\beta_i \sim U(0.5, 1.5)$, $\sigma_i \sim U(1\%, 3\%)$ daily, market volatility one percent a day, and 2,000 simulated samples.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:ar title="abnormal and cumulative abnormal returns"}
+The abnormal return of firm $i$ on day $t$ is $AR_{it} = R_{it} - \hat\alpha_i - \hat\beta_iR_{mt}$, the cumulative abnormal return over a window is $CAR_i(t_1, t_2) = \sum_{t = t_1}^{t_2}AR_{it}$, and the average across $N$ events is $\overline{CAR} = N^{-1}\sum_iCAR_i$.
+:::
+
+## Derivations and results {layer=B}
+
+### Test statistics and their assumptions
+
+:::proposition{#prop:tests title="three event-study tests"}
+Under V1–V2 with independent events, three statistics test $H_0: A = 0$:
+$$ t_{trad} = \frac{\overline{AR}}{\sqrt{N^{-2}\sum_i\hat\sigma_i^2}}, \qquad t_{cs} = \frac{\overline{AR}}{s(AR)/\sqrt N}, \qquad t_{bmp} = \frac{\overline{SAR}}{s(SAR)/\sqrt N}, \quad SAR_i = \frac{AR_i}{\hat\sigma_i}. $$ {#eq:tests}
+The traditional test uses estimation-window variances and is asymptotically standard normal only if $k = 1$; under event-induced variance its variance is inflated by $k$. The cross-sectional test and the standardized cross-sectional test of Boehmer, Musumeci and Poulsen (1991) are robust to $k > 1$, and the latter gains power by down-weighting volatile stocks.
+:::
+
+:::derivation{title="Size of the traditional test under event-induced variance"}
+$$ \var(AR_{i0}) = k\sigma_i^2 + \sigma_i^2\Big(\frac1L + \frac{(R_{m0} - \bar R_m)^2}{\sum_t(R_{mt} - \bar R_m)^2}\Big) \approx k\sigma_i^2 $$
+> Under $H_0$ the event-day abnormal return has variance $k\sigma_i^2$ plus a term of order $1/L$ from estimating $\alpha_i$ and $\beta_i$, so $\var(\overline{AR}) \approx kN^{-2}\sum_i\sigma_i^2$ for independent events.
+$$ t_{trad} \approx \sqrt k\,Z, \quad Z \sim N(0, 1) $$
+> The traditional denominator estimates $\sum\sigma_i^2/N^2$, not $k\sum\sigma_i^2/N^2$.
+$$ \Prob(|t_{trad}| > 1.96) = 2\Phi\big(-1.96/\sqrt k\big) $$
+> With $k = 3$ this is $2\Phi(-1.13) = 0.26$, five times the nominal size.
+$$ t_{cs}, t_{bmp} \to N(0, 1) $$
+> Their denominators estimate the actual dispersion of event-day abnormal returns, including the event-induced component.
+:::
+
+### Clustered events
+
+:::proposition{#prop:cluster title="cross-correlation and the Kolari–Pynnönen adjustment"}
+If standardized abnormal returns have average pairwise correlation $\bar\rho$, the variance of their mean is $\frac{\sigma^2}N(1 + (N - 1)\bar\rho)$ rather than $\sigma^2/N$, while the cross-sectional sample variance estimates $\sigma^2(1 - \bar\rho)$. The standardized test is correctly sized after scaling,
+$$ t_{kp} = t_{bmp}\sqrt{\frac{1 - \bar\rho}{1 + (N - 1)\bar\rho}}, $$ {#eq:kp}
+with $\bar\rho$ estimated from estimation-window residuals (Kolari and Pynnönen 2010).
+:::
+
+:::proof
+With equicorrelated standardized returns, $\var(\overline{SAR}) = N^{-1}\sigma^2[1 + (N - 1)\bar\rho]$ and $\E[s^2(SAR)] = \sigma^2(1 - \bar\rho)$. The ratio of the true variance of the mean to the one implied by the cross-sectional variance is $(1 + (N - 1)\bar\rho)/(1 - \bar\rho)$, and scaling $t_{bmp}$ by the inverse square root gives @eq:kp. With $N = 50$ and $\bar\rho = 0.3$ the correction factor is $\sqrt{0.7/15.7} = 0.21$.
+:::
+
+:::keyresult
+Short-window event studies with market-model abnormal returns are well specified when events are independent and do not change volatility. Event-induced variance makes tests based on pre-event variance over-reject, which cross-sectional and standardized cross-sectional tests fix; clustered events make all standard tests over-reject badly unless the test statistic is deflated by the cross-correlation of abnormal returns, as in @eq:kp.
+:::
+
+:::confusion
+Long-horizon event studies are a different problem. Over months or years, small errors in the model of expected returns compound, buy-and-hold abnormal returns are skewed, and new listings and rebalancing bias test statistics, so long-horizon results are sensitive to the benchmark (Barber and Lyon 1997; Kothari and Warner 2007); calendar-time portfolio regressions are usually preferred ([[V.2.1]]).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="es-power"}
+The panel plots the power of a two-sided event-study test at the five percent level against the true average abnormal return, for the chosen number of events, residual volatility and event-induced variance multiplier, using the normal approximation. Doubling the number of events has the same effect as halving the residual standard deviation; event-induced variance lowers the power of correctly sized tests.
+:::
+
+The code simulates 2,000 samples of 50 events with market-model returns, estimated over 250 days, and reports the rejection rates of the traditional, cross-sectional, standardized cross-sectional and Kolari–Pynnönen tests in five cases: no effect without and with tripled event-day variance, an abnormal return of 0.5 percent without and with tripled variance, and no effect with all events on the same date and a residual correlation of 0.3.
+
+```python
+import numpy as np
+rng = np.random.default_rng(21); L, N, R = 250, 50, 2000       # V4
+def sample(A, k, clustered=False, rho=0.3):
+    beta = rng.uniform(0.5, 1.5, N); sig = rng.uniform(0.01, 0.03, N)
+    rm = 0.01 * rng.standard_normal(L + 1)                          # market returns (estimation window + event day)
+    common = rng.standard_normal(L + 1)                             # shock shared by clustered events
+    eps = rng.standard_normal((N, L + 1))
+    if clustered: eps = np.sqrt(rho) * common[None, :] + np.sqrt(1 - rho) * eps
+    eps[:, -1] *= np.sqrt(k)                                        # event-induced variance
+    R = beta[:, None] * rm[None, :] + sig[:, None] * eps; R[:, -1] += A
+    X = np.column_stack([np.ones(L), rm[:L]]); coef = np.linalg.lstsq(X, R[:, :L].T, rcond=None)[0]
+    res = R[:, :L] - (X @ coef).T; s = res.std(1, ddof=2)
+    ar = R[:, -1] - (coef[0] + coef[1] * rm[-1])                     # event-day abnormal returns
+    t_trad = ar.mean() / (np.sqrt((s**2).mean()) / np.sqrt(N))      # @eq:tests
+    t_cs = ar.mean() / (ar.std(ddof=1) / np.sqrt(N))
+    sar = ar / s; t_bmp = sar.mean() / (sar.std(ddof=1) / np.sqrt(N))
+    C = np.corrcoef(res / s[:, None]); rbar = (C.sum() - N) / (N * (N - 1))   # average cross-correlation of standardized residuals
+    t_kp = t_bmp * np.sqrt((1 - rbar) / (1 + (N - 1) * rbar))     # @eq:kp
+    return abs(t_trad) > 1.96, abs(t_cs) > 1.96, abs(t_bmp) > 1.96, abs(t_kp) > 1.96
+out = {}
+for case, kw in [('null,k=1', dict(A=0, k=1)), ('null,k=3', dict(A=0, k=3)), ('A=0.5%,k=1', dict(A=0.005, k=1)), ('A=0.5%,k=3', dict(A=0.005, k=3)), ('null,clustered', dict(A=0, k=1, clustered=True))]:
+    out[case] = [round(float(v), 3) for v in np.mean([sample(**kw) for _ in range(R)], 0)]
+print(out)   # {'null,k=1': [0.048, 0.053, 0.049, 0.052], 'null,k=3': [0.247, 0.053, 0.046, 0.05], 'A=0.5%,k=1': [0.398, 0.403, 0.492, 0.497], 'A=0.5%,k=3': [0.46, 0.172, 0.205, 0.206], 'null,clustered': [0.62, 0.669, 0.684, 0.065]}
+```
+
+Without an event effect and without extra variance, all four tests reject about five percent of the time. When event-day variance triples, the traditional test rejects 25 percent of the time, as the derivation predicts, while the cross-sectional and standardized tests stay near five percent. With a true abnormal return of 0.5 percent, power is 40 percent for the traditional and cross-sectional tests and 49 percent for the standardized test, which gains by down-weighting noisy stocks; with tripled variance, power of the correctly sized tests falls to 17 to 21 percent. When all events share a date with residual correlation 0.3, the first three tests reject 62 to 68 percent of the time under the null, whereas the Kolari–Pynnönen adjustment restores a rejection rate of 6.5 percent.
+
+## Evidence {layer=B}
+
+Fama, Fisher, Jensen and Roll (1969) found that stock splits are preceded by large positive abnormal returns and followed by none on average, consistent with splits signalling dividend increases that prices anticipate. Ball and Brown (1968) showed that earnings news is impounded in prices, much of it before the announcement. Brown and Warner (1980, 1985) showed, with simulations on actual CRSP data, that simple market-model methods with daily returns are well specified and powerful for short windows, and that refinements matter mainly with event-induced variance or clustering. Boehmer, Musumeci and Poulsen (1991) introduced the standardized cross-sectional test, Kolari and Pynnönen (2010) the clustering correction, and Barber and Lyon (1997) and Kothari and Warner (2007) documented the pitfalls of long-horizon studies. Event studies underlie the evidence on mergers, seasoned equity offerings, dividend changes and the effects of regulation and monetary policy ([[IV.6.1]]).
+
+:::validation
+**Data needed:** CRSP daily returns and an event file with dates (earnings announcements from I/B/E/S, mergers from SDC, regulatory events). **Tests:** compute market-model and factor-model abnormal returns; compare the size of the four tests in placebo samples of random dates; measure event-induced variance as the ratio of event-day to estimation-window variance; for clustered events, estimate residual cross-correlations and apply @eq:kp or a calendar-time portfolio.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| V1 stable market model | Predicted normal returns | Beta shifts around events bias abnormal returns | MacKinlay (1997) |
+| Known event date | Short windows and high power | Uncertain dates require longer windows | Brown–Warner (1985) |
+| V2 no event-induced variance | Traditional tests are valid | Over-rejection unless cross-sectional tests are used | Boehmer et al. (1991) |
+| Independence across events | Variance of the mean is $\sigma^2/N$ | Clustering inflates test statistics | Kolari–Pynnönen (2010) |
+| Short horizon | Model errors are negligible | Long-horizon tests depend on the benchmark | Barber–Lyon (1997) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="High-frequency windows, regression discontinuities and synthetic controls"}
+**Intraday windows.** For macroeconomic announcements and policy events, intraday windows of minutes isolate the event's effect from other news, which is the high-frequency identification used in monetary economics ([[IV.6.1]]).
+
+**Event studies as natural experiments.** Combining event studies with regression discontinuity or differences in exposure across firms turns price reactions into causal estimates of the value effects of policies, as in studies of index inclusion and regulatory thresholds ([[0.4.4]]).
+
+**Synthetic controls.** When a single firm or market is affected, synthetic-control methods construct a weighted portfolio of unaffected firms that matches pre-event behaviour, extending the event-study logic to cases with few treated units.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Size under event-induced variance"}
+If event-day variance is twice the normal variance, what is the true size of the traditional test at a nominal five percent level?
+
+:::solution
+$t_{trad} \approx \sqrt2Z$, so the rejection rate is $2\Phi(-1.96/\sqrt2) = 2\Phi(-1.386) = 0.166$, about 17 percent.
+:::
+::::
+
+::::exercise{level=2 title="Power and sample size"}
+With residual volatility of two percent, how many independent events are needed to detect an average abnormal return of 0.5 percent with 80 percent power at the five percent level?
+
+:::solution
+Power of 80 percent requires $A\sqrt N/\sigma \approx 1.96 + 0.84 = 2.8$, so $\sqrt N = 2.8\times0.02/0.005 = 11.2$ and $N \approx 126$ events.
+:::
+::::
+
+::::exercise{level=3 title="Clustering and effective sample size"}
+With $N = 100$ events on the same date and residual correlation $\bar\rho = 0.1$, what is the effective number of independent observations, and what does this imply for studying the effect of a regulation on an industry?
+
+:::solution
+The variance of the mean is $\frac{\sigma^2}N(1 + 99\times0.1) = \sigma^2\times0.109$, the same as with $N_{eff} = 1/0.109 \approx 9$ independent events. A regulation affecting one industry on one date provides little more information than a handful of independent observations, so researchers should use portfolio-level tests, exploit variation in exposure across firms, or compare with unaffected industries.
+:::
+::::
+
+## Lineage {layer=A}
+
+Ball and Brown (1968) and Fama, Fisher, Jensen and Roll (1969) introduced event studies, Brown and Warner (1980, 1985) established their properties by simulation, Patell (1976) and Boehmer, Musumeci and Poulsen (1991) proposed standardized tests, and MacKinlay (1997) synthesized the method. Barber and Lyon (1997) and Kothari and Warner (2007) addressed long horizons, and Kolari and Pynnönen (2010) corrected for clustering.

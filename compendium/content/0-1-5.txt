@@ -1,0 +1,194 @@
+:::summary
+Prices sometimes jump: crashes, earnings announcements, defaults and central-bank surprises move them discontinuously, which Brownian motion cannot produce. Lévy processes generalize Brownian motion to processes with stationary, independent increments that may include jumps, and the Lévy–Khintchine formula describes every such process by a drift, a diffusion volatility and a measure of jump sizes and frequencies. The leading example in finance is Merton's (1976) jump-diffusion, in which normally distributed jumps arrive at Poisson times on top of a diffusion. Jumps make short-horizon returns skewed and fat-tailed, with excess kurtosis that declines with the horizon, and they make markets incomplete, because a stock and a bond cannot hedge a jump of uncertain size; option prices then depend on how jump risk is priced, which is why implied volatility smiles are steep at short maturities.
+:::
+
+## Motivation {layer=A}
+
+Mandelbrot (1963) showed that cotton price changes have far fatter tails than a normal distribution, and the 1987 crash, a one-day fall of more than 20 percent in the US stock market, made the point impossible to ignore. Press (1967) and Merton (1976) proposed adding Poisson-arriving jumps to the diffusion of [[0.1.4]], and later work generalized the approach to the whole class of Lévy processes, which includes infinite-activity processes with many small jumps such as the variance gamma process of Madan, Carr and Chang (1998).
+
+Jumps matter in three places in this compendium. They generate the skewed and fat-tailed return distributions documented in option prices ([[III.2.2]], [[III.2.4]]); they are the mechanism of rare-disaster models of the equity premium ([[IV.2.3]]); and they create default events in credit models ([[III.4.2]]).
+
+## Mechanism {layer=A}
+
+A jump-diffusion adds two kinds of risk. Most of the time, prices move smoothly with small normal shocks; occasionally, a jump of random size arrives. Over a short horizon, the chance of a jump is small but its effect is large relative to the diffusion, so the return distribution is a mixture of a narrow normal and a rare wide component, which produces fat tails, and if jumps are negative on average, a long left tail. Over longer horizons, many jumps and many diffusive shocks accumulate, and by the central limit theorem the distribution becomes closer to normal, which is why skewness and kurtosis fall with the horizon.
+
+Jumps also break the replication argument behind Black–Scholes. With continuous paths, a position in the stock can be adjusted continuously to offset an option's exposure; when the price can jump by an unknown amount, no single hedge ratio offsets every possible jump. The option's price then depends on the compensation investors require for bearing jump risk, which the stock price alone does not reveal.
+
+## Environment {layer=B}
+
+:::assumptions
+- **J1 (Lévy process).** $X_t$ has $X_0 = 0$, independent and stationary increments, and paths that are right-continuous with left limits.
+- **J2 (Jump-diffusion).** $X_t = bt + \sigma W_t + \sum_{i=1}^{N_t}Y_i$, with $N_t$ a Poisson process of intensity $\lambda$, jump sizes $Y_i$ i.i.d. $N(m, \delta^2)$, and $W$, $N$, $Y$ independent; the stock price is $S_t = S_0e^{X_t}$.
+- **J3 (Pricing).** For option prices, a risk-neutral measure under which $e^{-rt}S_t$ is a martingale; in Merton's benchmark, jump risk carries no premium, so jump parameters are the same under both measures.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:levy title="Lévy measure and characteristic exponent"}
+The Lévy measure $\nu(A)$ is the expected number of jumps per unit of time with size in $A$. The characteristic exponent $\psi$ is defined by $\E[e^{iuX_t}] = e^{t\psi(u)}$.
+:::
+
+## Derivations and results {layer=B}
+
+### The structure of Lévy processes
+
+:::proposition{#prop:lk title="Lévy–Khintchine formula"}
+Under J1, there are $b \in \mathbb R$, $\sigma \ge 0$ and a measure $\nu$ with $\nu(\{0\}) = 0$ and $\int\min(1, x^2)\nu(dx) < \infty$ such that
+$$ \psi(u) = iub - \tfrac12\sigma^2u^2 + \int\big(e^{iux} - 1 - iux\one_{|x|<1}\big)\,\nu(dx). $$ {#eq:lk}
+For the jump-diffusion J2, $\nu(dx) = \lambda\,\phi(x; m, \delta^2)\,dx$ and, with the compensator absorbed into the drift, $\psi(u) = iub - \tfrac12\sigma^2u^2 + \lambda\big(e^{ium - \frac12\delta^2u^2} - 1\big)$.
+:::
+
+:::proof
+For J2 the result follows by independence: $\E[e^{iu\sigma W_t}] = e^{-\frac12\sigma^2u^2t}$, and conditioning on $N_t$, $\E[e^{iu\sum Y_i}] = \sum_n e^{-\lambda t}\frac{(\lambda t)^n}{n!}\varphi_Y(u)^n = e^{\lambda t(\varphi_Y(u) - 1)}$ with $\varphi_Y(u) = e^{ium - \frac12\delta^2u^2}$. The general case decomposes the jumps into large ones, a compound Poisson process, and small ones, a compensated limit of compound Poisson processes (the Lévy–Itô decomposition).
+:::
+
+### Moments and the horizon
+
+:::proposition{#prop:cumulants title="cumulants of a Lévy process"}
+Under J1, every cumulant of $X_t$ is linear in $t$: $\kappa_n(X_t) = t\,\kappa_n(X_1)$. Hence the skewness of $X_t$ scales as $t^{-1/2}$ and its excess kurtosis as $t^{-1}$. For the jump-diffusion J2,
+$$ \var(X_t) = t\big(\sigma^2 + \lambda(m^2 + \delta^2)\big), \quad \kappa_3 = \lambda t\,(m^3 + 3m\delta^2), \quad \kappa_4 = \lambda t\,(m^4 + 6m^2\delta^2 + 3\delta^4). $$ {#eq:cum}
+:::
+
+:::derivation{title="From the characteristic exponent to cumulants"}
+$$ \ln\E[e^{uX_t}] = t\,\big(bu + \tfrac12\sigma^2u^2\big) + \lambda t\,\big(e^{um + \frac12\delta^2u^2} - 1\big) $$
+> The cumulant generating function, by Proposition 1 with $iu$ replaced by $u$.
+$$ \kappa_n = \frac{d^n}{du^n}\ln\E[e^{uX_t}]\Big|_{u=0} $$
+> Definition of cumulants; each is $t$ times a constant, because the cumulant generating function is.
+$$ \frac{d^n}{du^n}e^{um + \frac12\delta^2u^2}\Big|_{u=0} = \E[Y^n] $$
+> Derivatives of the jump term give raw moments of the jump size, so for $n \ge 3$ the cumulants are $\lambda t\,\E[Y^n]$.
+$$ \E[Y^3] = m^3 + 3m\delta^2, \qquad \E[Y^4] = m^4 + 6m^2\delta^2 + 3\delta^4 $$
+> Moments of a normal variable; the diffusion contributes only to the variance, which gives @eq:cum.
+:::
+
+The scaling explains a central fact about returns: daily returns are strongly fat-tailed while annual returns are much closer to normal, a property called aggregational Gaussianity. It also explains why option-implied skews are steepest at short maturities.
+
+### Itô's lemma with jumps and incompleteness
+
+:::proposition{#prop:itojump title="Itô's lemma for jump-diffusions"}
+Under J2, for smooth $f$, with $X_{t^-}$ the value just before $t$,
+$$ df(X_t) = \Big(bf'(X_{t^-}) + \tfrac12\sigma^2f''(X_{t^-})\Big)dt + \sigma f'(X_{t^-})\,dW_t + \big(f(X_{t^-} + Y) - f(X_{t^-})\big)\,dN_t. $$ {#eq:itojump}
+:::
+
+:::proof
+Between jumps the continuous Itô's lemma of [[0.1.4]] applies; at a jump the function changes by the full difference $f(X_{t^-} + Y) - f(X_{t^-})$, which no Taylor expansion approximates because the jump is not small.
+:::
+
+:::corollary{#cor:incomplete title="jumps make markets incomplete"}
+Under J2 with $\lambda > 0$ and $\delta > 0$, an option on $S$ cannot be replicated by continuous trading in $S$ and a riskless bond, and the set of risk-neutral measures consistent with the stock price contains measures with different jump intensities and size distributions, giving a range of option prices.
+:::
+
+:::proof
+A portfolio holding $\Delta_t$ shares changes in value by $\Delta_tS_{t^-}(e^{Y} - 1)$ at a jump, while the option changes by $V(S_{t^-}e^Y) - V(S_{t^-})$; since $V$ is nonlinear in $S$ for an option, no single $\Delta_t$ matches the two for every possible $Y$ when $Y$ has a continuous distribution. Any change of measure that alters $\lambda$ and the distribution of $Y$, adjusting the drift so that the discounted stock remains a martingale, is admissible, and different choices price the option differently ([[II.1.6]]).
+:::
+
+Merton (1976) resolved the indeterminacy by assuming that jump risk is diversifiable and unpriced, which gives an option price equal to a Poisson-weighted average of Black–Scholes prices with adjusted volatilities and rates. When jump risk is systematic, as for market crashes, its price must be estimated, and the gap between risk-neutral and physical jump intensities is one of the largest risk premia in options markets.
+
+:::keyresult
+A Lévy process is characterized by a drift, a diffusion volatility and a jump measure; its cumulants grow linearly with the horizon, so skewness falls as $t^{-1/2}$ and excess kurtosis as $t^{-1}$. Jumps add a non-local term to Itô's lemma and make markets incomplete, so option prices depend on the price of jump risk.
+:::
+
+:::confusion
+Fat tails in daily returns do not by themselves require jumps: stochastic volatility also produces them, because a mixture of normals with different variances is fat-tailed. The two are distinguished by their behavior at high frequency and across horizons; tests based on bipower variation separate the jump component of quadratic variation from the diffusive one (Barndorff-Nielsen and Shephard 2006).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="jump-density"}
+The solid curve is the density of the log return in a Merton jump-diffusion and the dashed curve a normal density with the same mean and variance. With one jump a year averaging $-10$ percent with a standard deviation of 10 percent, on top of 15 percent diffusive volatility, monthly returns have skewness of $-1.58$ and excess kurtosis of 6.6; at a one-year horizon these fall to $-0.46$ and 0.55, as Proposition 2 predicts.
+:::
+
+The code checks the cumulant formulas @eq:cum by simulation and prices a call with Merton's series formula, comparing it with a Monte Carlo price under the risk-neutral measure with unpriced jump risk.
+
+```python
+import numpy as np
+from math import exp, factorial, log, sqrt
+from scipy.stats import norm, skew, kurtosis
+
+lam, m, d, sig, T = 1.0, -0.10, 0.10, 0.15, 1 / 12
+rng = np.random.default_rng(4)
+n = 2_000_000
+N = rng.poisson(lam * T, n)
+X = sig * np.sqrt(T) * rng.standard_normal(n) + m * N + d * np.sqrt(N) * rng.standard_normal(n)
+var = T * (sig**2 + lam * (m**2 + d**2))
+k3, k4 = lam * T * (m**3 + 3 * m * d**2), lam * T * (m**4 + 6 * m**2 * d**2 + 3 * d**4)
+print(round(skew(X), 3), round(k3 / var**1.5, 3), round(kurtosis(X), 2), round(k4 / var**2, 2))   # -1.586 -1.581 6.69 6.64
+
+def bs_call(S, K, r, s, T):
+    d1 = (log(S / K) + (r + s**2 / 2) * T) / (s * sqrt(T))
+    return S * norm.cdf(d1) - K * exp(-r * T) * norm.cdf(d1 - s * sqrt(T))
+
+def merton_call(S, K, r, T, sig, lam, m, d, nmax=60):
+    kappa = exp(m + d**2 / 2) - 1                    # mean proportional jump
+    lp = lam * (1 + kappa)
+    return sum(exp(-lp * T) * (lp * T)**k / factorial(k)
+               * bs_call(S, K, r - lam * kappa + k * log(1 + kappa) / T, sqrt(sig**2 + k * d**2 / T), T)
+               for k in range(nmax))
+
+S0, K, r, T1 = 100.0, 100.0, 0.03, 0.25
+kappa = exp(m + d**2 / 2) - 1
+N1 = rng.poisson(lam * T1, n)
+XT = (r - lam * kappa - sig**2 / 2) * T1 + sig * sqrt(T1) * rng.standard_normal(n) + m * N1 + d * np.sqrt(N1) * rng.standard_normal(n)
+mc = exp(-r * T1) * np.maximum(S0 * np.exp(XT) - K, 0).mean()
+print(round(merton_call(S0, K, r, T1, sig, lam, m, d), 3), round(mc, 3), round(bs_call(S0, K, r, sqrt(sig**2 + lam * (m**2 + d**2)), T1), 3))   # 4.198 4.194 4.479
+```
+
+The last number is the Black–Scholes price with the same total variance; the difference from the jump-diffusion price shows that matching variance is not enough to price options when returns are skewed.
+
+## Evidence {layer=B}
+
+Jumps are well documented in high-frequency data. Barndorff-Nielsen and Shephard (2006) and Aït-Sahalia and Jacod (2009) develop tests that separate jumps from diffusive moves using intraday returns, and they find that jumps account for a modest but significant share of the quadratic variation of stock and index prices, concentrated around news releases. In options, Bates (1996) and Pan (2002) estimate jump-diffusions with stochastic volatility and find that the risk-neutral intensity of negative jumps is much higher than the physical intensity, a large jump risk premium that explains the steep implied volatility skew of index options ([[III.2.2]]).
+
+The rare-disaster literature uses jumps in consumption rather than in prices. Barro (2006) calibrates disaster probabilities and sizes from twentieth-century cross-country data, and the resulting jump in marginal utility generates a large equity premium ([[IV.2.3]]). Whether consumption jumps of that size are frequent enough is debated, but the mathematics of this entry is common to both literatures.
+
+:::validation
+**Data needed:** five-minute returns on the S&P 500 index for jump tests; daily index returns; S&P 500 index option prices across strikes and maturities. **Tests:** compute realized variance and bipower variation and the share of jumps in quadratic variation, with the Barndorff-Nielsen–Shephard test; estimate Merton's model by maximum likelihood on daily returns and compare model and sample skewness and kurtosis at 1, 21 and 252 days; fit the model to option prices and compare risk-neutral and physical jump intensities.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| J1 stationary independent increments | Linear cumulants and closed-form transforms | Volatility clustering needs stochastic volatility or time change | [[III.2.1]] |
+| J2 finite jump activity | A Poisson count and a series formula | Infinite-activity processes (variance gamma, CGMY) | Madan, Carr and Chang (1998) |
+| J2 normal jump sizes | Tractable moments | Double-exponential sizes give asymmetric tails (Kou 2002) | Kou (2002) |
+| J3 unpriced jump risk | A unique option price | Priced jump risk; intensity differs across measures | [[II.1.6]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Time-changed Lévy processes, self-exciting jumps and transforms"}
+**Time change.** Replacing calendar time by a random business clock, such as cumulative trading activity, turns a Lévy process into a process with stochastic volatility; Carr and Wu (2004) use time-changed Lévy processes to fit the whole implied volatility surface.
+
+**Self-exciting jumps.** Jumps cluster in crises, which constant-intensity models miss; Hawkes processes, in which each jump raises the intensity of further jumps, capture contagion in prices and in default ([[VIII.4.3]]).
+
+**Transform methods.** Because characteristic functions of Lévy and affine processes are known in closed form, option prices can be computed by Fourier inversion (Carr and Madan 1999), which is how most jump models are calibrated in practice ([[III.2.2]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Expected number of jumps"}
+With jumps arriving at intensity $\lambda = 2$ per year, compute the probability of at least one jump in a month and the expected waiting time to the next jump.
+
+:::solution
+The number of jumps in a month is Poisson with mean $2/12$, so the probability of at least one is $1 - e^{-1/6} = 0.154$. Waiting times are exponential with mean $1/\lambda = 0.5$ years.
+:::
+::::
+
+::::exercise{level=2 title="Kurtosis and horizon"}
+If daily returns have excess kurtosis 10 and are increments of a Lévy process, what is the excess kurtosis of monthly (21-day) and annual (252-day) returns?
+
+:::solution
+Excess kurtosis scales as $1/t$, so it is $10/21 = 0.48$ for monthly and $10/252 = 0.04$ for annual returns. Observed monthly returns are more fat-tailed than this, which points to volatility clustering, a violation of independent increments.
+:::
+::::
+
+::::exercise{level=3 title="The compensator"}
+Show that under J2 with $b = \mu - \tfrac12\sigma^2 - \lambda\kappa$ and $\kappa = \E[e^Y - 1]$, the expected gross return is $\E[S_t/S_0] = e^{\mu t}$, and explain why the term $-\lambda\kappa$ is needed.
+
+:::solution
+$\E[e^{X_t}] = e^{t(b + \frac12\sigma^2)}\E[e^{\sum Y_i}] = e^{t(b + \frac12\sigma^2)}e^{\lambda t(\E[e^Y] - 1)} = e^{t(b + \frac12\sigma^2 + \lambda\kappa)} = e^{\mu t}$. Jumps add $\lambda\kappa$ to the expected growth rate, positive or negative, and the compensator removes it so that $\mu$ remains the expected return; under the risk-neutral measure the same adjustment makes the discounted price a martingale.
+:::
+::::
+
+## Lineage {layer=A}
+
+Mandelbrot (1963) documented fat tails and proposed stable distributions, Press (1967) introduced compound Poisson price models, and Merton (1976) derived option prices with jumps. Lévy and Khintchine characterized infinitely divisible distributions in the 1930s, and Madan, Carr and Chang (1998), Carr and Madan (1999) and Carr and Wu (2004) brought general Lévy processes and transform methods into option pricing. Bates (1996) and Pan (2002) estimated jump risk premia, and Cont and Tankov (2004) is the standard reference.

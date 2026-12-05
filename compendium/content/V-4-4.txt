@@ -1,0 +1,168 @@
+:::summary
+Volatility in financial markets varies over time and is highly predictable: large price changes tend to be followed by large price changes, and quiet periods by quiet periods. Engle's (1982) ARCH model and Bollerslev's (1986) GARCH model capture this clustering by making today's variance a function of yesterday's squared return and yesterday's variance, and they remain the standard tools for forecasting risk. Realized volatility, the sum of squared intraday returns, measures each day's variance almost exactly when trading is frequent (Andersen, Bollerslev, Diebold and Labys 2003), which transformed both forecasting and forecast evaluation. In our simulation, GARCH forecasts explain only ten percent of the variation in next-day squared returns but 91 percent of the variation in next-day realized variance, which shows that the low apparent accuracy of volatility models reflects the noise in squared returns rather than poor forecasts.
+:::
+
+## Motivation {layer=A}
+
+Constant-volatility models are a poor description of asset returns. Mandelbrot (1963) and Fama (1965) noted that large changes cluster, and the distribution of returns has fatter tails than a normal distribution with constant variance. Time-varying volatility matters throughout finance: it determines the price of options ([[III.2.1]]), the size of risk premia if risk and return are linked ([[V.4.5]]), value at risk and capital requirements, and the optimal size of a portfolio's positions ([[I.4.4]]). Engle's insight was to model the conditional variance directly as a function of past information, which made volatility forecastable and estimable by maximum likelihood ([[0.4.2]]). Two decades later, high-frequency data made it possible to measure volatility day by day rather than infer it from a model, which changed how volatility models are estimated and judged.
+
+## Mechanism {layer=A}
+
+A GARCH model treats today's variance as a weighted average of three things: a long-run level, yesterday's squared surprise and yesterday's variance. A large surprise raises tomorrow's variance, and because variance carries over from day to day, the effect decays slowly. The decay rate determines how long a turbulent period lasts and how quickly forecasts revert to the long-run level. Because the variance itself is random, returns drawn from a GARCH model have fatter tails than a normal distribution even if each day's shock is normal.
+
+Realized variance exploits a property of continuous-time processes: the sum of squared returns over finer and finer intervals converges to the variance that accrued over the day. A day's realized variance therefore measures that day's variance with small error, whereas a single squared daily return is an extremely noisy measure, since a normal shock squared has a standard deviation larger than its mean. At very high frequencies, however, prices contain microstructure noise from bid–ask bounce and discreteness, and squared returns over tiny intervals measure the noise rather than the variance, which is why realized variance is typically computed from five-minute returns or with noise-robust estimators.
+
+## Environment {layer=B}
+
+:::assumptions
+- **G1 (GARCH).** Daily returns are $r_t = \sigma_t z_t$ with $z_t$ i.i.d. $N(0, 1)$ and $\sigma_t^2 = \omega + \alpha r_{t-1}^2 + \beta\sigma_{t-1}^2$, with $\omega > 0$, $\alpha, \beta \ge 0$ and $\alpha + \beta < 1$.
+- **G2 (Intraday prices).** Within each day the efficient log price follows a diffusion with variance $\sigma_t^2$ spread evenly over $n$ intervals; observed prices equal efficient prices plus i.i.d. noise with variance $\sigma_u^2$.
+- **G3 (Simulation).** $\omega = 0.02$, $\alpha = 0.08$ and $\beta = 0.90$ in percent units (a daily volatility of one percent on average), 4,000 days of 390 one-minute returns, noise standard deviation 0.01 percent; GARCH estimated by maximum likelihood on the first 2,000 days and used to forecast the next 2,000.
+:::
+
+## Pricing restrictions {layer=B}
+
+:::definition{#def:rv title="realized variance"}
+The realized variance on day $t$ sampled at $n$ intervals is $RV_t^{(n)} = \sum_{i=1}^nr_{t,i}^2$, where $r_{t,i}$ are intraday log returns. For a continuous semimartingale it converges in probability, as $n \to \infty$, to the integrated variance $IV_t = \int_{t-1}^t\sigma_s^2\,ds$ ([[0.1.4]]).
+:::
+
+## Derivations and results {layer=B}
+
+### Properties of GARCH(1,1)
+
+:::proposition{#prop:garch title="persistence, forecasts and fat tails"}
+Under G1, with persistence $p = \alpha + \beta$, the unconditional variance is $\bar\sigma^2 = \omega/(1 - p)$, the $h$-step variance forecast is
+$$ \E_t\big[\sigma_{t+h}^2\big] = \bar\sigma^2 + p^{h-1}\big(\sigma_{t+1}^2 - \bar\sigma^2\big), $$ {#eq:fcst}
+and, if $1 - p^2 - 2\alpha^2 > 0$, the unconditional kurtosis of returns is
+$$ \kappa = 3\,\frac{1 - p^2}{1 - p^2 - 2\alpha^2} > 3. $$ {#eq:kurt}
+:::
+
+:::derivation{title="Forecast recursion and fourth moments"}
+$$ \E_t\big[\sigma_{t+h+1}^2\big] = \omega + \alpha\E_t\big[\sigma_{t+h}^2z_{t+h}^2\big] + \beta\E_t\big[\sigma_{t+h}^2\big] = \omega + p\,\E_t\big[\sigma_{t+h}^2\big] $$
+> Since $z_{t+h}$ is independent of $\sigma_{t+h}$ with unit variance, squared returns and variances have the same expectation.
+$$ \E_t\big[\sigma_{t+h+1}^2\big] - \bar\sigma^2 = p\,\big(\E_t\big[\sigma_{t+h}^2\big] - \bar\sigma^2\big) $$
+> Subtract $\bar\sigma^2 = \omega + p\bar\sigma^2$; iterating gives @eq:fcst, and taking unconditional expectations gives $\bar\sigma^2$.
+$$ \E[\sigma^4] = \omega^2 + 2\omega p\,\bar\sigma^2 + \big(3\alpha^2 + 2\alpha\beta + \beta^2\big)\E[\sigma^4] $$
+> Square the variance equation and take expectations, using $\E[z^4] = 3$.
+$$ \frac{\E[\sigma^4]}{\bar\sigma^4} = \frac{1 - p^2}{1 - p^2 - 2\alpha^2}, \qquad \kappa = \frac{\E[r^4]}{\bar\sigma^4} = 3\,\frac{\E[\sigma^4]}{\bar\sigma^4} $$
+> Solve, using $3\alpha^2 + 2\alpha\beta + \beta^2 = p^2 + 2\alpha^2$ and $\omega = (1 - p)\bar\sigma^2$.
+:::
+
+### Realized variance and microstructure noise
+
+:::proposition{#prop:rv title="measurement error in realized variance"}
+Under G2 without noise, $RV_t^{(n)}$ is unbiased for $IV_t = \sigma_t^2$ with variance $2\sigma_t^4/n$. With i.i.d. noise of variance $\sigma_u^2$, $\E\big[RV_t^{(n)}\big] = IV_t + 2n\sigma_u^2$, so the bias grows linearly with the sampling frequency.
+:::
+
+:::derivation{title="Squared intraday returns with and without noise"}
+$$ r_{t,i} = \frac{\sigma_t}{\sqrt n}\,\epsilon_i \;\Rightarrow\; \E\big[RV_t^{(n)}\big] = \sigma_t^2, \qquad \var\big(RV_t^{(n)}\big) = n\cdot\frac{\sigma_t^4}{n^2}\cdot2 = \frac{2\sigma_t^4}{n} $$
+> Each squared normal return has mean $\sigma_t^2/n$ and variance $2\sigma_t^4/n^2$; the $n$ terms are independent.
+$$ \tilde r_{t,i} = r_{t,i} + u_i - u_{i-1} \;\Rightarrow\; \E\big[\tilde r_{t,i}^2\big] = \frac{\sigma_t^2}n + 2\sigma_u^2 $$
+> Observed returns add the change in noise, whose variance is $2\sigma_u^2$ and which is independent of the efficient return.
+$$ \E\big[RV_t^{(n)}\big] = \sigma_t^2 + 2n\sigma_u^2 $$
+> Sum over the $n$ intervals: sampling more often adds more noise terms.
+:::
+
+:::keyresult
+GARCH models make variance a persistent, mean-reverting function of past squared returns, which generates volatility clustering, fat tails and term structures of volatility forecasts. Realized variance measures daily variance with error that falls with the sampling frequency until microstructure noise dominates; evaluating forecasts against realized variance rather than squared returns reveals that standard models forecast volatility well.
+:::
+
+:::confusion
+A low $R^2$ when regressing squared daily returns on volatility forecasts does not mean the forecasts are poor. Even the true conditional variance explains only a small share of squared returns, because $r_t^2 = \sigma_t^2z_t^2$ and $z_t^2$ is very noisy; under G1 the population $R^2$ is $\alpha^2/(1 - \beta^2 - 2\alpha\beta)$, about 14 percent for G3's parameters (Andersen and Bollerslev 1998). Forecast comparisons should use a precise volatility proxy, such as realized variance, and a loss function that is robust to proxy noise (Patton 2011).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="garch-term"}
+The panel plots annualized GARCH forecasts of volatility for each day ahead, from @eq:fcst, and the volatility of the cumulative return to each horizon, which is what a variance swap or option of that maturity prices under the model. The readout reports the half-life of volatility shocks, the unconditional kurtosis @eq:kurt and the one-month forecast.
+:::
+
+The code simulates G2–G3, estimates the GARCH model by maximum likelihood on the first half of the sample, and forecasts the second half. It reports the estimates; the Mincer–Zarnowitz $R^2$ of the forecasts against next-day squared returns, five-minute realized variance and the true variance; and the ratio of average realized variance to average true variance at one-minute and five-minute sampling, each with the bias predicted by Proposition @prop:rv.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+rng = np.random.default_rng(3); D, n = 4000, 390                       # trading days, one-minute intervals per day (G3)
+w, a, b, su = 0.02, 0.08, 0.90, 0.01                                  # GARCH(1,1) in percent units; noise s.d. (percent)
+s2 = np.empty(D); r = np.empty(D); rv1 = np.empty(D); rv5 = np.empty(D); s2[0] = w / (1 - a - b)
+for t in range(D):
+    ri = np.sqrt(s2[t] / n) * rng.standard_normal(n)                  # efficient one-minute returns
+    p = np.r_[0, np.cumsum(ri)] + su * rng.standard_normal(n + 1)     # observed log prices with microstructure noise
+    r[t] = p[-1] - p[0]; rv1[t] = (np.diff(p)**2).sum(); rv5[t] = (np.diff(p[::5])**2).sum()
+    if t + 1 < D: s2[t + 1] = w + a * r[t]**2 + b * s2[t]
+def filt(th, x):                                                      # conditional variances given parameters
+    h = np.empty(len(x)); h[0] = x.var()
+    for t in range(1, len(x)): h[t] = th[0] + th[1] * x[t - 1]**2 + th[2] * h[t - 1]
+    return h
+def nll(th, x):                                                       # Gaussian negative log-likelihood
+    if th[0] <= 0 or th[1] < 0 or th[2] < 0 or th[1] + th[2] >= 1: return 1e10
+    h = filt(th, x); return 0.5 * (np.log(h) + x**2 / h).sum()
+half = D // 2
+est = minimize(nll, [0.05, 0.05, 0.85], args=(r[:half],), method='Nelder-Mead', options={'xatol': 1e-6, 'fatol': 1e-6, 'maxiter': 4000}).x
+h = filt(est, r)[half:]                                                # one-step forecasts for the second half
+mz = lambda y: np.corrcoef(h, y)[0, 1]**2                             # Mincer-Zarnowitz R^2
+print([round(float(v), 3) for v in est])   # [0.023, 0.099, 0.875]
+print(round(float(mz(r[half:]**2)), 3), round(float(mz(rv5[half:])), 3), round(float(mz(s2[half:])), 3))   # 0.098 0.908 0.992
+print(round(float(rv1.mean() / s2.mean()), 3), round(float(1 + 2 * n * su**2 / s2.mean()), 3))   # 1.072 1.073
+print(round(float(rv5.mean() / s2.mean()), 3), round(float(1 + 2 * (n // 5) * su**2 / s2.mean()), 3))   # 1.015 1.015
+```
+
+The maximum likelihood estimates are $\hat\omega = 0.023$, $\hat\alpha = 0.099$ and $\hat\beta = 0.875$, close to the true values, with estimated persistence of 0.974 against the true 0.98. The forecasts explain 9.8 percent of the variation in next-day squared returns, 90.8 percent of the variation in five-minute realized variance and 99.2 percent of the variation in the true variance, so the forecasts are excellent and the low first number reflects the noise in squared returns. One-minute realized variance overstates the true variance by 7.2 percent, matching the predicted $2n\sigma_u^2$ bias of 7.3 percent, while five-minute sampling reduces the bias to 1.5 percent.
+
+## Evidence {layer=B}
+
+Engle (1982) introduced ARCH using U.K. inflation, and Bollerslev (1986) generalized it; for daily equity index returns, estimates of $\alpha + \beta$ are typically between 0.97 and 0.99, implying that volatility shocks have half-lives of weeks to months. Nelson (1991) and Glosten, Jagannathan and Runkle (1993) found that negative returns raise volatility more than positive returns of the same size, the leverage effect, and the asymmetric models they proposed fit equity returns better. Hansen and Lunde (2005) compared 330 volatility models for exchange rates and IBM stock and found that, for the exchange rate, none beat GARCH(1,1), while for IBM, models that allow a leverage effect did better. Andersen and Bollerslev (1998) showed that GARCH forecasts explain most of the variation in realized volatility despite low $R^2$ against squared returns, and Andersen, Bollerslev, Diebold and Labys (2003) found that simple time-series models of realized volatility forecast better than GARCH models estimated on daily data. Corsi's (2009) heterogeneous autoregressive (HAR) model, which regresses realized variance on its daily, weekly and monthly averages, has become a standard benchmark because it captures the slowly decaying autocorrelation of volatility with three parameters.
+
+:::validation
+**Data needed:** daily index and stock returns, and five-minute intraday prices (for example from TAQ or an index futures contract). **Tests:** estimate GARCH(1,1), GJR and EGARCH by maximum likelihood; compute realized variance at several frequencies and plot the volatility signature against sampling interval; estimate HAR models; compare forecasts using QLIKE and mean squared error against realized variance; test whether volatility forecasts predict option-implied volatility and future returns.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Symmetric response to shocks | Simple GARCH(1,1) | Negative returns raise volatility more | Glosten, Jagannathan and Runkle (1993) |
+| Normal innovations | Gaussian likelihood | Fat-tailed $z_t$; quasi-likelihood remains consistent | Bollerslev and Wooldridge (1992) |
+| Single persistence rate | Exponential decay of forecasts | Long memory needs components or HAR | Corsi (2009) |
+| No jumps | $RV \to IV$ | Jumps add to quadratic variation | Barndorff-Nielsen and Shephard (2004) |
+| No microstructure noise | Sample as often as possible | Noise biases high-frequency $RV$ | Zhang, Mykland and Aït-Sahalia (2005) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Multivariate models, noise-robust estimators and jumps"}
+**Multivariate volatility.** Engle's (2002) dynamic conditional correlation model estimates univariate GARCH models first and then a GARCH-type process for correlations, which makes large covariance matrices tractable; realized covariance matrices from synchronized intraday data serve the same purpose.
+
+**Noise-robust estimators.** The two-scale realized variance of Zhang, Mykland and Aït-Sahalia (2005) and the realized kernels of Barndorff-Nielsen, Hansen, Lunde and Shephard (2008) combine sampling frequencies to remove the noise bias while retaining the precision of high-frequency data.
+
+**Jumps and the variance risk premium.** Bipower variation separates the continuous and jump components of quadratic variation (Barndorff-Nielsen and Shephard 2004), and the difference between option-implied and realized variance measures the variance risk premium ([[III.2.5]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Half-life and long-run volatility"}
+For a GARCH(1,1) with $\omega = 0.02$, $\alpha = 0.08$ and $\beta = 0.90$ (daily, percent units), compute the long-run daily volatility, its annualized value with 252 days, and the half-life of a volatility shock.
+
+:::solution
+$\bar\sigma^2 = 0.02/0.02 = 1$, so daily volatility is one percent and annual volatility $\sqrt{252} = 15.9$ percent. The half-life solves $0.98^h = 0.5$, so $h = \ln0.5/\ln0.98 = 34$ trading days.
+:::
+::::
+
+::::exercise{level=2 title="Fat tails from GARCH"}
+Compute the unconditional kurtosis of returns for the parameters in exercise 1 and for $\alpha = 0.12$, $\beta = 0.86$.
+
+:::solution
+With $p = 0.98$, $1 - p^2 = 0.0396$. For $\alpha = 0.08$, $\kappa = 3\times0.0396/(0.0396 - 0.0128) = 4.43$. For $\alpha = 0.12$, $\kappa = 3\times0.0396/(0.0396 - 0.0288) = 11.0$. Holding persistence fixed, a larger reaction to recent shocks makes variance more volatile and tails fatter.
+:::
+::::
+
+::::exercise{level=3 title="Choosing the sampling frequency"}
+Under Proposition @prop:rv with $\sigma_t^2 = 1$ and $\sigma_u^2 = 0.0001$ (percent squared), the mean squared error of $RV^{(n)}$ is approximately $(2n\sigma_u^2)^2 + 2\sigma_t^4/n$. Find the sampling frequency that minimizes it.
+
+:::solution
+Minimizing $4n^2\sigma_u^4 + 2/n$ gives $8n\sigma_u^4 = 2/n^2$, so $n^* = (4\sigma_u^4)^{-1/3} = (4\times10^{-8})^{-1/3} \approx 292$ intervals, about one every 80 seconds in a 6.5-hour trading day. Larger noise pushes the optimal interval toward the five-minute convention, and noise-robust estimators avoid the trade-off.
+:::
+::::
+
+## Lineage {layer=A}
+
+Mandelbrot (1963) documented volatility clustering, Engle (1982) introduced ARCH and Bollerslev (1986) GARCH, and Nelson (1991) and Glosten, Jagannathan and Runkle (1993) added asymmetry. Andersen and Bollerslev (1998), Barndorff-Nielsen and Shephard (2002) and Andersen, Bollerslev, Diebold and Labys (2003) founded realized volatility, Zhang, Mykland and Aït-Sahalia (2005) addressed microstructure noise, and Corsi (2009) proposed the HAR model.

@@ -1,0 +1,170 @@
+:::summary
+An option can be priced without knowing investors' preferences or the expected return on the stock, because its payoff can be replicated by trading the stock and a riskless bond. In the binomial model of Cox, Ross and Rubinstein (1979), where the stock moves up or down each period, a portfolio of a certain number of shares and a bond position matches the option in both states, so the option's price must equal the cost of that portfolio, or there would be an arbitrage. The price equals the expected payoff discounted at the riskless rate under artificial risk-neutral probabilities. As the number of steps grows, the binomial price converges to the Black–Scholes price: for an at-the-money one-year call with 20 percent volatility, 1,000 steps give 10.449 against the Black–Scholes 10.451, and dynamic replication along random paths of a 50-step tree delivers the payoff to within $10^{-12}$.
+:::
+
+## Motivation {layer=A}
+
+The binomial model is the simplest setting in which the logic of modern derivative pricing can be seen whole: replication, the absence of arbitrage, risk-neutral valuation and dynamic hedging. It is also the workhorse of practical computation, used to price American options ([[III.1.4]]) and to build intuition for the continuous-time model of Black and Scholes ([[III.1.2]]). Its pricing measure is a concrete instance of the state prices and risk-neutral measure of [[II.1.4]], and its tree is a discrete version of the Brownian motion of [[0.1.4]].
+
+## Mechanism {layer=A}
+
+When the stock can move to only two values next period, any payoff that depends on the stock price can be reproduced by holding the right number of shares, the hedge ratio, financed partly by borrowing. Because the replicating portfolio and the option pay the same in every state, they must cost the same today. The cost depends on the up and down moves and the interest rate, but not on the probability of an up move, which is already reflected in the stock price. Writing the cost as a discounted expectation defines risk-neutral probabilities under which the stock earns the riskless rate. Over many periods, the investor rebalances the hedge at each node, and the option's value is computed by working backward through the tree.
+
+## Environment {layer=B}
+
+:::assumptions
+- **BN1 (Stock).** Each period of length $\Delta t$, the stock price is multiplied by $u$ or $d$, with $d < R < u$, where $R = e^{r\Delta t}$ is the gross riskless return.
+- **BN2 (Markets).** Investors can trade the stock and the bond in any quantity at each node, without costs or restrictions on short sales.
+- **BN3 (Calibration).** For convergence, $u = e^{\sigma\sqrt{\Delta t}}$ and $d = 1/u$ (Cox, Ross and Rubinstein 1979), with $S_0 = K = 100$, $r = 5\%$, $\sigma = 20\%$ and $T = 1$; the one-period example uses $u = 1.2$, $d = 0.8$ and $R = 1.05$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:rn title="replicating portfolio and risk-neutral probability"}
+A replicating portfolio for a payoff $(C_u, C_d)$ holds $\Delta$ shares and $B$ in bonds such that $\Delta uS + RB = C_u$ and $\Delta dS + RB = C_d$. The risk-neutral probability is
+$$ q = \frac{R - d}{u - d}, $$ {#eq:q}
+which lies in $(0, 1)$ exactly when $d < R < u$, the condition for no arbitrage between the stock and the bond.
+:::
+
+## Derivations and results {layer=B}
+
+### One-period replication
+
+:::proposition{#prop:onep title="replication price"}
+The replicating portfolio and the option price are
+$$ \Delta = \frac{C_u - C_d}{(u - d)S}, \qquad B = \frac{uC_d - dC_u}{(u - d)R}, \qquad C = \Delta S + B = \frac{qC_u + (1 - q)C_d}{R}. $$ {#eq:rep}
+:::
+
+:::derivation{title="Solving the replication equations"}
+$$ \Delta(u - d)S = C_u - C_d \;\Rightarrow\; \Delta = \frac{C_u - C_d}{(u - d)S} $$
+> Subtracting the two replication conditions eliminates the bond, so the hedge ratio is the change in the option's payoff per unit change in the stock's payoff.
+$$ C = \Delta S + B = \frac{1}{R}\Big[\frac{R - d}{u - d}C_u + \frac{u - R}{u - d}C_d\Big] $$
+> Substituting $B = (C_u - \Delta uS)/R$ and collecting terms writes the cost as a weighted average of the payoffs discounted at the riskless rate, with weights $q$ and $1 - q$; if the option traded at any other price, buying the cheaper of the option and the portfolio and selling the dearer would earn a riskless profit.
+:::
+
+### Many periods and convergence
+
+:::proposition{#prop:crr title="the Cox–Ross–Rubinstein formula and its limit"}
+With $n$ steps, the price of a European payoff $f(S_T)$ is
+$$ C_0 = R^{-n}\sum_{j=0}^{n}\binom{n}{j}q^j(1 - q)^{n-j}f\big(S_0u^jd^{n-j}\big), $$ {#eq:crr}
+and with $u = e^{\sigma\sqrt{T/n}}$, $d = 1/u$, the price of a call converges to the Black–Scholes price as $n \to \infty$.
+:::
+
+:::derivation{title="Backward induction and the central limit theorem"}
+$$ C_k(j) = \frac{qC_{k+1}(j + 1) + (1 - q)C_{k+1}(j)}{R} $$
+> Applying @eq:rep at every node, the value at each node is the discounted risk-neutral expectation of its two successors, so iterating from maturity gives @eq:crr, an expectation of the payoff over the binomial distribution of up-moves.
+$$ \ln\frac{S_T}{S_0} = \sum_{i=1}^n \varepsilon_i\sigma\sqrt{T/n}, \qquad \E_q[\varepsilon_i] = \frac{(r - \frac12\sigma^2)\sqrt{T/n}}{\sigma} + o(n^{-1/2}) $$
+> Under $q$, the log price is a sum of $n$ independent steps whose mean and variance converge to $(r - \frac12\sigma^2)T$ and $\sigma^2T$, so by the central limit theorem $\ln S_T$ becomes normal, and the discounted expected payoff becomes the Black–Scholes formula; the error is of order $1/n$ and oscillates with the position of the strike relative to the nodes.
+:::
+
+:::keyresult
+When markets allow a payoff to be replicated, its price is the cost of the replicating portfolio, which equals the expected payoff discounted at the riskless rate under risk-neutral probabilities; the actual probabilities and investors' risk preferences do not enter. The binomial model makes the replication explicit node by node and converges to Black–Scholes as the time step shrinks.
+:::
+
+:::confusion
+Risk-neutral probabilities are not beliefs: they are prices of state-contingent payoffs rescaled to sum to one, and they differ from true probabilities by the market price of risk, so a high risk-neutral probability of a crash does not mean investors expect one ([[III.2.6]]). Nor does the option price ignore the stock's expected return by assumption: the expected return is already embedded in the current stock price, which the replication uses. Finally, convergence is not monotone: binomial prices oscillate around the limit as $n$ changes, especially between odd and even numbers of steps, so practitioners average adjacent trees or align nodes with the strike.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="binomial"}
+The panel plots the binomial price of a European call against the number of steps, together with the Black–Scholes price. The readout reports both prices and the error at the chosen number of steps.
+:::
+
+The code computes Black–Scholes and binomial prices with 1 to 1,000 steps, works through the one-period example of @eq:rep, and checks dynamic replication by following 1,000 random paths through a 50-step tree, rebalancing the hedge at each node and comparing the final portfolio with the option's payoff.
+
+```python
+import numpy as np
+from scipy.stats import norm
+S0, K, r, sig, T = 100.0, 100.0, 0.05, 0.20, 1.0
+def bs_call(S, K, r, sig, T):                                               # Black-Scholes benchmark
+    d1 = (np.log(S / K) + (r + sig ** 2 / 2) * T) / (sig * np.sqrt(T)); return S * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d1 - sig * np.sqrt(T))
+def crr(n, payoff=lambda s: np.maximum(s - K, 0)):                          # @eq:crr: Cox-Ross-Rubinstein tree with n steps
+    dt = T / n; u = np.exp(sig * np.sqrt(dt)); d = 1 / u; R = np.exp(r * dt); q = (R - d) / (u - d)
+    s = S0 * u ** np.arange(n, -1, -1) * d ** np.arange(0, n + 1); v = payoff(s)
+    for _ in range(n): v = (q * v[:-1] + (1 - q) * v[1:]) / R
+    return float(v[0])
+bs = float(bs_call(S0, K, r, sig, T))
+print('Black-Scholes price and binomial prices for n = 1, 2, 5, 10, 50, 100, 101, 1000:', round(bs, 4), {n: round(crr(n), 4) for n in (1, 2, 5, 10, 50, 100, 101, 1000)})   # Black-Scholes price and binomial prices for n = 1, 2, 5, 10, 50, 100, 101, 1000: 10.4506 {1: 12.1623, 2: 9.5405, 5: 10.8059, 10: 10.2534, 50: 10.4107, 100: 10.4306, 101: 10.468, 1000: 10.4486}
+u, d, R = 1.2, 0.8, 1.05                                                    # one-period replication with explicit numbers
+Cu, Cd = max(S0 * u - K, 0), max(S0 * d - K, 0)
+Delta = (Cu - Cd) / (S0 * (u - d)); B = (u * Cd - d * Cu) / ((u - d) * R); q = (R - d) / (u - d)   # @eq:rep
+print('one period: shares, bond, replication cost, risk-neutral price, q:', round(Delta, 4), round(B, 4), round(Delta * S0 + B, 4), round((q * Cu + (1 - q) * Cd) / R, 4), round(q, 4))   # one period: shares, bond, replication cost, risk-neutral price, q: 0.5 -38.0952 11.9048 11.9048 0.625
+rng = np.random.default_rng(0); n = 50; dt = T / n; uu = np.exp(sig * np.sqrt(dt)); dd = 1 / uu; RR = np.exp(r * dt); qq = (RR - dd) / (uu - dd)
+errs = []                                                                   # dynamic replication along random paths: hedge error at maturity
+for _ in range(1000):
+    s = S0
+    up = rng.random(n) < 0.6                                                 # real-world probability of an up move (irrelevant for replication)
+    def opt(k, s_):                                                         # value of the option at node with price s_ and n-k steps left
+        m = n - k; sv = s_ * uu ** np.arange(m, -1, -1) * dd ** np.arange(0, m + 1); v = np.maximum(sv - K, 0)
+        for _ in range(m): v = (qq * v[:-1] + (1 - qq) * v[1:]) / RR
+        return v[0]
+    V = opt(0, s); delta = (opt(1, s * uu) - opt(1, s * dd)) / (s * (uu - dd)); cash = V - delta * s
+    for k in range(n):
+        s = s * (uu if up[k] else dd); cash *= RR; port = delta * s + cash
+        if k < n - 1: newd = (opt(k + 2, s * uu) - opt(k + 2, s * dd)) / (s * (uu - dd)); cash -= (newd - delta) * s; delta = newd
+    errs.append(port - max(s - K, 0))
+print('largest absolute replication error over 1,000 random paths of a 50-step tree:', f'{max(abs(e) for e in errs):.1e}')   # largest absolute replication error over 1,000 random paths of a 50-step tree: 2.7e-13
+```
+
+The Black–Scholes price is 10.4506. The binomial price is 12.16 with one step, 9.54 with two, 10.81 with five and 10.25 with ten, and approaches the limit with oscillation: 10.4107 with 50 steps, 10.4306 with 100, 10.4680 with 101 and 10.4486 with 1,000. In the one-period example, the option is replicated by half a share and a loan of 38.10, costing 11.90, equal to the risk-neutral expectation with $q = 0.625$. Dynamic replication along random paths, with an actual up-probability of 0.6 that plays no role, matches the payoff to within $3 \times 10^{-13}$.
+
+## Evidence {layer=B}
+
+The no-arbitrage relations that replication implies hold closely in liquid markets. Kamara and Miller (1995) tested put–call parity for European options on the S&P 500 index and found that violations were small and largely explained by liquidity risk and transaction costs, consistent with arbitrage enforcing the relations that do not depend on any model of the stock price.
+
+The binomial model's assumption of constant volatility is less successful. Rubinstein (1994) showed that after the 1987 crash, implied volatilities of index options varied strongly with the strike, and proposed implied binomial trees, in which up and down moves vary across nodes to match observed option prices, an early form of the local volatility models of [[III.2.3]].
+
+:::validation
+**Data needed:** option prices with strikes and maturities, underlying prices, interest rates. **Tests:** test put–call parity net of costs; compare binomial and Black–Scholes prices with market prices; fit implied binomial trees and examine their stability over time.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Two states per period | Exact replication | Trinomial or continuous outcomes need more assets | [[III.1.2]] |
+| Constant $u$, $d$, $r$ | Recombining tree | State-dependent volatility | Rubinstein (1994), [[III.2.3]] |
+| Frictionless trading | Exact cost of replication | Bounds instead of prices | Leland (1985) |
+| No dividends | Simple tree | Discrete dividends shift nodes | [[III.1.4]] |
+| European exercise | Single backward pass | Early exercise comparisons | [[III.1.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Trees, transaction costs and incomplete markets"}
+**Implied trees.** Rubinstein (1994), Derman and Kani (1994) and Jackwerth (1999) fitted binomial and trinomial trees to observed option prices, so that the tree reproduces the volatility smile.
+
+**Transaction costs.** With costs, replication becomes costly and option prices lie within bounds; Leland (1985) showed that adjusting volatility in the Black–Scholes formula approximately accounts for the cost of discrete rebalancing.
+
+**Incomplete markets.** With three or more outcomes per period and only two assets, replication fails, and prices are bounded by super- and sub-replication or require a choice of pricing measure, the problem of [[III.2.1]] and [[III.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A one-period put"}
+With $S = 100$, $u = 1.2$, $d = 0.8$, $R = 1.05$ and a put struck at 100, compute the replicating portfolio and the price.
+
+:::solution
+$P_u = 0$, $P_d = 20$, so $\Delta = (0 - 20)/(40) = -0.5$ and $B = (1.2 \times 20 - 0)/(0.4 \times 1.05) = 57.14$; the price is $-50 + 57.14 = 7.14$, which also equals $(1 - 0.625) \times 20/1.05$. Put–call parity checks: $C - P = 11.90 - 7.14 = 4.76 = 100 - 100/1.05$.
+:::
+::::
+
+::::exercise{level=2 title="Arbitrage when R > u"}
+Show that if $R \ge u$ there is an arbitrage.
+
+:::solution
+Short the stock and invest the proceeds $S$ in the bond: at the end, the bond pays $RS \ge uS \ge$ the stock's value in either state, so closing the short leaves a nonnegative payoff in both states and a strictly positive one in the down state, at zero cost.
+:::
+::::
+
+::::exercise{level=3 title="Risk-neutral drift"}
+Show that under $q$ the expected gross return on the stock over one step equals $R$, and interpret.
+
+:::solution
+$\E_q[S_{1}]/S = qu + (1 - q)d = \frac{(R - d)u + (u - R)d}{u - d} = R$. Under the pricing measure every traded asset earns the riskless rate in expectation, so discounted prices are martingales, which is the discrete version of the fundamental theorem of asset pricing ([[II.1.4]]).
+:::
+::::
+
+## Lineage {layer=A}
+
+Sharpe (1978) suggested the binomial approach; Cox, Ross and Rubinstein (1979) and Rendleman and Bartter (1979) developed it; Harrison and Kreps (1979) and Harrison and Pliska (1981) linked no-arbitrage to martingale measures; Rubinstein (1994) introduced implied trees.

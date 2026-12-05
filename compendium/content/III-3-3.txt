@@ -1,0 +1,174 @@
+:::summary
+Short-rate models describe the whole yield curve with a single state variable, the instantaneous interest rate, whose risk-neutral dynamics determine every bond price through the expectation of the discount factor. In the Vasicek model the rate is Gaussian and mean-reverting, and in the Cox–Ingersoll–Ross model its volatility rises with its level, which keeps it positive; in both, bond prices are exponential-affine functions of the rate, with coefficients that solve ordinary differential equations in closed form. The models are workhorses because they are tractable, but a single factor makes all yields perfectly correlated and their volatilities decline too quickly with maturity: in our calibration, the volatility of the ten-year yield is only 32 percent of that of the short rate, and closed-form prices agree with Monte Carlo to within two standard errors.
+:::
+
+## Motivation {layer=A}
+
+Pricing interest-rate derivatives, valuing callable bonds and mortgages, and studying how monetary policy propagates along the curve all require a model of how the whole term structure moves, and the most economical one starts from the short rate, which the central bank sets and which discounts every cash flow. Short-rate models connect the static description of the curve in [[III.3.1]] to dynamics, and their affine structure generalizes directly to the multifactor models of [[III.3.4]]; the Feynman–Kac link between expectations and partial differential equations is developed in [[0.1.4]].
+
+## Mechanism {layer=A}
+
+A zero-coupon bond pays one at maturity, so its price is the risk-neutral expectation of the exponential of minus the integrated short rate until then. If the short rate reverts to a long-run mean, a rate below the mean is expected to rise, so the yield curve slopes up from a low short rate toward the mean, and long yields respond less than short yields to a change in the current rate because the change is expected to fade. Because the bond price is a convex function of the path of rates, volatility raises bond prices and lowers long yields below the long-run mean of the short rate, which is the convexity effect of [[III.3.1]].
+
+## Environment {layer=B}
+
+:::assumptions
+- **SR1 (Vasicek).** Under the risk-neutral measure, $dr = \kappa(\theta - r)\,dt + \sigma\,dW$ with $\kappa = 0.3$, $\theta = 4$ percent and $\sigma = 1$ percent.
+- **SR2 (Cox–Ingersoll–Ross).** Under the risk-neutral measure, $dr = \kappa(\theta - r)\,dt + \sigma_c\sqrt{r}\,dW$ with $\sigma_c = \sigma/\sqrt{\theta}$, so that both models have the same volatility when the rate is at its mean.
+- **SR3 (Pricing).** Bonds are priced by $P(t, T) = \E^Q_t\big[e^{-\int_t^Tr_s\,ds}\big]$, and the current rate is 2 percent.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:affine title="affine short-rate models"}
+A short-rate model is affine if the risk-neutral drift and variance of
+$$ dr = \mu(r)\,dt + \sigma(r)\,dW $$ {#eq:sde}
+are affine in $r$; then zero-coupon bond prices take the exponential-affine form $P(t, T) = e^{A(\tau) - B(\tau)r_t}$ with $\tau = T - t$, and yields $y(\tau) = (B(\tau)r - A(\tau))/\tau$ are affine in the rate.
+:::
+
+## Derivations and results {layer=B}
+
+### The Vasicek model
+
+:::proposition{#prop:vas title="bond prices in the Vasicek model"}
+Under SR1,
+$$ B(\tau) = \frac{1 - e^{-\kappa\tau}}{\kappa}, \qquad A(\tau) = \Big(\theta - \frac{\sigma^2}{2\kappa^2}\Big)(B(\tau) - \tau) - \frac{\sigma^2B(\tau)^2}{4\kappa}, $$ {#eq:vas}
+and the long yield converges to $\theta - \sigma^2/(2\kappa^2)$.
+:::
+
+:::derivation{title="Feynman–Kac and matching coefficients"}
+$$ \partial_tP + \kappa(\theta - r)\partial_rP + \tfrac{1}{2}\sigma^2\partial_{rr}P - rP = 0, \qquad P(T, T) = 1 $$ {#eq:pde}
+> By the Feynman–Kac formula, the expectation in SR3 solves this partial differential equation.
+$$ -A' + B'r - \kappa(\theta - r)B + \tfrac{1}{2}\sigma^2B^2 - r = 0 $$
+> Substituting $P = e^{A(\tau) - B(\tau)r}$, with $\partial_t = -\partial_\tau$, and dividing by $P$ gives an equation that must hold for every $r$; the terms in $r$ give $B' = 1 - \kappa B$ with $B(0) = 0$, whose solution is $B$ in @eq:vas, and the constant terms give $A' = -\kappa\theta B + \tfrac{1}{2}\sigma^2B^2$ with $A(0) = 0$.
+$$ A(\tau) = -\kappa\theta\int_0^\tau B + \tfrac{1}{2}\sigma^2\int_0^\tau B^2 = \theta(B - \tau) + \frac{\sigma^2}{2\kappa^2}\Big(\tau - B - \frac{\kappa B^2}{2}\Big) $$
+> Integrating, with $\int_0^\tau B = (\tau - B)/\kappa$ and $\int_0^\tau B^2 = (\tau - B - \kappa B^2/2)/\kappa^2$, and collecting terms gives @eq:vas; since $B \to 1/\kappa$, $-A(\tau)/\tau \to \theta - \sigma^2/(2\kappa^2)$.
+:::
+
+### The Cox–Ingersoll–Ross model
+
+:::proposition{#prop:cir title="bond prices and positivity in the CIR model"}
+Under SR2, with $\gamma = \sqrt{\kappa^2 + 2\sigma_c^2}$,
+$$ B(\tau) = \frac{2(e^{\gamma\tau} - 1)}{(\gamma + \kappa)(e^{\gamma\tau} - 1) + 2\gamma}, \qquad A(\tau) = \frac{2\kappa\theta}{\sigma_c^2}\ln\frac{2\gamma e^{(\kappa + \gamma)\tau/2}}{(\gamma + \kappa)(e^{\gamma\tau} - 1) + 2\gamma}, $$ {#eq:cir}
+the long yield converges to $2\kappa\theta/(\kappa + \gamma)$, and the rate never reaches zero if
+$$ 2\kappa\theta \ge \sigma_c^2. $$ {#eq:feller}
+:::
+
+:::derivation{title="a Riccati equation"}
+$$ B' = 1 - \kappa B - \tfrac{1}{2}\sigma_c^2B^2, \qquad A' = -\kappa\theta B $$
+> With variance $\sigma_c^2r$, the term $\tfrac{1}{2}\sigma_c^2rB^2$ joins the coefficient on $r$, so matching coefficients as before gives a Riccati equation for $B$, which is solved by the substitution $B = 2u'/(\sigma_c^2u)$ that turns it into a linear second-order equation with characteristic roots $(-\kappa \pm \gamma)/2$; imposing $B(0) = 0$ and integrating $A'$ gives @eq:cir, and $B \to 2/(\kappa + \gamma)$ gives the long yield.
+$$ s'(r) = r^{-2\kappa\theta/\sigma_c^2}e^{2\kappa r/\sigma_c^2} $$
+> The scale density of the diffusion behaves like $r^{-2\kappa\theta/\sigma_c^2}$ near zero, so the scale function diverges at zero, which makes the boundary unattainable, exactly when $2\kappa\theta/\sigma_c^2 \ge 1$, which is the Feller condition @eq:feller.
+:::
+
+:::keyresult
+In affine short-rate models, bond prices are exponential-affine in the short rate, with coefficients that solve ordinary differential equations, linear in the Vasicek case and Riccati in the CIR case. Mean reversion makes long yields respond less than one for one to the short rate, volatility lowers long yields through convexity, and level-dependent volatility keeps the CIR rate positive under the Feller condition.
+:::
+
+:::confusion
+The drift in these models is the risk-neutral drift, so $\theta$ is not the long-run mean of the short rate under the physical measure unless risk is not priced; fitting the models to yields identifies the risk-neutral parameters, while estimating them from the time series of the short rate identifies the physical ones, and the gap between the two is the term premium ([[III.3.2]]). The Vasicek model's possibility of negative rates is not a flaw per se, since policy rates were negative in the euro area and Japan for years, but the Gaussian tail can be implausibly fat when rates are near zero. Finally, a one-factor model cannot be repaired by better calibration alone, because it forces all yields to move together.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="short-rate"}
+The panel plots the Vasicek and CIR yield curves for chosen mean reversion, long-run mean, volatility and current short rate. The readout reports the long-run and ten-year yields in each model, the Vasicek probability of a negative short rate in one year and the CIR Feller ratio.
+:::
+
+The code evaluates the closed forms @eq:vas and @eq:cir, checks the ten-year bond price in each model against a Monte Carlo of the integrated short rate, computes the probability of negative rates in the Vasicek model and the Feller ratio, and reports the relative volatility of yields by maturity.
+
+```python
+import numpy as np
+from scipy.stats import norm
+k, th, s, r0 = 0.3, 0.04, 0.01, 0.02                                        # Vasicek dr = k(th - r)dt + s dW under Q
+sc = s / np.sqrt(th)                                                          # CIR volatility with the same instantaneous volatility at r = th
+def vas(tau, r=r0):                                                           # @eq:vas
+    B = (1 - np.exp(-k * tau)) / k; A = (th - s ** 2 / (2 * k ** 2)) * (B - tau) - s ** 2 * B ** 2 / (4 * k)
+    return np.exp(A - B * r)
+def cir(tau, r=r0):                                                           # @eq:cir
+    g = np.sqrt(k ** 2 + 2 * sc ** 2); e = np.exp(g * tau) - 1; den = (g + k) * e + 2 * g
+    B = 2 * e / den; A = (2 * k * th / sc ** 2) * np.log(2 * g * np.exp((k + g) * tau / 2) / den)
+    return np.exp(A - B * r)
+taus = np.array([1, 5, 10, 30])
+print('Vasicek zero yields at 1, 5, 10, 30 years (%):', [round(float(-np.log(vas(t)) / t) * 100, 3) for t in taus])   # Vasicek zero yields at 1, 5, 10, 30 years (%): [2.271, 2.949, 3.337, 3.732]
+print('CIR zero yields at 1, 5, 10, 30 years (%):', [round(float(-np.log(cir(t)) / t) * 100, 3) for t in taus])   # CIR zero yields at 1, 5, 10, 30 years (%): [2.271, 2.954, 3.344, 3.736]
+print('long-run yields, Vasicek th - s^2/(2k^2) and CIR 2k th/(k + g) (%):', round((th - s ** 2 / (2 * k ** 2)) * 100, 3), round(2 * k * th / (k + np.sqrt(k ** 2 + 2 * sc ** 2)) * 100, 3))   # long-run yields, Vasicek th - s^2/(2k^2) and CIR 2k th/(k + g) (%): 3.944 3.946
+rng = np.random.default_rng(1); M, T, dt = 20000, 10.0, 1 / 250; nst = int(T / dt)
+rv, rc = np.full(M, r0), np.full(M, r0); Iv, Ic = np.zeros(M), np.zeros(M)
+for i in range(nst):                                                          # exact OU step for Vasicek, full-truncation Euler for CIR
+    z = rng.standard_normal(M)
+    rv_new = th + (rv - th) * np.exp(-k * dt) + s * np.sqrt((1 - np.exp(-2 * k * dt)) / (2 * k)) * z
+    rcp = np.maximum(rc, 0.0); rc_new = rc + k * (th - rcp) * dt + sc * np.sqrt(rcp * dt) * z
+    Iv += 0.5 * (rv + rv_new) * dt; Ic += 0.5 * (np.maximum(rc, 0) + np.maximum(rc_new, 0)) * dt; rv, rc = rv_new, rc_new
+mv, mc = np.exp(-Iv), np.exp(-Ic)
+print('ten-year bond, Vasicek closed form and Monte Carlo (s.e.):', round(float(vas(10)), 5), round(float(mv.mean()), 5), f'({float(mv.std() / np.sqrt(M)):.5f})')   # ten-year bond, Vasicek closed form and Monte Carlo (s.e.): 0.71627 0.7157 (0.00039)
+print('ten-year bond, CIR closed form and Monte Carlo (s.e.):', round(float(cir(10)), 5), round(float(mc.mean()), 5), f'({float(mc.std() / np.sqrt(M)):.5f})')   # ten-year bond, CIR closed form and Monte Carlo (s.e.): 0.71579 0.71531 (0.00034)
+mean1 = th + (r0 - th) * np.exp(-k); sd = lambda t: s * np.sqrt((1 - np.exp(-2 * k * t)) / (2 * k))
+mean5 = th + (r0 - th) * np.exp(-5 * k)
+print('Vasicek probability of a negative short rate after 1 and 5 years:', round(float(norm.cdf(-mean1 / sd(1))), 4), round(float(norm.cdf(-mean5 / sd(5))), 4))   # Vasicek probability of a negative short rate after 1 and 5 years: 0.0018 0.0024
+print('Feller ratio 2k th / s^2 for CIR (above one keeps r positive):', round(2 * k * th / sc ** 2, 2))   # Feller ratio 2k th / s^2 for CIR (above one keeps r positive): 9.6
+Bv = lambda t: (1 - np.exp(-k * t)) / k
+print('Vasicek yield volatility relative to the short rate at 1, 5, 10, 30 years:', [round(float(Bv(t) / t), 3) for t in taus])   # Vasicek yield volatility relative to the short rate at 1, 5, 10, 30 years: [0.864, 0.518, 0.317, 0.111]
+```
+
+With the current rate at 2 percent, both curves rise toward long yields of 3.94 to 3.95 percent, below the mean of 4 percent because of convexity, and the two models give nearly identical yields because their volatilities match near the mean. Monte Carlo prices of the ten-year bond are within two standard errors of the closed forms. The Vasicek probability of a negative rate is 0.2 percent at one and five years, the CIR Feller ratio is 9.6, far above one, and the volatility of the ten-year yield is 32 percent of the short rate's, falling to 11 percent at thirty years.
+
+## Evidence {layer=B}
+
+The time series of short rates rejects the volatility specifications of both models. Chan, Karolyi, Longstaff and Sanders (1992) estimated a general specification in which volatility is proportional to the rate raised to a power and found an elasticity of about 1.5, well above the zero of Vasicek and the one-half of CIR, and Aït-Sahalia (1996) rejected all common parametric one-factor models against a nonparametric estimate of the rate's density, finding little mean reversion except at extreme rates, although Chapman and Pearson (2000) showed that such nonlinearity in the drift can be an artifact of finite samples.
+
+The cross-section of yields rejects one-factor models more decisively. Litterman and Scheinkman (1991) found that three factors are needed to describe Treasury returns, and the volatility of long yields declines with maturity more slowly than the exponential decay of $B(\tau)/\tau$ implied by a single mean-reverting factor; the historical experience of negative policy rates in the euro area and Japan, and of rates at the zero bound in the United States, has led to shadow-rate models that respect a lower bound (Black, 1995; Wu and Xia, 2016).
+
+:::validation
+**Data needed:** short-rate and zero-yield series. **Tests:** estimate the elasticity of volatility to the rate level; fit Vasicek and CIR to the cross-section of yields and compare risk-neutral and physical parameters; compare model-implied and realized volatilities of yields by maturity.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| One factor | Closed forms, intuition | Yields perfectly correlated | [[III.3.4]] |
+| Affine drift and variance | Exponential-affine prices | Numerical PDE solution | Black and Karasinski (1991) |
+| Constant parameters | Stationarity | Misfit of the initial curve | Hull and White (1990) |
+| No lower bound (Vasicek) | Gaussian tractability | Negative rates possible | Black (1995) |
+| Exogenous risk-neutral drift | Arbitrage-free pricing | No term premium dynamics | [[III.3.6]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Fitting the initial curve, multiple factors and the lower bound"}
+**Fitting the curve.** Ho and Lee (1986) and Hull and White (1990) let the drift depend on time so that the model reprices today's curve exactly, which makes short-rate models usable for derivatives and links them to the whole-curve approach of [[III.3.5]].
+
+**Several factors.** Longstaff and Schwartz (1992) and the affine framework of Duffie and Kan (1996) allow several state variables, so that level, slope and curvature move separately ([[III.3.4]]).
+
+**The lower bound.** Black (1995) modeled the short rate as the maximum of a shadow rate and zero, and Wu and Xia (2016) used a shadow-rate model to measure the stance of monetary policy at the zero lower bound.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The long yield"}
+Compute the Vasicek long yield with $\kappa = 0.3$, $\theta = 4$ percent and $\sigma = 1$ percent, and explain the gap from $\theta$.
+
+:::solution
+The long yield is $0.04 - 0.0001/(2 \times 0.09) = 3.944$ percent; the gap of 5.6 basis points is the convexity effect, since bond prices are convex in the path of rates and volatility raises their expected value.
+:::
+::::
+
+::::exercise{level=2 title="Negative rates"}
+Derive the distribution of the Vasicek short rate at horizon $t$ and the probability that it is negative.
+
+:::solution
+The rate is normal with mean $\theta + (r_0 - \theta)e^{-\kappa t}$ and variance $\sigma^2(1 - e^{-2\kappa t})/(2\kappa)$, so the probability of a negative rate is $\Phi$ of minus the mean divided by the standard deviation; with $r_0 = 2$ percent it is 0.18 percent at one year.
+:::
+::::
+
+::::exercise{level=3 title="Perfect correlation"}
+Show that in any one-factor short-rate model the instantaneous changes of any two yields are perfectly correlated, and derive the volatility of the $\tau$-year Vasicek yield.
+
+:::solution
+Every yield is a deterministic function of $r_t$ and $t$, so by Itô's lemma its diffusion term is $\partial y/\partial r$ times $\sigma\,dW$, the same Brownian increment for every maturity, which makes the correlation one when the derivatives share a sign. In the Vasicek model $\partial y/\partial r = B(\tau)/\tau$, so the yield's volatility is $\sigma(1 - e^{-\kappa\tau})/(\kappa\tau)$.
+:::
+::::
+
+## Lineage {layer=A}
+
+Merton (1973) priced bonds under a Gaussian short rate; Vasicek (1977) introduced mean reversion and the market price of risk; Cox, Ingersoll and Ross (1985) derived their model in general equilibrium; Brennan and Schwartz (1979) added a second factor; Ho and Lee (1986), Hull and White (1990), Black, Derman and Toy (1990) and Black and Karasinski (1991) fitted the initial curve; Chan, Karolyi, Longstaff and Sanders (1992) and Aït-Sahalia (1996) tested the specifications.

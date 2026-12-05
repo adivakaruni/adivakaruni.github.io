@@ -1,0 +1,166 @@
+:::summary
+Decentralized exchanges such as Uniswap replace dealers and order books with automated market makers, smart contracts that hold pools of two tokens and quote prices from a fixed formula, with liquidity supplied by anyone who deposits tokens and earns trading fees. Because the formula quotes stale prices when the market moves, arbitrageurs trade against the pool and liquidity providers lose an amount that Milionis, Moallemi, Roughgarden and Zhang (2022) called loss-versus-rebalancing, equal to $\sigma^2/8$ of the pool's value per unit of time for a constant-product pool, which fees from uninformed traders must cover. In our calibration selling 100 tokens into a pool of 1,000 costs 9.3 percent in price impact, liquidity providers lose 7.7 percent of their capital per year to arbitrage when volatility is 80 percent, and free entry makes pools half as deep when volatility doubles.
+:::
+
+## Motivation {layer=A}
+
+Automated market makers have become the dominant trading venue in decentralized finance, handling billions of dollars of daily volume without intermediaries, and they offer a clean laboratory for market microstructure, since their pricing rule and all trades are public. They raise classic questions in new form: who supplies liquidity, how prices incorporate information, and how liquidity providers are compensated for trading with better-informed counterparties ([[VI.2.2]]). Their economics underlies the transaction-ordering problems of [[X.2.2]], the collateral liquidations of [[X.2.4]] and the secondary markets in which stablecoins trade ([[X.1.5]]).
+
+## Mechanism {layer=A}
+
+A constant-product pool holds amounts $x$ and $y$ of two tokens and accepts any trade that keeps $xy$ constant, so the price of the risky token is $y/x$ and large trades move it along a convex curve, giving price impact that grows with trade size relative to the pool. When the market price of the token moves, the pool's price lags, and arbitrageurs buy the token from the pool when it is cheap and sell to it when it is dear, always trading at prices worse for the pool than the market price, so liquidity providers systematically lose relative to a portfolio that rebalances at market prices. Fees paid by traders compensate them, and liquidity providers enter until fee income per dollar equals the arbitrage loss plus the return they could earn elsewhere, so pools are shallower for more volatile tokens.
+
+## Environment {layer=B}
+
+:::assumptions
+- **AM1 (Pool).** A constant-product pool holds $x = 1{,}000$ risky tokens and $y = 2{,}000{,}000$ dollars, so the pool price is 2,000 and $k = xy$ is fixed; trades pay a fee of 0.3 percent.
+- **AM2 (Prices and arbitrage).** The market price follows a geometric Brownian motion with volatility $\sigma = 0.8$ a year, and arbitrageurs continuously trade to align the pool price with the market price, ignoring fees in the loss calculation.
+- **AM3 (Entry).** Uninformed traders generate annual volume $N = 5$ billion dollars paying the fee $\phi = 0.003$; liquidity providers have an opportunity cost of 4 percent a year and enter until their expected return equals it.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:lvr title="loss-versus-rebalancing"}
+The loss-versus-rebalancing of a liquidity position is the difference between the value of a self-financing portfolio that holds, at each instant, the same quantity of the risky token as the pool, trading at market prices, and the value of the pool position; for a constant-product pool with value $V_t = 2\sqrt{kP_t}$,
+$$ dR_t - dV_t = \frac{\sigma^2}{8}V_t\,dt. $$ {#eq:lvr}
+:::
+
+## Derivations and results {layer=B}
+
+### The arbitrage loss of liquidity providers
+
+:::proposition{#prop:lvr title="liquidity providers lose to arbitrage"}
+Under AM1–AM2 the pool holds $x_t = \sqrt{k/P_t}$ risky tokens and is worth $V_t = 2\sqrt{kP_t}$; relative to the rebalancing portfolio it loses at the instantaneous rate @eq:lvr, so the expected loss over a horizon $T$ per dollar of initial value is $1 - e^{-\sigma^2T/8}$, and relative to simply holding the initial tokens the position loses
+$$ \frac{V_T}{V_0^{\mathrm{hold}}} - 1 = \frac{2\sqrt{r}}{1 + r} - 1, \qquad r = \frac{P_T}{P_0}, $$ {#eq:il}
+the impermanent loss.
+:::
+
+:::derivation{title="the pool as a concave claim on the price"}
+$$ x_t = \sqrt{k/P_t}, \quad y_t = \sqrt{kP_t}, \quad V_t = P_tx_t + y_t = 2\sqrt{kP_t} $$
+> Arbitrage keeps the pool price $y/x$ equal to the market price, so holdings and value are concave functions of the price.
+$$ dV_t = V'(P_t)dP_t + \tfrac12V''(P_t)\sigma^2P_t^2dt = x_tdP_t - \frac{\sigma^2}{8}V_tdt $$
+> With $V' = x_t$ and $V'' = -\frac12\sqrt k\,P^{-3/2}$, Itô's lemma shows that the pool gains $x_tdP_t$, like the rebalancing portfolio, minus a convexity loss, which gives @eq:lvr.
+$$ \E[V_t] = V_0e^{-\sigma^2t/8} \quad\Longrightarrow\quad \E\int_0^T\frac{\sigma^2}{8}V_tdt = V_0\big(1 - e^{-\sigma^2T/8}\big) $$
+> Integrating the expected loss rate over time gives the expected cumulative loss, and comparing $V_T$ with the value of the initial holdings, $P_Tx_0 + y_0$, gives @eq:il.
+:::
+
+### Equilibrium liquidity
+
+:::proposition{#prop:lpentry title="free entry of liquidity providers"}
+Under AM3, liquidity providers earn fee income $\phi N/L$ per dollar of pool size $L$ and lose $\sigma^2/8$ to arbitrage, so free entry sets
+$$ L^* = \frac{\phi N}{\sigma^2/8 + r}, $$ {#eq:lpentry}
+and equilibrium liquidity rises with fees and uninformed volume and falls with the token's volatility.
+:::
+
+:::derivation{title="fees against adverse selection"}
+$$ \text{return per dollar} = \frac{\phi N}{L} - \frac{\sigma^2}{8} $$
+> Fees from uninformed traders are shared in proportion to liquidity, while the arbitrage loss is proportional to the capital each provider contributes.
+$$ \frac{\phi N}{L^*} - \frac{\sigma^2}{8} = r \quad\Longrightarrow\quad L^* = \frac{\phi N}{\sigma^2/8 + r} $$
+> Entry continues until the net return equals the opportunity cost, which gives @eq:lpentry; doubling volatility quadruples the arbitrage loss.
+:::
+
+:::keyresult
+Automated market makers price trades along a fixed curve, so price impact grows with trade size relative to the pool, and arbitrageurs profit from stale pool prices at the expense of liquidity providers, who lose $\sigma^2/8$ of pool value per unit of time in a constant-product pool. Fees from uninformed traders must cover this loss, so free entry of liquidity providers makes pools shallower for more volatile tokens.
+:::
+
+:::confusion
+Impermanent loss, the comparison with holding the initial tokens, is not the right measure of liquidity providers' costs, since it mixes the arbitrage loss with the different market exposures of the two portfolios; loss-versus-rebalancing isolates the adverse-selection cost by comparing positions with the same exposure. The loss is also not "impermanent" in expectation: it accrues continuously with volatility and is recovered only by fees. Finally, an automated market maker is not free of information asymmetry; arbitrageurs who see price changes first play the role of informed traders in the Glosten–Milgrom model.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="amm"}
+The panel plots the equilibrium pool size @eq:lpentry against the token's volatility for chosen fee, uninformed volume and opportunity cost. The readout reports the annual loss-versus-rebalancing, the fee yield at the equilibrium pool size and the price impact of selling 1 percent of the pool.
+:::
+
+The code computes execution prices for trades of different sizes in the constant-product pool, impermanent losses for several price changes, the loss-versus-rebalancing from 2,000 simulated price paths with continuous arbitrage, and the equilibrium pool size at three volatilities.
+
+```python
+import numpy as np
+rng = np.random.default_rng(12)
+# Part 1: constant-product pool x * y = k (x: risky token, y: numeraire)
+x0, y0 = 1000.0, 1000.0 * 2000                               # 1000 ETH-like tokens at price 2000
+k = x0 * y0; p0 = y0 / x0
+def sell_x(dx, fee=0.003):                                   # trader sells dx tokens to the pool
+    dxe = dx * (1 - fee); y1 = k / (x0 + dxe); return (y0 - y1) / dx   # average execution price
+for dx in (1, 10, 100):
+    px = sell_x(dx)
+    print(f'selling {dx} tokens: average price and shortfall relative to the pool price 2000 (percent):', round(px, 2), round((1 - px / p0) * 100, 3))   # selling 100 tokens: average price and shortfall relative to the pool price 2000 (percent): 1813.22 9.339
+IL = lambda r: 2 * np.sqrt(r) / (1 + r) - 1                   # @eq:il value of LP position relative to holding, price ratio r
+print('loss of an LP position relative to holding after price changes of -50, +50 and +100 percent (percent):', [round(float(IL(r)) * 100, 2) for r in (0.5, 1.5, 2.0)])   # loss of an LP position relative to holding after price changes of -50, +50 and +100 percent (percent): [-5.72, -2.02, -5.72]
+# Part 2: loss-versus-rebalancing with continuous arbitrage and no fees
+sig, T, n, S = 0.8, 1.0, 10000, 2000                         # annual volatility, horizon (years), steps, paths
+dt = T / n; Z = rng.standard_normal((S, n))
+lp = np.log(p0) + np.cumsum(-0.5 * sig ** 2 * dt + sig * np.sqrt(dt) * Z, axis=1); P = np.exp(np.hstack([np.full((S, 1), np.log(p0)), lp]))
+V = 2 * np.sqrt(k * P)                                       # pool value at the market price after arbitrage
+xs = np.sqrt(k / P)                                          # risky holdings of the pool
+reb = V[:, :1] + np.cumsum(xs[:, :-1] * np.diff(P, axis=1), axis=1)   # self-financing portfolio holding the pool's risky amount
+lvr_rate = np.mean((reb[:, -1] - V[:, -1]) / V[:, 0]) / T
+print('one-year loss-versus-rebalancing per dollar of initial pool value: simulation, exact 1 - exp(-sigma^2/8), and the instantaneous rate sigma^2/8:', round(float(lvr_rate), 4), round(1 - np.exp(-sig ** 2 / 8), 4), round(sig ** 2 / 8, 4))   # one-year loss-versus-rebalancing per dollar of initial pool value: simulation, exact 1 - exp(-sigma^2/8), and the instantaneous rate sigma^2/8: 0.0769 0.0769 0.08
+# Part 3: free entry of liquidity providers
+def L_star(fee, noise_vol, sig, r=0.04): return fee * noise_vol / (sig ** 2 / 8 + r)   # @eq:lpentry equilibrium pool size
+for sg in (0.4, 0.8, 1.2):
+    print(f'volatility {sg}: equilibrium pool size with a 0.3 percent fee and 5 billion dollars of annual noise volume (millions):', round(L_star(0.003, 5e9, sg) / 1e6, 1))   # volatility 1.2: equilibrium pool size with a 0.3 percent fee and 5 billion dollars of annual noise volume (millions): 68.2
+```
+
+Selling 1, 10 and 100 tokens into the pool of 1,000 tokens costs 0.40, 1.28 and 9.3 percent relative to the pool price, including the 0.3 percent fee, and a liquidity position loses 5.7 percent relative to holding when the price halves or doubles and 2.0 percent when it rises by half. With 80 percent volatility, liquidity providers lose 7.69 percent of their initial capital over a year to arbitrage, matching $1 - e^{-\sigma^2/8}$, and free entry makes the pool 250, 125 and 68 million dollars deep for volatilities of 40, 80 and 120 percent.
+
+## Evidence {layer=B}
+
+Empirical work confirms the core economics. Lehar and Parlour (2025) collected all 95.8 million interactions with Uniswap, characterized equilibrium in its liquidity pools, documented the absence of long-lived arbitrage opportunities relative to a centralized limit order book, and showed conditions under which the automated market maker dominates a limit order market, while Capponi and Jia (2021) showed that the curvature of the pricing function and token volatility determine liquidity provision and arbitrage. Milionis, Moallemi, Roughgarden and Zhang (2022) showed that loss-versus-rebalancing explains a large part of liquidity providers' losses on major pools, so that many pools are unprofitable for providers after fees.
+
+Market design has responded. Uniswap version 3 lets liquidity providers concentrate liquidity in price ranges, which raises fee income and arbitrage losses per dollar, and Lehar, Parlour and Zoican (2023) found that liquidity fragments across pools with different fees, with small providers disadvantaged by fixed gas costs, consistent with economies of scale in liquidity supply.
+
+:::validation
+**Data needed:** pool states, swaps, liquidity additions and removals from on-chain data, centralized-exchange prices, gas costs. **Tests:** measure liquidity providers' returns net of fees and loss-versus-rebalancing; relate pool depth to volatility and volume; estimate price impact as a function of trade size relative to pool reserves.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Continuous arbitrage without fees | Closed-form loss | Fee bands and discrete blocks | Milionis, Moallemi, Roughgarden and Zhang (2022) |
+| Constant-product curve | $\sigma^2/8$ rate | Concentrated liquidity and other curves | Lehar and Parlour (2025) |
+| Exogenous uninformed volume | Simple entry condition | Volume that responds to depth | Capponi and Jia (2021) |
+| No transaction ordering | Arbitrageurs trade at the pool price | Sandwich attacks and MEV | [[X.2.2]] |
+| No gas costs | Scale-free liquidity supply | Fixed costs and fragmentation | Lehar, Parlour and Zoican (2023) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Concentrated liquidity, auctions and oracle design"}
+**Concentrated liquidity.** Range positions amplify both fees and arbitrage losses, effectively letting liquidity providers choose leverage on market making.
+
+**Arbitrage auctions.** Mechanisms that auction the right to arbitrage the pool first, or that adjust fees with volatility, aim to return part of the arbitrage profit to liquidity providers.
+
+**Oracles.** Pools that use external price feeds could reduce stale-price losses, but rely on trusted data and create new manipulation risks.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Price impact"}
+Without fees, what average price does a trader get when selling 100 tokens into a pool with 1,000 tokens and 2 million dollars?
+
+:::solution
+The pool's dollar holdings fall to $k/1{,}100 = 1{,}818{,}182$, so the trader receives 181,818 dollars, an average price of 1,818, about 9.1 percent below 2,000.
+:::
+::::
+
+::::exercise{level=2 title="Impermanent loss"}
+Compute the impermanent loss when the price quadruples.
+
+:::solution
+With $r = 4$, @eq:il gives $2 \times 2/5 - 1 = -0.2$, a 20 percent loss relative to holding the initial tokens.
+:::
+::::
+
+::::exercise{level=3 title="Volatility and depth"}
+Using @eq:lpentry, by how much does pool depth change when volatility rises from 0.4 to 0.8, with $r = 0.04$?
+
+:::solution
+The arbitrage loss rises from $0.16/8 = 0.02$ to $0.64/8 = 0.08$, so the denominator rises from 0.06 to 0.12 and pool depth halves, from 250 to 125 million dollars in our calibration.
+:::
+::::
+
+## Lineage {layer=A}
+
+Hanson (2003) introduced logarithmic market scoring rules for prediction markets; Adams (2018) launched the Uniswap constant-product market maker; Capponi and Jia (2021) analyzed liquidity provision and arbitrage; Milionis, Moallemi, Roughgarden and Zhang (2022) defined loss-versus-rebalancing; Lehar and Parlour (2025) characterized Uniswap equilibrium and compared it with limit order books.

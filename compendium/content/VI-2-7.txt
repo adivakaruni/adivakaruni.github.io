@@ -1,0 +1,165 @@
+:::summary
+The theories of the previous entries imply that trade prices bounce between bid and ask and that order flow moves prices permanently when it carries information, and these implications turn into measurement tools. Roll (1984) inferred the spread from the negative autocovariance of price changes, Glosten and Harris (1988) and Hasbrouck (1991) separated the transitory and permanent effects of trades, and Easley, Kiefer, O'Hara and Paperman (1996) estimated the probability of informed trading from the daily imbalance of buys and sells. In simulated data with a half-spread of 0.05 and a permanent impact of 0.03 per trade, the trade regression recovers both to the third decimal, while the Roll estimator understates the effective spread by a fifth because it ignores the informational component; with 250 days of order counts, the probability of informed trading is estimated at 0.12 against a true 0.14.
+:::
+
+## Motivation {layer=A}
+
+Liquidity and information asymmetry cannot be observed directly, yet they matter for asset pricing ([[VI.3.1]]), for corporate finance and for regulation, so researchers need estimators that connect observable prices and trades to the structural parameters of microstructure models ([[VI.2.1]], [[VI.2.2]], [[VI.2.3]]). Each estimator rests on a model, and knowing what the model assumes is necessary to interpret the measure; when data on quotes or order direction are unavailable, as in long historical samples, low-frequency proxies such as Amihud's illiquidity ratio take their place.
+
+## Mechanism {layer=A}
+
+When traders alternately buy at the ask and sell at the bid, trade prices bounce around the midpoint, which creates negative serial correlation in price changes whose size reveals the spread. When trades carry information, part of each trade's effect on the price is permanent rather than a bounce, so regressing price changes on the direction of the current trade and its change separates the permanent impact, the adverse-selection component, from the transitory component, which compensates for order processing and inventory. On days with private news, informed traders push order flow to one side, so the distribution of daily buys and sells is a mixture of balanced days and imbalanced days, whose weights and imbalance reveal how often news arrives and how many informed traders there are.
+
+## Environment {layer=B}
+
+:::assumptions
+- **ME1 (Trades and prices).** Trade direction $q_t = \pm1$ is independent across trades with equal probabilities; the efficient price moves as $m_t = m_{t-1} + \lambda q_t + \varepsilon_t$ with $\lambda = 0.03$ and public news $\varepsilon_t$ of standard deviation 0.02; trades occur at $p_t = m_t + cq_t$ with $c = 0.05$.
+- **ME2 (Daily order flow).** Each day, private news arrives with probability $\alpha = 0.4$ and is bad with probability $\delta = 0.5$; uninformed buys and sells arrive as Poisson counts with mean $\varepsilon = 50$ each, and informed traders add a Poisson count with mean $\mu = 40$ on the side of the news.
+- **ME3 (Samples).** We simulate 200,000 trades and 250 trading days.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:spreads title="spread measures"}
+The effective half-spread is the distance of the trade price from the pre-trade midpoint, $q_t(p_t - m_{t-1}) = c + \lambda$ here; it splits into the realized half-spread, earned by the liquidity provider after the price has adjusted, and the price impact,
+$$ q_t(p_t - m_{t-1}) = \underbrace{q_t(p_t - m_{t+k})}_{\text{realized}} + \underbrace{q_t(m_{t+k} - m_{t-1})}_{\text{price impact}}. $$ {#eq:decomp}
+:::
+
+## Derivations and results {layer=B}
+
+### Prices and trades
+
+:::proposition{#prop:roll title="the Roll and Glosten–Harris estimators"}
+Under ME1, price changes satisfy
+$$ \Delta p_t = \lambda q_t + c\,\Delta q_t + \varepsilon_t, \qquad \mathrm{Cov}(\Delta p_t, \Delta p_{t-1}) = -c(c + \lambda), $$ {#eq:gh}
+so the Roll estimator $2\sqrt{-\mathrm{Cov}}$ equals $2\sqrt{c(c + \lambda)}$, which recovers the full spread only when $\lambda = 0$, whereas regressing $\Delta p_t$ on $q_t$ and $\Delta q_t$ identifies $\lambda$ and $c$ separately.
+:::
+
+:::derivation{title="autocovariance of the bounce"}
+$$ \Delta p_t = (m_t - m_{t-1}) + c(q_t - q_{t-1}) = \lambda q_t + \varepsilon_t + c\,\Delta q_t $$
+> Substituting the price equation of ME1 gives @eq:gh's first part, a regression with uncorrelated regressors when trade directions are independent.
+$$ \mathrm{Cov}(\lambda q_t + cq_t - cq_{t-1},\ \lambda q_{t-1} + cq_{t-1} - cq_{t-2}) = -c(\lambda + c) $$
+> Only the $q_{t-1}$ terms overlap, so the first-order autocovariance is $-c(c + \lambda)$, as Roll (1984) derived for $\lambda = 0$; with informative trades, the estimator mixes the two components, which is why Glosten and Harris (1988) estimated them by regression.
+:::
+
+### The probability of informed trading
+
+:::proposition{#prop:pin title="the EKOP likelihood"}
+Under ME2, daily buy and sell counts $(B, S)$ have likelihood
+$$ L = (1 - \alpha)\,\mathcal{P}_\varepsilon(B)\mathcal{P}_\varepsilon(S) + \alpha\delta\,\mathcal{P}_\varepsilon(B)\mathcal{P}_{\varepsilon+\mu}(S) + \alpha(1 - \delta)\,\mathcal{P}_{\varepsilon+\mu}(B)\mathcal{P}_\varepsilon(S), $$ {#eq:pin}
+where $\mathcal{P}_r$ is the Poisson probability with mean $r$, and the probability that a trade is informed is $\mathrm{PIN} = \alpha\mu/(\alpha\mu + 2\varepsilon)$.
+:::
+
+:::derivation{title="a mixture of three kinds of days"}
+$$ \Pr(\text{no news}) = 1 - \alpha, \quad \Pr(\text{bad news}) = \alpha\delta, \quad \Pr(\text{good news}) = \alpha(1 - \delta) $$
+> On each kind of day, buys and sells are independent Poisson counts with means $\varepsilon$ or $\varepsilon + \mu$, so the likelihood of a day is the mixture @eq:pin, which is maximized over the four parameters across days, as in Easley, Kiefer, O'Hara and Paperman (1996).
+$$ \mathrm{PIN} = \frac{\E[\text{informed trades}]}{\E[\text{all trades}]} = \frac{\alpha\mu}{\alpha\mu + 2\varepsilon} $$
+> Expected informed trades per day are $\alpha\mu$ and uninformed trades $2\varepsilon$, so PIN is the share of informed trades, which in the Glosten–Milgrom model of [[VI.2.2]] determines the opening spread.
+:::
+
+:::keyresult
+Microstructure models turn into estimators: the negative autocorrelation of price changes measures the bounce between bid and ask, the regression of price changes on trade direction separates permanent, information-related impact from transitory costs, and the imbalance of daily order flow measures the probability of informed trading. Each estimator identifies its structural parameter only under its model's assumptions, so measures that ignore information, such as the Roll spread, understate costs when trades are informative.
+:::
+
+:::confusion
+A high PIN or a large permanent impact need not mean more private information: order-flow imbalances also arise from liquidity shocks and herding by uninformed traders, and Duarte and Young (2009) found that the pricing of PIN reflects illiquidity rather than information. Low-frequency proxies such as Amihud's ratio of absolute return to dollar volume measure price impact only on average and mix volatility with liquidity. Finally, the realized half-spread depends on the horizon at which it is measured, since part of the price impact may reverse later, so decompositions such as @eq:decomp should be reported at several horizons.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="liquidity-measures"}
+The panel plots the true effective spread and the Roll estimate against the share of the effective spread that is informational, for a chosen effective spread. The readout reports both, the Glosten–Harris components and the probability of informed trading for chosen daily order-flow parameters.
+:::
+
+The code simulates 200,000 trades, computes the Roll estimator, runs the Glosten–Harris regression and the realized-spread decomposition, and estimates the EKOP model by maximum likelihood on 250 simulated days.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+from scipy.special import gammaln, logsumexp
+rng = np.random.default_rng(12); T = 200000
+c, lam, se = 0.05, 0.03, 0.02                                                 # transitory half-spread, permanent impact per trade, public news volatility per trade
+q = rng.choice([-1.0, 1.0], T); m = np.cumsum(lam * q + se * rng.standard_normal(T)); p = m + c * q   # @eq:gh: efficient price and trade prices
+dp = np.diff(p); g = np.cov(dp[1:], dp[:-1])[0, 1]
+print('Roll estimate of the spread 2 sqrt(-cov) and its population value 2 sqrt(c (c + lambda)); true effective spread 2 (c + lambda):', round(float(2 * np.sqrt(-g)), 4), round(float(2 * np.sqrt(c * (c + lam))), 4), round(2 * (c + lam), 4))   # Roll estimate of the spread 2 sqrt(-cov) and its population value 2 sqrt(c (c + lambda)); true effective spread 2 (c + lambda): 0.1265 0.1265 0.16
+Xr = np.column_stack([q[1:], np.diff(q)]); b = np.linalg.lstsq(Xr, dp, rcond=None)[0]
+print('Glosten-Harris regression of price changes on q and its change: permanent impact and transitory half-spread (true 0.03, 0.05):', round(float(b[0]), 4), round(float(b[1]), 4))   # Glosten-Harris regression of price changes on q and its change: permanent impact and transitory half-spread (true 0.03, 0.05): 0.0299 0.0501
+mid_after = m                                                                 # midquote after the trade equals the efficient price
+rs = np.mean(q[:-5] * (p[:-5] - m[5:]))                                       # realized half-spread measured 5 trades later
+pi_ = np.mean(q[:-5] * (m[5:] - (m[:-5] - lam * q[:-5])))                     # price impact relative to the pre-trade midquote
+print('effective half-spread decomposition: realized half-spread and price impact (5 trades later):', round(float(rs), 4), round(float(pi_), 4))   # effective half-spread decomposition: realized half-spread and price impact (5 trades later): 0.0502 0.0298
+al, de, mu, ep, D = 0.4, 0.5, 40.0, 50.0, 250                                 # EKOP: probability of news, of bad news, informed and uninformed arrival rates, days
+news = rng.random(D) < al; bad = rng.random(D) < de
+B = rng.poisson(ep + mu * (news & ~bad)); S = rng.poisson(ep + mu * (news & bad))
+def nll(th):                                                                  # @eq:pin: mixture-of-Poissons likelihood
+    a, d = 1 / (1 + np.exp(-th[0])), 1 / (1 + np.exp(-th[1])); u, e = np.exp(th[2]), np.exp(th[3])
+    lp = lambda k, r: k * np.log(r) - r - gammaln(k + 1)
+    terms = np.vstack([np.log(1 - a) + lp(B, e) + lp(S, e), np.log(a * d) + lp(B, e) + lp(S, e + u), np.log(a * (1 - d)) + lp(B, e + u) + lp(S, e)])
+    return -logsumexp(terms, axis=0).sum()
+res = minimize(nll, x0=[0.0, 0.0, np.log(20), np.log(30)], method='Nelder-Mead', options={'xatol': 1e-8, 'fatol': 1e-8, 'maxiter': 20000})
+a_, d_, u_, e_ = 1 / (1 + np.exp(-res.x[0])), 1 / (1 + np.exp(-res.x[1])), np.exp(res.x[2]), np.exp(res.x[3])
+print('PIN estimation on 250 simulated days: alpha, delta, mu, epsilon (true 0.4, 0.5, 40, 50):', round(float(a_), 3), round(float(d_), 3), round(float(u_), 2), round(float(e_), 2))   # PIN estimation on 250 simulated days: alpha, delta, mu, epsilon (true 0.4, 0.5, 40, 50): 0.349 0.602 40.82 50.56
+print('PIN = alpha mu / (alpha mu + 2 epsilon): estimated and true:', round(float(a_ * u_ / (a_ * u_ + 2 * e_)), 4), round(al * mu / (al * mu + 2 * ep), 4))   # PIN = alpha mu / (alpha mu + 2 epsilon): estimated and true: 0.1235 0.1379
+```
+
+The Roll estimator gives a spread of 0.127, matching its population value but 21 percent below the true effective spread of 0.16 because it does not capture the permanent component. The regression recovers a permanent impact of 0.030 and a transitory half-spread of 0.050, and measured five trades later the realized half-spread is 0.050 and the price impact 0.030, the same split. The likelihood estimates of the EKOP parameters are close to the truth for the arrival rates, 40.8 and 50.6, but less precise for the probabilities, because 250 days contain only about 100 news days, so PIN is estimated at 0.124 against a true 0.138.
+
+## Evidence {layer=B}
+
+Empirical work with these measures has established that adverse selection is an important part of trading costs. Glosten and Harris (1988) and Hasbrouck (1991) found that a substantial share of the price effect of NYSE trades is permanent, and Hasbrouck's vector autoregression became the standard way to measure the information content of trades, including across markets in his information-share method; studies of effective, realized and price-impact spreads, such as those mandated in SEC execution-quality reports, show that price impact accounts for most of the effective spread in modern equity markets.
+
+The probability of informed trading has been widely used and widely criticized. Easley, Hvidkjaer and O'Hara (2002) found that stocks with higher PIN earn higher returns, interpreting it as a premium for information risk, but Duarte and Young (2009) decomposed PIN into components related to asymmetric information and to illiquidity and found that only the latter is priced, and Collin-Dufresne and Fos (2015) found that standard measures of adverse selection do not rise, and sometimes fall, when informed activist investors are known to be trading. Low-frequency proxies such as Amihud's (2002) illiquidity ratio and estimators based on daily high and low prices allow liquidity to be measured over a century of data and are the basis of the liquidity-pricing evidence in [[VI.3.1]].
+
+:::validation
+**Data needed:** TAQ trades and quotes with signed trades, daily volume and returns. **Tests:** compute effective, realized and price-impact spreads at several horizons; estimate Glosten–Harris and Hasbrouck VAR models; estimate PIN by stock-year and relate it to returns and to known informed-trading events.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Independent trade directions | Roll identification | Autocorrelated order flow biases the Roll estimator | Choi, Salandro and Shastri (1988) |
+| Known trade direction | Regression on $q_t$ | Misclassification by the Lee–Ready algorithm | Lee and Ready (1991) |
+| Constant parameters | Stable estimates | Intraday and event-time variation | Hasbrouck (1991) |
+| Poisson arrivals (PIN) | Closed-form likelihood | Overdispersion and correlated buys and sells | Duarte and Young (2009) |
+| Information drives imbalances | PIN as information | Liquidity-driven imbalances | Collin-Dufresne and Fos (2015) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Information shares, invariance and low-frequency measures"}
+**Information shares.** Hasbrouck (1995) measured how much of price discovery happens in each of several markets trading the same asset, a measure widely used for futures, exchange-traded funds and fragmented equity markets.
+
+**Invariance.** Kyle and Obizhaeva (2016) derived scaling laws linking price impact, spreads and order sizes to trading volume and volatility, which provide liquidity measures from aggregate data.
+
+**Low-frequency measures.** Corwin and Schultz (2012) estimated spreads from daily high and low prices, and Abdi and Ranaldo (2017) from closing, high and low prices, which extend spread measurement to markets and periods without quote data.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The Roll estimator"}
+With a covariance of successive price changes of $-0.0004$, what is the Roll spread?
+
+:::solution
+$2\sqrt{0.0004} = 0.04$, which under the Roll model is the full quoted spread.
+:::
+::::
+
+::::exercise{level=2 title="PIN"}
+Compute PIN for $\alpha = 0.4$, $\mu = 40$ and $\varepsilon = 50$.
+
+:::solution
+$\mathrm{PIN} = 16/(16 + 100) = 0.138$, so about one trade in seven is informed.
+:::
+::::
+
+::::exercise{level=3 title="Roll with informed trading"}
+Show that if half of the effective spread is informational, the Roll estimator understates the effective spread by about 29 percent.
+
+:::solution
+With $\lambda = c$, the effective half-spread is $2c$ and the Roll half-spread is $\sqrt{c \cdot 2c} = \sqrt{2}\,c$, so the ratio is $\sqrt{2}/2 = 0.71$, an understatement of 29 percent.
+:::
+::::
+
+## Lineage {layer=A}
+
+Roll (1984) inferred the spread from price changes; Glosten and Harris (1988) separated its components; Hasbrouck (1991, 1995) introduced vector-autoregressive measures of trade informativeness and information shares; Lee and Ready (1991) classified trade direction; Easley, Kiefer, O'Hara and Paperman (1996) developed PIN; Amihud (2002) proposed the illiquidity ratio; Duarte and Young (2009) reexamined PIN.

@@ -1,0 +1,198 @@
+:::summary
+An optimal stopping problem asks when to take an irreversible action: exercise an American option, call a bond, launch an investment, accept a job offer or default on debt. The solution compares, at each date, the reward from stopping now with the value of waiting, which is the discounted expected value of the problem one step later. In discrete time the value process is the Snell envelope of the reward, the smallest supermartingale that lies above it, and it is optimal to stop the first time the two meet. In Markov settings this becomes a Bellman equation with a maximum over two options, stop or continue, so the methods of dynamic programming apply and the state space splits into a stopping region and a continuation region. In continuous time the boundary between them is a free boundary pinned down by value matching and smooth pasting, which give closed forms such as the perpetual American put.
+:::
+
+## Motivation {layer=A}
+
+Wald (1947) developed sequential analysis, deciding when to stop sampling, and Snell (1952) characterized the value of a general discrete-time stopping problem. McKean (1965) and Merton (1973) solved the perpetual American option and showed that early exercise of an American call on a non-dividend-paying stock is never optimal. The same mathematics governs the exercise of employee options and convertible bonds, the timing of irreversible investment ([[VII.5.6]]), endogenous default in structural credit models ([[III.4.1]]) and the call policy of corporate bonds. This entry develops the general theory; [[III.1.4]] applies it to American options in detail.
+
+## Mechanism {layer=A}
+
+Stopping is an option, and options have value even when exercising them now would be profitable. Waiting keeps open the possibility of stopping later on better terms, at the cost of discounting and of forgone cash flows. The value of the problem is therefore at least the reward from stopping now, and strictly more in states where waiting is valuable; it is optimal to stop exactly in the states where the two coincide.
+
+Two properties follow. First, the value process, discounted, can only fall in expectation, because the decision-maker always has the option of stopping and is never forced to continue: it is a supermartingale. While it is optimal to continue, the value process neither gains nor loses in expectation, so it is a martingale up to the optimal stopping time. Second, in continuous time the value function must meet the reward function smoothly at the boundary; a kink would mean that moving the boundary slightly would raise the value, so the boundary could not have been optimal.
+
+## Environment {layer=B}
+
+:::assumptions
+- **S1 (Reward).** A filtration $(\mathcal F_t)$ on $t = 0, 1, \ldots, T$ and an adapted reward process $Z_t \ge 0$ with $\E[\max_tZ_t] < \infty$, expressed in discounted units.
+- **S2 (Markov form).** For infinite-horizon problems, $Z_t = \beta^ts(x_t)$ with $x_t$ Markov with transition operator $P$, $0 < \beta < 1$, and $s$ bounded and continuous.
+- **S3 (Continuous time).** For the free-boundary problem, a stock follows geometric Brownian motion $dS_t = rS_t\,dt + \sigma S_t\,dW_t$ under the risk-neutral measure, with no dividends, and the reward is $(K - S_\tau)^+$ discounted at the riskless rate $r$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:snell title="Snell envelope"}
+Under S1 with a finite horizon, the Snell envelope of $Z$ is defined by backward induction: $U_T = Z_T$ and $U_t = \max\{Z_t, \E_t[U_{t+1}]\}$. The optimal stopping problem is $\sup_\tau\E[Z_\tau]$ over stopping times $\tau \le T$.
+:::
+
+## Derivations and results {layer=B}
+
+### The Snell envelope
+
+:::proposition{#prop:snell title="Snell's theorem"}
+Under S1 with $T < \infty$: (i) $U$ is the smallest supermartingale that dominates $Z$; (ii) $U_0 = \sup_\tau\E[Z_\tau]$; (iii) the stopping time $\tau^* = \min\{t : U_t = Z_t\}$ is optimal, and the stopped process $U_{t\wedge\tau^*}$ is a martingale.
+:::
+
+:::derivation{title="Proof of Snell's theorem"}
+$$ U_t \ge \E_t[U_{t+1}], \qquad U_t \ge Z_t $$
+> By construction, so $U$ is a supermartingale that dominates $Z$.
+$$ Y_t \ge Z_t,\ Y \text{ a supermartingale} \ \Rightarrow\ Y_t \ge \max\{Z_t, \E_t[Y_{t+1}]\} \ge \max\{Z_t, \E_t[U_{t+1}]\} = U_t $$
+> Backward induction from $Y_T \ge Z_T = U_T$: any dominating supermartingale lies above $U$, which proves (i).
+$$ \E[Z_\tau] \le \E[U_\tau] \le U_0 \quad \text{for every stopping time } \tau \le T $$
+> Domination, then optional sampling for supermartingales ([[0.1.2]]).
+$$ U_{t\wedge\tau^*} = U_0 + \sum_{s < t\wedge\tau^*}\big(U_{s+1} - \E_s[U_{s+1}]\big) $$
+> Before $\tau^*$, $U_s > Z_s$, so $U_s = \E_s[U_{s+1}]$; the stopped process is a sum of martingale differences.
+$$ \E[Z_{\tau^*}] = \E[U_{\tau^*}] = U_0 $$
+> At $\tau^*$, $U = Z$; taking expectations of the martingale gives (ii) and (iii).
+:::
+
+### Markov problems and the stopping region
+
+:::proposition{#prop:markov title="Bellman equation for optimal stopping"}
+Under S2, the value function $v(x) = \sup_\tau\E_x[\beta^\tau s(x_\tau)]$ is the unique bounded fixed point of
+$$ Tv = \max\{s,\ \beta Pv\}, $$ {#eq:stopT}
+which is a contraction of modulus $\beta$. It is optimal to stop the first time $x_t$ enters the stopping region $\mathcal S = \{x : s(x) \ge \beta Pv(x)\}$.
+:::
+
+:::proof
+$T$ is monotone, and $T(v + c) = \max\{s, \beta Pv + \beta c\} \le Tv + \beta c$ for $c \ge 0$, so Blackwell's conditions hold ([[0.2.2]]). The problem is a dynamic program with two actions, stop (reward $s$, then nothing) or continue (reward zero, then the problem again), and its Bellman operator is @eq:stopT; the principle of optimality identifies the greedy policy, which stops exactly on $\mathcal S$.
+:::
+
+In many problems the stopping region has a threshold form: a job seeker accepts any wage above a reservation wage, a firm invests when the value of the project exceeds a trigger, and an American put is exercised when the stock falls below a critical price. Monotonicity of $s$ and of the transition in the state is usually enough to deliver the threshold.
+
+### Free boundaries: the perpetual American put
+
+:::proposition{#prop:perp title="perpetual American put"}
+Under S3, the value of a perpetual American put is
+$$ V(S) = \begin{cases} K - S, & S \le S^*, \\ (K - S^*)\big(S/S^*\big)^{-b}, & S > S^*, \end{cases} \qquad b = \frac{2r}{\sigma^2}, \quad S^* = \frac{b}{1 + b}K. $$ {#eq:perp}
+:::
+
+:::derivation{title="Value matching and smooth pasting"}
+$$ \tfrac12\sigma^2S^2V'' + rSV' - rV = 0 \quad \text{for } S > S^* $$
+> In the continuation region the discounted value is a martingale, which by Itô's lemma requires the drift of $e^{-rt}V(S_t)$ to vanish ([[0.1.4]]).
+$$ V(S) = A_1S + A_2S^{-b}, \qquad b = 2r/\sigma^2 $$
+> Try $V = S^\lambda$: $\tfrac12\sigma^2\lambda(\lambda - 1) + r\lambda - r = 0$ has roots $\lambda = 1$ and $\lambda = -2r/\sigma^2$.
+$$ A_1 = 0 $$
+> The put is worth at most $K$, so the term growing in $S$ must vanish.
+$$ V(S^*) = K - S^*, \qquad V'(S^*) = -1 $$
+> Value matching, and smooth pasting: the value function is tangent to the payoff at the exercise boundary.
+$$ A_2 = (K - S^*)S^{*b}, \qquad -b\,\frac{K - S^*}{S^*} = -1 \ \Rightarrow\ S^* = \frac{b}{1 + b}K $$
+> Value matching fixes the constant; smooth pasting fixes the boundary, which gives @eq:perp.
+:::
+
+Smooth pasting is the continuous-time optimality condition: for any other boundary $\tilde S$, the function built from value matching alone has the wrong slope at $\tilde S$, and the value at a given $S$ is maximized over $\tilde S$ exactly where the slopes agree. Differentiating $(K - \tilde S)(S/\tilde S)^{-b}$ in $\tilde S$ and setting the derivative to zero gives the same $S^*$.
+
+:::corollary{#cor:call title="no early exercise of calls without dividends"}
+Under S3, an American call on the stock has the same value as the European call, and early exercise is never optimal.
+:::
+
+:::proof
+The discounted call payoff $e^{-rt}(S_t - K)^+$ is a submartingale under the risk-neutral measure, because $e^{-rt}S_t$ is a martingale and $x \mapsto (x - Ke^{-rt})^+$ is convex and $e^{-rt}K$ decreases in $t$. For a submartingale, stopping later never lowers the expected value, so the optimal stopping time is maturity.
+:::
+
+:::keyresult
+The value of an optimal stopping problem is the Snell envelope of the reward: the smallest supermartingale above it, which is a martingale until the first time it touches the reward, the optimal stopping time. In Markov problems it is the fixed point of $\max\{s, \beta Pv\}$, a contraction. In continuous time, the stopping boundary is pinned down by value matching and smooth pasting.
+:::
+
+:::confusion
+Smooth pasting is not a separate assumption; it is the first-order condition for the choice of boundary. It holds when the underlying diffuses; when the state can jump across the boundary, or when there are fixed costs, the value function can have kinks at the boundary, and other conditions replace it.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="perp-put"}
+The solid curve is the value of a perpetual American put and the dashed curve its exercise payoff. With a strike of 100, a riskless rate of 5 percent and volatility of 20 percent, $b = 2.5$ and the put is exercised when the stock falls to 71.4; at a stock price of 100 it is worth 12.3, against 12.27 for a 40-year American put computed on a binomial tree. Raising volatility raises the option's value and lowers the exercise boundary, because waiting is worth more when the stock may fall further.
+:::
+
+The code computes the Snell envelope of an American put on a binomial tree, reads off the exercise boundary, and checks Snell's theorem by simulation: applying the boundary as a stopping rule to simulated paths reproduces the tree value, while stopping at a fixed earlier boundary does worse. It then checks the perpetual formula @eq:perp against a long-maturity tree.
+
+```python
+import numpy as np
+
+def american_put(S0, K, r, sig, T, N):
+    dt = T / N; u = np.exp(sig * np.sqrt(dt)); d = 1 / u; q = (np.exp(r * dt) - d) / (u - d); disc = np.exp(-r * dt)
+    S = S0 * u ** np.arange(N, -N - 1, -2); V = np.maximum(K - S, 0); bnd = np.zeros(N)
+    for n in range(N - 1, -1, -1):
+        S = S0 * u ** np.arange(n, -n - 1, -2)
+        cont = disc * (q * V[:-1] + (1 - q) * V[1:]); ex = K - S
+        V = np.maximum(ex, cont)
+        bnd[n] = S[ex >= cont].max() if (ex >= cont).any() else 0.0   # highest price at which exercise is optimal
+    return V[0], bnd
+
+S0, K, r, sig, T, N = 100.0, 100.0, 0.05, 0.20, 1.0, 1000
+v0, bnd = american_put(S0, K, r, sig, T, N)
+rng = np.random.default_rng(7); n = 100_000; dt = T / N
+Z = rng.standard_normal((n, N)).astype(np.float32)
+logS = np.log(S0) + np.cumsum((r - sig**2 / 2) * dt + sig * np.sqrt(dt) * Z, axis=1)
+def run(rule):
+    S = np.exp(logS); hit = S <= np.r_[rule[1:], K][None, :]           # path date j is tree date j + 1
+    t = np.where(hit.any(axis=1), hit.argmax(axis=1), N - 1)
+    pay = np.maximum(K - S[np.arange(n), t], 0)
+    return (np.exp(-r * dt * (t + 1)) * pay).mean()
+print(round(v0, 3), round(run(bnd), 3), round(run(np.full(N, 80.0)), 3))   # 6.09 6.129 5.942
+
+b = 2 * r / sig**2; Sstar = b / (1 + b) * K
+perp = (K - Sstar) * (S0 / Sstar) ** (-b)
+vlong, bl = american_put(S0, K, r, sig, 40.0, 8000)
+print(round(Sstar, 2), round(perp, 3), round(vlong, 3), round(bl[800], 2))  # 71.43 12.32 12.271 71.22
+```
+
+The simulated stopping rule uses the boundary at the next tree date, so it is a slightly coarser policy than the tree's; the two values agree to within simulation error, and the fixed boundary at 80 is clearly worse, as the theorem says any other stopping time must be.
+
+## Evidence {layer=B}
+
+Two literatures test whether stopping decisions follow the theory. For traded options, Poteshman and Serbin (2003) find that some customers of discount brokers exercise exchange-traded calls early when doing so is clearly suboptimal, while customers of full-service brokers and firm proprietary traders do not, and Pool, Stoll and Whaley (2008) find that many holders of in-the-money calls fail to exercise just before ex-dividend dates, when exercise is optimal. For real investment, the theory predicts that greater uncertainty raises the value of waiting and delays irreversible commitments. Moel and Tufano (2002) find that the opening and closing of gold mines respond to gold price volatility as the real-options model predicts, and Kellogg (2014) finds that Texas oil producers reduce drilling when expected oil price volatility rises, with responses close to those of the optimal stopping rule.
+
+:::validation
+**Data needed:** daily prices of an exchange-traded American put on a stock with no dividends, with the stock price, interest rate and implied volatility; exercise records from the options clearing house, if available. **Tests:** compute the binomial exercise boundary each day and the share of early exercises that occur below it; compare the market price of the American put with the European price from the same implied volatility to estimate the early-exercise premium, and relate it to moneyness and maturity as the theory predicts.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| S1 integrability | Optional sampling | Unbounded rewards can make the problem degenerate | Peskir and Shiryaev (2006) |
+| S2 Markov state | Stopping regions in the state space | Path-dependent rewards need an enlarged state | [[III.1.4]] |
+| S3 continuous paths | Smooth pasting | With jumps the value need not be smooth at the boundary | [[0.1.5]] |
+| S3 no dividends | No early exercise of calls | Dividends make early exercise of calls optimal just before ex-dates | [[III.1.4]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Duality, regression methods and games of timing"}
+**Duality.** Rogers (2002) and Haugh and Kogan (2004) show that the value of a stopping problem equals the infimum, over martingales $M$ with $M_0 = 0$, of $\E[\max_t(Z_t - M_t)]$, which yields upper bounds that complement the lower bounds from any stopping rule.
+
+**Regression methods.** Longstaff and Schwartz (2001) estimate the continuation value by regressing realized discounted payoffs on functions of the state, which makes high-dimensional American options tractable by simulation ([[III.1.4]]).
+
+**Games of timing.** When several agents choose when to stop and their payoffs depend on each other's choices, as in preemption races and wars of attrition among investors or creditors, the problem becomes a stopping game; bank runs and debt runs are examples ([[VIII.1.2]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A two-period stopping problem"}
+A reward is 1 today, or next period $2$ or $0$ with equal probability, with no discounting. Compute the Snell envelope and the optimal rule. What changes if the reward next period is $1.5$ or $0$?
+
+:::solution
+At date 1, $U_1 = Z_1$. At date 0, $U_0 = \max\{1, \E[Z_1]\} = \max\{1, 1\} = 1$, so the decision-maker is indifferent. With rewards $1.5$ or $0$, $\E[Z_1] = 0.75 < 1$ and stopping immediately is strictly optimal.
+:::
+::::
+
+::::exercise{level=2 title="Smooth pasting as optimization"}
+For the perpetual put, maximize $(K - \tilde S)(S/\tilde S)^{-b}$ over $\tilde S$ for fixed $S$, and show that the maximizer does not depend on $S$.
+
+:::solution
+The log of the objective is $\ln(K - \tilde S) + b\ln\tilde S - b\ln S$; its derivative in $\tilde S$ is $-1/(K - \tilde S) + b/\tilde S$, which is zero at $\tilde S = bK/(1 + b)$, independently of $S$. This is the smooth-pasting boundary.
+:::
+::::
+
+::::exercise{level=3 title="Investment timing"}
+A firm can pay $I$ to receive a project worth $X_t$, which follows $dX = \mu X\,dt + \sigma X\,dW$ with $\mu < r$. Show that it invests when $X$ first exceeds $X^* = \frac{a}{a - 1}I$, where $a > 1$ solves $\tfrac12\sigma^2a(a - 1) + \mu a - r = 0$.
+
+:::solution
+In the waiting region the value is $F(X) = AX^a$ with $a$ the positive root, the other root being negative and excluded because $F(0) = 0$. Value matching $AX^{*a} = X^* - I$ and smooth pasting $aAX^{*(a-1)} = 1$ give $X^* = aI/(a - 1)$. Since $a > 1$, the firm waits until the project is worth strictly more than its cost, the wedge being the value of the option to wait ([[VII.5.6]]).
+:::
+::::
+
+## Lineage {layer=A}
+
+Wald (1947) introduced sequential analysis, Snell (1952) characterized the value of discrete-time stopping problems, and Dynkin (1963) and Shiryaev (1978) developed the Markov theory. McKean (1965) and Merton (1973) solved the perpetual American put, Bensoussan (1984) and Karatzas (1988) connected American options to optimal stopping under the risk-neutral measure, and McDonald and Siegel (1986) and Dixit and Pindyck (1994) brought the theory to investment. Peskir and Shiryaev (2006) is the standard reference on free-boundary problems.

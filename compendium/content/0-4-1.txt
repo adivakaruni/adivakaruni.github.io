@@ -1,0 +1,207 @@
+:::summary
+Most asset pricing theories deliver moment conditions rather than complete probability models: an Euler equation says that pricing errors have mean zero and are unpredictable, without specifying their distribution. The generalized method of moments (GMM) estimates parameters by making sample averages of such conditions as close to zero as possible, weighting them by the inverse of their covariance, and tests the model by asking whether the remaining conditions are close enough to zero. Because financial data are serially correlated and heteroskedastic, the covariance that matters is the long-run variance of the moment conditions, which heteroskedasticity- and autocorrelation-consistent (HAC) estimators such as Newey–West approximate by a weighted sum of autocovariances. With persistent data, naive standard errors can be too small by a factor of two, and even HAC intervals undercover in samples of typical length, a problem that fixed-bandwidth asymptotics address.
+:::
+
+## Motivation {layer=A}
+
+Hansen (1982) introduced GMM, and Hansen and Singleton (1982) used it to estimate the consumption Euler equation directly from consumption and returns without solving the model, which made it the natural tool for the stochastic discount factor approach of [[II.1.4]]. GMM nests ordinary and instrumental-variables regression, maximum likelihood and the Fama–MacBeth procedure as special cases, and it underlies tests of asset pricing models ([[V.2.3]], [[IV.1.5]]), estimation of structural models by simulated moments ([[0.4.5]]) and inference with overlapping or persistent regressors in return predictability ([[V.4.1]]). Newey and West (1987) and Andrews (1991) supplied the HAC covariance estimators that make its inference valid with time-series data.
+
+## Mechanism {layer=A}
+
+A model with $k$ parameters that implies $r \ge k$ moment conditions can make at most $k$ of them hold exactly in a sample; the rest are left over. GMM chooses the parameters to make a weighted average of the squared sample moments as small as possible. Weighting matters because moments are measured with different precision: a condition whose sample average is very noisy should count for less than one that is measured precisely, and two conditions that move together carry less information than two independent ones. Weighting by the inverse of their covariance matrix is optimal for both reasons. The leftover conditions then provide a test: if the model is right, their weighted squared size should be no larger than sampling noise would produce.
+
+Serial correlation changes how precisely a sample mean is measured. When positive values tend to follow positive values, a sample of $T$ observations contains less independent information than $T$ draws, and the variance of the mean is the long-run variance, the sum of all autocovariances, rather than the variance of one observation. Ignoring this makes standard errors too small, and t-statistics too large, by the square root of the ratio of the two variances.
+
+## Environment {layer=B}
+
+:::assumptions
+- **G1 (Moments).** Data $x_t$ are stationary and ergodic, and $\E[g(x_t, \theta_0)] = 0$ for a unique $\theta_0$ in a compact parameter set, with $g : \mathbb R^p\times\Theta \to \mathbb R^r$, $r \ge k = \dim\theta$.
+- **G2 (Regularity).** $g$ is continuously differentiable in $\theta$, $G = \E[\partial g(x_t, \theta_0)/\partial\theta']$ has full column rank $k$, and $\sqrt T\bar g_T(\theta_0) \Rightarrow N(0, S)$ with long-run variance $S = \sum_{j=-\infty}^\infty\E[g_tg_{t-j}']$, positive definite.
+- **G3 (Weighting).** A positive definite weighting matrix $W_T \to W$ in probability.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:gmm title="GMM estimator and J-statistic"}
+With $\bar g_T(\theta) = \frac1T\sum_tg(x_t, \theta)$, the GMM estimator is $\hat\theta = \arg\min_\theta\bar g_T(\theta)'W_T\bar g_T(\theta)$. The efficient two-step estimator uses $W_T = \hat S^{-1}$ computed at a first-step estimate, and the test of overidentifying restrictions is $J = T\,\bar g_T(\hat\theta)'\hat S^{-1}\bar g_T(\hat\theta)$.
+:::
+
+## Derivations and results {layer=B}
+
+### Asymptotic distribution
+
+:::proposition{#prop:asy title="asymptotic normality of GMM"}
+Under G1–G3, $\hat\theta \to \theta_0$ in probability and
+$$ \sqrt T(\hat\theta - \theta_0) \Rightarrow N\Big(0,\ (G'WG)^{-1}G'WSWG(G'WG)^{-1}\Big). $$ {#eq:sandwich}
+With $W = S^{-1}$ the variance becomes $(G'S^{-1}G)^{-1}$, the smallest attainable by any choice of weighting matrix.
+:::
+
+:::derivation{title="From the first-order condition to the sandwich"}
+$$ G_T(\hat\theta)'W_T\,\bar g_T(\hat\theta) = 0 $$
+> First-order condition of the minimization, with $G_T = \partial\bar g_T/\partial\theta'$.
+$$ \bar g_T(\hat\theta) = \bar g_T(\theta_0) + G_T(\tilde\theta)(\hat\theta - \theta_0) $$
+> Mean-value expansion around the true parameter.
+$$ \sqrt T(\hat\theta - \theta_0) = -\big(G_T'W_TG_T\big)^{-1}G_T'W_T\sqrt T\,\bar g_T(\theta_0) $$
+> Substitute and solve; $G_T \to G$ by consistency and a uniform law of large numbers.
+$$ \sqrt T\bar g_T(\theta_0) \Rightarrow N(0, S) \ \Rightarrow\ \text{@eq:sandwich} $$
+> A central limit theorem for the moments; the variance is $AS A'$ with $A = (G'WG)^{-1}G'W$.
+$$ (G'WG)^{-1}G'WSWG(G'WG)^{-1} - (G'S^{-1}G)^{-1} \succeq 0 $$
+> The difference is the variance of a residual from projecting on $S^{-1}$-weighted directions, so it is positive semidefinite; equality holds at $W = S^{-1}$.
+:::
+
+:::proposition{#prop:J title="test of overidentifying restrictions"}
+Under G1–G3 with $W_T = \hat S^{-1}$ and $\hat S \to S$, $J \Rightarrow \chi^2_{r - k}$.
+:::
+
+:::proof
+At the efficient estimate, $\sqrt T\hat S^{-1/2}\bar g_T(\hat\theta) \approx (I - P)\hat S^{-1/2}\sqrt T\bar g_T(\theta_0)$, where $P$ projects onto the $k$-dimensional column space of $S^{-1/2}G$. The vector $S^{-1/2}\sqrt T\bar g_T(\theta_0)$ is asymptotically standard normal in $r$ dimensions, and $I - P$ is idempotent of rank $r - k$, so the squared length is $\chi^2_{r-k}$.
+:::
+
+Ordinary least squares is GMM with moments $x_t(y_t - x_t'\beta)$ and $r = k$; its variance from @eq:sandwich is the heteroskedasticity- and autocorrelation-robust sandwich $(X'X/T)^{-1}S(X'X/T)^{-1}/T$, of which White's (1980) estimator is the special case with no autocorrelation.
+
+### Long-run variance and HAC estimation
+
+:::proposition{#prop:lrv title="long-run variance of an AR(1)"}
+If the scalar moment $g_t$ follows an AR(1) with coefficient $\rho$ and variance $\sigma^2$, then $S = \sigma^2\frac{1 + \rho}{1 - \rho}$, so a standard error based on $\sigma^2$ alone is too small by the factor $\sqrt{(1 + \rho)/(1 - \rho)}$.
+:::
+
+:::derivation{title="Summing the autocovariances"}
+$$ S = \sum_{j=-\infty}^{\infty}\gamma_j = \sigma^2\Big(1 + 2\sum_{j=1}^\infty\rho^j\Big) $$
+> Autocovariances of an AR(1) are $\gamma_j = \sigma^2\rho^{|j|}$.
+$$ = \sigma^2\Big(1 + \frac{2\rho}{1 - \rho}\Big) = \sigma^2\frac{1 + \rho}{1 - \rho} $$
+> Geometric series.
+:::
+
+:::proposition{#prop:nw title="Newey–West estimator"}
+The Bartlett-kernel estimator $\hat S = \hat\Gamma_0 + \sum_{j=1}^L\big(1 - \frac{j}{L + 1}\big)(\hat\Gamma_j + \hat\Gamma_j')$ with sample autocovariances $\hat\Gamma_j$ is positive semidefinite, and it is consistent for $S$ when $L \to \infty$ with $L/T^{1/2} \to 0$ (Newey and West 1987). Andrews (1991) shows that the mean-squared-error-optimal bandwidth for the Bartlett kernel grows like $T^{1/3}$ and, for an AR(1) approximation with coefficient $\rho$, equals $1.1447\big(\alpha T\big)^{1/3}$ with $\alpha = 4\rho^2/((1 - \rho)^2(1 + \rho)^2)$.
+:::
+
+The Bartlett weights trade bias against variance: truncating at $L$ omits autocovariances beyond the bandwidth and downweights those within it, which biases $\hat S$ downward when the data are persistent, while including more lags adds sampling noise. In samples of typical length, the bias and the noise in $\hat S$ make HAC t-statistics too large; Kiefer and Vogelsang (2005) derive nonstandard critical values that account for both by holding the ratio $b = L/T$ fixed in the asymptotics, and Lazarus, Lewis, Stock and Watson (2018) recommend larger bandwidths with those critical values.
+
+:::keyresult
+GMM estimates parameters from moment conditions with the sandwich variance @eq:sandwich, which is minimized by weighting with the inverse long-run variance of the moments; the J-statistic tests overidentifying restrictions against $\chi^2_{r-k}$. With serially correlated moments the long-run variance exceeds the variance by $(1 + \rho)/(1 - \rho)$ for an AR(1), and Newey–West estimation with an Andrews bandwidth corrects most, but not all, of the resulting understatement of uncertainty.
+:::
+
+:::confusion
+White standard errors correct for heteroskedasticity, not for autocorrelation. In time-series regressions with persistent regressors and errors, or with overlapping returns, they are no better than ordinary standard errors, as the simulation below shows; the correction for autocorrelation must come from a HAC estimator or from the structure of the problem, as in the Hansen–Hodrick (1980) correction for overlapping observations.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="nw-bandwidth"}
+The curve shows the probability limit of the Newey–West variance estimate, relative to the variance of the moment, as a function of the bandwidth $L$, for a moment that follows an AR(1); the dashed line is the true long-run ratio $(1 + \rho)/(1 - \rho)$. With $\rho = 0.64$, the autocorrelation of the score in the simulation below, the true ratio is 4.6, so naive 95 percent intervals cover only 64 percent of the time; the Andrews bandwidth for 250 observations is 12, at which Newey–West recovers a ratio of 3.8 and nominal coverage of about 93 percent, before accounting for sampling noise in the estimate.
+:::
+
+The code first measures the coverage of 95 percent confidence intervals for a regression slope when both the regressor and the error follow AR(1) processes with coefficient 0.8, using ordinary, White and Newey–West standard errors. It then estimates the consumption Euler equation by two-step GMM on simulated data in which it holds exactly, and checks the size of the J-test.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+from scipy.stats import chi2
+rng = np.random.default_rng(11)
+
+def nw(u, L):                                                    # Newey-West long-run variance of the rows of u (T x r)
+    u = u - u.mean(axis=0); T = len(u); S = u.T @ u / T
+    for j in range(1, L + 1):
+        G = u[j:].T @ u[:-j] / T; S += (1 - j / (L + 1)) * (G + G.T)
+    return S
+
+T, rho, reps = 250, 0.8, 2000; cover = np.zeros(3)
+rs = rho**2                                                      # autocorrelation of the score x_t u_t
+L = int(np.floor(1.1447 * (4 * rs**2 / ((1 - rs)**2 * (1 + rs)**2) * T) ** (1 / 3)))   # Andrews (1991) bandwidth
+for r in range(reps):
+    e = rng.standard_normal((T + 100, 2)); x = np.zeros(T + 100); u = np.zeros(T + 100)
+    for t in range(1, T + 100): x[t] = rho * x[t - 1] + e[t, 0]; u[t] = rho * u[t - 1] + e[t, 1]
+    x, u = x[100:], u[100:]; y = 1.0 + 0.5 * x + u
+    X = np.c_[np.ones(T), x]; b = np.linalg.lstsq(X, y, rcond=None)[0]; res = y - X @ b
+    XXi = np.linalg.inv(X.T @ X / T)
+    se_ols = np.sqrt(res.var() * np.linalg.inv(X.T @ X)[1, 1])
+    se_w = np.sqrt((XXi @ nw(X * res[:, None], 0) @ XXi)[1, 1] / T)
+    se_nw = np.sqrt((XXi @ nw(X * res[:, None], L) @ XXi)[1, 1] / T)
+    cover += np.abs(b[1] - 0.5) < 1.96 * np.array([se_ols, se_w, se_nw])
+print(L, (cover / reps).round(3))                                # 12 [0.644 0.632 0.883]
+
+beta0, gam0, mu, sc = 0.98, 4.0, 0.02, 0.03
+def simulate(T):
+    g = mu + sc * rng.standard_normal(T)                          # log consumption growth
+    b = np.array([1.0, 4.0]); s = np.array([0.02, 0.15])         # consumption loadings and idiosyncratic volatility
+    a = -np.log(beta0) - (b - gam0) * mu - 0.5 * ((b - gam0) * sc)**2 - 0.5 * s**2   # makes E[beta G^-gam R] = 1
+    return g, a + b * g[:, None] + s * rng.standard_normal((T, 2))
+def moments(th, g, lr):
+    m = th[0] * np.exp(-th[1] * g[1:])[:, None] * np.exp(lr[1:]) - 1                  # pricing errors for two assets
+    z = np.c_[np.ones(len(g) - 1), g[:-1], lr[:-1, 1]]                                 # instruments: constant, lagged growth, lagged return
+    return (m[:, :, None] * z[:, None, :]).reshape(len(m), -1)
+def gmm(g, lr):
+    obj = lambda th, W: (lambda gb: gb @ W @ gb)(moments(th, g, lr).mean(axis=0))
+    opt = {'xatol': 1e-9, 'fatol': 1e-14, 'maxiter': 4000}
+    th1 = minimize(obj, [0.95, 2.0], args=(np.eye(6),), method='Nelder-Mead', options=opt).x
+    W = np.linalg.inv(nw(moments(th1, g, lr), 0))                 # second step: inverse covariance at the first-step estimate
+    th2 = minimize(obj, th1, args=(W,), method='Nelder-Mead', options=opt).x
+    J = (len(g) - 1) * obj(th2, W)
+    G = np.column_stack([(moments(th2 + h, g, lr).mean(axis=0) - moments(th2 - h, g, lr).mean(axis=0)) / 2e-6 for h in np.eye(2) * 1e-6])
+    se = np.sqrt(np.diag(np.linalg.inv(G.T @ W @ G)) / (len(g) - 1)); return th2, se, J
+g, lr = simulate(2000)
+th, se, J = gmm(g, lr)
+print(th.round(3), se.round(3), round(J, 2), round(1 - chi2.cdf(J, 4), 3))   # [0.963 3.05 ] [0.022 1.247] 1.2 0.878
+Js = [gmm(*simulate(1000))[2] for _ in range(200)]
+print(round(np.mean(np.array(Js) > chi2.ppf(0.95, 4)), 3))       # 0.025
+```
+
+Ordinary and White intervals cover the true slope only 64 and 63 percent of the time, exactly as the long-run variance ratio of the score predicts; Newey–West with the Andrews bandwidth raises coverage to 88 percent, short of 95 percent because the HAC estimate is itself noisy and biased downward in a sample of 250. In the Euler-equation example, the estimates lie within their standard errors of the truth, but the standard error of risk aversion is above one: with smooth consumption, the moments contain little information about curvature, which is the weak identification that Stock and Wright (2000) document for the consumption CAPM. The J-test rejects in 2.5 percent of samples at the 5 percent level, slightly undersized, as is common for two-step GMM in moderate samples.
+
+## Evidence {layer=B}
+
+The finite-sample behaviour of GMM has been studied extensively because the asymptotic approximations can be poor in exactly the settings finance cares about. Tauchen (1986) and Hansen, Heaton and Yaron (1996) find that two-step estimates of Euler-equation parameters are biased and that their t-tests overreject, and that the continuously updated estimator, which re-estimates the weighting matrix with the parameters, has better properties in some designs. For inference with persistent regressors, Ferson, Sarkissian and Simin (2003) show that spurious predictability in returns regressions is common when HAC corrections are omitted or bandwidths are short, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) show that standard Newey–West tests overreject substantially when autocorrelation is strong, which motivates fixed-$b$ critical values and larger bandwidths in empirical finance ([[V.4.1]]).
+
+:::validation
+**Data needed:** quarterly real per capita consumption of nondurables and services, the CRSP value-weighted return and the three-month Treasury bill, 1960 onwards. **Tests:** estimate $\beta$ and $\gamma$ in the Euler equation for the two returns with instruments a constant and lagged consumption growth and returns, by two-step and continuously updated GMM; report the J-statistic, standard errors with Newey–West and fixed-$b$ critical values, and the sensitivity of the estimates to the instrument set.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| G1 stationarity | Laws of large numbers and CLTs | Unit roots and trends invalidate standard asymptotics | [[V.4.1]] |
+| G2 full-rank $G$ | Identification and normality | Weak identification gives nonnormal estimates and size distortions | Stock and Wright (2000) |
+| G2 finite long-run variance | HAC inference | Long memory or near unit roots make $S$ huge or undefined | Müller (2014) |
+| $r$ small relative to $T$ | Reliable estimation of $S^{-1}$ | Many moments make the optimal weighting matrix poorly estimated | Prespecified weights, [[V.2.3]] |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Continuously updated GMM, weak identification and fixed-b inference"}
+**Continuously updated GMM.** Hansen, Heaton and Yaron (1996) let the weighting matrix depend on the parameter being estimated, which removes the dependence on the first-step estimate and has the same invariance properties as maximum likelihood; it is the starting point of identification-robust tests.
+
+**Weak identification.** When $G$ is close to rank-deficient, as in consumption-based models, Stock and Wright (2000) and Kleibergen (2005) propose tests whose size does not depend on the strength of identification and confidence sets obtained by inverting them ([[V.2.4]]).
+
+**Fixed-b and long-run variance.** Kiefer and Vogelsang (2005) derive the distribution of HAC t-statistics when the bandwidth is a fixed fraction of the sample, and Müller (2014) and Lazarus, Lewis, Stock and Watson (2018) propose low-frequency and equal-weighted cosine estimators with better size properties in persistent data.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How much do naive standard errors understate?"}
+Monthly excess returns are regressed on a dividend yield; the product of the regressor and the residual has first-order autocorrelation 0.9, approximately AR(1). By what factor are ordinary standard errors too small?
+
+:::solution
+$\sqrt{(1 + 0.9)/(1 - 0.9)} = \sqrt{19} = 4.4$. A t-statistic of 4 computed with ordinary standard errors would be about 0.9 after correction.
+:::
+::::
+
+::::exercise{level=2 title="OLS as GMM"}
+Write OLS as GMM, show that the estimator does not depend on $W$, and derive the HAC sandwich variance from @eq:sandwich.
+
+:::solution
+Moments are $g_t = x_t(y_t - x_t'\beta)$ with $r = k$, so $\bar g_T(\hat\beta) = 0$ can be solved exactly and $W$ is irrelevant. $G = -\E[x_tx_t']$, so @eq:sandwich gives $\E[xx']^{-1}S\,\E[xx']^{-1}$ with $S$ the long-run variance of $x_tu_t$.
+:::
+::::
+
+::::exercise{level=3 title="Overlapping returns"}
+Annual returns are measured monthly with overlapping 12-month windows. If monthly returns are i.i.d., what are the autocorrelations of the overlapping series, and which kernel and bandwidth give a consistent variance estimator?
+
+:::solution
+The overlapping series has autocorrelations $1 - j/12$ for $j < 12$ and zero after. The Hansen–Hodrick estimator uses uniform weights up to lag 11, which is consistent but can be negative definite; a Bartlett kernel with bandwidth 11 is positive semidefinite but downweights the true autocovariances, so a longer bandwidth or the Hodrick (1992) reverse-regression approach is used in practice.
+:::
+::::
+
+## Lineage {layer=A}
+
+Pearson (1894) proposed the method of moments, and Sargan (1958) developed instrumental-variable estimation and its overidentification test. Hansen (1982) introduced GMM, Hansen and Singleton (1982) applied it to Euler equations, White (1980) gave heteroskedasticity-robust standard errors, and Newey and West (1987) and Andrews (1991) HAC estimators and bandwidth rules. Hansen, Heaton and Yaron (1996) studied finite-sample performance, Stock and Wright (2000) weak identification, and Kiefer and Vogelsang (2005) fixed-$b$ inference.

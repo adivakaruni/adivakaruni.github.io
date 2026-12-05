@@ -1,0 +1,172 @@
+:::summary
+Permissionless blockchains replace trusted intermediaries with economic incentives: miners or validators are paid to follow the protocol, and an attacker who wants to rewrite history must control a majority of the resources securing the chain. Budish (2025) showed that this implies a stark economic limit, since the recurring flow of payments to honest miners must exceed the one-time stock value of an attack divided by its duration, so the cost of trust scales linearly with what could be stolen, and Biais, Bisière, Bouvard and Casamatta (2019) showed that consensus itself is only one of many equilibria of the mining game. In our illustration a network paying \$0.3 million per block can be attacked for \$1.8 million over six blocks, and deterring a \$1 billion attack over six blocks would cost \$8.8 trillion a year.
+:::
+
+## Motivation {layer=A}
+
+Bitcoin and its successors promise a payment system and a ledger that need neither a bank nor a court, since anonymous participants maintain consensus because it pays to do so. Whether such trust can scale to large economic values is a question of incentives, not cryptography: the ledger is secure only if attacking it costs more than it earns. This entry analyzes the economics of proof-of-work and proof-of-stake consensus, which underlies the token economics of [[X.1.3]], the stablecoins of [[X.1.5]], and the incentives of block producers in [[X.2.2]] and [[X.2.3]], and it connects to the theory of money in [[X.1.1]], since a cryptocurrency's value as money depends on the security of its ledger.
+
+## Mechanism {layer=A}
+
+Honest miners compete for block rewards by spending on computation until their costs equal the rewards, so the amount of computing power securing the chain is set by the payment per block. An attacker who rents as much computing power as the honest network for a few blocks can rewrite recent history and double-spend, and this attack costs only the flow payment for those few blocks, while its benefit can be a large stock of value, so security requires the per-block payment to be large relative to the value at risk. Even an attacker with a minority of computing power succeeds with some probability, which falls quickly with the number of confirmations a recipient waits for, so users trade off speed against safety.
+
+## Environment {layer=B}
+
+:::assumptions
+- **BC1 (Mining).** Honest miners are competitive and each unit of computing power costs $c$ per block; the protocol pays $P = $ \$0.3 million per block in rewards and fees, about 52,560 blocks a year.
+- **BC2 (Attack).** An attacker can rent computing power at the same cost and gains $V$ from a successful majority attack that must be sustained for $t$ blocks.
+- **BC3 (Minority attack).** An attacker with share $q < 1/2$ of computing power secretly mines a competing chain while the merchant waits for $z$ confirmations; blocks arrive as independent Bernoulli trials won by the attacker with probability $q$.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:trust title="secure blockchain equilibrium"}
+A blockchain equilibrium is secure if honest computing power $N$ satisfies the zero-profit condition and makes a majority attack unprofitable,
+$$ Nc = P, \qquad Nct > V, $$ {#eq:zp}
+where the first condition determines how much computing power the payment buys and the second requires the cost of renting a majority for $t$ blocks to exceed the attack's value.
+:::
+
+## Derivations and results {layer=B}
+
+### The flow cost of trust
+
+:::proposition{#prop:budish title="Budish's constraint"}
+Under BC1–BC2 the blockchain is secure only if the payment per block satisfies
+$$ P > \frac{V}{t}, $$ {#eq:budish}
+so the recurring flow cost of trust must exceed the stock value of an attack divided by its duration, and the cost of security scales linearly with the value that could be attacked.
+:::
+
+:::derivation{title="combining zero profit and incentive compatibility"}
+$$ N = \frac{P}{c} $$
+> Free entry of miners drives profits to zero, so the computing power devoted to the chain equals the payment divided by the cost per unit.
+$$ Nct > V \iff \frac{P}{c}ct > V \iff P > \frac{V}{t} $$
+> The attacker must match the honest network's computing power for $t$ blocks at the same unit cost, which gives @eq:budish independent of the technology cost $c$.
+$$ \text{annual spending} = P \times 52{,}560 > \frac{V}{t} \times 52{,}560 $$
+> Because the payment recurs every block while the attack is a one-time gain, deterring large attacks requires enormous annual spending, unless the attacker also loses the stock value of specialized capital.
+:::
+
+### Minority attacks and confirmations
+
+:::proposition{#prop:nakamoto title="double-spend probability"}
+Under BC3, the probability that an attacker with share $q$ eventually overtakes the honest chain after the merchant has seen $z$ confirmations is
+$$ \Pr(\text{success}) = 1 - \sum_{k=0}^{z}\binom{k + z - 1}{k}\big(p^zq^k - q^zp^k\big), \qquad p = 1 - q, $$ {#eq:nakamoto}
+which falls roughly geometrically in $z$ at rate $(4pq)$ for $q < 1/2$, and equals one for $q \ge 1/2$.
+:::
+
+:::derivation{title="race followed by gambler's ruin"}
+$$ \Pr(k \text{ attacker blocks while the honest chain mines } z) = \binom{k + z - 1}{k}p^zq^k $$
+> While the honest network produces $z$ blocks, the number of attacker blocks follows a negative binomial distribution.
+$$ \Pr(\text{catch up from } z - k \text{ behind}) = \Big(\frac{q}{p}\Big)^{z - k} \quad (k < z) $$
+> From then on, the attacker's lead is a random walk with up-probability $q$, and by the gambler's ruin formula it ever reaches zero deficit with probability $(q/p)$ raised to the deficit.
+$$ \Pr(\text{success}) = \sum_{k \ge z}\binom{k + z - 1}{k}p^zq^k + \sum_{k < z}\binom{k + z - 1}{k}p^zq^k\Big(\frac{q}{p}\Big)^{z - k} $$
+> Summing over the attacker's progress and simplifying gives @eq:nakamoto; Nakamoto (2008) used a Poisson approximation to the negative binomial.
+:::
+
+:::keyresult
+Blockchain security rests on paying honest participants enough that renting a majority of the network costs more than an attack yields, which requires the recurring flow of payments to exceed the attack's stock value divided by its duration. Trust in permissionless ledgers is therefore expensive and scales linearly with the value secured, while attackers with a minority of resources succeed with a probability that falls quickly with the number of confirmations.
+:::
+
+:::confusion
+The security constraint does not depend on how efficient mining hardware is: cheaper computation lowers both the honest network's cost and the attacker's, so only the payment per block matters. Proof of stake changes the constraint only if the attacker loses its stake, which requires the attack to be detected and punished or the token to collapse, the stock-versus-stock case. Finally, a low probability of a minority double-spend after six confirmations does not imply security against majority attacks, which succeed with certainty and are deterred only by cost.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="blockchain-security"}
+The panel plots the probability that a minority attacker succeeds against the number of confirmations, for a chosen attacker share, using the exact formula @eq:nakamoto and Nakamoto's approximation. The readout reports the largest attack value that a chosen payment per block deters over a chosen attack duration, and the implied annual security spending.
+:::
+
+The code evaluates the Budish constraint for three attack scenarios, computes the annual spending needed to deter a \$1 billion attack, and computes double-spend probabilities from @eq:nakamoto, a simulation of the mining race, and Nakamoto's approximation.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+rng = np.random.default_rng(8)
+# Part 1: Budish's three equations (illustrative values, dollars)
+P_block = 0.3e6                                              # payment per block to honest miners (reward plus fees)
+c = 1.0                                                      # cost per unit of compute per block
+N = P_block / c                                              # @eq:zp zero profit: honest compute N with N c = P_block
+for V, t in [(1e8, 6), (1e9, 6), (1e9, 144)]:
+    attack_cost = N * c * t                                  # renting compute equal to the honest network for t blocks
+    need = V / t                                             # @eq:budish payment per block needed to deter an attack worth V lasting t blocks
+    print(f'attack worth ${V/1e6:.0f} million lasting {t} blocks: cost of attack, deterred?, and payment per block needed (millions):', round(attack_cost / 1e6, 2), attack_cost > V, round(need / 1e6, 2))   # attack worth $1000 million lasting 144 blocks: cost of attack, deterred?, and payment per block needed (millions): 43.2 False 6.94
+print('annual security spending needed to deter a 1 billion dollar attack over 6 blocks (52,560 blocks a year, billions):', round(1e9 / 6 * 52560 / 1e9, 1))   # annual security spending needed to deter a 1 billion dollar attack over 6 blocks (52,560 blocks a year, billions): 8760.0
+# Part 2: Nakamoto double-spend with minority hash share q after z confirmations
+from scipy.special import comb
+def p_nakamoto(q, z):                                         # Nakamoto (2008): Poisson approximation of the attacker's progress
+    p = 1 - q; lam = z * q / p
+    return float(1 - sum(poisson.pmf(k, lam) * (1 - (q / p) ** (z - k)) for k in range(z + 1)))
+def p_success(q, z):                                          # @eq:nakamoto exact (Rosenfeld 2014): negative binomial progress, then gambler's ruin
+    p = 1 - q
+    return float(1 - sum(comb(k + z - 1, k) * (p ** z * q ** k - q ** z * p ** k) for k in range(z + 1)))
+def mc_success(q, z, S=200000, horizon=400):
+    # attacker blocks found while the honest chain mines z blocks: negative binomial; then a gambler's-ruin race
+    k = rng.negative_binomial(z, 1 - q, S)
+    deficit = z - k
+    win = np.where(deficit <= 0, 1.0, (q / (1 - q)) ** np.maximum(deficit, 0))
+    return float(win.mean())
+for q in (0.1, 0.3):
+    print(f'attacker share {q}: success probability after 1, 6 and 12 confirmations, exact formula, simulation and Nakamoto approximation:', [round(p_success(q, z), 4) for z in (1, 6, 12)], [round(mc_success(q, z), 4) for z in (1, 6, 12)], [round(p_nakamoto(q, z), 4) for z in (1, 6, 12)])   # attacker share 0.3: success probability after 1, 6 and 12 confirmations, exact formula, simulation and Nakamoto approximation: [0.6, 0.1564, 0.0429] [0.6002, 0.1551, 0.0422] [0.6277, 0.1321, 0.0236]
+```
+
+With \$0.3 million per block, renting the honest network's computing power for six blocks costs \$1.8 million, so an attack worth \$100 million is not deterred; deterring it would require \$16.7 million per block, and deterring a \$1 billion six-block attack would require \$167 million per block, or \$8.8 trillion a year. An attacker with 10 percent of computing power succeeds with probability 0.20 after one confirmation and 0.0006 after six, while one with 30 percent succeeds with probability 0.60, 0.16 and 0.04 after one, six and twelve confirmations, as the simulation confirms; Nakamoto's approximation understates the risk at six confirmations, 0.13 against 0.16.
+
+## Evidence {layer=B}
+
+Majority attacks have occurred on smaller proof-of-work chains, where renting enough computing power is cheap. Budish (2025) documented that attacks on cryptocurrencies such as Bitcoin Gold and Ethereum Classic involved double-spends worth millions of dollars, consistent with the prediction that security is weakest where payments per block are small relative to the value that can be stolen, and he showed that if Nakamoto trust became a significant part of the financial system the cost of securing it could exceed global GDP. He also showed that the constraint is softer when mining capital is specialized and an attack would collapse the currency's value, so the attacker loses the stock value of its equipment, which may explain why attacks on Bitcoin itself have not been observed.
+
+Theory has also examined the stability of consensus. Biais, Bisière, Bouvard and Casamatta (2019) showed that mining on the longest chain is an equilibrium but that equilibria with persistent forks also exist, so coordination failures can split a chain, as in the forks of Bitcoin and Ethereum; Eyal and Sirer (2014) showed that selfish mining, withholding blocks to waste honest miners' work, can be profitable with less than a majority of computing power, which lowers the effective security threshold.
+
+:::validation
+**Data needed:** block rewards and fees, hash rates and rental prices, chain reorganizations and documented attacks, and exchange confirmation policies. **Tests:** compute the cost of a majority attack relative to the value transacted for different chains; relate observed attacks to that ratio; estimate the empirical frequency of reorganizations by depth.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Rentable computing power | Flow cost of attack | Specialized capital and stock-versus-stock | Budish (2025) |
+| Competitive honest miners | Zero profit | Mining pools with market power | [[X.2.3]] |
+| Protocol-following honest miners | Simple race | Selfish mining | Eyal and Sirer (2014) |
+| No punishment of attackers | Attack payoff | Slashing in proof of stake | [[X.1.3]] |
+| Single equilibrium | Consensus | Forks and coordination failures | Biais, Bisière, Bouvard and Casamatta (2019) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Proof of stake, finality and fee markets"}
+**Proof of stake.** Validators who stake tokens can be penalized for provable misbehavior, which in principle turns the flow constraint into a stock constraint, but only for attacks that can be detected and attributed.
+
+**Finality.** Protocols with explicit finality make deep reorganizations impossible without destroying a large stake, trading off liveness against safety.
+
+**Fee markets.** As block rewards decline, security depends on transaction fees, whose volatility can create incentives to fork when fees in a block are high.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Payment needed"}
+How large must the payment per block be to deter an attack worth \$50 million that must last ten blocks?
+
+:::solution
+By @eq:budish, $P > V/t = 50/10 = 5$ million dollars per block.
+:::
+::::
+
+::::exercise{level=2 title="Cost does not matter"}
+Show that halving the cost of computing power $c$ leaves the security constraint unchanged.
+
+:::solution
+With $c/2$, honest computing power doubles to $2P/c$, and an attack costs $(2P/c)(c/2)t = Pt$, the same as before, so the condition $Pt > V$ is unchanged.
+:::
+::::
+
+::::exercise{level=3 title="Majority attacker"}
+Explain why @eq:nakamoto gives probability one when $q \ge 1/2$.
+
+:::solution
+When $q \ge p$, the attacker's lead is a random walk with nonnegative drift, which reaches any finite deficit with probability one, so the gambler's ruin probability $(q/p)^{z - k}$ is replaced by one, and the attacker eventually overtakes the honest chain regardless of $z$.
+:::
+::::
+
+## Lineage {layer=A}
+
+Nakamoto (2008) proposed proof-of-work consensus and computed double-spend probabilities; Eyal and Sirer (2014) introduced selfish mining; Rosenfeld (2014) derived exact attack probabilities; Budish (2018, 2025) derived the economic limits of permissionless trust; Biais, Bisière, Bouvard and Casamatta (2019) analyzed equilibria of the mining game.

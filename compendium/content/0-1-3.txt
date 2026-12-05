@@ -1,0 +1,201 @@
+:::summary
+A Markov chain is a process whose future depends on the past only through its present state, described on a finite state space by a matrix of transition probabilities. Two properties make Markov chains the workhorse of quantitative finance. A chain that can move between any two states, without being trapped in a cycle, has a unique stationary distribution, and from any starting point its distribution converges to it geometrically fast, at a rate set by how much the rows of the transition matrix overlap. And for such chains time averages converge to averages under the stationary distribution, which is what licenses estimating means, variances and risk premia from a single long time series. On general state spaces the same conclusions follow from Doeblin-type conditions, and continuous processes such as autoregressions can be replaced by finite chains that match their first two moments, which is how the models of Volumes II and IV are computed.
+:::
+
+## Motivation {layer=A}
+
+The Mehra–Prescott economy of [[IV.1.1]] has two states of consumption growth that switch according to a matrix of probabilities, the long-run analysis of [[II.5.4]] works with powers of a state-price matrix, and every dynamic program in [[0.2.2]] integrates a value function against a transition kernel. In each case the analysis rests on the same questions: does the economy settle into a long-run distribution, how quickly, and can its moments be learned from the data that one history produces?
+
+Markov chain theory answers these questions with sharp conditions. The answers matter in practice because persistence is the norm in finance: the dividend yield, volatility and credit spreads are highly persistent, so convergence to the stationary distribution is slow and sample averages are imprecise. Stachurski (2022) develops the theory with economic applications, and this entry collects what asset pricing uses.
+
+## Mechanism {layer=A}
+
+Imagine many copies of the economy, each starting in a different state and each moving according to the same transition probabilities. After one period, every copy has been redistributed across states, and two copies that started in different states become more alike whenever the rows of the transition matrix put probability on the same states. Repeating the step shrinks the difference between any two starting distributions by a fixed factor each period, so they all converge to one limiting distribution, the stationary distribution, which the transition leaves unchanged.
+
+Time averages along a single history behave like averages across many copies, because a chain that keeps forgetting its starting point visits each state with a long-run frequency equal to its stationary probability. The rate of forgetting sets how long a history must be before its averages are reliable: a two-state chain that stays put with probability 0.95 needs many more observations than one that switches often.
+
+## Environment {layer=B}
+
+:::assumptions
+- **K1 (Finite chain).** States $s = 1, \ldots, S$ and a stochastic matrix $P$, with $P_{ij} = \Prob(X_{t+1} = j\mid X_t = i) \ge 0$ and rows summing to one. Distributions are row vectors $\psi$, and $\psi_{t+1} = \psi_tP$.
+- **K2 (Irreducibility and aperiodicity).** For every pair $i, j$ there is $n$ with $(P^n)_{ij} > 0$, and the greatest common divisor of $\{n : (P^n)_{ii} > 0\}$ is one.
+- **K3 (General state spaces).** For the extension, a measurable state space with a transition kernel $P(x, A)$ satisfying a Doeblin minorization: there are $n$, $\varepsilon > 0$ and a probability measure $\nu$ with $P^n(x, A) \ge \varepsilon\,\nu(A)$ for all $x$ and $A$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:stat title="stationary distribution and Dobrushin coefficient"}
+A distribution $\psi^*$ is stationary if $\psi^*P = \psi^*$. The Dobrushin coefficient of $P$ is $\alpha(P) = \min_{i,k}\sum_j\min(P_{ij}, P_{kj})$, the smallest overlap between any two rows.
+:::
+
+## Derivations and results {layer=B}
+
+### Existence, uniqueness and convergence
+
+:::proposition{#prop:dob title="stability of Markov chains"}
+Under K1, for any two distributions $\psi, \varphi$,
+$$ \|\psi P - \varphi P\|_1 \le \big(1 - \alpha(P)\big)\,\|\psi - \varphi\|_1. $$ {#eq:dob}
+If $\alpha(P^n) > 0$ for some $n$, which holds under K2, then there is a unique stationary distribution $\psi^*$ and $\|\psi_0P^t - \psi^*\|_1 \le 2(1 - \alpha(P^n))^{\lfloor t/n\rfloor}$ for every initial $\psi_0$.
+:::
+
+:::derivation{title="Proof of the contraction"}
+$$ \psi P - \varphi P = \sum_i(\psi_i - \varphi_i)P_{i\cdot} = \sum_{i,k}c_{ik}\big(P_{i\cdot} - P_{k\cdot}\big) $$
+> Write $\psi - \varphi = \sum_{i,k}c_{ik}(e_i - e_k)$ with $c_{ik} \ge 0$ and $\sum c_{ik} = \tfrac12\|\psi - \varphi\|_1$, pairing the positive and negative parts of the difference.
+$$ \|P_{i\cdot} - P_{k\cdot}\|_1 = 2 - 2\sum_j\min(P_{ij}, P_{kj}) \le 2\big(1 - \alpha(P)\big) $$
+> For two probability vectors, $\|a - b\|_1 = 2 - 2\sum_j\min(a_j, b_j)$.
+$$ \|\psi P - \varphi P\|_1 \le \sum_{i,k}c_{ik}\cdot 2(1 - \alpha) = (1 - \alpha)\|\psi - \varphi\|_1 $$
+> Triangle inequality; this is @eq:dob.
+$$ \psi \mapsto \psi P^n \text{ is a contraction on the complete set of distributions} $$
+> When $\alpha(P^n) > 0$; Banach's fixed-point theorem gives a unique fixed point $\psi^*$ of $P^n$, which is also fixed by $P$ because $\psi^*P$ is a fixed point of $P^n$ too.
+:::
+
+Under K2, $P^n$ has all entries positive for some $n$, so $\alpha(P^n) > 0$. The rate of convergence is governed more precisely by the second-largest eigenvalue modulus of $P$, which equals $|p + q - 1|$ for a two-state chain.
+
+:::corollary{#cor:twostate title="the two-state chain"}
+For $P = \begin{pmatrix}p & 1-p\\ 1-q & q\end{pmatrix}$ with $0 < p, q < 1$, the stationary distribution is
+$$ \psi^* = \left(\frac{1-q}{2-p-q},\ \frac{1-p}{2-p-q}\right), $$ {#eq:twostate}
+the indicator of state 1 has first-order autocorrelation $p + q - 1$, and $\psi_t - \psi^* = (p + q - 1)^t(\psi_0 - \psi^*)$.
+:::
+
+:::proof
+Solve $\psi^*P = \psi^*$ with $\psi^*_1 + \psi^*_2 = 1$. The eigenvalues of $P$ are 1 and $p + q - 1$; the deviation from $\psi^*$ lies in the eigenspace of the second, which gives the convergence formula and, by stationarity, the autocorrelation.
+:::
+
+In the Mehra–Prescott calibration, $p = q = 0.43$, so the stationary distribution is $(\tfrac12, \tfrac12)$ and consumption growth has autocorrelation $-0.14$ ([[IV.1.1]]).
+
+### Time averages
+
+:::proposition{#prop:ergodic title="the ergodic theorem for finite chains"}
+Under K1 and irreducibility, for any function $h$ of the state and any initial state,
+$$ \frac{1}{T}\sum_{t=1}^Th(X_t) \;\to\; \sum_s\psi^*_s\,h(s) \quad \text{almost surely}, $$ {#eq:ergodic}
+and, under K2, $\sqrt{T}\big(\frac1T\sum_th(X_t) - \E_{\psi^*}h\big)$ is asymptotically normal with long-run variance $\sigma^2_h = \var_{\psi^*}(h) + 2\sum_{k\ge1}\cov_{\psi^*}\big(h(X_0), h(X_k)\big)$.
+:::
+
+:::proof
+Split the history into excursions between successive visits to a fixed state; by the strong Markov property these are i.i.d., so the strong law of large numbers applies to sums over excursions, and the mean excursion length is $1/\psi^*_s$. The central limit theorem follows similarly, or from the martingale decomposition $h - \E h = g - Pg$ with $g$ solving the Poisson equation.
+:::
+
+The long-run variance in Proposition 2 is why persistent predictors produce imprecise estimates: for the two-state chain with $p = q$, the long-run variance of the state indicator is $\tfrac14(1 + \rho)/(1 - \rho)$ with $\rho = 2p - 1$, which is 39 times the i.i.d. variance when $p = 0.975$.
+
+### General state spaces and discretization
+
+:::proposition{#prop:doeblin title="Doeblin's condition"}
+Under K3, the chain has a unique stationary distribution and $\sup_A|P^t(x, A) - \psi^*(A)| \le (1 - \varepsilon)^{\lfloor t/n\rfloor}$ for every $x$.
+:::
+
+:::proof
+The minorization gives every pair of rows of $P^n$ an overlap of at least $\varepsilon$, so $P^n$ is a contraction with coefficient $1 - \varepsilon$ in total variation by the argument of Proposition 1.
+:::
+
+Autoregressions on an unbounded space do not satisfy a global minorization but satisfy drift and local minorization conditions with the same conclusions (Meyn and Tweedie 2009). For computation they are replaced by finite chains: the Rouwenhorst method builds an $S$-state chain on an evenly spaced grid that matches the mean, variance and autocorrelation of a Gaussian AR(1) exactly, which makes it accurate even for the highly persistent processes common in finance (Kopecky and Suen 2010).
+
+:::keyresult
+An irreducible, aperiodic finite chain has a unique stationary distribution, converges to it geometrically at a rate bounded by the Dobrushin coefficient and governed by the second eigenvalue, and satisfies a law of large numbers for time averages with a long-run variance that grows with persistence.
+:::
+
+:::confusion
+Stationarity of a process does not make short samples informative. A stationary but highly persistent process, such as the dividend yield, can stay away from its mean for decades, and its sample mean then has a large long-run variance; tests that treat persistent observations as independent overstate precision ([[V.4.1]]).
+:::
+
+## Computation {layer=B}
+
+:::widget{type="markov2"}
+The two curves are the probability of being in state 1 after $t$ periods, starting from state 1 and from state 2. They converge to the stationary probability at the geometric rate $p + q - 1$. With stay probabilities of 0.9 and 0.8, the stationary probability of state 1 is two-thirds and the distance to it halves about every 1.9 periods.
+:::
+
+The code computes the stationary distribution by eigenvectors, checks the Dobrushin bound, verifies the ergodic theorem by simulation, and checks that the Rouwenhorst discretization of an AR(1) with persistence 0.95 matches its variance and autocorrelation.
+
+```python
+import numpy as np
+
+P = np.array([[0.9, 0.1], [0.2, 0.8]])
+w, v = np.linalg.eig(P.T)
+psi = np.real(v[:, np.argmax(np.real(w))]); psi /= psi.sum()
+alpha = min(np.minimum(P[i], P[k]).sum() for i in range(2) for k in range(2))
+print(psi.round(4), round(alpha, 2), round(np.sort(np.abs(w))[0], 2))   # [0.6667 0.3333] 0.3 0.7
+
+rng = np.random.default_rng(2)
+x, T, visits = 0, 1_000_000, 0
+u = rng.random(T)
+for t in range(T):
+    x = 0 if u[t] < P[x, 0] else 1
+    visits += (x == 0)
+print(round(visits / T, 4))                          # 0.6678
+
+def rouwenhorst(n, rho, sigma):
+    """n-state chain matching a Gaussian AR(1) with persistence rho and innovation s.d. sigma."""
+    p = (1 + rho) / 2
+    Pi = np.array([[p, 1 - p], [1 - p, p]])
+    for m in range(3, n + 1):
+        Z = np.zeros((m, m))
+        Z[:-1, :-1] += p * Pi; Z[:-1, 1:] += (1 - p) * Pi
+        Z[1:, :-1] += (1 - p) * Pi; Z[1:, 1:] += p * Pi
+        Z[1:-1] /= 2; Pi = Z
+    psi_ = np.sqrt(n - 1) * sigma / np.sqrt(1 - rho**2)
+    return np.linspace(-psi_, psi_, n), Pi
+
+grid, Pi = rouwenhorst(9, 0.95, 0.01)
+w, v = np.linalg.eig(Pi.T); st = np.real(v[:, np.argmax(np.real(w))]); st /= st.sum()
+var = st @ grid**2; ac = (st * grid) @ Pi @ grid / var
+print(round(np.sqrt(var), 5), round(0.01 / np.sqrt(1 - 0.95**2), 5), round(ac, 4))   # 0.03203 0.03203 0.95
+```
+
+## Evidence {layer=B}
+
+Markov chains enter empirical finance in two ways. Regime-switching models treat the state as unobserved and estimate transition probabilities from data: Hamilton (1989) introduced the approach for output growth, and it is used for bull and bear markets, volatility regimes and interest-rate regimes, with typical estimates showing highly persistent regimes whose expected durations are several years. Rating transition matrices published by credit rating agencies are directly observed Markov chains whose stationary distributions and powers give long-horizon default probabilities, although rating dynamics show momentum that violates the Markov property ([[III.4.2]]).
+
+The ergodic theorem's practical lesson concerns persistence. With autocorrelations near 0.95 at annual frequency, as for valuation ratios, the effective number of independent observations in a century of data is a few dozen, which is why estimates of long-run means and of predictive relations are imprecise ([[V.4.1]]).
+
+:::validation
+**Data needed:** annual real consumption growth and the dividend yield for the United States from 1871 or 1889; rating transition matrices from a rating agency. **Tests:** estimate a two-state Markov chain for consumption growth by maximum likelihood and compare it with the Mehra–Prescott calibration; compute the long-run variance of the sample mean of the dividend yield and the implied effective sample size; check whether rating transitions depend on the previous rating change, a violation of the Markov property.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| K1 finite states | Linear algebra and eigenvalues | Continuous states need kernels and operator theory | Proposition 3 |
+| K2 irreducibility | A unique stationary distribution | Several closed classes give several stationary distributions | Stachurski (2022) |
+| K2 aperiodicity | Convergence of $\psi_t$ | Periodic chains cycle; time averages still converge | Proposition 2 |
+| Markov property | A finite state suffices | Path dependence enlarges the state space | [[I.2.2]] |
+| Time-homogeneous transitions | Stationarity | Structural breaks shift the stationary distribution | Lettau and Van Nieuwerburgh (2008) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Continuous-time chains, monotonicity and estimation"}
+**Continuous-time chains.** With a generator matrix $Q$ whose rows sum to zero, transition probabilities over a horizon $h$ are $e^{Qh}$; continuous-time chains model rating migrations and regime switches observed at irregular dates.
+
+**Monotone chains.** When higher states lead stochastically to higher states, stability can be established with order-theoretic arguments rather than minorization, which is how stationary distributions are proved to exist in many heterogeneous-agent models (Stachurski 2022).
+
+**Estimation with persistence.** Near-unit-root persistence makes sampling distributions nonstandard; Stambaugh (1999) shows the resulting bias in predictive regressions, and local-to-unity asymptotics give better approximations ([[V.4.1]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Expected duration of a regime"}
+In a two-state chain, the probability of staying in state 1 is $p$. Show that the expected length of a stay in state 1 is $1/(1-p)$, and compute it for $p = 0.95$ at a monthly frequency.
+
+:::solution
+The length of a stay is geometric with exit probability $1-p$ each period, so its mean is $1/(1-p)$. With $p = 0.95$ the expected stay is 20 months.
+:::
+::::
+
+::::exercise{level=2 title="The Dobrushin coefficient"}
+Compute $\alpha(P)$ for $P = \begin{pmatrix}0.9 & 0.1\\ 0.2 & 0.8\end{pmatrix}$ and compare $1 - \alpha$ with the second eigenvalue.
+
+:::solution
+The overlap of the two rows is $\min(0.9, 0.2) + \min(0.1, 0.8) = 0.3$, so $1 - \alpha = 0.7$. The second eigenvalue is $p + q - 1 = 0.7$ as well: for two-state chains the Dobrushin bound is exact.
+:::
+::::
+
+::::exercise{level=3 title="Long-run variance of a persistent mean"}
+For the symmetric two-state chain with stay probability $p$ and the indicator of state 1 as $h$, show that the long-run variance is $\tfrac14(1+\rho)/(1-\rho)$ with $\rho = 2p - 1$, and compute the effective number of observations in 100 years when $p = 0.975$.
+
+:::solution
+$\var(h) = \tfrac14$ and $\cov(h(X_0), h(X_k)) = \tfrac14\rho^k$, so $\sigma_h^2 = \tfrac14(1 + 2\sum_{k\ge1}\rho^k) = \tfrac14(1+\rho)/(1-\rho)$. With $p = 0.975$, $\rho = 0.95$ and the ratio $(1+\rho)/(1-\rho) = 39$, so 100 annual observations carry the information of about 2.6 independent ones about the long-run mean.
+:::
+::::
+
+## Lineage {layer=A}
+
+Markov (1906) introduced chains to show that the law of large numbers does not require independence, and Doeblin (1938) and Dobrushin (1956) gave the contraction conditions used here. Meyn and Tweedie (1993) developed the general-state-space theory, and Stachurski (2022) presents it for economists. In finance, Mehra and Prescott (1985) used a two-state chain to pose the equity premium puzzle, Hamilton (1989) made regime switching an estimation tool, and Tauchen (1986) and Rouwenhorst (1995) gave the discretizations that make dynamic models computable.

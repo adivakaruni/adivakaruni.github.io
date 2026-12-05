@@ -1,0 +1,192 @@
+:::summary
+Automatic differentiation computes exact derivatives of a function written as a computer program by applying the chain rule to each elementary operation, so it has neither the truncation error nor the round-off trade-off of finite differences. Forward mode carries a derivative along with each value and costs one pass per input direction; reverse mode records the computation and propagates sensitivities backward from the output, delivering the gradient with respect to every input for a small multiple of the cost of evaluating the function, whatever the number of inputs. That property is what makes it practical to compute hundreds of Greeks of a derivatives book, to estimate models by gradient-based optimization, and to train the neural networks of [[0.3.6]]. JAX combines automatic differentiation with compilation and vectorization for graphics processors, so that the same few lines of code price, differentiate and parallelize. Differentiating a simulation gives unbiased pathwise sensitivities only when payoffs are continuous; for digital and barrier payoffs other estimators are needed.
+:::
+
+## Motivation {layer=A}
+
+Derivatives of model outputs with respect to inputs are needed throughout finance: hedge ratios and risk sensitivities ([[III.1.2]]), gradients of likelihoods and moment criteria in estimation ([[0.4.2]], [[0.4.5]]), and first-order conditions in solution methods ([[0.3.2]]). Finite differences are the traditional approach, but they need one or two extra evaluations per input and are inaccurate for any choice of bump size. Giles and Glasserman (2006) showed that adjoint, or reverse-mode, differentiation computes all the Greeks of a Monte Carlo pricer for a few times the cost of one price, and banks now use it to compute the sensitivities of valuation adjustments that depend on thousands of market inputs. In economics, Aldrich, Fernández-Villaverde, Gallant and Rubio-Ramírez (2011) showed that graphics processors can speed up the solution of dynamic models by two orders of magnitude, and frameworks such as JAX have made both techniques routine.
+
+## Mechanism {layer=A}
+
+Any program that computes a number from inputs is a sequence of elementary operations, such as additions, multiplications, exponentials and the normal distribution function, each with a known derivative. The chain rule then gives the derivative of the whole program exactly, up to floating-point rounding. There are two orders in which to apply it. Forward mode starts from one input, carries the derivative of each intermediate quantity with respect to that input along with its value, and reaches the output with one derivative; it needs one pass per input. Reverse mode first evaluates the program and records the intermediate values, then starts from the output and works backward, accumulating the sensitivity of the output to each intermediate quantity; it reaches all the inputs in one backward pass. A derivatives book has one output, its value, and many inputs, so reverse mode is the right choice.
+
+Graphics processors run thousands of simple arithmetic operations in parallel. Monte Carlo paths, grid points of a value function and options in a book are independent computations of the same kind, so writing the computation for one item and vectorizing it across items exposes exactly the parallelism a graphics processor exploits.
+
+## Environment {layer=B}
+
+:::assumptions
+- **A1 (Program).** A function $f : \mathbb R^n \to \mathbb R^m$ is computed by a finite sequence of elementary operations $v_k = \varphi_k(v_{j}, j \prec k)$, each differentiable at the point of evaluation, where $j \prec k$ means that $v_j$ is an argument of $\varphi_k$.
+- **A2 (Simulation).** A price is $\E[\Pi(X(\theta))]$, where $X(\theta)$ is simulated from random inputs $Z$ that do not depend on the parameter $\theta$, and $X$ is differentiable in $\theta$ for each $Z$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:jvp title="tangents and adjoints"}
+For a direction $\dot x \in \mathbb R^n$, the tangent of an intermediate quantity is $\dot v_k = \sum_{j\prec k}\frac{\partial\varphi_k}{\partial v_j}\dot v_j$, which yields the Jacobian–vector product $J\dot x$ at the output. For a weight $\bar y \in \mathbb R^m$ on the outputs, the adjoint of an intermediate quantity is $\bar v_j = \sum_{k\succ j}\bar v_k\frac{\partial\varphi_k}{\partial v_j}$, which yields the vector–Jacobian product $\bar y'J$ at the inputs.
+:::
+
+## Derivations and results {layer=B}
+
+### Forward mode and dual numbers
+
+:::proposition{#prop:dual title="dual numbers compute directional derivatives"}
+Extend arithmetic to pairs $a + b\epsilon$ with $\epsilon^2 = 0$, and each elementary function by $\varphi(a + b\epsilon) = \varphi(a) + \varphi'(a)b\,\epsilon$. Under A1, evaluating the program at $x + \dot x\epsilon$ returns $f(x) + J(x)\dot x\,\epsilon$.
+:::
+
+:::proof
+By induction over the operations: if each argument is $v_j + \dot v_j\epsilon$, a first-order Taylor expansion of $\varphi_k$, exact because $\epsilon^2 = 0$, gives $\varphi_k(v) + \sum_j\frac{\partial\varphi_k}{\partial v_j}\dot v_j\epsilon$, which is the tangent recursion of Definition 1.
+:::
+
+### Reverse mode and the cheap gradient principle
+
+:::proposition{#prop:reverse title="reverse mode computes gradients cheaply"}
+Under A1 with $m = 1$, the adjoint recursion started from $\bar y = 1$ returns $\nabla f(x)$ in one backward sweep. The number of arithmetic operations of the sweep is bounded by a small constant times the number of operations of $f$, independent of $n$; Griewank and Walther (2008) give a bound of about four to five. The memory needed grows with the number of recorded intermediate values.
+:::
+
+:::derivation{title="Adjoints for the Black–Scholes formula"}
+$$ d_1 = \frac{\ln(S/K) + (r + \frac12\sigma^2)T}{\sigma\sqrt T}, \quad d_2 = d_1 - \sigma\sqrt T, \quad C = SN(d_1) - Ke^{-rT}N(d_2) $$
+> The forward sweep records $d_1$, $d_2$, $N(d_1)$ and $N(d_2)$.
+$$ \bar C = 1, \qquad \bar d_1 = S\phi(d_1), \qquad \bar d_2 = -Ke^{-rT}\phi(d_2) $$
+> Adjoints of the last operation: the sensitivity of $C$ to each recorded quantity.
+$$ \bar S = N(d_1) + \bar d_1\frac{\partial d_1}{\partial S} + \bar d_2\frac{\partial d_2}{\partial S} = N(d_1) + \frac{S\phi(d_1) - Ke^{-rT}\phi(d_2)}{S\sigma\sqrt T} = N(d_1) $$
+> Accumulate along every path from $C$ to $S$; the identity $S\phi(d_1) = Ke^{-rT}\phi(d_2)$ removes the last two terms.
+$$ \bar\sigma = \bar d_1\frac{\partial d_1}{\partial\sigma} + \bar d_2\frac{\partial d_2}{\partial\sigma} = S\phi(d_1)\sqrt T $$
+> The same sweep yields vega, and similarly rho and theta, with no further evaluations of the formula.
+:::
+
+### Differentiating simulations
+
+:::proposition{#prop:pathwise title="pathwise and likelihood-ratio estimators"}
+Under A2, if $\Pi$ is Lipschitz and $X$ is differentiable in $\theta$ with an integrable derivative, then
+$$ \frac{d}{d\theta}\E[\Pi(X(\theta))] = \E\Big[\Pi'(X(\theta))\frac{\partial X}{\partial\theta}\Big], $$ {#eq:pathwise}
+so differentiating the simulation path by path gives an unbiased estimator. If instead $X$ has density $p(x; \theta)$, then $\frac{d}{d\theta}\E[\Pi(X)] = \E\big[\Pi(X)\frac{\partial\ln p(X;\theta)}{\partial\theta}\big]$, which requires no smoothness of $\Pi$.
+:::
+
+:::proof
+For Lipschitz $\Pi$, the difference quotients $[\Pi(X(\theta + h)) - \Pi(X(\theta))]/h$ are dominated by an integrable variable, so dominated convergence allows the derivative to pass inside the expectation (Broadie and Glasserman 1996). For the likelihood-ratio form, differentiate $\int\Pi(x)p(x;\theta)\,dx$ under the integral and write $\partial_\theta p = p\,\partial_\theta\ln p$.
+:::
+
+For a digital option, $\Pi(x) = \one\{x > K\}$ has derivative zero almost everywhere, so the pathwise estimator is identically zero even though the true delta is positive: the payoff jumps at a point of probability zero, and that jump is where all of the sensitivity lies. Automatic differentiation of the simulation code reproduces this failure faithfully, which is why smoothing, conditional expectations or likelihood-ratio weights are used for discontinuous payoffs.
+
+### Finite differences for comparison
+
+:::proposition{#prop:fd title="the bump-size trade-off"}
+In floating-point arithmetic with relative precision $\varepsilon_m \approx 2.2\times10^{-16}$, the forward difference $[f(x + h) - f(x)]/h$ has error of order $h|f''| + \varepsilon_m|f|/h$, minimized at $h \propto \sqrt{\varepsilon_m}$ with error of order $10^{-8}$; the central difference has error of order $h^2|f'''| + \varepsilon_m|f|/h$, minimized at $h \propto \varepsilon_m^{1/3}$ with error of order $10^{-11}$.
+:::
+
+:::keyresult
+Automatic differentiation applies the chain rule to the operations of a program and is exact up to rounding. Forward mode costs one pass per input; reverse mode returns the whole gradient of a scalar output for a few times the cost of the function. Differentiating a simulation gives unbiased pathwise Greeks for Lipschitz payoffs but returns zero for digital payoffs, for which likelihood-ratio weights are needed.
+:::
+
+:::confusion
+Automatic differentiation is not symbolic differentiation. It never forms an expression for the derivative, so it does not suffer from expression swell, and it differentiates loops, branches and simulations, but it differentiates the program as written: if the code branches on a value, the derivative is that of the branch taken, and a discontinuity in the code is invisible to it.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="fd-vs-ad"}
+The panel computes the delta of a one-year at-the-money call by forward and central differences with relative bump sizes from $10^{-13}$ to $10^{-1}$, and by dual numbers, and plots the base-ten logarithm of the error against the logarithm of the bump. The finite-difference errors trace the V-shape of Proposition 4, with the smallest errors, about $10^{-9}$ for the forward difference and $10^{-12}$ for the central difference, at bumps near $\sqrt{\varepsilon_m}$ and $\varepsilon_m^{1/3}$; the dual-number delta is exact to rounding error, about $10^{-16}$, at no cost in tuning.
+:::
+
+The code uses JAX to compute Black–Scholes Greeks by reverse mode, differentiates a Monte Carlo pricer to obtain pathwise delta and vega, shows that the pathwise delta of a digital option is zero while the likelihood-ratio estimator is correct, computes 500 vegas of an option book in one reverse pass and checks them against forward mode, and vectorizes and compiles the delta for 100,000 stock prices.
+
+```python
+import jax, jax.numpy as jnp
+from jax.scipy.stats import norm
+jax.config.update('jax_enable_x64', True)
+
+def bs(S, sig, r, T, K=100.0):
+    d1 = (jnp.log(S / K) + (r + sig**2 / 2) * T) / (sig * jnp.sqrt(T)); d2 = d1 - sig * jnp.sqrt(T)
+    return S * norm.cdf(d1) - K * jnp.exp(-r * T) * norm.cdf(d2)
+
+S, sig, r, T = 100.0, 0.2, 0.03, 1.0
+delta, vega, rho = jax.grad(bs, argnums=(0, 1, 2))(S, sig, r, T)   # reverse mode: all first-order Greeks
+gamma = jax.grad(jax.grad(bs))(S, sig, r, T)                       # differentiate the derivative
+d1 = (jnp.log(S / 100) + (r + sig**2 / 2) * T) / (sig * jnp.sqrt(T))
+exact = (norm.cdf(d1), S * norm.pdf(d1) * jnp.sqrt(T), 100 * T * jnp.exp(-r * T) * norm.cdf(d1 - sig * jnp.sqrt(T)), norm.pdf(d1) / (S * sig * jnp.sqrt(T)))
+print([f'{abs(float(a - b)):.0e}' for a, b in zip((delta, vega, rho, gamma), exact)])   # ['0e+00', '7e-15', '0e+00', '0e+00']
+
+Z = jax.random.normal(jax.random.PRNGKey(0), (1_000_000,))         # common random numbers, fixed across parameters
+def mc_call(S, sig, Z=Z):
+    ST = S * jnp.exp((r - sig**2 / 2) * T + sig * jnp.sqrt(T) * Z)
+    return jnp.exp(-r * T) * jnp.maximum(ST - 100.0, 0).mean()
+pd, pv = jax.grad(mc_call, argnums=(0, 1))(S, sig)                 # pathwise delta and vega
+print(round(float(pd), 4), round(float(exact[0]), 4), round(float(pv), 3), round(float(exact[1]), 3))   # 0.5986 0.5987 38.668 38.667
+
+def mc_digital(S, Z=Z):
+    ST = S * jnp.exp((r - sig**2 / 2) * T + sig * jnp.sqrt(T) * Z)
+    return jnp.exp(-r * T) * (ST > 100.0).astype(jnp.float64).mean()
+def lr_delta(S, Z=Z):                                               # likelihood ratio: weight by d ln p / dS = Z / (S sig sqrt T)
+    ST = S * jnp.exp((r - sig**2 / 2) * T + sig * jnp.sqrt(T) * Z)
+    return jnp.exp(-r * T) * ((ST > 100.0) * Z / (S * sig * jnp.sqrt(T))).mean()
+true = float(jnp.exp(-r * T) * norm.pdf(d1 - sig * jnp.sqrt(T)) / (S * sig * jnp.sqrt(T)))
+print(float(jax.grad(mc_digital)(S)), round(float(lr_delta(S)), 5), round(true, 5))   # 0.0 0.01934 0.01933
+
+Ks = jnp.linspace(60.0, 140.0, 500); sigs = 0.15 + 0.1 * jnp.exp(-((Ks - 100) / 30) ** 2)   # a book of 500 calls
+book = lambda sigs: jax.vmap(lambda K, s: bs(S, s, r, T, K))(Ks, sigs).sum()
+v_rev = jax.grad(book)(sigs)                                        # one reverse pass: 500 vegas
+v_fwd = jax.jacfwd(book)(sigs)                                      # forward mode: one pass per input
+print(f'{float(jnp.abs(v_rev - v_fwd).max()):.0e}', round(float(v_rev.sum()), 2))   # 3e-14 11849.45
+fast = jax.jit(jax.vmap(jax.grad(bs), in_axes=(0, None, None, None)))   # compiled, vectorized deltas
+Sg = jnp.linspace(50.0, 150.0, 100_000)
+print(bool(jnp.abs(fast(Sg, sig, r, T) - norm.cdf((jnp.log(Sg / 100) + (r + sig**2 / 2) * T) / (sig * jnp.sqrt(T)))).max() < 1e-12))   # True
+```
+
+Reverse mode reproduces the analytic Greeks to machine precision, and the pathwise Monte Carlo delta and vega agree with them to within simulation error. The pathwise delta of the digital option is exactly zero, while the likelihood-ratio estimator matches the true delta of 0.0193. The 500 vegas from one reverse pass agree with forward mode to rounding error; on a graphics processor, the compiled and vectorized code runs unchanged.
+
+## Evidence {layer=B}
+
+The value of these tools is measured in speed and accuracy on real problems. Giles and Glasserman (2006) computed the sensitivities of a LIBOR market model portfolio with respect to all forward rates by adjoint methods and found that the full set cost a small multiple of one valuation, against one valuation per input for bumping; Capriotti (2011) reported similar gains for credit derivatives, and large dealers now compute the sensitivities of credit, funding and capital valuation adjustments this way. On the hardware side, Aldrich, Fernández-Villaverde, Gallant and Rubio-Ramírez (2011) report speed-ups of up to two hundred times from solving a dynamic equilibrium model on a graphics processor, and Fernández-Villaverde and Zarruk Valencia (2018) compare languages and parallelization strategies for economic models. In estimation, gradients computed by automatic differentiation make likelihood-based and Bayesian estimation of models with many parameters feasible, for instance through Hamiltonian Monte Carlo.
+
+:::validation
+**Data needed:** an option book with strikes, maturities and implied volatilities, or a set of model parameters to estimate. **Tests:** compute the book's vegas and deltas by bumping and by reverse-mode differentiation and compare accuracy and run time as the number of positions grows; for a Monte Carlo pricer, compare pathwise, likelihood-ratio and finite-difference Greeks for calls, digitals and barrier options against closed forms, reporting bias and standard error.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| A1 differentiable operations | Exact chain-rule derivatives | Kinks and branches give one-sided or zero derivatives | Smoothing, Proposition 3 |
+| A1 memory for the tape | One reverse sweep | Long simulations exhaust memory | Checkpointing (Griewank and Walther 2008) |
+| A2 parameter-free random inputs | Pathwise differentiation | Rejection sampling and discrete events depend on parameters | Likelihood-ratio and measure-valued derivatives |
+| A2 Lipschitz payoff | Unbiased pathwise Greeks | Digital and barrier payoffs give biased or zero estimates | Likelihood-ratio method |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Implicit differentiation, sensitivities of equilibria and differentiable programming"}
+**Implicit differentiation.** When an output solves an equation, such as a calibrated parameter or a fixed point, its derivative follows from the implicit function theorem without differentiating through the solver's iterations; JAX supports this directly, which is how gradients of equilibrium objects are obtained in estimation.
+
+**Sequence-space Jacobians.** Auclert, Bardóczy, Rognlie and Straub (2021) compute the Jacobians of heterogeneous-agent models with respect to whole paths of prices with a fake-news algorithm that exploits the structure of the problem, which makes models with aggregate shocks fast to solve and estimate ([[0.2.5]]).
+
+**Differentiable programming.** Writing whole models, including their solution and simulation, as differentiable programs allows end-to-end estimation by gradient methods and is the basis of the neural-network methods of [[0.3.6]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Dual numbers by hand"}
+Evaluate $f(x) = x^2e^x$ at $x = 1 + \epsilon$ and read off $f'(1)$.
+
+:::solution
+$(1 + \epsilon)^2 = 1 + 2\epsilon$ and $e^{1 + \epsilon} = e + e\epsilon$, so $f = (1 + 2\epsilon)(e + e\epsilon) = e + 3e\epsilon$, and $f'(1) = 3e$, as $f'(x) = (2x + x^2)e^x$ confirms.
+:::
+::::
+
+::::exercise{level=2 title="Forward or reverse?"}
+A model maps 3 parameters into the prices of 2,000 options. Which mode computes the full Jacobian more cheaply, and how many passes does each need?
+
+:::solution
+Forward mode needs 3 passes, one per parameter, and reverse mode 2,000, one per output, so forward mode is cheaper. Reverse mode wins when outputs are few and inputs many, as for the value of a book or a loss function.
+:::
+::::
+
+::::exercise{level=3 title="Likelihood-ratio weight"}
+Derive the likelihood-ratio weight for the delta of any payoff on $S_T = S_0\exp((r - \frac12\sigma^2)T + \sigma\sqrt TZ)$, and explain why its variance is large for short maturities.
+
+:::solution
+Write the density of $\ln S_T$ as normal with mean $\ln S_0 + (r - \frac12\sigma^2)T$ and variance $\sigma^2T$. The score with respect to $S_0$ is $\frac{\ln S_T - \ln S_0 - (r - \frac12\sigma^2)T}{\sigma^2T}\cdot\frac1{S_0} = \frac{Z}{S_0\sigma\sqrt T}$. Its variance grows like $1/T$, so for short maturities the weight is large and noisy.
+:::
+::::
+
+## Lineage {layer=A}
+
+Wengert (1964) introduced forward-mode automatic differentiation, Linnainmaa (1970) and Speelpenning (1980) the reverse mode, and Griewank and Walther (2008) wrote the standard reference. Rumelhart, Hinton and Williams (1986) popularized reverse mode as backpropagation for neural networks. Broadie and Glasserman (1996) analysed pathwise and likelihood-ratio Greeks, Giles and Glasserman (2006) brought adjoint methods to finance, and Bradbury et al. (2018) released JAX.

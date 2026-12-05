@@ -1,0 +1,158 @@
+:::summary
+Measuring whether a fund manager adds value requires comparing the fund's return with what a passive portfolio of similar risk would have earned. Jensen (1968) proposed the intercept of a regression of the fund's excess return on the market's, now called alpha, and found that 115 mutual funds from 1945 to 1964 earned on average about 1 percent a year less than their market risk implied. Because a fund's return also reflects tilts toward size, value and momentum, which earned premia, the benchmark must include those factors: Carhart (1997) showed that common factors and expenses explain almost all of the apparent persistence in fund performance. In our simulation, a small-value fund with no skill shows a CAPM alpha of 3.7 percent a year, significant in more than half of 30-year samples, while its four-factor alpha is zero. Even with the right benchmark, detecting skill is hard: a manager with a 1 percent alpha and 4 percent tracking error needs 64 years of data for a t-statistic of 2.
+:::
+
+## Motivation {layer=A}
+
+Investors pay active managers substantial fees, so whether managers earn them is one of the most studied questions in finance. Answering it requires a benchmark that captures the returns an investor could earn passively, and the benchmark has evolved with asset pricing: from the CAPM ([[II.3.1]]) to multifactor models with size, value and momentum ([[V.3.1]], [[V.3.2]]) and characteristic-matched portfolios. The choice matters because a manager who tilts toward a factor that earned a premium looks skilled against a benchmark that omits it. Performance measurement also raises statistical problems, low power and multiple testing among thousands of funds, which lead to the question of skill versus luck ([[VIII.7.2]]).
+
+## Mechanism {layer=A}
+
+A fund's return can be split into the part explained by its exposures to systematic risk factors, which an investor could replicate cheaply with index funds, and a residual. Alpha is the average residual: the return the manager earns beyond what the factor exposures would have delivered. If the benchmark omits a factor the fund is exposed to, that factor's premium is misattributed to the manager. Even with the correct benchmark, the residual is noisy, so alpha is estimated imprecisely: its standard error depends on the fund's tracking error and on the length of the sample, which is why distinguishing a good manager from a lucky one takes a long time.
+
+## Environment {layer=B}
+
+:::assumptions
+- **PM1 (Returns).** A fund's excess return follows $r_{p,t} = \alpha + \sum_k b_k f_{k,t} + \varepsilon_{p,t}$, where $f_{k,t}$ are excess returns on traded factors with premia $\lambda_k = \E[f_k]$ and $\varepsilon_{p,t}$ is independent noise with standard deviation $\sigma_\varepsilon$, the tracking error.
+- **PM2 (Benchmark).** The evaluator regresses the fund's excess return on a set of benchmark factors over $T$ periods and uses the intercept as the measure of performance.
+- **PM3 (Factors).** In the simulation, the market, size, value and momentum factors are independent with monthly premia of 0.58, 0.17, 0.25 and 0.50 percent.
+:::
+
+## Equilibrium {layer=B}
+
+:::definition{#def:alpha title="alpha"}
+The alpha of a fund relative to a set of traded factors is the intercept $\alpha$ in the population regression of its excess return on the factors' excess returns: the average return of the fund minus the average return of the passive portfolio of factors with the same loadings.
+:::
+
+## Derivations and results {layer=B}
+
+### Omitted factors bias alpha
+
+:::proposition{#prop:bias title="alpha against an incomplete benchmark"}
+If the true model is @eq:true and the evaluator regresses on a subset $M$ of the factors, the estimated alpha converges to
+$$ \alpha^M = \alpha + \sum_{k \notin M} b_k \big(\lambda_k - \gamma_k' \lambda_M\big), $$ {#eq:bias}
+where $\gamma_k$ are the coefficients of a regression of omitted factor $k$ on the included factors; with independent factors, the bias is the sum of the omitted loadings times their premia.
+:::
+
+:::derivation{title="Projecting the omitted factors on the benchmark"}
+$$ r_{p,t} = \alpha + b_M' f_{M,t} + \sum_{k \notin M} b_k \big(\gamma_k' f_{M,t} + u_{k,t}\big) + \varepsilon_{p,t} $$ {#eq:true}
+> Decompose each omitted factor into its projection on the included factors and a residual $u_k$ uncorrelated with them, so the regression on $f_M$ absorbs the projection into the loadings.
+$$ \E[u_{k,t}] = \lambda_k - \gamma_k'\lambda_M \implies \alpha^M = \alpha + \sum_{k \notin M} b_k\,\E[u_{k,t}] $$
+> The residual of an omitted factor has a mean equal to the part of its premium not explained by the included factors, and that mean ends up in the intercept, which gives @eq:bias.
+:::
+
+### Statistical power
+
+:::proposition{#prop:power title="how long it takes to detect skill"}
+With tracking error $\sigma_\varepsilon$ and $T$ years of data, the t-statistic of alpha is approximately
+$$ t \approx \frac{\alpha}{\sigma_\varepsilon}\sqrt{T} = IR\sqrt{T}, $$ {#eq:power}
+where $IR$ is the information ratio, so detecting skill at a t-statistic of $t^*$ requires $T = (t^*/IR)^2$ years.
+:::
+
+:::derivation{title="Standard error of the intercept"}
+$$ \mathrm{se}(\hat\alpha) \approx \frac{\sigma_\varepsilon}{\sqrt{T}} $$
+> With factors measured as excess returns of traded portfolios and a sample long enough for their sample means to be close to the premia, the intercept's standard error is approximately the residual standard deviation divided by the square root of the number of periods.
+$$ t = \frac{\hat\alpha}{\mathrm{se}(\hat\alpha)} \approx \frac{\alpha\sqrt{T}}{\sigma_\varepsilon} $$
+> Dividing gives @eq:power; for annual alpha and tracking error, $T$ is measured in years.
+:::
+
+:::keyresult
+Alpha measures performance only relative to a benchmark, and any factor premium omitted from the benchmark is credited to the manager, so a fund with no skill can look skilled against the CAPM merely by tilting toward small, value or momentum stocks. Even against the right benchmark, the information ratios of real managers are small enough that decades of data are needed to distinguish skill from luck for a single fund.
+:::
+
+:::confusion
+A positive alpha relative to a factor model does not by itself mean that investors benefited: if the factors could not have been traded cheaply when the fund was run, the fund's factor exposures may have been valuable services, and Berk and van Binsbergen (2015) argued that the right benchmark is the set of index funds actually available to investors. Conversely, a negative alpha after fees does not prove the absence of skill, because skill can be captured by managers through fees ([[VIII.7.3]]). Finally, market timing creates nonlinear exposures that linear alphas misstate, which is why Treynor and Mazuy (1966) and Henriksson and Merton (1981) added squared or option-like market terms.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="fund-alpha"}
+The panel plots the expected CAPM alpha of a fund with no skill @eq:bias against its loading on value, for the chosen loadings on size and momentum, and the probability that its CAPM alpha appears significant in a sample of the chosen length. The readout reports the omitted-factor bias and the years needed to detect a given true alpha @eq:power.
+:::
+
+The code simulates 2,000 samples of 30 years of monthly returns for a fund with market loading 1, size and value loadings 0.5, momentum loading 0.2, zero alpha and 1.5 percent monthly idiosyncratic risk. In each sample it estimates the CAPM and four-factor alphas and their t-statistics, and it compares the average CAPM alpha with the bias predicted by @eq:bias. It then computes the t-statistics implied by @eq:power for a manager with a 1 percent alpha and 4 percent tracking error.
+
+```python
+import numpy as np
+rng = np.random.default_rng(7)
+T, S = 360, 2000                                                            # thirty years of monthly returns, simulated samples
+lam = np.array([0.58, 0.17, 0.25, 0.50]) / 100                              # monthly premia: market, size, value, momentum
+vol = np.array([4.5, 3.0, 3.0, 4.5]) / 100
+b = np.array([1.0, 0.5, 0.5, 0.2])                                          # fund loadings: a small-value fund with some momentum
+def alpha_t(y, X):                                                          # OLS intercept (annualized percent) and its t-statistic
+    Z = np.column_stack([np.ones(len(y)), X]); coef, *_ = np.linalg.lstsq(Z, y, rcond=None)
+    e = y - Z @ coef; se = np.sqrt(e @ e / (len(y) - Z.shape[1]) * np.linalg.inv(Z.T @ Z)[0, 0])
+    return 1200 * coef[0], coef[0] / se
+res = np.zeros((S, 4))
+for k in range(S):
+    F = lam + vol * rng.standard_normal((T, 4))                             # factor excess returns
+    fund = F @ b + 0.015 * rng.standard_normal(T)                           # @eq:true: zero true alpha, 1.5 percent monthly idiosyncratic risk
+    res[k] = [*alpha_t(fund, F[:, :1]), *alpha_t(fund, F)]
+print('average annualized alpha (percent), CAPM and four-factor:', round(float(res[:, 0].mean()), 2), round(float(res[:, 2].mean()), 2))   # average annualized alpha (percent), CAPM and four-factor: 3.72 0.03
+print('share of samples with t > 2, CAPM and four-factor (percent):', round(float(100 * (res[:, 1] > 2).mean()), 1), round(float(100 * (res[:, 3] > 2).mean()), 1))   # share of samples with t > 2, CAPM and four-factor (percent): 54.8 2.8
+print('omitted-factor bias predicted by loadings and premia (percent a year):', round(float(1200 * b[1:] @ lam[1:]), 2))   # omitted-factor bias predicted by loadings and premia (percent a year): 3.72
+IR = 0.01 / 0.04                                                            # information ratio of a manager with 1 percent alpha and 4 percent tracking error
+print('expected t-statistic after 10 and 30 years, and years needed for t = 2:', round(IR * np.sqrt(10), 2), round(IR * np.sqrt(30), 2), round((2 / IR) ** 2))   # expected t-statistic after 10 and 30 years, and years needed for t = 2: 0.79 1.37 64
+```
+
+The fund's average CAPM alpha is 3.72 percent a year, exactly the bias implied by its loadings and the factor premia, and the CAPM alpha is significant at the conventional level in 55 percent of samples; against the four-factor model, the average alpha is zero and only 2.8 percent of samples show a significant alpha, close to the 2.5 percent expected by chance in a one-sided test. A genuinely skilled manager with a 1 percent alpha and 4 percent tracking error has an expected t-statistic of 0.79 after 10 years and 1.37 after 30, and needs 64 years to reach 2.
+
+## Evidence {layer=B}
+
+The early evidence was negative for active management. Jensen (1968) found that the 115 mutual funds he studied from 1945 to 1964 earned on average about 1.1 percent a year less than their market risk implied after expenses, and that on average the funds did not earn enough from trading to recover even their brokerage costs. Carhart (1997), using a sample free of survivorship bias, showed that the persistence in fund returns documented earlier, the hot hands effect, is largely explained by the momentum factor and by persistent differences in expenses, and that the only significant persistence not explained is the continued underperformance of the worst funds.
+
+Benchmark choice changes conclusions substantially. Daniel, Grinblatt, Titman and Wermers (1997) used characteristic-matched benchmarks built from funds' holdings and found modest stock-selection ability before costs, and Fama and French (2010) found that the aggregate portfolio of US equity funds roughly matches the market before fees, so that investors as a group lose about the fees. The low statistical power implied by realistic information ratios is the reason later work turned to cross-sectional methods that pool evidence across funds ([[VIII.7.2]]).
+
+:::validation
+**Data needed:** monthly fund returns net and gross of fees, free of survivorship bias, factor returns, fund holdings. **Tests:** compare alphas across benchmark models; decompose CAPM alphas into factor tilts; estimate information ratios and the implied power; test for persistence of alpha by ranking funds on past alpha and evaluating subsequent alphas.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| Constant loadings | Linear regression | Time-varying exposures bias alpha | Ferson and Schadt (1996) |
+| Linear exposures | Simple alpha | Market timing creates convexity | Treynor and Mazuy (1966) |
+| Correct factor set | Unbiased alpha | Omitted premia credited to managers | Carhart (1997) |
+| Traded factors available to investors | Alpha as investor gain | Factors may not have been investable | Berk and van Binsbergen (2015) |
+| Survivorship-free data | Unbiased averages | Dead funds' omission inflates performance | Brown, Goetzmann, Ibbotson and Ross (1992) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Conditional, holdings-based and gross performance"}
+**Conditional performance.** Ferson and Schadt (1996) allowed fund loadings to vary with public information such as dividend yields and interest rates, and found that conditioning makes average fund performance look less negative, because funds' exposures move with the predictable components of returns.
+
+**Holdings-based measures.** Grinblatt and Titman (1989), Daniel et al. (1997) and Wermers (2000) used portfolio holdings to separate stock selection, characteristic timing and characteristic-based returns, and Kacperczyk, Sialm and Zheng (2008) measured the return gap between reported returns and those of disclosed holdings as a signal of unobserved actions.
+
+**Value added rather than alpha.** Berk and van Binsbergen (2015) argued that alpha in percent per year is the wrong measure of skill, because skill in a competitive market is reflected in the dollar value a fund extracts from markets, its gross alpha times assets under management, which they find to be positive and persistent ([[VIII.7.2]]).
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="CAPM bias"}
+A fund has loadings of 0.8 on size and 0.3 on value, the size and value premia are 2 and 3 percent a year, and the factors are uncorrelated with the market. Compute the fund's CAPM alpha if its true alpha is zero.
+
+:::solution
+By @eq:bias the CAPM alpha is $0.8 \times 2 + 0.3 \times 3 = 2.5$ percent a year.
+:::
+::::
+
+::::exercise{level=2 title="Information ratio"}
+A manager has an annual information ratio of 0.5. How many years are needed for an expected t-statistic of 2, and what does this imply for selecting managers on 5-year track records?
+
+:::solution
+$T = (2/0.5)^2 = 16$ years. With 5 years, the expected t-statistic is $0.5\sqrt5 = 1.12$, so even a highly skilled manager, by industry standards, will usually not show a significant alpha, while many unskilled managers will show positive alphas by chance; 5-year track records are weak evidence.
+:::
+::::
+
+::::exercise{level=3 title="Correlated factors"}
+Suppose the value factor has a market beta of $-0.2$, a premium of 3 percent, and the market premium is 6 percent. Compute the CAPM alpha bias of a fund with value loading 0.5 and zero true alpha.
+
+:::solution
+By @eq:bias, the bias is $0.5 \times (3 - (-0.2) \times 6) = 0.5 \times 4.2 = 2.1$ percent a year: because value has a negative market beta, its CAPM alpha exceeds its premium, and the fund's CAPM regression assigns a lower market beta and credits the difference to alpha.
+:::
+::::
+
+## Lineage {layer=A}
+
+Treynor (1965), Sharpe (1966), Treynor and Mazuy (1966) and Jensen (1968) introduced risk-adjusted performance measures; Grinblatt and Titman (1989) and Daniel et al. (1997) developed holdings-based evaluation; Carhart (1997) introduced the four-factor benchmark; Ferson and Schadt (1996) added conditioning information; Fama and French (2010) and Berk and van Binsbergen (2015) reframed the question in terms of skill and value added.

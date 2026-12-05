@@ -1,0 +1,203 @@
+:::summary
+Continuous-time finance rests on four results about Brownian motion. Brownian motion has independent normal increments and continuous paths whose squared increments add up to elapsed time, so that $(dW)^2 = dt$. Itô's lemma, the chain rule for functions of diffusions, therefore contains a second-order term: if $dX = \mu\,dt + \sigma\,dW$, then $df(X) = (f'\mu + \tfrac12f''\sigma^2)\,dt + f'\sigma\,dW$, which explains why the median of a stock price grows more slowly than its mean. Girsanov's theorem says that changing to an equivalent probability measure shifts the drift of a Brownian motion and leaves its volatility unchanged, which is the continuous-time form of risk-neutral pricing. And the Feynman–Kac formula identifies expected discounted payoffs with solutions of partial differential equations, so that prices can be computed either by simulation or by solving a PDE, as in the Black–Scholes equation.
+:::
+
+## Motivation {layer=A}
+
+Bachelier (1900) modeled stock prices as Brownian motion, and Merton (1969, 1971) and Black and Scholes (1973) showed that continuous trading turns portfolio choice and option pricing into tractable problems, because with continuous paths a stock and a bond can replicate an option exactly. The price of that tractability is a calculus in which ordinary rules fail: Brownian paths have no derivative, and their wiggles are large enough that second-order terms survive in the limit.
+
+The four results in this entry are the minimum needed to read continuous-time finance. They underlie the Black–Scholes formula ([[III.1.2]]), Merton's portfolio problem ([[I.4.2]]), the intertemporal CAPM ([[II.4.2]]), term-structure models ([[III.3.3]]) and the macro-finance models of [[VIII.3.4]].
+
+## Mechanism {layer=A}
+
+Over a short interval of length $h$, a Brownian motion moves by a normal amount with standard deviation $\sqrt h$, which is much larger than $h$ when $h$ is small. Its squared move has mean $h$ and is nearly deterministic when added up over many short intervals. A function of the process therefore changes by its slope times the move plus half its curvature times the squared move, and the second term, which ordinary calculus discards, contributes a deterministic drift proportional to time.
+
+For a stock whose returns have mean $\mu$ and volatility $\sigma$, the logarithm of the price is a concave function of the price, so the curvature term pulls its drift down by $\tfrac12\sigma^2$. The typical, or median, outcome grows at $\mu - \tfrac12\sigma^2$ while the average grows at $\mu$; the gap is the volatility drag that makes high-volatility strategies compound poorly. Changing the probability measure tilts the likelihood of paths, which shifts the drift but cannot change the size of the wiggles, so volatility is the same under the physical and the risk-neutral measures.
+
+## Environment {layer=B}
+
+:::assumptions
+- **B1 (Brownian motion).** On a filtered probability space, $W_t$ is a standard Brownian motion: $W_0 = 0$, continuous paths, and independent increments $W_t - W_s \sim N(0, t-s)$ for $s < t$.
+- **B2 (Itô processes).** $X_t = X_0 + \int_0^t\mu_s\,ds + \int_0^t\sigma_s\,dW_s$, with adapted $\mu, \sigma$ satisfying $\int_0^T(|\mu_s| + \sigma_s^2)\,ds < \infty$; in differential notation $dX = \mu\,dt + \sigma\,dW$.
+- **B3 (Regularity).** Functions $f(x, t)$ to which Itô's lemma is applied are once continuously differentiable in $t$ and twice in $x$; integrands in Girsanov's theorem satisfy Novikov's condition $\E[e^{\frac12\int_0^T\lambda_s^2ds}] < \infty$.
+:::
+
+## Definitions {layer=B}
+
+:::definition{#def:qv title="quadratic variation and the Itô integral"}
+For a partition $0 = t_0 < \cdots < t_n = t$ with mesh going to zero, the quadratic variation $[X]_t$ is the limit in probability of $\sum_k(X_{t_{k+1}} - X_{t_k})^2$. The Itô integral $\int_0^t\theta_s\,dW_s$ is the limit of $\sum_k\theta_{t_k}(W_{t_{k+1}} - W_{t_k})$, with the integrand evaluated at the left endpoint.
+:::
+
+## Derivations and results {layer=B}
+
+### Quadratic variation and the Itô integral
+
+:::proposition{#prop:qv title="quadratic variation of Brownian motion"}
+Under B1, $[W]_t = t$, and for an Itô process $[X]_t = \int_0^t\sigma_s^2\,ds$. Symbolically, $(dW)^2 = dt$, $dW\,dt = 0$ and $(dt)^2 = 0$.
+:::
+
+:::proof
+For an even partition with $h = t/n$, the sum $\sum_k(\Delta W_k)^2$ has mean $nh = t$ and variance $n\cdot2h^2 = 2t^2/n \to 0$, since each $(\Delta W_k)^2$ has mean $h$ and variance $2h^2$. The terms involving $\Delta t$ vanish because $\sum_k|\Delta W_k|\Delta t \le t\max_k|\Delta W_k| \to 0$ by continuity of paths.
+:::
+
+:::proposition{#prop:isometry title="the Itô isometry"}
+For adapted $\theta$ with $\E\int_0^T\theta_s^2ds < \infty$, $I_t = \int_0^t\theta_s\,dW_s$ is a martingale with $\E[I_t^2] = \E\int_0^t\theta_s^2\,ds$.
+:::
+
+:::proof
+For simple integrands, each term $\theta_{t_k}\Delta W_k$ has conditional mean zero because $\theta_{t_k}$ is known at $t_k$ ([[0.1.2]]), and cross terms vanish for the same reason, leaving $\sum_k\E[\theta_{t_k}^2]\Delta t_k$. The general case follows by approximation in $L^2$.
+:::
+
+### Itô's lemma
+
+:::proposition{#prop:ito title="Itô's lemma"}
+Under B1–B3, for $dX = \mu\,dt + \sigma\,dW$ and $Y_t = f(X_t, t)$,
+$$ dY = \Big(f_t + \mu f_x + \tfrac12\sigma^2f_{xx}\Big)dt + \sigma f_x\,dW. $$ {#eq:ito}
+:::
+
+:::derivation{title="Second-order Taylor expansion"}
+$$ dY = f_t\,dt + f_x\,dX + \tfrac12f_{xx}\,(dX)^2 + f_{xt}\,dX\,dt + \tfrac12f_{tt}(dt)^2 + \ldots $$
+> Taylor expansion to second order; higher-order terms vanish in the limit.
+$$ (dX)^2 = \mu^2(dt)^2 + 2\mu\sigma\,dt\,dW + \sigma^2(dW)^2 = \sigma^2\,dt $$
+> Proposition 1: only the $(dW)^2$ term survives.
+$$ dY = f_t\,dt + f_x(\mu\,dt + \sigma\,dW) + \tfrac12f_{xx}\sigma^2\,dt $$
+> Substitute; the terms in $dX\,dt$ and $(dt)^2$ vanish. Collecting terms gives @eq:ito.
+:::
+
+:::corollary{#cor:gbm title="geometric Brownian motion"}
+If $dS/S = \mu\,dt + \sigma\,dW$ with constant $\mu, \sigma$, then $d\ln S = (\mu - \tfrac12\sigma^2)\,dt + \sigma\,dW$ and
+$$ S_t = S_0\exp\!\Big(\big(\mu - \tfrac12\sigma^2\big)t + \sigma W_t\Big), \qquad \E[S_t] = S_0e^{\mu t}, \quad \text{median}(S_t) = S_0e^{(\mu - \frac12\sigma^2)t}. $$ {#eq:gbm}
+:::
+
+:::proof
+Apply @eq:ito to $f(S) = \ln S$: $f_S = 1/S$ and $f_{SS} = -1/S^2$, so $d\ln S = \mu\,dt + \sigma\,dW - \tfrac12\sigma^2\,dt$. Integrate, and use $\E[e^{\sigma W_t}] = e^{\sigma^2t/2}$ for the mean and the median of a normal for the median.
+:::
+
+### Girsanov's theorem
+
+:::proposition{#prop:girsanov title="Girsanov's theorem"}
+Under B1–B3, let $\xi_T = \exp\!\big(-\int_0^T\lambda_s\,dW_s - \tfrac12\int_0^T\lambda_s^2\,ds\big)$ and define $\Q$ by $d\Q/d\Prob = \xi_T$. Then $W^{\Q}_t = W_t + \int_0^t\lambda_s\,ds$ is a standard Brownian motion under $\Q$. An Itô process $dX = \mu\,dt + \sigma\,dW$ becomes $dX = (\mu - \sigma\lambda)\,dt + \sigma\,dW^{\Q}$: the drift changes and the volatility does not.
+:::
+
+:::proof
+Novikov's condition makes $\xi_t$ a martingale with mean one, so $\Q$ is a probability measure equivalent to $\Prob$. For constant $\lambda$, the moment generating function of $W^{\Q}_t$ under $\Q$ is $\E[\xi_Te^{u(W_t + \lambda t)}] = e^{u\lambda t}\E[e^{(u-\lambda)W_t - \frac12\lambda^2t}] = e^{u\lambda t + \frac12(u-\lambda)^2t - \frac12\lambda^2t} = e^{\frac12u^2t}$, that of $N(0,t)$; independence of increments follows by the same calculation conditionally. The general case uses Lévy's characterization: $W^{\Q}$ is a continuous $\Q$-local martingale with quadratic variation $t$.
+:::
+
+With $\lambda = (\mu - r)/\sigma$, the market price of risk, the stock's drift under $\Q$ becomes the riskless rate $r$, and $\xi_T e^{rT}$ is the stochastic discount factor scaled by the money-market account; this is the continuous-time version of the lognormal measure change in [[II.1.4]].
+
+### Feynman–Kac
+
+:::proposition{#prop:fk title="the Feynman–Kac formula"}
+Let $dX = \mu(X, t)\,dt + \sigma(X, t)\,dW$, let $g$ be a payoff and $r$ a constant rate, and suppose $u(x, t)$ solves
+$$ u_t + \mu(x,t)\,u_x + \tfrac12\sigma^2(x,t)\,u_{xx} - r\,u = 0, \qquad u(x, T) = g(x), $$ {#eq:fkpde}
+with suitable growth conditions. Then $u(x, t) = \E\big[e^{-r(T-t)}g(X_T)\,\big|\,X_t = x\big]$.
+:::
+
+:::proof
+Apply @eq:ito to $Z_s = e^{-rs}u(X_s, s)$: $dZ = e^{-rs}\big(u_t + \mu u_x + \tfrac12\sigma^2u_{xx} - ru\big)ds + e^{-rs}\sigma u_x\,dW$. The drift is zero by @eq:fkpde, so $Z$ is a martingale under the growth conditions, and $e^{-rt}u(x, t) = \E[e^{-rT}u(X_T, T)\mid X_t = x] = \E[e^{-rT}g(X_T)\mid X_t = x]$.
+:::
+
+Pricing an option on a stock with $dS = rS\,dt + \sigma S\,dW^{\Q}$ under the risk-neutral measure therefore amounts to solving $V_t + rSV_S + \tfrac12\sigma^2S^2V_{SS} - rV = 0$ with the option's payoff at maturity, which is the Black–Scholes equation ([[III.1.2]]).
+
+:::keyresult
+Brownian motion has quadratic variation $t$, so Itô's lemma adds $\tfrac12\sigma^2f_{xx}\,dt$ to the chain rule; prices grow at $\mu$ on average but at $\mu - \tfrac12\sigma^2$ in the median. Girsanov's theorem changes drifts but not volatilities, and Feynman–Kac turns expected discounted payoffs into solutions of PDEs.
+:::
+
+:::confusion
+The $-\tfrac12\sigma^2$ in the drift of $\ln S$ is not a cost or a risk premium. It is a property of compounding: the arithmetic expected return is $\mu$, but the expected log return, which governs the long-run growth of a single investor's wealth, is lower by half the variance. Comparing strategies by average returns rather than by log returns overstates the value of volatile ones.
+:::
+
+## Computation {layer=B}
+
+:::widget{type="gbm-fan"}
+Lines show the mean, median and 5th and 95th percentiles of a stock price following geometric Brownian motion. With an expected return of 8 percent and volatility of 20 percent, the mean grows at 8 percent and the median at 6 percent; after 20 years the median is 33 percent below the mean, and the probability of ending below the starting price is 9 percent. Raise volatility to 40 percent and the median stops growing, even though the mean is unchanged.
+:::
+
+The code checks quadratic variation and the Itô isometry by simulation, checks @eq:gbm, verifies Girsanov's theorem by reweighting simulated paths, and prices a call by Monte Carlo under the risk-neutral measure, comparing it with the Black–Scholes formula that solves @eq:fkpde.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+rng = np.random.default_rng(3)
+n, m, T = 20_000, 500, 1.0
+h = T / m
+dW = np.sqrt(h) * rng.standard_normal((n, m))
+W = dW.cumsum(axis=1)
+print(round((dW**2).sum(axis=1).mean(), 4), round((dW**2).sum(axis=1).std(), 4))   # 0.999 0.0631
+I = (np.c_[np.zeros(n), W[:, :-1]] * dW).sum(axis=1)          # int_0^T W dW (left endpoint)
+print(round(I.mean(), 4), round((I**2).mean(), 4), round(T**2 / 2, 4))              # 0.0032 0.5008 0.5
+
+mu, sig, S0 = 0.08, 0.20, 100.0
+ST = S0 * np.exp((mu - 0.5 * sig**2) * T + sig * W[:, -1])
+print(round(ST.mean(), 2), round(S0 * np.exp(mu), 2), round(np.median(ST), 2), round(S0 * np.exp(mu - sig**2 / 2), 2))   # 108.26 108.33 106.12 106.18
+
+r, K = 0.03, 100.0
+lam = (mu - r) / sig                                # market price of risk
+xi = np.exp(-lam * W[:, -1] - 0.5 * lam**2 * T)     # dQ/dP
+print(round((xi * ST).mean() * np.exp(-r * T), 2))  # 100.02 discounted Q-mean of S_T, should equal S0
+mc = np.exp(-r * T) * (xi * np.maximum(ST - K, 0)).mean()
+d1 = (np.log(S0 / K) + (r + sig**2 / 2) * T) / (sig * np.sqrt(T)); d2 = d1 - sig * np.sqrt(T)
+bs = S0 * norm.cdf(d1) - K * np.exp(-r * T) * norm.cdf(d2)
+print(round(mc, 2), round(bs, 2))                    # 9.4 9.41
+```
+
+## Evidence {layer=B}
+
+Brownian motion is an approximation, and its main empirical shortcomings are well documented. Daily stock returns have fat tails and volatility clustering, so log returns are not normal with constant variance, and large price moves occur far more often than geometric Brownian motion implies ([[0.1.5]], [[III.2.1]]). Option prices reflect this through the implied volatility smile, which would be flat if Black–Scholes held ([[III.2.3]]). At high frequencies, however, the quadratic variation of log prices is estimated precisely by realized variance, the sum of squared intraday returns, as Proposition 1 suggests, and Andersen, Bollerslev, Diebold and Labys (2003) show that realized variance is a reliable measure of daily volatility that improves forecasts.
+
+The volatility drag of Corollary 1 is visible in long-run data: the geometric average return of the US stock market over the past century is about 2 percentage points below its arithmetic average, close to half the variance of annual returns, which is why long-horizon forecasts must specify which average they use.
+
+:::validation
+**Data needed:** five-minute returns on the S&P 500 index (or an ETF) for realized variance; daily and annual index returns from 1926. **Tests:** compute daily realized variance and compare its average with squared daily returns; compare arithmetic and geometric average annual returns with half the sample variance; test normality of daily log returns standardized by realized volatility, which removes much but not all of the fat tails.
+:::
+
+## Assumption ledger {layer=B}
+
+| Assumption | What it buys | What breaks without it | Relaxed in |
+| --- | --- | --- | --- |
+| B1 continuous paths | Replication by continuous trading | Jumps make markets incomplete | [[0.1.5]] |
+| B1 normal increments | Closed forms such as @eq:gbm | Fat tails and skewness | [[III.2.2]] |
+| Constant $\sigma$ in examples | Lognormal prices | Stochastic volatility changes option prices | [[III.2.1]] |
+| B3 Novikov's condition | $\xi$ is a true martingale | Strict local martingales and bubbles | [[VI.6.2]] |
+| B3 smoothness of $f$ | Classical Itô's lemma | Kinks (option payoffs) need local time or viscosity solutions | Karatzas and Shreve (1991) |
+
+## Extensions and frontier {layer=C}
+
+:::details{title="Multidimensional calculus, local time and rough volatility"}
+**Several Brownian motions.** With correlated Brownian motions, $dW^idW^j = \rho_{ij}\,dt$ and Itô's lemma adds cross-derivative terms; this is the calculus of the multi-asset and multi-factor models of [[II.4.2]] and [[III.3.4]].
+
+**Local time.** Functions with kinks, such as $\max(S - K, 0)$, are handled by the Tanaka formula, which adds a local-time term at the kink; it explains the stop-loss start-gain paradox in hedging.
+
+**Rough volatility.** Gatheral, Jaisson and Rosenbaum (2018) find that log realized volatility behaves like fractional Brownian motion with a Hurst exponent near 0.1, much rougher than a diffusion, which changes option-pricing models at short maturities.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Itô's lemma for a power"}
+Compute $d(W_t^2)$ and verify that $W_t^2 - t$ is a martingale.
+
+:::solution
+With $f(w) = w^2$, $f' = 2w$ and $f'' = 2$, so $d(W^2) = 2W\,dW + dt$. Hence $W_t^2 - t = \int_0^t2W_s\,dW_s$, an Itô integral, which is a martingale. Equivalently $\int_0^TW\,dW = \tfrac12(W_T^2 - T)$, whose second moment is $T^2/2$, as the code confirms.
+:::
+::::
+
+::::exercise{level=2 title="Volatility drag"}
+A strategy has arithmetic expected return 10 percent and volatility 30 percent; another has 8 percent and 15 percent. Which grows faster in the median, and by how much over 30 years?
+
+:::solution
+Median growth rates are $0.10 - 0.045 = 5.5$ percent and $0.08 - 0.01125 = 6.875$ percent, so the lower-return, lower-volatility strategy grows faster. Over 30 years the median ratio of their terminal wealth is $e^{0.01375 \times 30} = 1.51$.
+:::
+::::
+
+::::exercise{level=3 title="Deriving the Black–Scholes equation"}
+Let $V(S, t)$ be the price of an option on a stock with $dS = \mu S\,dt + \sigma S\,dW$. Form a portfolio long the option and short $V_S$ shares, show that it is riskless over $dt$, and derive the pricing equation.
+
+:::solution
+By @eq:ito, $dV = (V_t + \mu SV_S + \tfrac12\sigma^2S^2V_{SS})dt + \sigma SV_S\,dW$. The portfolio $\Pi = V - V_SS$ has $d\Pi = dV - V_S\,dS = (V_t + \tfrac12\sigma^2S^2V_{SS})dt$, with no $dW$ term, so it must earn the riskless rate: $V_t + \tfrac12\sigma^2S^2V_{SS} = r(V - V_SS)$, which is $V_t + rSV_S + \tfrac12\sigma^2S^2V_{SS} - rV = 0$, @eq:fkpde with drift $rS$. The expected return $\mu$ has dropped out.
+:::
+::::
+
+## Lineage {layer=A}
+
+Bachelier (1900) introduced Brownian motion as a model of prices, Wiener (1923) constructed it rigorously, and Itô (1944, 1951) developed the stochastic integral and the chain rule that bears his name. Girsanov (1960) proved the change-of-measure theorem, and Feynman (1948) and Kac (1949) linked expectations of path functionals to differential equations. Samuelson (1965) replaced Bachelier's arithmetic process with geometric Brownian motion, and Merton (1969, 1971, 1973) and Black and Scholes (1973) made the calculus the language of modern finance; Karatzas and Shreve (1991) and Shreve (2004) are the standard references.
