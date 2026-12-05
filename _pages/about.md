@@ -62,16 +62,17 @@ tools:
       SEC filings, with the European comparison alongside.
   handbook:
     title: Finance Theory Handbook
-    subtitle: From asset pricing to crypto
+    subtitle: Graduate finance theory
     url: /compendium/
     text: >-
-      294 theories in 11 volumes, from asset pricing to corporate finance, banking and crypto,
-      each derived step by step with interactive figures, the evidence and the key papers.
+      The models every finance PhD student learns, from Modigliani–Miller and Black–Scholes
+      to bank runs and DeFi, with the derivations written out in full and the evidence
+      that tests them.
     examples:
       - label: the equity premium puzzle
         url: /compendium/#IV-1-1
-      - label: DeFi liquidations
-        url: /compendium/#X-2-4
+      - label: Diamond–Dybvig
+        url: /compendium/#VIII-1-2
 
 address:
   - Room 314, Institutt for Økonomi
