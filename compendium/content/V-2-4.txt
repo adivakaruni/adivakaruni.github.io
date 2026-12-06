@@ -8,9 +8,17 @@ Researchers often propose factors that are not traded returns, such as macroecon
 
 ## Mechanism {layer=A}
 
-The two-pass method estimates the price of risk as the slope of average returns on estimated betas. When a factor is useless, the true betas are all zero, so the estimated betas are pure sampling noise. If the model is misspecified, average returns vary across assets for reasons unrelated to the factor, and the regression of these returns on noise produces a slope that is a ratio of two random quantities whose denominator shrinks with the sample size.
+The two-pass method estimates the price of risk as the slope of average returns on estimated betas. When a factor is useless, the true betas are all zero, so the estimated betas are pure sampling noise. If the model is misspecified, average returns vary across assets for reasons unrelated to the factor, and the regression of these returns on noise produces a slope that is a ratio of two random quantities whose denominator shrinks with the sample size. @fig:noise shows such a regression for one draw of the beta noise at two sample lengths.
 
-As the sample grows, the noise in the estimated betas shrinks at rate $\sqrt T$, so the slope needed to explain a given spread in average returns grows, while the Fama–MacBeth standard error, computed from the time series of period slopes, does not grow correspondingly. The $t$-statistic therefore diverges, and a useless factor appears more significant with more data, the opposite of what researchers expect. The cure is to test the null that all betas are zero, which is well behaved because it does not involve the unidentified price of risk.
+:::figure{src="V-2-4-noise-betas" #fig:noise}
+Expected excess returns of the 25 test assets of U4 against estimated betas on a useless factor, for one draw of the standardized beta noise scaled to $T = 120$ and $T = 1{,}200$ months, with returns set to their expected values to isolate the first-pass noise. The [estimated betas]{.pink} shrink toward zero by a factor of $\sqrt{10}$ while the spread in expected returns stays the same, so the [fitted slope]{.orange} rises from 20 to 62 percent a month per unit of beta. Neither slope measures a price of risk, since the betas are pure noise.
+:::
+
+As the sample grows, the noise in the estimated betas shrinks at rate $\sqrt T$, so the slope needed to explain a given spread in average returns grows, while the Fama–MacBeth standard error, computed from the time series of period slopes, does not grow correspondingly. The $t$-statistic therefore diverges, as @fig:growth shows, and a useless factor appears more significant with more data, the opposite of what researchers expect. The cure is to test the null that all betas are zero, which is well behaved because it does not involve the unidentified price of risk.
+
+:::figure{src="V-2-4-growth" #fig:growth}
+Median absolute [estimate of the price of risk]{.orange} and median Fama–MacBeth standard error across 300 simulated samples of U4 at each sample length. The estimate grows like $\sqrt T$, with a slope of one half on these logarithmic scales, while the standard error stays near 21 percent a month, so the ratio of the two crosses the [1.96 threshold]{.gold} between 1,200 and 2,400 months. Both quantities are in percent a month per unit of beta, which is why the estimates are implausibly large.
+:::
 
 ## Environment {layer=B}
 
@@ -25,6 +33,12 @@ As the sample grows, the noise in the estimated betas shrinks at rate $\sqrt T$,
 
 :::definition{#def:useless title="useless and weak factors"}
 A factor is useless for a set of test assets if $\cov(R^e_i, g) = 0$ for all $i$, so $\beta = 0$; it is weak if $\beta = c/\sqrt T$ for fixed $c$, so the betas are of the same order as their estimation error. In both cases the price of risk $\lambda$ in $\E[R^e] = \gamma_0 + \beta\lambda$ is not identified.
+:::
+
+@fig:strength contrasts the three cases through the ratio of a true beta to its standard error, which grows with $\sqrt T$ for a strong factor, stays at $c$ for a weak factor and is zero for a useless one.
+
+:::figure{src="V-2-4-strength" #fig:strength}
+The ratio of a true beta to its standard error as the sample grows, for a [strong factor]{.blue} with fixed beta, a weak factor with $\beta = c/\sqrt T$ and a [useless factor]{.pink} with $\beta = 0$; the values are illustrative. Only the strong factor's betas leave the band of estimation noise between the [dashed lines]{.gold} at $\pm1.96$ as $T$ grows, so the betas of weak and useless factors stay of the same order as their errors and the price of risk is not identified.
 :::
 
 ## Derivations and results {layer=B}
@@ -54,6 +68,12 @@ The null hypothesis $H_0: \beta = 0$ does not involve $\lambda$ and is tested by
 
 :::proof
 Under $H_0$, $\sqrt T\hat\beta$ is normal with covariance $\Sigma/\sigma_g^2$, so $W$ is Hotelling's $T^2$ statistic for a zero mean vector, whose scaled version is exactly $F$ distributed under normality. Robust tests of $\lambda$ invert statistics whose distributions under the null do not depend on the strength of identification, at the cost of possibly unbounded confidence sets when the factor is weak.
+:::
+
+Applied to the same samples, the two tests disagree in a telling way. @fig:twotests shows that in 18 percent of the simulated samples with $T = 360$ the Fama–MacBeth $t$-test finds the useless factor priced while the test of $\beta = 0$ correctly finds its betas indistinguishable from zero.
+
+:::figure{src="V-2-4-two-tests" #fig:twotests}
+The [relevance $F$ statistic]{.teal} for $\beta = 0$ and the absolute Fama–MacBeth $t$-statistic for $\lambda = 0$ in 400 of the 1,000 simulated samples of U4 with $T = 360$; the dashed lines are the [5 percent critical values]{.gold}, and the percentages refer to all 1,000 samples. The [shaded quadrant]{.orange} collects samples in which the price of risk looks significant although the betas cannot be told apart from zero, which is the spurious finding that the relevance test exposes when both statistics are reported.
 :::
 
 :::keyresult
@@ -91,7 +111,11 @@ def one(T):
 print([(T, [round(float(v), 3) for v in np.mean([one(T) for _ in range(R)], 0)]) for T in (120, 360, 1200)])   # [(120, [0.074, 0.055, 0.041]), (360, [0.195, 0.051, 0.042]), (1200, [0.404, 0.059, 0.042])]
 ```
 
-The Fama–MacBeth test finds the useless factor significantly priced in 7 percent of samples with ten years of monthly data, 20 percent with thirty years and 40 percent with a hundred years, so more data makes the spurious finding more likely, as Proposition @prop:kz predicts. The exact test that all betas are zero rejects 5.5, 5.1 and 5.9 percent of the time, close to its nominal size, so it correctly flags the factor as irrelevant. The average cross-sectional $R^2$ is only four percent here, but with test assets whose expected returns line up with any noisy sorting variable, useless factors can also produce high $R^2$ values.
+The Fama–MacBeth test finds the useless factor significantly priced in 7 percent of samples with ten years of monthly data, 20 percent with thirty years and 40 percent with a hundred years, so more data makes the spurious finding more likely, as Proposition @prop:kz predicts. The exact test that all betas are zero rejects 5.5, 5.1 and 5.9 percent of the time, close to its nominal size, so it correctly flags the factor as irrelevant. @fig:tf shows the distributions behind these rates, in which the $t$-statistic spreads out as the sample grows while the $F$ statistic keeps its distribution. The average cross-sectional $R^2$ is only four percent here, but with test assets whose expected returns line up with any noisy sorting variable, useless factors can also produce high $R^2$ values.
+
+:::figure{src="V-2-4-t-and-f" #fig:tf}
+Smoothed distributions of the Fama–MacBeth $t$-statistic for $\lambda$ and of the [relevance $F$ statistic]{.teal} in the 1,000 simulated samples of U4 at each sample length, with darker and heavier lines for longer samples. The [$t$-statistic]{.orange} spreads beyond the standard normal, dashed, so its rejection rate rises from 7 to 40 percent, whereas the $F$ statistic follows its exact $F(25, T - 26)$ distribution at every length and rejects about 5 percent of the time.
+:::
 
 ## Evidence {layer=B}
 

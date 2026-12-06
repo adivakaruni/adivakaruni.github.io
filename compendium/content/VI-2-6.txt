@@ -8,7 +8,11 @@ Trading in equity, futures and currency markets is dominated by high-frequency t
 
 ## Mechanism {layer=A}
 
-When a correlated market, such as the futures market, moves, the fair value of a stock changes for everyone at once, but the quotes in the stock's book are stale until their owners cancel them. The owner of a quote and every other fast trader see the news at the same moment; the owner sends a cancellation and the others send orders to trade against the stale quote, and with several snipers the owner wins the race only occasionally. Liquidity providers anticipate these losses and widen their spreads until the spread earned from investors pays for them, and fast traders invest in speed until the sniping profits are exhausted. In a batch auction, orders arriving within the same short interval are treated as simultaneous and executed at a single price, so a stale quote can be updated in the same batch and competition among snipers bids away the gain.
+When a correlated market, such as the futures market, moves, the fair value of a stock changes for everyone at once, but the quotes in the stock's book are stale until their owners cancel them. The owner of a quote and every other fast trader see the news at the same moment; the owner sends a cancellation and the others send orders to trade against the stale quote, and with several snipers the owner wins the race only occasionally. @fig:race draws one such race with five fast traders. Liquidity providers anticipate these losses and widen their spreads until the spread earned from investors pays for them, and fast traders invest in speed until the sniping profits are exhausted. In a batch auction, orders arriving within the same short interval are treated as simultaneous and executed at a single price, so a stale quote can be updated in the same batch and competition among snipers bids away the gain.
+
+:::figure{src="VI-2-6-race" #fig:race}
+A race after public news with $N = 5$ fast traders under HF3. All of them see the jump at once ①, the [liquidity provider]{.blue} sends a cancellation while four [snipers]{.orange} send orders to buy at his stale ask ②, and the exchange processes the messages one at a time ③. Because each message is equally likely to arrive first, the provider saves his quote only one time in five.
+:::
 
 ## Environment {layer=B}
 
@@ -25,6 +29,12 @@ Sniping is trading against a stale quote after public news; the liquidity provid
 $$ \lambda_Is = \lambda_J\frac{N - 1}{N}\E\big[(|J| - s)^+\big]. $$ {#eq:clob}
 :::
 
+@fig:stale shows the two sides of the provider's account. Each investor who trades with him pays the half-spread $s$, while a jump larger than $s$ leaves his ask below the new value, and a sniper who reaches it first gains the difference $|J| - s$.
+
+:::figure{src="VI-2-6-stale-quote" #fig:stale}
+Illustrative path of a stale quote with the equilibrium half-spread $s = 0.139$ for $N = 5$ and a jump of $|J| = 0.6$. Before the news, an [investor]{.gold} buys at the [ask]{.blue} and pays the provider $s$; after the news, the ask sits below the new fair value until it is canceled, and a [sniper]{.orange} who trades first earns $|J| - s = 0.46$ at the provider's expense.
+:::
+
 ## Derivations and results {layer=B}
 
 ### The cost of continuous trading
@@ -33,11 +43,23 @@ $$ \lambda_Is = \lambda_J\frac{N - 1}{N}\E\big[(|J| - s)^+\big]. $$ {#eq:clob}
 In the continuous limit order book, the equilibrium half-spread solves @eq:clob, which with exponential jumps is $\lambda_Is = \lambda_J\frac{N - 1}{N}e^{-s}$; the spread rises with the jump rate and with the number of fast traders, and investors' total spread payments equal the sniping profits, so the spread is a pure transfer to snipers.
 :::
 
+The expected overshoot in @eq:clob is an area. Since $\E[(|J| - s)^+] = \int_s^\infty \Pr(|J| > j)\,dj$, it equals the area under the survival function of the jump to the right of the half-spread, which @fig:overshoot shades.
+
+:::figure{src="VI-2-6-overshoot" #fig:overshoot}
+The survival function of the jump size, exponential with mean one as in HF1, with the equilibrium half-spread $s = 0.139$ for $N = 5$. Jumps smaller than $s$ cost the provider nothing (gold), while the [orange area]{.orange} to the right of $s$ equals $e^{-s} = 0.87$, a sniper's expected gain per jump. A wider spread shrinks this area, which is how the spread protects the provider.
+:::
+
 :::derivation{title="the race and zero profit"}
 $$ \E[\text{loss per jump}] = \Pr(\text{lose race})\,\E[(|J| - s)^+] = \frac{N - 1}{N}\E[(|J| - s)^+] $$
 > After a jump larger than the half-spread, a sniper who trades against the stale quote gains $|J| - s$, the provider's loss; serial processing makes the provider's cancellation arrive first only with probability $1/N$.
 $$ \E[(|J| - s)^+] = \int_s^\infty(j - s)e^{-j}\,dj = e^{-s} $$
 > For exponential jumps with unit mean, the expected overshoot is $e^{-s}$; free entry into liquidity provision drives profits to zero, which gives @eq:clob, and investors' payments $\lambda_Is$ equal the snipers' expected gains, the cost identified by Budish, Cramton and Shim (2015).
+:::
+
+@fig:zeroprofit finds the half-spread as the crossing of investors' payments, which rise with $s$, and the provider's expected sniping losses, which fall with it. More fast traders raise the losses at every spread and move the crossing to the right, while a batch auction lowers them so far that the spread nearly vanishes.
+
+:::figure{src="VI-2-6-zero-profit" #fig:zeroprofit}
+[Investors' spread payments]{.gold} $\lambda_I s$ and the provider's expected [sniping losses]{.orange} $\lambda_J\frac{N - 1}{N}e^{-s}$ for $N = 2$ and $N = 5$, from @eq:clob with $\lambda_I = 5$ and $\lambda_J = 1$, together with the losses in a [batch auction]{.teal} with exposed share $\phi = 0.1$ from @eq:fba. Each crossing is a zero-profit half-spread, 0.091 and 0.139 in the continuous market and 0.020 in the batch auction. With five fast traders, investors pay 0.70 per unit of time, all of which goes to snipers.
 :::
 
 ### The arms race and batch auctions
@@ -53,6 +75,12 @@ $$ Nc = \lambda_J\E[(|J| - s^*(N))^+] $$
 > Each fast trader expects an equal share of the sniping prize; with free entry, the total cost of speed equals the prize, so the resources spent on the race are a social waste, while the spread investors pay is unchanged by the race's intensity beyond @eq:clob.
 $$ \text{batch: } \text{snipers bid against each other} \;\Rightarrow\; \text{stale quotes lose only if news arrives too late to update} $$
 > In a batch auction, the provider can update his quote in the same batch as the news if it arrives early enough, and when several snipers trade in the batch they compete on price, which bids the sniping gain down; only news arriving within the latency window before the batch closes can be exploited, which gives @eq:fba, as in Budish, Cramton and Shim (2015).
+:::
+
+@fig:batch contrasts the two market designs for the same sequence of news. In the continuous market every jump larger than the half-spread starts a race, whereas in the batch auction a provider who sees the news before the batch closes updates his quote in that batch, so only news in the latency window at the end of each interval exposes him.
+
+:::figure{src="VI-2-6-batch" #fig:batch}
+Illustrative arrival times of public news in a continuous market and in a frequent batch auction whose latency window is the last tenth of each interval ($\phi = 0.1$). In the continuous market every jump exposes the provider to a race (triangles); in the batch auction, news that arrives early lets him update in the same batch (circles), and only news in the [exposed window]{.orange} can be sniped, which is why @eq:fba scales the losses by $\phi$.
 :::
 
 :::keyresult
@@ -96,7 +124,11 @@ profit = (nI * s - np.sum((J - s)[lose])) / Tsim
 print('simulated profit per unit time of the liquidity provider at the equilibrium spread:', f'{profit:.4f}')   # simulated profit per unit time of the liquidity provider at the equilibrium spread: 0.0031
 ```
 
-With five fast traders the half-spread is 0.139, and investors pay 0.70 per unit time, equal to the sniping losses; the half-spread rises from 0.091 with two fast traders to 0.162 with twenty. With a speed cost of 0.05, 17 fast traders enter and spend 0.85 per unit time on speed, the entire sniping prize. A batch auction in which a tenth of each interval is exposed cuts the half-spread to 0.020, and one with a hundredth exposed to 0.002. A simulation over 200,000 units of time gives the liquidity provider a profit of 0.003 per unit time, zero up to sampling error.
+With five fast traders the half-spread is 0.139, and investors pay 0.70 per unit time, equal to the sniping losses; the half-spread rises from 0.091 with two fast traders to 0.162 with twenty. With a speed cost of 0.05, 17 fast traders enter and spend 0.85 per unit time on speed, the entire sniping prize. @fig:arms traces this entry process, in which each new fast trader dilutes the others' share of a prize that changes little with $N$. A batch auction in which a tenth of each interval is exposed cuts the half-spread to 0.020, and one with a hundredth exposed to 0.002. A simulation over 200,000 units of time gives the liquidity provider a profit of 0.003 per unit time, zero up to sampling error.
+
+:::figure{src="VI-2-6-arms-race" #fig:arms}
+The arms race under HF3 with a speed cost of $c = 0.05$ per unit of time. Left, each fast trader's share of the [sniping prize]{.orange}, $\lambda_J e^{-s}/N$ at the equilibrium spread, falls below the cost after about 17 traders. Right, the total prize stays between 0.85 and 0.91 as $N$ grows, while total spending on speed, $Nc$, rises until it absorbs the whole prize.
+:::
 
 ## Evidence {layer=B}
 

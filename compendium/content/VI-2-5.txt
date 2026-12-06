@@ -8,7 +8,11 @@ Institutional investors trade orders that are large relative to market depth, an
 
 ## Mechanism {layer=A}
 
-Selling a block all at once pushes the price down by a large amount, because the trade consumes the depth of the book or signals selling pressure, whereas splitting it into small pieces lets the market absorb each one, so expected costs fall with the length of the execution. But while the order is being worked, the price moves randomly, and the unexecuted shares are exposed to that risk, so a trader who dislikes risk sells faster at the beginning, when his exposure is largest. If the book refills only gradually after a trade, part of each trade's impact decays, and a trader exploits this by trading a block, waiting for resilience to restore depth, and trading at the rate at which depth recovers.
+Selling a block all at once pushes the price down by a large amount, because the trade consumes the depth of the book or signals selling pressure, whereas splitting it into small pieces lets the market absorb each one, so expected costs fall with the length of the execution. But while the order is being worked, the price moves randomly, and the unexecuted shares are exposed to that risk, so a trader who dislikes risk sells faster at the beginning, when his exposure is largest. @fig:tradeoff sets the two costs side by side for three such traders. If the book refills only gradually after a trade, part of each trade's impact decays, and a trader exploits this by trading a block, waiting for resilience to restore depth, and trading at the rate at which depth recovers.
+
+:::figure{src="VI-2-5-cost-and-risk" #fig:tradeoff}
+Almgren–Chriss schedules from @eq:ac for risk aversion $\lambda = 0$, 1 and 10, with $\sigma = 1$ and $\eta = 0.1$. The top row shows the [shares still held]{.blue}, whose exposure generates the [price risk]{.pink} $\sigma^2\int x^2\,dt$, and the bottom row the [selling rate]{.orange}, whose square drives the temporary impact cost of @eq:cost. Selling faster at the start cuts the variance from 0.333 to 0.05 but raises the impact cost from 0.10 to 0.50, the trade-off that the choice of $\lambda$ resolves.
+:::
 
 ## Environment {layer=B}
 
@@ -23,6 +27,12 @@ Selling a block all at once pushes the price down by a large amount, because the
 :::definition{#def:cost title="execution cost"}
 Execution cost is the shortfall relative to the price at the start, $C = XS_0 - \sum_kx_kp_k$, the implementation shortfall; under EX2 with holdings $x(t)$,
 $$ \E[C] = \tfrac{1}{2}\gamma X^2 + \eta\int_0^T\dot x(t)^2\,dt, \qquad \mathrm{Var}[C] = \sigma^2\int_0^Tx(t)^2\,dt. $$ {#eq:cost}
+:::
+
+Drawn trade by trade, the implementation shortfall is an area. In @fig:shortfall each child trade is a rectangle whose width is the shares it sells and whose height is the gap between the arrival price and its execution price, split into the trade's temporary impact and the price change since arrival.
+
+:::figure{src="VI-2-5-shortfall" #fig:shortfall}
+One simulated execution of the $\lambda = 1$ schedule in ten child trades under EX1 and EX2. The [temporary impact]{.orange} of each trade is $\eta$ times its selling rate, so the large early trades pay most of it, while the [price change since arrival]{.pink} combines random moves with the permanent impact of earlier sales. On this path the shortfall is 0.29, of which 0.16 is temporary impact, close to its expected value of 0.162 under @eq:cost.
 :::
 
 ## Derivations and results {layer=B}
@@ -42,6 +52,12 @@ $$ \eta\ddot x = \lambda\sigma^2x \;\Rightarrow\; x(t) = A\sinh\big(\kappa(T - t
 > The Euler–Lagrange equation is linear with characteristic rate $\kappa$; the boundary conditions give $B = 0$ and $A = X/\sinh(\kappa T)$, which is @eq:ac, as in Almgren and Chriss (2001). The half-life of holdings is about $\ln2/\kappa$ when $\kappa T$ is large, so more risk aversion or volatility, or less impact, means faster liquidation.
 :::
 
+Varying $\lambda$ traces the efficient frontier of @fig:frontier. Each schedule on it minimizes expected cost for its variance, and the trader's choice is the point at which a line of constant $\E[C] + \lambda\mathrm{Var}[C]$, with slope $-\lambda$, touches the frontier.
+
+:::figure{src="VI-2-5-frontier" #fig:frontier}
+The efficient frontier of [Almgren–Chriss schedules]{.blue}, computed from @eq:cost and @eq:ac with $\sigma = 1$, $\eta = 0.1$ and $\gamma = 0.05$ as $\lambda$ rises from zero. Moving from the constant-rate schedule to $\lambda = 1$ cuts the variance by more than half for an expected cost 50 percent higher, whereas further reductions in variance become much more expensive. The dashed line of slope $-1$ touches the frontier at the $\lambda = 1$ schedule, and the permanent impact cost of 0.025 is a floor that no schedule avoids.
+:::
+
 ### Transient impact and resilience
 
 :::proposition{#prop:ow title="the Obizhaeva–Wang schedule"}
@@ -54,6 +70,12 @@ $$ C = \tfrac{1}{2}\sum_{i,j}x_iK(t_i - t_j)x_j, \qquad K(\tau) = \frac{e^{-\rho
 > With exponentially decaying impact, the cost of a sequence of trades is a quadratic form in the trade sizes with kernel $K$, each trade paying half its own impact and the full residual impact of earlier trades.
 $$ \sum_jK(t_i - t_j)x_j = \mu \quad \text{for all } i $$
 > Minimizing subject to $\sum_ix_i = X$ requires the price displacement at each trading time to be the same constant $\mu$; trading at the rate $\rho\mu q$ at which the book recovers keeps the displacement constant, and initial and final blocks of $\mu q$ set it in the first place and use up the remaining depth, which together with $\sum x = X$ gives the schedule and @eq:ow.
+:::
+
+@fig:resilience shows the schedule with $\rho = 5$ and the displacement of the price it causes. The opening block of 1/7 depresses the price to the level $\mu$, steady selling at the rate at which the book refills holds it there, and the closing block uses depth that would otherwise recover only after the deadline, whereas a constant-rate seller starts with little impact but sells most of the order into a deeper displacement.
+
+:::figure{src="VI-2-5-resilience" #fig:resilience}
+Trades (top) and the resulting price displacement (bottom) for the [Obizhaeva–Wang schedule]{.teal} under EX3 with resilience $\rho = 5$ and depth $q = 1$, against selling at a constant rate (dashed). The optimal schedule sells blocks of 1/7 at the start and at the end and the remaining 5/7 at a steady rate, which holds the displacement at 1/7 at every trading time, as the first-order condition of the derivation requires. Its cost, $1/7 = 0.143$ by @eq:ow, is below the constant-rate cost of 0.160.
 :::
 
 :::keyresult
@@ -102,13 +124,21 @@ twap = np.full(Nw + 1, X / (Nw + 1))
 print('transient-impact cost of the optimal schedule, of an equal-split schedule, and the formula X^2/(q (rho T + 2)):', round(cost_q(x), 4), round(cost_q(twap), 4), round(X ** 2 / (q * (rho * T + 2)), 4))   # transient-impact cost of the optimal schedule, of an equal-split schedule, and the formula X^2/(q (rho T + 2)): 0.1429 0.1597 0.1429
 ```
 
-A risk-neutral trader sells at a constant rate, with expected cost 0.125 and variance 0.333; risk aversion of one front-loads the sales, leaving 0.20 of the position at mid-horizon, and lowers the variance to 0.155 at an expected cost of 0.187, while risk aversion of 10 sells almost everything early, at a cost of 0.525 and a variance of 0.05. A Monte Carlo of the discrete schedule gives a mean of 0.187 and a variance of 0.150, the gap from the continuous variance reflecting discretization. With resilience of five, the quadratic program puts 0.145 of the order in each of the first and last trades, against 1/7 = 0.143 in the continuous solution, trades at rate 0.714 in between, and costs 0.143, as @eq:ow predicts, against 0.160 for equal splits.
+A risk-neutral trader sells at a constant rate, with expected cost 0.125 and variance 0.333; risk aversion of one front-loads the sales, leaving 0.20 of the position at mid-horizon, and lowers the variance to 0.155 at an expected cost of 0.187, while risk aversion of 10 sells almost everything early, at a cost of 0.525 and a variance of 0.05. A Monte Carlo of the discrete schedule gives a mean of 0.187 and a variance of 0.150, the gap from the continuous variance reflecting discretization. With resilience of five, the quadratic program puts 0.145 of the order in each of the first and last trades, against 1/7 = 0.143 in the continuous solution, trades at rate 0.714 in between, and costs 0.143, as @eq:ow predicts, against 0.160 for equal splits. Because the cost of a schedule fixed in advance is normally distributed, @fig:costdist can draw its whole distribution for each level of risk aversion.
+
+:::figure{src="VI-2-5-cost-distributions" #fig:costdist}
+Distribution of execution cost for the [Almgren–Chriss schedules]{.blue} with $\lambda = 1$ and 10 and for the risk-neutral schedule (gray), normal with the means and variances of @eq:cost because the cost is linear in the price increments when the schedule is fixed in advance. Greater risk aversion shifts the distribution to the right and narrows it, trading a higher expected cost for a lower chance of a very expensive execution.
+:::
 
 ## Evidence {layer=B}
 
-Studies of institutional executions measure price impact directly. Almgren, Thum, Hauptmann and Li (2005) estimated from a large set of executions that temporary impact rises less than proportionally with the trading rate. Frazzini, Israel and Moskowitz (2018) analyzed over a trillion dollars of live trades by a large asset manager and found that price impact is concave in trade size, roughly following a square-root law, and that actual trading costs are much smaller than those implied by earlier academic estimates, which changes the capacity of anomaly-based strategies ([[V.3.5]]).
+Studies of institutional executions measure price impact directly. Almgren, Thum, Hauptmann and Li (2005) estimated from a large set of executions that temporary impact rises less than proportionally with the trading rate. Frazzini, Israel and Moskowitz (2018) analyzed over a trillion dollars of live trades by a large asset manager and found that price impact is concave in trade size, roughly following a square-root law (@fig:evidence, left), and that actual trading costs are much smaller than those implied by earlier academic estimates, which changes the capacity of anomaly-based strategies ([[V.3.5]]).
 
-The resilience of the book and the decay of impact are also measurable. Studies of metaorders, sequences of trades executing one decision, find that impact builds up during execution and partially decays afterward, with a permanent component of roughly half to two-thirds of the peak, consistent with transient-impact models, and Kyle and Obizhaeva (2016) found that impact scales across stocks with trading volume and volatility as microstructure invariance predicts ([[VI.2.1]]).
+The resilience of the book and the decay of impact are also measurable. Studies of metaorders, sequences of trades executing one decision, find that impact builds up during execution and partially decays afterward, with a permanent component of roughly half to two-thirds of the peak (@fig:evidence, right), consistent with transient-impact models, and Kyle and Obizhaeva (2016) found that impact scales across stocks with trading volume and volatility as microstructure invariance predicts ([[VI.2.1]]).
+
+:::figure{src="VI-2-5-impact-evidence" #fig:evidence}
+Illustrative shapes of the two empirical regularities described in the text, not estimates. Left, [price impact]{.orange} that rises with the square root of order size, as Frazzini, Israel and Moskowitz (2018) found, against the linear impact of EX2, normalized to agree at the largest order. Right, the impact of a metaorder builds during execution and decays afterward to a permanent level of half to two-thirds of the peak, the range reported in metaorder studies.
+:::
 
 :::validation
 **Data needed:** institutional execution records with parent orders, child trades and benchmark prices, intraday order books. **Tests:** estimate implementation shortfall as a function of order size relative to volume; estimate the decay of impact after execution; compare realized schedules with optimal ones.

@@ -8,9 +8,17 @@ Most information about firms arrives as language rather than numbers, and the ef
 
 ## Mechanism {layer=A}
 
-A document's words are a noisy signal of its content. Positive news makes words such as "growth" and "exceeded" more frequent and words such as "impairment" and "decline" less frequent, so a count of positive minus negative words, scaled by the number of sentiment words, measures tone. The quality of the measure depends on its word lists. If a list contains words that are neutral in finance, their counts add noise without signal, and if it omits words that carry sentiment, it discards signal. Because a typical article contains few sentiment-charged words, each misclassified word has a large effect.
+A document's words are a noisy signal of its content. Positive news makes words such as "growth" and "exceeded" more frequent and words such as "impairment" and "decline" less frequent, so a count of positive minus negative words, scaled by the number of sentiment words, measures tone. The quality of the measure depends on its word lists. If a list contains words that are neutral in finance, their counts add noise without signal, and if it omits words that carry sentiment, it discards signal. Because a typical article contains few sentiment-charged words, each misclassified word has a large effect. @fig:article reads one simulated article twice, once with the correct word lists and once with a generic dictionary that misses half of the sentiment words and counts neutral ones.
 
-Supervised methods learn the word lists from data by asking which words' frequencies are correlated with subsequent returns, and then score new documents with the learned words. Large language models, trained on vast amounts of text, go further by interpreting words in context, handling negation and recognizing which entity a sentence is about. Their use raises new problems, in particular that a model trained on text from a period cannot provide an out-of-sample test within that period, because it may have absorbed what happened next.
+:::figure{src="V-5-6-article" #fig:article}
+One simulated 120-word article from X3 with sentiment $p = 0.75$, each square a word: [positive words]{.teal}, [negative words]{.pink} and neutral words in gray. Read with the correct word lists, the article has 21 positive and 16 negative words and a net tone of 0.14, below $2p - 1 = 0.5$ because of counting noise and because the neutral word distribution of the simulation also produces sentiment words. The generic dictionary of X3 misses 16 of the sentiment words and counts 10 neutral ones, which turns the tone negative, at −0.29.
+:::
+
+Supervised methods learn the word lists from data by asking which words' frequencies are correlated with subsequent returns, and then score new documents with the learned words. @fig:screen shows such a screen in the simulation below, where a threshold on each word's training-sample correlation with returns keeps 30 of the 80 true sentiment words and only 7 of the 920 neutral ones. Large language models, trained on vast amounts of text, go further by interpreting words in context, handling negation and recognizing which entity a sentence is about. Their use raises new problems, in particular that a model trained on text from a period cannot provide an out-of-sample test within that period, because it may have absorbed what happened next.
+
+:::figure{src="V-5-6-screening" #fig:screen}
+Training-sample correlation of each word's frequency with next-day returns in the simulation of X3, reproduced with the code below. The correlations of the 920 neutral words, in gray, are pure noise with a standard error of about 0.01, while the [positive]{.teal} and [negative]{.pink} sentiment words spread to either side. The screen at $\pm0.025$ selects 37 words, 30 of them true sentiment words and 7 neutral words that pass by chance.
+:::
 
 ## Environment {layer=B}
 
@@ -45,6 +53,12 @@ $$ \ell'(p) = \sum_jc_j\frac{O^+_j - O^-_j}{pO^+_j + (1 - p)O^-_j} = 0 $$
 > With overlapping supports, each word's contribution depends on how much more likely it is under positive than negative content.
 :::
 
+The likelihood also shows how much a count reveals. @fig:likelihood plots it for the article of the first exercise below, with 6 positive and 2 negative words, and for one with ten times as many; both peak at $\hat p = 0.75$, a net tone of 0.5, but the longer article estimates sentiment three times as precisely.
+
+:::figure{src="V-5-6-likelihood" #fig:likelihood}
+The likelihood of sentiment $p$, scaled to a peak of one, for an article with 6 positive and 2 negative dictionary words (dashed) and for one with 60 and 20 (solid), the cases of the first exercise. Both peak at $\hat p = n^+/(n^+ + n^-) = 0.75$, as @eq:mle states, and so share a net tone of 0.5. The standard error of $\hat p$ falls from 0.15 to 0.05, so tone computed from short texts measures sentiment with much more noise.
+:::
+
 ### Misclassified words dilute the signal
 
 :::proposition{#prop:dilute title="the cost of a contaminated dictionary"}
@@ -60,6 +74,12 @@ $$ \var(S) = m^2h^2q^2 + (m + k)\frac qn $$
 > The signal part is perfectly correlated across the $m$ words; each of the $m + k$ words adds Poisson counting noise with variance $q/n$ in frequency units.
 $$ \rho(k) = \frac{mhq}{\sqrt{m^2h^2q^2 + (m + k)q/n}} = \frac{mh}{\sqrt{m^2h^2 + (m + k)/(qn)}} $$
 > Divide numerator and denominator by $q$.
+:::
+
+@eq:dilute splits the variance of the score into a [signal]{.gold} that grows with the square of the number of sentiment words and [counting noise]{.pink} that grows with every word in the list. @fig:dilution draws the split for the values of the second exercise below. In 120-word articles, adding 120 neutral words lowers the correlation with sentiment from 0.95 to 0.84, whereas in 12-word headlines the same contamination lowers it from 0.70 to 0.44, because counting noise is ten times as large in documents a tenth as long.
+
+:::figure{src="V-5-6-dilution" #fig:dilution}
+The variance of a dictionary score from @eq:dilute, scaled by $1/q^2$ and split into the [signal]{.gold} $m^2h^2$ and the [counting noise]{.pink} $(m + k)/(qn)$, with $m = 40$, $h = 1$ and $q = 0.002$ as in the second exercise. The correlation with sentiment, $\rho$, is the square root of the signal's share. Neutral words add only noise, and their cost is larger in short documents; the 12-word headline is an illustrative length.
 :::
 
 :::keyresult
@@ -107,7 +127,11 @@ print('generic   ', show(gen_pos, gen_neg))   # generic    [0.078, 0.747, 0.0044
 print('supervised', show(sup_pos, sup_neg), len(sup_pos) + len(sup_neg), int(np.isin(np.r_[sup_pos, sup_neg], np.r_[pos, neg]).sum()))   # supervised [0.101, 0.868, 0.0058] 37 30
 ```
 
-True sentiment has an information coefficient of 0.123 with next-day returns. Tone measured with the correct dictionary has a correlation of 0.89 with sentiment and an information coefficient of 0.103, so counting noise alone costs about a sixth of the signal. The generic dictionary, with half the sentiment words and 120 neutral ones, has a correlation of 0.75 with sentiment and an information coefficient of 0.078, and its quintile return spread falls from 0.61 to 0.44 percent. Screening words by their correlation with returns in the training sample selects 37 words, 30 of which are true sentiment words, and achieves an information coefficient of 0.101, nearly that of the correct dictionary.
+True sentiment has an information coefficient of 0.123 with next-day returns. Tone measured with the correct dictionary has a correlation of 0.89 with sentiment and an information coefficient of 0.103, so counting noise alone costs about a sixth of the signal. The generic dictionary, with half the sentiment words and 120 neutral ones, has a correlation of 0.75 with sentiment and an information coefficient of 0.078, and its quintile return spread falls from 0.61 to 0.44 percent. Screening words by their correlation with returns in the training sample selects 37 words, 30 of which are true sentiment words, and achieves an information coefficient of 0.101, nearly that of the correct dictionary. @fig:results arranges the four information coefficients to show where the signal is lost.
+
+:::figure{src="V-5-6-results" #fig:results}
+Information coefficients with next-day returns in the test documents of X3, as printed by the code above, with each measure's correlation with true sentiment inside its bar. Counting noise costs the [correct dictionary]{.blue} about a sixth of the information coefficient of [true sentiment]{.gold}, and the [generic dictionary]{.orange} loses a further quarter, while the supervised list, learned from returns, nearly matches the correct dictionary.
+:::
 
 ## Evidence {layer=B}
 

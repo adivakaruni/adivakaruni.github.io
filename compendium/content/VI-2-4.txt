@@ -8,7 +8,11 @@ In a limit order book, liquidity is endogenous because the spread and depth that
 
 ## Mechanism {layer=A}
 
-A trader who wants to buy can pay the ask now or post a bid and wait; posting saves the spread if a seller arrives, but it may never execute if many bids are already queued ahead and sellers are few, and the trader then loses the gain from trading. Traders who value immediacy highly, because their private reason to trade is strong, take liquidity, while patient traders supply it, and the threshold between them shifts with the book. A long queue on one's own side lowers the chance of execution and tips marginal traders toward market orders, whereas a wide spread raises the reward for waiting, and the risk that a limit order executes only after news has made it a bad trade lowers its value. These choices feed back into the book, so that its state predicts the next order.
+A trader who wants to buy can pay the ask now or post a bid and wait; posting saves the spread if a seller arrives, but it may never execute if many bids are already queued ahead and sellers are few, and the trader then loses the gain from trading. @fig:book shows the two choices in a stylized book. Traders who value immediacy highly, because their private reason to trade is strong, take liquidity, while patient traders supply it, and the threshold between them shifts with the book. A long queue on one's own side lowers the chance of execution and tips marginal traders toward market orders, whereas a wide spread raises the reward for waiting, and the risk that a limit order executes only after news has made it a bad trade lowers its value. These choices feed back into the book, so that its state predicts the next order.
+
+:::figure{src="VI-2-4-book" #fig:book}
+A stylized limit order book with illustrative depths, prices in ticks of 0.1 around the midpoint. A [market buy]{.orange} executes at once against the best [ask]{.blue} and pays half the spread above the midpoint, whereas a new [limit buy]{.teal} joins the back of the queue at the best [bid]{.pink} and earns half the spread only if enough market sells arrive to clear the two orders ahead of it.
+:::
 
 ## Environment {layer=B}
 
@@ -24,6 +28,12 @@ A trader who wants to buy can pay the ask now or post a bid and wait; posting sa
 The fill probability of a limit order behind a queue of $n$ orders is
 $$ \pi(n) = \Pr(N \ge n + 1), \qquad N \sim \text{Poisson}(\Lambda), $$ {#eq:fill}
 the probability that enough opposite market orders arrive before the deadline to reach it; it falls with the queue ahead and rises with the arrival rate of opposite market orders.
+:::
+
+The fill probability is a tail area of the Poisson distribution, which @fig:fill shades for three queue lengths. With $\Lambda = 3$, a limit order at the front fills unless no market sell arrives, while an order behind six others needs an unusually busy period to execute.
+
+:::figure{src="VI-2-4-fill-tail" #fig:fill}
+Distribution of the number of market sell orders that arrive before the deadline, Poisson with mean $\Lambda = 3$ as in LO2. A limit buy behind $n$ orders fills when at least $n + 1$ arrive, so its [fill probability]{.teal} @eq:fill is the shaded tail: 0.95 at the front of the queue, 0.58 behind two orders and 0.03 behind six.
 :::
 
 ## Derivations and results {layer=B}
@@ -43,6 +53,12 @@ $$ U^{\text{market}} > U^{\text{limit}} \iff y\,(1 - \pi) > \tfrac{1}{2}s\,(1 + 
 > Since the market order's advantage grows with $y$, the choice has a threshold, @eq:thresh; a longer queue lowers $\pi$ and the threshold, a wider spread raises it, and adverse selection lowers it, as in the models of Parlour (1998) and Foucault (1999), where these effects arise endogenously from other traders' strategies.
 :::
 
+@fig:payoffs draws the two payoffs of the derivation against the private value. The market order's payoff rises one for one with $y$, whereas the limit order's rises only by the fill probability, so the two lines cross once, and a longer queue flattens the limit order's line and moves the crossing to the left.
+
+:::figure{src="VI-2-4-payoffs" #fig:payoffs}
+Expected payoffs of a [market order]{.orange}, $y - \tfrac12 s$, and of a [limit order]{.teal}, $\pi(n)(y + \tfrac12 s)$, with $s = 0.1$ and no adverse selection, for queues of 0, 2 and 6 orders. Behind two orders the lines cross at $y^* = 0.19$, so the 81 percent of buyers with higher private values take liquidity; at the front of the queue the limit order is better for every buyer, and behind six orders almost every buyer takes.
+:::
+
 ### Random order flow and the book's statistics
 
 :::proposition{#prop:zi title="dimensional scaling of spreads and depth"}
@@ -54,6 +70,16 @@ $$ [\alpha] = \frac{\text{shares}}{\text{price}\cdot\text{time}}, \quad [\mu] = 
 > The three rates define one price scale, $\mu/\alpha$, one quantity scale, $\mu/\delta$, and one time scale, $1/\delta$, and a single dimensionless combination, $\epsilon = \delta\mu/\alpha^2$.
 $$ \bar s = \frac{\mu}{\alpha}\,f\Big(\epsilon, \frac{\text{tick}}{\mu/\alpha}\Big) $$
 > By dimensional analysis any average property of the book is its scale times a function of the dimensionless parameters; intuitively, near the best quotes, limit orders arriving at rate $\alpha$ per tick refill what market orders consume at rate $\mu$, so the gap that market orders open is of order $\mu/\alpha$, as Smith, Farmer, Gillemot and Krishnamurthy (2003) showed.
+:::
+
+Simulating the book of LO3 shows the mechanism at work. In @fig:zi-quotes, market orders that arrive twice as fast clear the best quotes more often than limit orders can refill them, so the spread opens wider and the midpoint wanders further, and @fig:zi-depth shows the same effect in the average shape of the book, which is thinner near the midpoint but unchanged far from it, where arrivals and cancellations alone set the depth.
+
+:::figure{src="VI-2-4-zi-quotes" #fig:zi-quotes}
+Eighty units of simulated time in the zero-intelligence book of the Computation section, with limit orders at rate $\alpha = 0.5$ per tick, cancellations at rate $\delta = 0.05$ and market orders at rate $\mu = 1$ (top) or $\mu = 2$ (bottom); prices are in ticks relative to the midpoint at the start of the window. The [ask]{.blue} and the [bid]{.pink} are farther apart and move more when market orders arrive faster, as the mean spreads of 1.2 and 1.6 ticks over the full simulation confirm.
+:::
+
+:::figure{src="VI-2-4-zi-depth" #fig:zi-depth}
+Average number of sell orders resting at each distance above the midpoint in the same simulations, for $\mu = 1$ (thin) and $\mu = 2$ (heavy). Faster market orders deplete the book within a few ticks of the midpoint, while farther away depth settles at $\alpha/\delta = 10$ orders a tick in both cases, the balance of arrivals and cancellations.
 :::
 
 :::keyresult
@@ -107,7 +133,11 @@ for mu in (1.0, 2.0):
     print(f'zero-intelligence book, market order rate {mu:.0f}: mean spread (ticks), depth at the best ask, sd of midquote change per unit time:', round(float(sp_), 2), round(float(dp_), 2), round(float(vol_), 2))   # zero-intelligence book, market order rate 2: mean spread (ticks), depth at the best ask, sd of midquote change per unit time: 1.6 3.2 0.59
 ```
 
-A limit order at the front of the queue fills with probability 0.95, so nobody uses market orders; behind two orders the probability is 0.58 and 81 percent of buyers take liquidity, and behind six it is 0.03 and 95 percent do. Narrowing the spread from 0.2 to 0.05 raises the market-order share from 63 to 91 percent, and an adverse-selection cost of 0.05 raises it from 81 to 88 percent. In the random-flow book, doubling the rate of market orders widens the average spread from 1.2 to 1.6 ticks, thins the depth at the best ask from 4.4 to 3.2 shares and doubles the volatility of the midquote.
+A limit order at the front of the queue fills with probability 0.95, so nobody uses market orders; behind two orders the probability is 0.58 and 81 percent of buyers take liquidity, and behind six it is 0.03 and 95 percent do. Narrowing the spread from 0.2 to 0.05 raises the market-order share from 63 to 91 percent, and an adverse-selection cost of 0.05 raises it from 81 to 88 percent; @fig:strips places each of these thresholds on the range of private values. In the random-flow book, doubling the rate of market orders widens the average spread from 1.2 to 1.6 ticks, thins the depth at the best ask from 4.4 to 3.2 shares and doubles the volatility of the midquote.
+
+:::figure{src="VI-2-4-threshold-strips" #fig:strips}
+The split of buyers between [limit orders]{.teal} and [market orders]{.orange} implied by @eq:thresh with $\Lambda = 3$, ranking buyers by private value; unless noted, the spread is 0.1 and the adverse-selection cost $AS$ is zero. A longer queue, a narrower spread and a higher risk of being picked off all move the threshold to the left and raise the share of market orders shown on the right.
+:::
 
 ## Evidence {layer=B}
 

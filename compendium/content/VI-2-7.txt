@@ -4,11 +4,15 @@ Microstructure models imply that trade prices bounce between bid and ask and tha
 
 ## Motivation {layer=A}
 
-Liquidity and information asymmetry cannot be observed directly, yet they affect asset pricing ([[VI.3.1]]), for corporate finance and for regulation, so researchers need estimators that connect observable prices and trades to the structural parameters of microstructure models ([[VI.2.1]], [[VI.2.2]], [[VI.2.3]]). Each estimator rests on a model, and knowing what the model assumes is necessary to interpret the measure; when data on quotes or order direction are unavailable, as in long historical samples, low-frequency proxies such as Amihud's illiquidity ratio take their place.
+Liquidity and information asymmetry cannot be observed directly, yet they matter for asset pricing ([[VI.3.1]]), for corporate finance and for regulation, so researchers need estimators that connect observable prices and trades to the structural parameters of microstructure models ([[VI.2.1]], [[VI.2.2]], [[VI.2.3]]). Each estimator rests on a model, and knowing what the model assumes is necessary to interpret the measure; when data on quotes or order direction are unavailable, as in long historical samples, low-frequency proxies such as Amihud's illiquidity ratio take their place.
 
 ## Mechanism {layer=A}
 
-When traders alternately buy at the ask and sell at the bid, trade prices bounce around the midpoint, which creates negative serial correlation in price changes whose size reveals the spread. When trades carry information, part of each trade's effect on the price is permanent rather than a bounce, so regressing price changes on the direction of the current trade and its change separates the permanent impact, the adverse-selection component, from the transitory component, which compensates for order processing and inventory. On days with private news, informed traders push order flow to one side, so the distribution of daily buys and sells is a mixture of balanced days and imbalanced days, whose weights and imbalance reveal how often news arrives and how many informed traders there are.
+When traders alternately buy at the ask and sell at the bid, trade prices bounce around the midpoint, which creates negative serial correlation in price changes whose size reveals the spread. @fig:bounce shows the bounce in forty simulated trades. When trades carry information, part of each trade's effect on the price is permanent rather than a bounce, so regressing price changes on the direction of the current trade and its change separates the permanent impact, the adverse-selection component, from the transitory component, which compensates for order processing and inventory. On days with private news, informed traders push order flow to one side, so the distribution of daily buys and sells is a mixture of balanced days and imbalanced days, whose weights and imbalance reveal how often news arrives and how many informed traders there are.
+
+:::figure{src="VI-2-7-bounce" #fig:bounce}
+Forty simulated trades under ME1 with $c = 0.05$, $\lambda = 0.03$ and public news with a standard deviation of 0.02. The [trade price]{.blue} sits $c$ above the efficient price after a buy and $c$ below it after a sell, so every change of direction moves it across the band of width $2c$ and the next change partly undoes the move, which makes successive price changes negatively correlated. The efficient price (dashed) drifts by the permanent impact $\lambda$ in the direction of each trade.
+:::
 
 ## Environment {layer=B}
 
@@ -25,6 +29,12 @@ The effective half-spread is the distance of the trade price from the pre-trade 
 $$ q_t(p_t - m_{t-1}) = \underbrace{q_t(p_t - m_{t+k})}_{\text{realized}} + \underbrace{q_t(m_{t+k} - m_{t-1})}_{\text{price impact}}. $$ {#eq:decomp}
 :::
 
+@fig:decomp traces the decomposition for an average buy in this calibration. The trade executes 0.08 above the pre-trade midpoint, the midpoint then settles 0.03 higher, and the liquidity provider keeps the remaining 0.05.
+
+:::figure{src="VI-2-7-decomposition" #fig:decomp}
+The expected price path around a buy under ME1, measured from the pre-trade midpoint. By @eq:decomp, the effective half-spread of 0.08 splits into the [realized half-spread]{.blue} $c = 0.05$, which the liquidity provider keeps once the midpoint has adjusted, and the [price impact]{.orange} $\lambda = 0.03$, the permanent move that reflects the information in the trade. Because the efficient price in ME1 has no transitory component, the split is the same at every horizon $k$.
+:::
+
 ## Derivations and results {layer=B}
 
 ### Prices and trades
@@ -35,11 +45,23 @@ $$ \Delta p_t = \lambda q_t + c\,\Delta q_t + \varepsilon_t, \qquad \mathrm{Cov}
 so the Roll estimator $2\sqrt{-\mathrm{Cov}}$ equals $2\sqrt{c(c + \lambda)}$, which recovers the full spread only when $\lambda = 0$, whereas regressing $\Delta p_t$ on $q_t$ and $\Delta q_t$ identifies $\lambda$ and $c$ separately.
 :::
 
+Because $-\mathrm{Cov} = c(c + \lambda)$, the Roll half-spread is the geometric mean of the transitory and the effective half-spreads, the side of the square in @fig:roll whose area equals that of a rectangle with sides $c$ and $c + \lambda$, so it lies strictly between them whenever trades carry information.
+
+:::figure{src="VI-2-7-roll-square" #fig:roll}
+The Roll half-spread as a geometric mean, with $c = 0.05$ and $\lambda = 0.03$. The [rectangle]{.blue} has sides $c$ and $c + \lambda$ and area $-\mathrm{Cov}(\Delta p_t, \Delta p_{t-1}) = 0.004$ by @eq:gh, and the [square]{.teal} of the same area has side 0.063, the Roll half-spread. Its shortfall of 0.017 below the effective half-spread of 0.08 is the 21 percent understatement reported in the Computation section.
+:::
+
 :::derivation{title="autocovariance of the bounce"}
 $$ \Delta p_t = (m_t - m_{t-1}) + c(q_t - q_{t-1}) = \lambda q_t + \varepsilon_t + c\,\Delta q_t $$
 > Substituting the price equation of ME1 gives @eq:gh's first part, a regression with uncorrelated regressors when trade directions are independent.
 $$ \mathrm{Cov}(\lambda q_t + cq_t - cq_{t-1},\ \lambda q_{t-1} + cq_{t-1} - cq_{t-2}) = -c(\lambda + c) $$
 > Only the $q_{t-1}$ terms overlap, so the first-order autocovariance is $-c(c + \lambda)$, as Roll (1984) derived for $\lambda = 0$; with informative trades, the estimator mixes the two components, and Glosten and Harris (1988) therefore estimated them by regression.
+:::
+
+Grouping trades by their own direction and that of the previous trade shows how the regression separates the two components (@fig:groups). When the direction repeats, the price moves only by the permanent impact $\lambda$, whereas a reversal also crosses the spread and moves the price by $\lambda + 2c$, so the difference between the two groups identifies $c$.
+
+:::figure{src="VI-2-7-gh-groups" #fig:groups}
+Price changes in 100 simulated trades from each combination of current and previous trade direction, with the means implied by @eq:gh as bars. Continuations move the price by $\pm\lambda = \pm 0.03$, the [permanent impact]{.orange}, while reversals move it by $\pm(\lambda + 2c) = \pm 0.13$, which adds the [bounce]{.blue} across the spread. The scatter around each bar is public news, which the regression treats as noise.
 :::
 
 ### The probability of informed trading
@@ -55,6 +77,12 @@ $$ \Pr(\text{no news}) = 1 - \alpha, \quad \Pr(\text{bad news}) = \alpha\delta, 
 > On each kind of day, buys and sells are independent Poisson counts with means $\varepsilon$ or $\varepsilon + \mu$, so the likelihood of a day is the mixture @eq:pin, which is maximized over the four parameters across days, as in Easley, Kiefer, O'Hara and Paperman (1996).
 $$ \mathrm{PIN} = \frac{\E[\text{informed trades}]}{\E[\text{all trades}]} = \frac{\alpha\mu}{\alpha\mu + 2\varepsilon} $$
 > Expected informed trades per day are $\alpha\mu$ and uninformed trades $2\varepsilon$, so PIN is the share of informed trades, which in the Glosten–Milgrom model of [[VI.2.2]] determines the opening spread.
+:::
+
+@fig:pin shows the mixture in the simulated sample of ME3. No-news days form a cloud around 50 buys and 50 sells, while news days shift the count on one side by the informed arrivals, and PIN compares the expected informed trades per day with all trades.
+
+:::figure{src="VI-2-7-pin" #fig:pin}
+Left, buys and sells on the 250 simulated days of ME2 and ME3, by kind of day: [good news]{.gold}, [bad news]{.pink} and no news (gray). Right, expected daily trades, of which $\alpha\mu = 16$ are informed and $2\varepsilon = 100$ uninformed, so PIN is $16/116 = 0.138$; maximum likelihood on @eq:pin with these days gives 0.1235.
 :::
 
 :::keyresult
@@ -102,7 +130,11 @@ print('PIN estimation on 250 simulated days: alpha, delta, mu, epsilon (true 0.4
 print('PIN = alpha mu / (alpha mu + 2 epsilon): estimated and true:', round(float(a_ * u_ / (a_ * u_ + 2 * e_)), 4), round(al * mu / (al * mu + 2 * ep), 4))   # PIN = alpha mu / (alpha mu + 2 epsilon): estimated and true: 0.1235 0.1379
 ```
 
-The Roll estimator gives a spread of 0.127, matching its population value but 21 percent below the true effective spread of 0.16 because it does not capture the permanent component. The regression recovers a permanent impact of 0.030 and a transitory half-spread of 0.050, and measured five trades later the realized half-spread is 0.050 and the price impact 0.030, the same split. The likelihood estimates of the EKOP parameters are close to the truth for the arrival rates, 40.8 and 50.6, but less precise for the probabilities, because 250 days contain only about 100 news days, so PIN is estimated at 0.124 against a true 0.138.
+The Roll estimator gives a spread of 0.127, matching its population value but 21 percent below the true effective spread of 0.16 because it does not capture the permanent component. The regression recovers a permanent impact of 0.030 and a transitory half-spread of 0.050, and measured five trades later the realized half-spread is 0.050 and the price impact 0.030, the same split. The likelihood estimates of the EKOP parameters are close to the truth for the arrival rates, 40.8 and 50.6, but less precise for the probabilities, because 250 days contain only about 100 news days, so PIN is estimated at 0.123 against a true 0.138. Repeating the estimation on fresh samples of 250 days shows that a gap of this size is within ordinary sampling error (@fig:pinsampling).
+
+:::figure{src="VI-2-7-pin-sampling" #fig:pinsampling}
+Estimated PIN in 120 simulated samples of 250 days drawn from ME2, each estimated by maximum likelihood on @eq:pin. The estimates center on the true value of 0.138 with a standard deviation of 0.011, so the estimate of 0.1235 in the Computation section lies about 1.4 standard deviations below the truth, a shortfall that about one sample in fifteen matches or exceeds.
+:::
 
 ## Evidence {layer=B}
 

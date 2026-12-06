@@ -8,9 +8,17 @@ Beta-pricing models say that expected returns are linear in betas, $\E[R^e_i] = 
 
 ## Mechanism {layer=A}
 
-The first pass estimates each asset's beta from a time-series regression of its returns on the factor. The second pass regresses each period's cross-section of returns on these betas, which produces a period-by-period estimate of the reward for bearing a unit of beta; averaging over periods gives the price of risk, and the variability of the period estimates gives its standard error. Because all assets' returns in a period are used together, correlation across assets in that period is automatically reflected in the variability of the slopes.
+The first pass estimates each asset's beta from a time-series regression of its returns on the factor. The second pass regresses each period's cross-section of returns on these betas, which produces a period-by-period estimate of the reward for bearing a unit of beta; averaging over periods gives the price of risk, and the variability of the period estimates gives its standard error. Because all assets' returns in a period are used together, correlation across assets in that period is automatically reflected in the variability of the slopes. @fig:passes lays out the two passes on the panel of returns.
 
-The procedure's weakness is that its regressors are estimated. Betas measured with error make the slope too flat, the classical attenuation bias, and the period-by-period variability of the slopes does not reflect the uncertainty in the betas, which is common to all periods. The second problem is severe when the factor's price of risk is large relative to its volatility, because then a small error in betas translates into a large error in the implied premium. For a stock-market factor this ratio is small and the problem minor; for a macroeconomic factor such as consumption growth, whose volatility is small and whose implied premium is large, it can be first order.
+:::figure{src="V-2-2-two-passes" #fig:passes}
+The two passes on the panel of returns of F3, with 25 assets across and 360 months down. ① Each asset's column is regressed on the factor to give its [estimated beta]{.pink}; ② each month's row is regressed on the row of estimated betas to give a [monthly slope]{.orange}; ③ the average of the monthly slopes is the price of risk, and their spread over months gives the Fama–MacBeth standard error. Since the estimated betas are computed once and reused in every month, their errors are the same in every row and leave no trace in the spread of the slopes.
+:::
+
+The procedure's weakness is that its regressors are estimated. Betas measured with error make the slope too flat, the classical attenuation bias shown in @fig:eiv, and the period-by-period variability of the slopes does not reflect the uncertainty in the betas, which is common to all periods. The second problem is severe when the factor's price of risk is large relative to its volatility, because then a small error in betas translates into a large error in the implied premium. For a stock-market factor this ratio is small and the problem minor; for a macroeconomic factor such as consumption growth, whose volatility is small and whose implied premium is large, it can be first order.
+
+:::figure{src="V-2-2-beta-error" #fig:eiv}
+Errors in variables for the consumption-like factor of F3. The left panel plots expected excess returns $\beta_i\lambda$ against the [true betas]{.blue} and against one simulated draw of [estimated betas]{.pink} from a 60-month first pass, in which beta errors push the points sideways and flatten the fitted slope from 0.40 to 0.29. The right panel plots the attenuation factor $\var(\beta)/(\var(\beta) + \sigma_\varepsilon^2/(T\sigma_f^2))$ against the sample length, with the mean estimates from the simulation in the Computation section as circles, 95 percent of the true value for the consumption-like factor and 98 percent for the market-like factor at $T = 360$. Longer samples shrink the beta errors, but slowly for a factor whose volatility is small.
+:::
 
 ## Environment {layer=B}
 
@@ -38,6 +46,12 @@ With known betas, $\hat\lambda$ equals the pooled OLS estimate from stacking all
 When the regressors $\hat\beta_i$ do not vary over time, the cross-sectional regression in each period uses the same design matrix, so the average of the period slopes equals the slope of the pooled regression. Each $\hat\lambda_t$ is a linear combination of that period's returns, so cross-sectional correlation affects the variance of each $\hat\lambda_t$, and the sample variance of the $\hat\lambda_t$ captures it; independence over time makes the variance of the average equal to the variance of one period divided by $T$, which is the clustered-by-period variance ([[0.4.3]]).
 :::
 
+@fig:slopes shows the mechanism for the market-like factor of F3. In a month with a positive factor innovation all returns rise in proportion to their betas, so that the cross-section tilts up and the monthly slope is high, while a negative innovation tilts it down. The common shock, which is the source of the cross-sectional correlation in returns, therefore appears in the spread of the monthly slopes, and the Fama–MacBeth standard error accounts for it.
+
+:::figure{src="V-2-2-monthly-slopes" #fig:slopes}
+One simulated sample of the market-like factor of F3. The left panel shows the 25 returns in a month with a factor innovation of +5 percent and in one with −5 percent, together with the fitted second-pass lines, and the common shock tilts the whole cross-section and the [monthly slope]{.orange} with it. The right panel collects all 360 monthly slopes, whose average of 0.49 percent estimates $\lambda = 0.5$ percent and whose standard deviation of 4.5 percent, divided by $\sqrt{360}$, gives a Fama–MacBeth standard error of 0.24 percent.
+:::
+
 ### Errors in variables
 
 :::proposition{#prop:shanken title="Shanken correction"}
@@ -55,6 +69,12 @@ $$ \hat\lambda - \lambda \approx \bar f + \frac{\sum_i(\hat\beta_i - \bar{\hat\b
 > The second-pass slope error has three parts: the factor mean, average residuals and beta error times $\lambda$; the Fama–MacBeth variance captures the first two.
 $$ \var\big[(\hat\beta_i - \beta_i)\lambda\big] = \frac{\lambda^2}{\sigma_f^2}\cdot\frac{\sigma_\varepsilon^2}T $$
 > The beta-error term has the same structure as the residual term scaled by $\lambda^2/\sigma_f^2$, so the residual part of the variance is multiplied by $1 + \lambda'\Sigma_f^{-1}\lambda$ in @eq:shanken.
+:::
+
+Writing @eq:shanken as $\var(\hat\lambda) = \cblue{\Sigma_f/T} + \corange{(\Omega_{FM} - \Sigma_f)/T} + \cpink{\lambda'\Sigma_f^{-1}\lambda\,(\Omega_{FM} - \Sigma_f)/T}$ separates the [factor part]{.blue} and the [residual part]{.orange}, which the Fama–MacBeth variance captures, from the [beta-error part]{.pink}, which it misses. @fig:parts draws the three parts for the two factors of F3.
+
+:::figure{src="V-2-2-variance-parts" #fig:parts}
+The three parts of the variance of the estimated price of risk, with the Fama–MacBeth variance $\Omega_{FM}/T$ set to 100, computed for the two factors of F3 from the population variance of the monthly slopes. For the market-like factor, whose $\lambda^2/\sigma_f^2$ is 0.016, the [beta-error part]{.pink} adds 0.3 and cannot be seen. For the consumption-like factor, whose $\lambda^2/\sigma_f^2$ is 1, it adds as much as the [residual part]{.orange}, 47, and raises the standard error by a factor of 1.21.
 :::
 
 :::keyresult
@@ -90,7 +110,11 @@ def run(lam, sf, se, beta):
 print(run(0.005, 0.04, 0.03, np.linspace(0.5, 1.5, N)), run(0.004, 0.004, 0.04, np.linspace(1, 8, N)))   # [0.9769, 0.0156, 0.9555, 0.9555] [0.9468, 1.0, 0.8345, 0.8965]
 ```
 
-For the market-like factor, whose squared Sharpe ratio is 0.016, the estimate is 98 percent of the true price of risk and both sets of confidence intervals cover it 95.6 percent of the time, so the correction is irrelevant. For the consumption-like factor, whose squared Sharpe ratio is 1, the estimate is attenuated to 95 percent of the true value, Fama–MacBeth intervals cover it only 83 percent of the time, and the Shanken correction raises coverage to 90 percent; the remaining shortfall reflects the attenuation bias, which the variance correction does not remove.
+For the market-like factor, whose squared Sharpe ratio is 0.016, the estimate is 98 percent of the true price of risk and both sets of confidence intervals cover it 95.6 percent of the time, so the correction is irrelevant. For the consumption-like factor, whose squared Sharpe ratio is 1, the estimate is attenuated to 95 percent of the true value, Fama–MacBeth intervals cover it only 83 percent of the time, and the Shanken correction raises coverage to 90 percent; the remaining shortfall reflects the attenuation bias, which the variance correction does not remove. @fig:ci draws forty of the simulated samples, in which the [Fama–MacBeth intervals]{.orange} miss the true value seven times and the [Shanken intervals]{.teal} four times.
+
+:::figure{src="V-2-2-intervals" #fig:ci}
+Ninety-five percent confidence intervals for the price of risk of the consumption-like factor in 40 simulated samples of F3, with Fama–MacBeth standard errors on the left and Shanken standard errors on the right; intervals that miss the [true value]{.blue} of 0.40 percent are drawn heavier and marked with a cross. The Shanken intervals are about a fifth wider, but both sets are centered on the dashed mean estimate, 95 percent of the true value, so the attenuation bias keeps coverage below 95 percent even after the correction. The coverage rates in the panel titles come from the 2,000 samples of the code.
+:::
 
 ## Evidence {layer=B}
 

@@ -8,9 +8,17 @@ The literature proposes many factor models, from the CAPM and the Fama–French 
 
 ## Mechanism {layer=A}
 
-A factor model with traded factors claims that a combination of its factors is the tangency portfolio, so that no asset has an intercept relative to those factors. If model A's factors span a higher Sharpe ratio than model B's, then some combination of A's factors has a positive intercept relative to B, and B cannot be correct; conversely, B's factors must have zero intercepts relative to A if A is correct. Adding the same test assets to both comparisons raises the attainable Sharpe ratio by the same amount for both, so it does not change which model is closer to the frontier. Model comparison is therefore a horse race between the factors' attainable Sharpe ratios.
+A factor model with traded factors claims that a combination of its factors is the tangency portfolio, so that no asset has an intercept relative to those factors. If model A's factors span a higher Sharpe ratio than model B's, then some combination of A's factors has a positive intercept relative to B, and B cannot be correct; conversely, B's factors must have zero intercepts relative to A if A is correct. Adding the same test assets to both comparisons raises the attainable Sharpe ratio by the same amount for both, so it does not change which model is closer to the frontier. @fig:total draws this accounting for two models whose factors reach annual Sharpe ratios of 0.9 and 0.7. Model comparison is therefore a horse race between the factors' attainable Sharpe ratios.
 
-The horse race is run with estimated Sharpe ratios, which are biased upward because the tangency weights are chosen to fit the sample. The bias grows with the number of factors, so a model with redundant factors, whose true contribution is zero, almost always has a higher in-sample Sharpe ratio than the correct smaller model. Fair comparison requires adjusting for this, through small-sample corrections, out-of-sample evaluation, tests of whether added factors have intercepts relative to the smaller model, or Bayesian posterior probabilities that penalize complexity.
+:::figure{src="V-2-5-same-total" #fig:total}
+Weighted pricing errors as the gap between a model's [own squared Sharpe ratio]{.blue} and that of all factors and test assets together, for models A and B with annual Sharpe ratios of 0.9 and 0.7 and a combined Sharpe ratio of 1.0, the numbers of the first exercise. Because the total is the same for both models, every unit of squared Sharpe ratio that B's factors lack reappears as a unit of [pricing error]{.orange}, which is @eq:bs. The test assets change the total for both models alike and therefore never change the ranking.
+:::
+
+The horse race is run with estimated Sharpe ratios, which are biased upward because the tangency weights are chosen to fit the sample. The bias grows with the number of factors, so a model with redundant factors, whose true contribution is zero, almost always has a higher in-sample Sharpe ratio than the correct smaller model, as @fig:nested shows for one simulated sample. Fair comparison requires adjusting for this, through small-sample corrections, out-of-sample evaluation, tests of whether added factors have intercepts relative to the smaller model, or Bayesian posterior probabilities that penalize complexity.
+
+:::figure{src="V-2-5-nested-sample" #fig:nested}
+Annual squared Sharpe ratios of four nested models in one simulated sample of C3, from the code in the Computation section, with population values as dashed lines. Adding F2 and F3 raises the ratio by 0.14 and 0.31, genuine gains, while the two [redundant factors]{.pink} add only 0.005, yet that sliver is enough to make the five-factor model the in-sample winner over the [true model]{.teal}. The sample value of the true model exceeds its population value of 0.39 because of sampling error in the factor means.
+:::
 
 ## Environment {layer=B}
 
@@ -24,6 +32,12 @@ The horse race is run with estimated Sharpe ratios, which are biased upward beca
 
 :::definition{#def:span title="spanning and model dominance"}
 Factors $B$ are spanned by $A$ if regressions of $B$ on $A$ have zero intercepts, which holds if and only if $Sh^2(A \cup B) = Sh^2(A)$. Model $A$ dominates model $B$ if $Sh^2(A) > Sh^2(B)$.
+:::
+
+Spanning tests decide whether a factor can be dropped, and their power is limited at realistic sample lengths. @fig:power computes the power of the GRS test that F3 of C3 is spanned by the market and F2, relative to which its hedged monthly Sharpe ratio is 0.1.
+
+:::figure{src="V-2-5-spanning-power" #fig:power}
+Power of the GRS test at the 5 percent level that factor F3 of C3 is spanned by the market and F2, from the noncentral $F$ distribution with noncentrality $T\alpha'\Sigma^{-1}\alpha/(1 + Sh^2)$ and a hedged monthly Sharpe ratio of 0.1. With fifty years of monthly data the test rejects only 68 percent of the time, so a [true factor]{.teal} is judged redundant in a third of samples, and 90 percent power needs about 89 years of data. The spanning rule in the Computation section therefore selects models that are too small.
 :::
 
 ## Derivations and results {layer=B}
@@ -55,6 +69,12 @@ Without adjustment, adding a redundant factor raises the expected sample squared
 
 :::proof
 $T\widehat{Sh}^2$ is proportional to Hotelling's $T^2$ statistic for the factor means, which has a scaled noncentral $F$ distribution with $K$ and $T - K$ degrees of freedom and noncentrality $TSh^2$; its expectation gives the stated formula, and solving for $Sh^2$ gives @eq:adj (Kan and Zhou 2007). A redundant factor leaves $Sh^2$ unchanged but raises $K$ by one, adding about $1/T$ to the expected sample value.
+:::
+
+@fig:gain shows the bias in the simulation of the Computation section, where adding the two redundant factors raises the in-sample squared Sharpe ratio in every sample and @eq:adj removes the gain on average.
+
+:::figure{src="V-2-5-redundant-gain" #fig:gain}
+The change in the annual squared Sharpe ratio from adding the two [redundant factors]{.pink} to the true three-factor model in the 1,000 simulated samples of C3, before and after the adjustment @eq:adj; the dark line marks zero and the colored line the mean. In sample the gain is positive every time and averages 0.040, the $12\times2/T$ that Proposition @prop:bias predicts, whereas the adjusted gain averages zero and is positive in only 35 percent of samples.
 :::
 
 :::keyresult
@@ -106,7 +126,11 @@ X = draw()
 print([('+'.join(names[j] for j in m), round(sh2(X[:, m]) * 12, 3)) for m in [(0,), (0, 1), (0, 1, 2), (0, 1, 2, 3, 4)]])   # [('MKT', 0.104), ('MKT+F2', 0.244), ('MKT+F2+F3', 0.551), ('MKT+F2+F3+G1+G2', 0.556)]
 ```
 
-Selecting by the highest in-sample squared Sharpe ratio picks the five-factor model in every sample, because the two redundant factors add sampling noise that always raises the estimated maximum. The small-sample adjustment selects the true three-factor model 36 percent of the time and averages 3.2 factors. Selecting the smallest model whose excluded factors pass a GRS test chooses only 1.7 factors on average and the true model in 6 percent of samples, because with fifty years of data the tests lack power to reject the omission of factors with annual Sharpe ratios of 0.35; out-of-sample selection averages 2.7 factors and picks the true model 13 percent of the time, since halving the sample makes estimated weights noisy. In one sample, the annualized squared Sharpe ratio rises from 0.10 for the market alone to 0.55 for the true model and only to 0.56 with the redundant factors, so the overfitting gain is small relative to the genuine gain and yet large enough to decide every in-sample comparison.
+Selecting by the highest in-sample squared Sharpe ratio picks the five-factor model in every sample, because the two redundant factors add sampling noise that always raises the estimated maximum. The small-sample adjustment selects the true three-factor model 36 percent of the time and averages 3.2 factors. Selecting the smallest model whose excluded factors pass a GRS test chooses only 1.7 factors on average and the true model in 6 percent of samples, because with fifty years of data the tests lack power to reject the omission of factors with annual Sharpe ratios of 0.35; out-of-sample selection averages 2.7 factors and picks the true model 13 percent of the time, since halving the sample makes estimated weights noisy. In one sample, the annualized squared Sharpe ratio rises from 0.10 for the market alone to 0.55 for the true model and only to 0.56 with the redundant factors, so the overfitting gain is small relative to the genuine gain and yet large enough to decide every in-sample comparison. @fig:select shows the full distribution of model sizes chosen by each rule.
+
+:::figure{src="V-2-5-selection" #fig:select}
+Number of factors selected by the four rules in the 1,000 simulated samples of C3, with the share in which a rule picks the [true three-factor model]{.teal} in color and other models of each size in gray. The in-sample rule always picks all five factors, the adjusted rule centers on three, out-of-sample selection spreads over two to four, and the spanning rule mostly stops at one or two factors because its tests lack power (@fig:power).
+:::
 
 ## Evidence {layer=B}
 

@@ -4,13 +4,25 @@ When the factors of an asset pricing model are themselves returns, such as the m
 
 ## Motivation {layer=A}
 
-Beta-pricing models say that expected excess returns are proportional to factor betas ([[II.3.1]]). When factors are traded portfolios, the model's factor risk premia equal the factors' own expected excess returns, and a time-series regression of each asset's excess return on factor excess returns should have a zero intercept, since the intercept, Jensen's alpha, is the expected return not explained by factor exposure (Jensen 1968; Black, Jensen and Scholes 1972). Testing each intercept separately ignores the correlation of the regressions' residuals and inflates the chance of false rejection when many assets are tested. Gibbons, Ross and Shanken (1989) provided the joint test that became the standard for evaluating factor models, from the CAPM to the Fama–French models ([[V.3.1]], [[V.2.5]]).
+Beta-pricing models say that expected excess returns are proportional to factor betas ([[II.3.1]]). When factors are traded portfolios, the model's factor risk premia equal the factors' own expected excess returns, and a time-series regression of each asset's excess return on factor excess returns should have a zero intercept, since the intercept, Jensen's alpha, is the expected return not explained by factor exposure (Jensen 1968; Black, Jensen and Scholes 1972). Testing each intercept separately ignores the correlation of the regressions' residuals and inflates the chance of false rejection when many assets are tested. @fig:familywise shows how fast that chance grows, since with independent residuals at least one of 25 [separate tests]{.pink} at the 5 percent level rejects a true model 72 percent of the time. Gibbons, Ross and Shanken (1989) provided the joint test that became the standard for evaluating factor models, from the CAPM to the Fama–French models ([[V.3.1]], [[V.2.5]]).
+
+:::figure{src="V-2-1-familywise" #fig:familywise}
+The probability that a true model ($\alpha = 0$) is rejected, computed as $1 - 0.95^N$ for $N$ [separate $t$-tests]{.pink} at the 5 percent level with independent residuals, against the [joint GRS test]{.orange}, whose size is 5 percent for any $N$. The separate tests reject a true model in most samples once $N$ reaches 25, so no single intercept can be read as evidence against a model until the intercepts have been tested jointly. Independence is an illustrative assumption; the joint test also accounts for the correlation that the separate tests ignore.
+:::
 
 ## Mechanism {layer=A}
 
-The intercepts of the time-series regressions are the expected returns of portfolios that hedge out factor exposure, so if any combination of them is positive, an investor could add those hedged portfolios to the factors and earn a higher Sharpe ratio. Conversely, if all intercepts are zero, the factors already contain the tangency portfolio of the combined set, and no mixture of test assets improves on them. The joint test asks whether the intercepts, weighted by the inverse of the residual covariance matrix, are larger than sampling error would produce.
+The intercepts of the time-series regressions are the expected returns of portfolios that hedge out factor exposure, so if any combination of them is positive, an investor could add those hedged portfolios to the factors and earn a higher Sharpe ratio. Conversely, if all intercepts are zero, the factors already contain the tangency portfolio of the combined set, and no mixture of test assets improves on them. @fig:hedged draws both cases for one factor and one [hedged portfolio]{.orange}, a test asset minus $\beta$ times the factor, whose mean is the intercept and whose risk is the residual risk. The joint test asks whether the intercepts, weighted by the inverse of the residual covariance matrix, are larger than sampling error would produce.
 
-Weighting by the residual covariance turns the test into a statement about Sharpe ratios. A small intercept on an asset with tiny residual risk counts as much against the model as a large intercept on a very noisy asset, because the former can be scaled up into a high Sharpe ratio. The statistic is the squared Sharpe ratio of the optimal hedged portfolio, adjusted for the factors' own Sharpe ratio, which accounts for the estimation error in the betas.
+:::figure{src="V-2-1-hedged-portfolio" #fig:hedged}
+Mean and volatility of the factor of G4 (mean 0.6 percent and volatility 4.5 percent a month) and of a [hedged portfolio]{.orange} with residual volatility of 3 percent; the gray curve traces all mixes of the two. With a zero intercept the hedged portfolio adds risk without return, and the best line from the origin still runs through the factor, with a [Sharpe ratio]{.blue} of 0.13. An intercept of 0.3 percent, which gives $\alpha'\Sigma^{-1}\alpha = 0.01$ as in the simulation below, tilts the best line up to a [maximum Sharpe ratio]{.teal} of 0.17, and this tilt is what the GRS test looks for.
+:::
+
+Weighting by the residual covariance turns the test into a statement about Sharpe ratios. A small intercept on an asset with tiny residual risk counts as much against the model as a large intercept on a very noisy asset, because the former can be scaled up into a high Sharpe ratio. The statistic is the squared Sharpe ratio of the optimal hedged portfolio, adjusted for the factors' own Sharpe ratio, which accounts for the estimation error in the betas. @fig:joint shows what the weighting does with two highly correlated test assets, whose [joint acceptance region]{.orange} is an ellipse that differs from the square of [separate tests]{.pink} in both directions.
+
+:::figure{src="V-2-1-joint-region" #fig:joint}
+Acceptance regions at the 5 percent level for the intercepts of two test assets whose residuals have volatility 3 percent a month and correlation 0.9, with $T = 600$ and the factor of G4 (illustrative). The [separate $t$-tests]{.pink} accept inside the square and the [GRS test]{.orange} inside the ellipse, which is long along the diagonal, where the two residuals move together, and thin across it, where the long-short combination of the assets has little residual risk. Intercepts of 0.15 and $-0.15$ percent each pass alone but are rejected jointly, which is how small intercepts on hard-to-trade combinations of size and value portfolios can reject a model.
+:::
 
 ## Environment {layer=B}
 
@@ -40,6 +52,12 @@ Under G1–G3, $GRS \sim F(N, T - N - K)$ exactly, conditional on the factor rea
 Conditional on the factors, $\hat\alpha$ is normal with mean $\alpha$ and covariance $\frac1T(1 + \bar f'\hat\Omega^{-1}\bar f)\Sigma$, where the second term reflects estimation of the betas. The matrix $(T - K - 1)\hat\Sigma$ is Wishart with $T - K - 1$ degrees of freedom and independent of $\hat\alpha$. The quadratic form of a normal vector in the inverse of an independent Wishart matrix is Hotelling's $T^2$, which, scaled as in @eq:grs, has the stated $F$ distribution.
 :::
 
+Since the noncentrality parameter does not involve $N$, a given mispricing raises the mean of the statistic by the noncentrality divided by $N$, whereas the distance between the [critical value]{.gold} and the null mean of about one shrinks only with the square root of $N$. @fig:dist compares the two distributions for five and for a hundred test assets.
+
+:::figure{src="V-2-1-null-vs-alternative" #fig:dist}
+Densities of the GRS statistic under the null, $F(N, T-N-K)$ in gray, and under the [alternative]{.orange} of the simulation below, a noncentral $F$ with noncentrality $T\alpha'\Sigma^{-1}\alpha/(1 + Sh_f^2) = 5.9$, for $T = 600$, $K = 1$ and the factor of G4. The dashed line marks the [5 percent critical value]{.gold}, the shaded area is the power and the arrow joins the means of the two distributions. With five assets the mispricing moves the mean by 1.18, close to the critical value, and the test detects it 42 percent of the time; with a hundred assets the same mispricing moves the mean by only 0.06 and power falls to 10 percent.
+:::
+
 ### The Sharpe-ratio interpretation
 
 :::proposition{#prop:sharpe title="intercepts and the mean-variance frontier"}
@@ -58,6 +76,12 @@ $$ \mu'V^{-1}\mu = \bar f'\Omega^{-1}\bar f + \bar f'B'\Sigma^{-1}B\bar f - 2\ba
 > Multiply out; all terms involving $B\bar f$ cancel, leaving $\bar f'\Omega^{-1}\bar f + \alpha'\Sigma^{-1}\alpha$.
 $$ Sh^2_{all} = Sh^2_f + \alpha'\Sigma^{-1}\alpha $$
 > The maximum squared Sharpe ratio is additive in the factors' and the hedged assets' contributions, which gives @eq:sh.
+:::
+
+Since the optimal hedged portfolio is uncorrelated with the factors, @eq:sh has the form of Pythagoras's theorem, with the [factors' Sharpe ratio]{.blue} and the [Sharpe ratio of the hedged portfolio]{.orange} as the two legs and the [maximum Sharpe ratio]{.teal} as the hypotenuse. @fig:pyth draws the triangle for the alternative used in the simulation below.
+
+:::figure{src="V-2-1-sharpe-triangle" #fig:pyth}
+@eq:sh as a right triangle with a square on each side, for the [factor]{.blue} of G4, whose monthly Sharpe ratio is 0.133, and a [hedged portfolio]{.orange} with $\alpha'\Sigma^{-1}\alpha = 0.01$, or a Sharpe ratio of 0.10. The legs meet at a right angle because the hedged portfolio is uncorrelated with the factor, so the [maximum Sharpe ratio]{.teal} of 0.167 is the hypotenuse and the squares add, $0.0178 + 0.0100 = 0.0278$. The GRS statistic measures the orange square against its sampling error, scaled by one plus the blue square.
 :::
 
 :::keyresult
@@ -104,7 +128,11 @@ sh_all = m @ np.linalg.solve(V, m); sh_f = Rf.mean()**2 / Rf.var()
 print(round(float(a @ np.linalg.solve(S, a) / (1 + sh_f)), 5), round(float((sh_all - sh_f) / (1 + sh_f)), 5))   # 0.06323 0.06323
 ```
 
-Under the null the test rejects 5, 6 and 5 percent of the time for 5, 25 and 100 assets, confirming that it is exactly sized. Under the alternative, the same improvement in the attainable Sharpe ratio is detected 44 percent of the time with five assets, 20 percent with 25 and 11 percent with 100. Adding assets that share the same mispricing does not help, because each additional asset adds a degree of freedom to the test and noise to the inverse covariance matrix. In the sample used for the check, the weighted intercepts and the difference in squared Sharpe ratios agree to five decimal places, at 0.063, as @eq:sh requires.
+Under the null the test rejects 5, 6 and 5 percent of the time for 5, 25 and 100 assets, confirming that it is exactly sized. Under the alternative, the same improvement in the attainable Sharpe ratio is detected 44 percent of the time with five assets, 20 percent with 25 and 11 percent with 100. @fig:power sets these rates against the power implied by the noncentral $F$ distribution of Proposition @prop:dist, which gives 42, 20 and 10 percent, so the simulation and the formula agree within sampling error. Adding assets that share the same mispricing does not help, because each additional asset adds a degree of freedom to the test and noise to the inverse covariance matrix. In the sample used for the check, the weighted intercepts and the difference in squared Sharpe ratios agree to five decimal places, at 0.063, as @eq:sh requires.
+
+:::figure{src="V-2-1-power" #fig:power}
+Rejection rates at the 5 percent level with $T = 600$ months. The solid line is the [power]{.orange} from the noncentral $F$ distribution for $\alpha'\Sigma^{-1}\alpha = 0.01$ a month, and the circles are the rates simulated by the code above, under the alternative in orange and under the null in [gold]{.gold}. Power falls from 68 percent with one test asset to 6 percent with 500 while the size stays at 5 percent, so adding test assets that share one mispricing makes the test weaker.
+:::
 
 ## Evidence {layer=B}
 

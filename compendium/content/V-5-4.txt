@@ -8,9 +8,17 @@ Machine-learning forecasts of returns ([[V.5.1]]) estimate conditional means ass
 
 ## Mechanism {layer=A}
 
-A discount factor prices an asset conditionally if the expected product of the discount factor and the asset's excess return is zero given today's information. That conditional statement is equivalent to an infinite set of unconditional statements, which require that every managed portfolio formed by weighting stocks on their current information also be priced. A discount factor estimated to price only a few such portfolios can therefore look perfect on those and fail badly on others.
+A discount factor prices an asset conditionally if the expected product of the discount factor and the asset's excess return is zero given today's information. That conditional statement is equivalent to an infinite set of unconditional statements, which require that every managed portfolio formed by weighting stocks on their current information also be priced. A discount factor estimated to price only a few such portfolios can therefore look perfect on those and fail badly on others. @fig:errors shows such a failure in the simulated economy of A3, where expected returns are convex in a characteristic $z$ and a discount factor linear in $z$ prices the [linear part]{.blue} but leaves [pricing errors]{.orange} that are positive in both tails and negative in the middle.
 
-The adversarial approach turns this into an estimation strategy. Given a candidate discount factor, one network searches over weighting functions for the managed portfolio with the largest pricing error; the discount factor network then adjusts to price that portfolio too. The game ends when no weighting function produces a large pricing error, which is the defining property of a valid conditional discount factor. Because the weights depend on characteristics nonlinearly and on the macroeconomic state through a recurrent network that summarizes long histories, the resulting discount factor can capture interactions and time variation that linear models miss.
+:::figure{src="V-5-4-pricing-errors" #fig:errors}
+Expected excess returns in A3, $0.1z + 0.08(z^2 - 1)$ percent a month, against the returns that a discount factor linear in $z$ can price, $0.1z$ percent. The shaded gap is the [pricing error]{.orange} $0.08(z^2 - 1)$, which averages to zero across stocks. The linear discount factor therefore prices the managed portfolio weighted by $z$ while missing the one weighted by $z^2 - 1$, which collects every error with a positive sign.
+:::
+
+The adversarial approach turns this into an estimation strategy. Given a candidate discount factor, one network searches over weighting functions for the managed portfolio with the largest pricing error; the discount factor network then adjusts to price that portfolio too. The game ends when no weighting function produces a large pricing error, which is the defining property of a valid conditional discount factor. Because the weights depend on characteristics nonlinearly and on the macroeconomic state through a recurrent network that summarizes long histories, the resulting discount factor can capture interactions and time variation that linear models miss. In the simulation below the game ends after two rounds, as @fig:game shows, because the convex portfolio that the adversary finds first is the only direction the linear discount factor misses.
+
+:::figure{src="V-5-4-game" #fig:game}
+The adversarial game of @def:gan, with the two rounds that correspond to the two discount factors estimated in the simulation of A3. The [discount factor]{.blue} proposes weights, the [adversary]{.orange} answers with the managed portfolio it prices worst, and the discount factor adds that portfolio. Against a discount factor linear in $z$, the adversary finds $z^2 - 1$ with an alpha $t$-statistic of 5.3; once the [flexible discount factor]{.teal} includes all three Hermite portfolios, the largest $t$-statistic is 1.6 and the game stops.
+:::
 
 ## Environment {layer=B}
 
@@ -43,6 +51,12 @@ $$ \E\big[(1 - b'x_{t+1})\,x_{t+1}\big] = \mu_x - (\Sigma_x + \mu_x\mu_x')b = 0 
 > With a linear-in-basis weight function, the moment conditions for the managed portfolios determine $b$; it is proportional to the tangency weights $\Sigma_x^{-1}\mu_x$.
 :::
 
+In A3 the candidate weighting functions are the Hermite polynomials, and each turns the conditional pricing condition into one unconditional moment. @fig:managed draws the three weighting functions and the mean return of each managed portfolio. The [linear portfolio]{.blue} earns 0.10 percent a month, the [convex portfolio]{.orange} earns 0.16 percent, and the cubic portfolio earns nothing, so the convex portfolio is the only direction that a discount factor linear in $z$ leaves unpriced.
+
+:::figure{src="V-5-4-managed-portfolios" #fig:managed}
+The three managed portfolios of A3, whose weight on each stock is a Hermite polynomial of its characteristic. Under the expected returns of A3, the [linear portfolio]{.blue} earns 0.10 percent a month, the [convex portfolio]{.orange} earns $0.08\,\E[(z^2 - 1)^2] = 0.16$ percent, and the cubic portfolio earns nothing. Because the convex portfolio is uncorrelated with the linear one, its whole mean is an alpha against a discount factor linear in $z$.
+:::
+
 ### Choosing test assets adversarially
 
 :::proposition{#prop:minimax title="the adversary finds the largest pricing error"}
@@ -58,6 +72,12 @@ $$ \alpha'\Sigma_\varepsilon^{-1}\alpha = SR^2_{\max}(x) - SR^2_{\max}(x_S) $$
 > The Gibbons–Ross–Shanken identity: alphas measured in residual risk equal the improvement in the maximum squared Sharpe ratio from adding the test assets ([[V.2.1]]).
 $$ \alpha = 0 \iff SR_{\max}(x_S) = SR_{\max}(x) $$
 > The adversary can always find a priced error unless the discount factor already attains the maximum Sharpe ratio.
+:::
+
+Because the convex portfolio is uncorrelated with the linear one in A3, @eq:gap reduces to Pythagoras' theorem for Sharpe ratios. @fig:gap draws it with the values of the second exercise below. The annual Sharpe ratio of the linear discount factor, 0.32, and the alpha of the convex portfolio per unit of residual risk, 1.03 a year, form the legs of a right triangle whose hypotenuse is the maximum Sharpe ratio of 1.08, so the linear discount factor captures only 9 percent of the attainable squared Sharpe ratio.
+
+:::figure{src="V-5-4-sharpe-gap" #fig:gap}
+@eq:gap for the parameters of A3, in annual units. The squares on the sides are squared Sharpe ratios, and the 0.10 of the [linear discount factor]{.blue} plus the 1.07 that the [adversary]{.orange} finds in the convex portfolio equal the [maximum]{.gold} of 1.17. The adversary's portfolio carries 91 percent of the attainable squared Sharpe ratio, the share that the linear discount factor misses in the second exercise.
 :::
 
 :::keyresult
@@ -102,7 +122,11 @@ print('linear SDF   ', round(float(o[:, 0].mean()), 2), round(float(o[:, 1].mean
 print('nonlinear SDF', round(float(o[:, 3].mean()), 2), round(float(o[:, 4].mean()), 2))   # nonlinear SDF 1.01 1.57
 ```
 
-The discount factor that is linear in the characteristic earns an out-of-sample Sharpe ratio of 0.32, and the convex managed portfolio has an alpha with an average $t$-statistic of 5.3 against it; in every replication the convex portfolio is the worst-priced test asset, which is the portfolio an adversary would choose. Adding the convex and cubic portfolios to the discount factor raises its Sharpe ratio to 1.01, close to the theoretical maximum of about 1.08, and the largest remaining alpha $t$-statistic falls to 1.6, consistent with estimation noise.
+The discount factor that is linear in the characteristic earns an out-of-sample Sharpe ratio of 0.32, and the convex managed portfolio has an alpha with an average $t$-statistic of 5.3 against it; in every replication the convex portfolio is the worst-priced test asset, which is the portfolio an adversary would choose. Adding the convex and cubic portfolios to the discount factor raises its Sharpe ratio to 1.01, close to the theoretical maximum of about 1.08, and the largest remaining alpha $t$-statistic falls to 1.6, consistent with estimation noise. @fig:sim sets both results against their theoretical values.
+
+:::figure{src="V-5-4-simulation" #fig:sim}
+Out-of-sample results of the simulation of A3, averaged over 50 replications and printed by the code above; dashed lines mark the theoretical Sharpe ratios. The [linear discount factor]{.blue} earns a Sharpe ratio of 0.32 and leaves the [convex portfolio]{.orange} with an alpha $t$-statistic of 5.3, while the [flexible discount factor]{.teal} reaches 1.01, close to the [maximum]{.gold} of 1.08, and its largest remaining $t$-statistic of 1.6 lies within the range of noise.
+:::
 
 ## Evidence {layer=B}
 

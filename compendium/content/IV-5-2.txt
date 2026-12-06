@@ -8,9 +8,17 @@ Standard asset pricing models determine prices from a stochastic discount factor
 
 ## Mechanism {layer=A}
 
-Each investor allocates its assets across stocks according to a demand function that rises with characteristics the investor likes, such as profitability, and falls with price, holding characteristics fixed, as long as the coefficient on market equity is below one. The elasticity of each investor's demand is therefore finite, and the market clears at the price at which the sum of investors' dollar demands equals the value of shares outstanding. A shift in an investor's demand, for instance because it receives inflows or changes mandates, must be absorbed by others, which requires a price change that is larger the less elastic their demand.
+Each investor allocates its assets across stocks according to a demand function that rises with characteristics the investor likes, such as profitability, and falls with price, holding characteristics fixed, as long as the coefficient on market equity is below one. The elasticity of each investor's demand is therefore finite, and the market clears at the price at which the sum of investors' dollar demands equals the value of shares outstanding. A shift in an investor's demand, for instance because it receives inflows or changes mandates, must be absorbed by others, which requires a price change that is larger the less elastic their demand. @fig:clearing shows the same one percent shift in [demand]{.blue} against a fixed supply of shares: nearly flat demand absorbs it with a negligible [price change]{.orange}, while demand with the estimated elasticity of 0.4 needs a price rise of 2.5 percent.
 
-Estimating the demand curves requires exogenous variation in prices. Prices are high when latent demand, the part of demand not explained by characteristics, is high, so regressing holdings on prices confounds the demand curve with the demand shifter and biases the estimated price sensitivity toward zero, making demand look less elastic than it is. Koijen and Yogo use the fact that institutions' investment universes are restricted by mandates, such as index membership or size limits. A stock that falls inside many large investors' universes would have a high market equity even if all investors held equal weights within their universes, and that counterfactual market equity shifts the stock's price for reasons unrelated to any one investor's latent demand.
+:::figure{src="IV-5-2-clearing" #fig:clearing}
+Market clearing for one stock with a fixed number of shares, in percent deviations from the initial equilibrium. A one percent rise in [demand]{.blue} at every price must be absorbed by the existing shareholders, so the [price]{.orange} rises by $1/\zeta$ percent. With an illustrative elasticity of 10, close to the frictionless benchmark, the price barely moves; with the median aggregate elasticity of 0.4 estimated by Koijen and Yogo (2019), it rises by 2.5 percent.
+:::
+
+Estimating the demand curves requires exogenous variation in prices. Prices are high when latent demand, the part of demand not explained by characteristics, is high, so regressing holdings on prices confounds the demand curve with the demand shifter and biases the estimated price sensitivity toward zero, making demand look less elastic than it is. Koijen and Yogo use the fact that institutions' investment universes are restricted by mandates, such as index membership or size limits. A stock that falls inside many large investors' universes would have a high market equity even if all investors held equal weights within their universes, and that counterfactual market equity shifts the stock's price for reasons unrelated to any one investor's latent demand. @fig:iv draws the two paths from prices to holdings, the [back door through latent demand]{.pink} that least squares cannot separate from the demand curve and the [path through mandates]{.teal} that the instrument isolates.
+
+:::figure{src="IV-5-2-iv-diagram" #fig:iv}
+The identification problem as a diagram, with the estimates from the simulated market of D5. [Latent demand]{.pink} raises both a stock's market equity and each investor's weight in it, so least squares attributes part of its effect to the price coefficient and finds 0.96 instead of 0.6. [Other investors' mandates and assets]{.teal} move market equity without any link to latent demand (D4), so two-stage least squares, which uses only that path, finds 0.63.
+:::
 
 ## Environment {layer=B}
 
@@ -47,6 +55,12 @@ $$ \zeta_i(n) = -\frac{\partial\ln q_i(n)}{\partial\ln P(n)} = 1 - \beta_{0,i}\b
 > Combine the two lines.
 :::
 
+The elasticity combines two opposing forces, which @fig:parts separates for three kinds of investor. A higher price buys [fewer shares per dollar]{.blue}, which lowers the number of shares demanded one for one, while an investor with $\beta_{0,i} > 0$ [raises its portfolio weight]{.gold} as the price rises and so offsets part of that fall.
+
+:::figure{src="IV-5-2-elasticity-parts" #fig:parts}
+The response of shares demanded to a one percent price rise, $-\zeta_i = \cblue{-1} + \cgold{\beta_{0,i}(1 - w_i)}$, for a small portfolio weight $w_i$. An investor who holds its dollar allocation fixed buys one percent fewer shares; the typical institution of D5, with $\beta_0 = 0.6$, sells only 0.4 percent; and an index fund, whose weight rises one for one with the price, keeps its shares unchanged. The smaller the net bar, the larger the price change needed to clear the market.
+:::
+
 ### Identification with investment mandates
 
 :::proposition{#prop:iv title="least-squares bias and the mandate instrument"}
@@ -57,6 +71,12 @@ the log market equity that stock $n$ would have if other investors held equal we
 
 :::proof
 By D3, $me(n) = \ln\sum_jA_jw_j(n)$, and each $w_j(n)$ rises with $\epsilon_j(n)$; with a common component in latent demand, $\cov(me(n), \epsilon_i(n)) > 0$, which biases the least-squares coefficient on $me$ upward. The instrument depends only on assets under management and investment universes of other investors, which are exogenous by D4, and it predicts market equity because a stock in more and larger universes receives more demand.
+:::
+
+@fig:mandates computes the instrument in a market of three investors and four stocks. Each investor spreads its assets equally over the stocks in its universe and the outside asset, and the [column sums]{.teal} rank the stocks by how many large universes include them.
+
+:::figure{src="IV-5-2-mandates" #fig:mandates}
+The mandate instrument @eq:iv in a toy market with illustrative assets and universes, as seen by an investor outside the three shown. Each row splits an investor's assets equally among the stocks in its universe and the outside asset, and each column sum is the [counterfactual market equity]{.teal} of a stock. Stock a, which every universe includes, has the largest value, while stock d, held only by the smallest investor, has the smallest; neither number depends on any investor's latent demand.
 :::
 
 :::keyresult
@@ -106,7 +126,17 @@ me0, _ = clear(np.zeros_like(eps))
 print(np.round(ols, 3), np.round(tsls, 3), round(float(fs), 3), round(float(np.median(zeta)), 3), round(float(np.median(1 / zeta)), 2), round(float(1 - np.var(me0) / np.var(me)), 3))   # [0.956 0.055] [0.627 0.473] 0.241 0.4 2.5 0.563
 ```
 
-Least squares estimates the coefficient on log market equity at 0.96 and the coefficient on the characteristic at 0.06, both badly biased. The first implies an elasticity near zero and the second hides most of the characteristic's effect, because latent demand both raises prices and is absorbed by the price term. Two-stage least squares with the mandate instrument, whose correlation with market equity is 0.24, recovers 0.63 and 0.47, close to the true 0.6 and 0.5. With these coefficients, the median stock's aggregate demand elasticity is 0.40 and its price impact 2.5, so a one percent demand shock raises its price by 2.5 percent, and setting latent demand to zero removes 56 percent of the cross-sectional variance of log market equity.
+Least squares estimates the coefficient on log market equity at 0.96 and the coefficient on the characteristic at 0.06, both badly biased. The first implies an elasticity near zero and the second hides most of the characteristic's effect, because latent demand both raises prices and is absorbed by the price term. Two-stage least squares with the mandate instrument, whose correlation with market equity is 0.24, recovers 0.63 and 0.47, close to the true 0.6 and 0.5. @fig:ols plots the held positions after removing the characteristic and the investor effects, and the stocks with high [latent demand]{.pink} lie above and to the right of the rest.
+
+:::figure{src="IV-5-2-ols-vs-iv" #fig:ols}
+Log weight ratios against log market equity for 450 investor–stock pairs drawn from the simulated market of D5, both net of the characteristic and of investor fixed effects. Stocks in the top quarter of [latent demand]{.pink} combine high prices with high weights and those in the bottom quarter (blue) the reverse, which steepens the [least-squares line]{.pink} to 0.96. The [two-stage least-squares line]{.teal}, which uses only variation from mandates, nearly coincides with the true slope of 0.6 (dashed).
+:::
+
+With these coefficients, the median stock's aggregate demand elasticity is 0.40 and its price impact 2.5, so a one percent demand shock raises its price by 2.5 percent, and setting latent demand to zero removes 56 percent of the cross-sectional variance of log market equity, as @fig:latent shows.
+
+:::figure{src="IV-5-2-latent-variance" #fig:latent}
+The distribution of log market equity across the 2,000 simulated stocks of D5, solved with its [latent demand]{.pink} and again with latent demand set to zero (gray). The bars below the axis span one standard deviation on either side of each mean. Without latent demand the standard deviation falls from 2.06 to 1.36, so latent demand accounts for more than half of the dispersion in valuations, as Koijen and Yogo (2019) find in the data.
+:::
 
 ## Evidence {layer=B}
 

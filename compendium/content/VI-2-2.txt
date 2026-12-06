@@ -8,7 +8,11 @@ Bid–ask spreads are the most visible cost of trading, and explaining them is t
 
 ## Mechanism {layer=A}
 
-When a customer buys, the market maker learns that the customer is either uninformed or informed that the asset is worth more, so the asset's expected value given a buy is higher than before; if he sold at his prior estimate, he would lose on average. Setting the ask equal to the expected value conditional on a buy, and the bid equal to the expected value conditional on a sell, makes him break even trade by trade, while uninformed customers, who trade at those prices regardless of value, lose on average what the informed gain. Each trade moves the market maker's beliefs, so prices drift toward the true value, and the spread shrinks because there is less left to learn.
+When a customer buys, the market maker learns that the customer is either uninformed or informed that the asset is worth more, so the asset's expected value given a buy is higher than before; if he sold at his prior estimate, he would lose on average. @fig:bayes draws this inference as areas, using the probability of each kind of trade when the value is high and when it is low. Setting the ask equal to the expected value conditional on a buy, and the bid equal to the expected value conditional on a sell, makes him break even trade by trade, while uninformed customers, who trade at those prices regardless of value, lose on average what the informed gain. Each trade moves the market maker's beliefs, so prices drift toward the true value, and the spread shrinks because there is less left to learn.
+
+:::figure{src="VI-2-2-bayes-area" #fig:bayes}
+Bayes' rule behind the quotes at the prior $\delta = 1/2$, with a share $\mu = 0.2$ of [informed]{.orange} customers. Each column is one value of the asset, with width equal to its prior probability, and each cell is the probability that a customer of a given type buys or sells; [uninformed]{.gold} customers buy and sell equally often in both columns, while informed customers buy only when $V = 1$. A buy is therefore more likely to come from the high-value column, and the [ask]{.blue} is that column's share of the buy area, 0.6, while the [bid]{.pink} is 0.4.
+:::
 
 ## Environment {layer=B}
 
@@ -16,6 +20,12 @@ When a customer buys, the market maker learns that the customer is either uninfo
 - **GM1 (Asset).** The asset is worth $V_H = 1$ or $V_L = 0$, with prior probability $\delta_0 = 1/2$ of the high value.
 - **GM2 (Traders).** Customers arrive one at a time and trade one unit; with probability $\mu$ a customer is informed and buys if $V = V_H$ and sells otherwise; uninformed customers buy or sell with equal probability.
 - **GM3 (Market maker).** A competitive, risk-neutral market maker without costs posts a bid and an ask before each arrival and earns zero expected profit on each trade.
+:::
+
+Each round of trade follows the sequence in @fig:round, in which the market maker quotes before he knows who will arrive and revises his belief once he sees the direction of the trade.
+
+:::figure{src="VI-2-2-one-round" #fig:round}
+One round of the sequential-trade model. The [market maker]{.blue} posts quotes ①, a customer arrives who is informed with probability $\mu$ ②, the customer buys at the ask or sells at the bid ③, and the market maker's [belief]{.teal} becomes the price of that trade before the next customer arrives ④. Because each customer trades a single unit, the direction of the trade is all the market maker learns.
 :::
 
 ## Equilibrium {layer=B}
@@ -43,10 +53,22 @@ $$ \Pr(V_H \mid \text{buy}) = \frac{\delta(1 + \mu)/2}{\delta(1 + \mu)/2 + (1 - 
 > Bayes' rule gives the posterior after a buy, and the ask is the posterior mean, which gives @eq:quotes; symmetrically for the bid. At $\delta = 1/2$ the posteriors are $(1 \pm \mu)/2$, so the spread is $\mu(V_H - V_L)$, which vanishes without informed traders and equals the whole value range if everyone is informed.
 :::
 
+@fig:quotes plots both quotes against the market maker's belief. The spread is widest at $\delta = 1/2$, where a trade carries the most information about which value is true, and it closes as the belief approaches zero or one, while raising the share of informed traders from 0.2 to 0.5 widens it at every interior belief.
+
+:::figure{src="VI-2-2-quotes" #fig:quotes}
+The [ask]{.blue} and the [bid]{.pink} from @eq:quotes as functions of the belief $\delta$, for $\mu = 0.2$ (heavy lines, shaded spread) and $\mu = 0.5$ (thin lines); the dashed diagonal is the expected value $\delta$ before the trade. The quotes bracket the expected value because a buy is good news and a sell bad news, and the spread between them is largest where uncertainty is greatest.
+:::
+
 ### Learning and martingale prices
 
 :::proposition{#prop:learn title="prices learn the value"}
 Transaction prices are a martingale with respect to the public history, $\E[p_{t+1} \mid \mathcal{H}_t] = p_t$, the market maker's belief converges to the true value, and uninformed traders' expected losses per trade equal informed traders' expected gains, $\mu\,\E[V - p \mid \text{informed}]$.
+:::
+
+@fig:histories follows one simulated history with $V = 1$ and $\mu = 0.2$. Sells by uninformed customers can push the belief down for a while, but buys arrive more often than sells when the value is high, so the belief drifts to one and the quotes close around it.
+
+:::figure{src="VI-2-2-histories" #fig:histories}
+One simulated trading history with $V = 1$, $\mu = 0.2$ and $\delta_0 = 1/2$. Before each trade the [ask]{.blue} and the [bid]{.pink} bracket the market maker's [belief]{.teal}, which becomes the ask after a buy and the bid after a sell. The belief wanders while uninformed orders dominate, settles near the true value after about 50 trades, and the band narrows with it.
 :::
 
 :::derivation{title="the law of iterated expectations"}
@@ -54,6 +76,12 @@ $$ p_{t+1} = \E[V \mid \mathcal{H}_{t+1}] \;\Rightarrow\; \E[p_{t+1} \mid \mathc
 > Each transaction price equals the expected value given the history including that trade, so by iterated expectations prices are a martingale; and since the likelihood ratio of buys and sells differs between $V_H$ and $V_L$ whenever $\mu > 0$, the belief, itself a bounded martingale, converges to the truth.
 $$ \E[\text{market maker's gain}] = 0 \;\Rightarrow\; \E[\text{uninformed gain}] = -\E[\text{informed gain}] $$
 > Since the market maker breaks even on every trade and trading is zero-sum, informed profits come out of uninformed traders' pockets, the cost of immediacy they pay through the spread.
+:::
+
+The accounting in the derivation appears directly in the simulated gains of @fig:transfers. The market maker's cumulative gain stays at zero, while the gains of informed traders mirror the losses of uninformed traders and accumulate mostly in the early trades, when the spread is wide.
+
+:::figure{src="VI-2-2-transfers" #fig:transfers}
+Cumulative expected gains per trading history of [informed traders]{.orange}, [uninformed traders]{.gold} and the [market maker]{.blue} over the first 200 trades, averaged over the 20,000 simulated histories of the Computation section with $\mu = 0.2$. The market maker breaks even and the informed gain what the uninformed lose, about 0.08 per trade at the first trade and almost nothing once the price has learned the value.
 :::
 
 :::keyresult
@@ -104,7 +132,11 @@ p1 = np.where(buy, a, b); d1 = np.where(buy, dB, dS); a2, b2, _, _ = quotes(d1, 
 print('martingale check: mean change of the transaction price from the prior value 0.5 after one trade (200,000 draws):', f'{float(np.mean(p1) - 0.5):.4f}')   # martingale check: mean change of the transaction price from the prior value 0.5 after one trade (200,000 draws): 0.0006
 ```
 
-At the prior, the spread is 0.1, 0.2 and 0.5 when 10, 20 and 50 percent of traders are informed. With 20 percent informed, the average spread falls from 0.2 to 0.14 after 10 trades and 0.014 after 100, and beliefs come within 0.01 of the truth after a median of 50 trades, against 191 trades with 10 percent informed and 9 with half the traders informed. Averaged over all 400 trades, the market maker's profit is zero, informed traders gain 0.007 per trade and uninformed traders lose the same amount, and the average change of the transaction price after one trade is 0.0006, zero up to sampling error.
+At the prior, the spread is 0.1, 0.2 and 0.5 when 10, 20 and 50 percent of traders are informed. With 20 percent informed, the average spread falls from 0.2 to 0.14 after 10 trades and 0.014 after 100, and beliefs come within 0.01 of the truth after a median of 50 trades, against 191 trades with 10 percent informed and 9 with half the traders informed. These medians summarize skewed distributions, which @fig:learning draws in full; with 10 percent informed, 12 percent of histories have not settled after 400 trades. Averaged over all 400 trades, the market maker's profit is zero, informed traders gain 0.007 per trade and uninformed traders lose the same amount, and the average change of the transaction price after one trade is 0.0006, zero up to sampling error.
+
+:::figure{src="VI-2-2-learning-time" #fig:learning}
+Distribution of the number of trades until the market maker's belief is within 0.01 of the true value, across 20,000 simulated histories of 400 trades, for three shares of [informed traders]{.orange}; vertical lines mark the medians and the horizontal axis is logarithmic. More informed traders make each trade more revealing, so the distribution shifts left and narrows as $\mu$ rises.
+:::
 
 ## Evidence {layer=B}
 

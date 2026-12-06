@@ -8,9 +8,17 @@ Return predictability and excess volatility both reflect the fact that valuation
 
 ## Mechanism {layer=A}
 
-A stock price can fall unexpectedly for two reasons: investors may lower their forecasts of future dividends, or they may raise the rate at which they discount those dividends. In the first case the loss is permanent; in the second, the price eventually recovers as the higher expected returns are realized. Because expected returns are persistent, even a small increase in the expected return lowers the price substantially, since it applies to every future period. A one percentage point increase in an expected return that decays slowly can therefore cause a price decline of several percent.
+A stock price can fall unexpectedly for two reasons: investors may lower their forecasts of future dividends, or they may raise the rate at which they discount those dividends. In the first case the loss is permanent; in the second, the price eventually recovers as the higher expected returns are realized. Because expected returns are persistent, even a small increase in the expected return lowers the price substantially, since it applies to every future period. A one percentage point increase in an expected return that decays slowly can therefore cause a price decline of several percent. @fig:falls contrasts the two cases for a fall of the same size.
 
-Measuring the components requires a model of how expected returns evolve. The standard approach estimates a vector autoregression with the return and variables that forecast it, computes discount-rate news as the revision in the discounted sum of forecasted future returns, and obtains cash-flow news as the remainder of the unexpected return. The residual approach is convenient, but it attributes to cash flows anything that the chosen predictors fail to capture about expected returns.
+:::figure{src="V-4-3-two-falls" #fig:falls}
+Two ways the price can fall by 9.8 percent, with $\rho = 0.96$ and $\phi = 0.94$ from D3 and illustrative shocks. After [cash-flow news]{.blue}, dividends are permanently lower and the [expected return]{.teal} is unchanged, so the loss is permanent. After [discount-rate news]{.orange}, a one percentage point rise in the expected return that decays at rate $\phi$ lowers the price by $\rho/(1 - \rho\phi) = 9.8$ percent, and the price then recovers (shaded) as the higher returns are earned.
+:::
+
+Measuring the components requires a model of how expected returns evolve. The standard approach estimates a vector autoregression with the return and variables that forecast it, computes discount-rate news as the revision in the discounted sum of forecasted future returns, and obtains cash-flow news as the remainder of the unexpected return. The residual approach is convenient, but it attributes to cash flows anything that the chosen predictors fail to capture about expected returns. @fig:steps traces the four steps and marks where the residual enters.
+
+:::figure{src="V-4-3-var-steps" #fig:steps}
+How a VAR measures the two kinds of news, following @eq:var. The shock $\varepsilon_{t+1}$ revises the VAR's forecasts of all future returns, and their discounted sum is [discount-rate news]{.orange}; [cash-flow news]{.blue} is then the unexpected return plus discount-rate news. Because the last step is an identity rather than a forecast, any variation in expected returns that the state $z_t$ omits ends up in cash-flow news.
+:::
 
 ## Environment {layer=B}
 
@@ -48,6 +56,12 @@ $$ N_{CF,t+1} = r_{t+1} - \E_tr_{t+1} + N_{DR,t+1} = (e_1' + e_1'\lambda)\,\vare
 > Cash-flow news is backed out from @eq:decomp.
 :::
 
+@fig:path applies @eq:decomp year by year to one simulated sample of D3, in which every unexpected return is the sum of [cash-flow news]{.blue} and [minus discount-rate news]{.orange}.
+
+:::figure{src="V-4-3-news-path" #fig:path}
+Forty years of one simulated sample of D3 with the true news, in which cash-flow news is the dividend shock $\varepsilon^d$ and discount-rate news is $\rho\varepsilon^{dp}$. The [discount-rate bars]{.orange} are usually the taller ones, since discount-rate news carries 67.5 percent of the variance of unexpected returns in this economy (66.6 percent in this sample), and in years when the two kinds of news have opposite signs they partly offset.
+:::
+
 ### Persistence and the price impact of discount-rate news
 
 :::proposition{#prop:amp title="price impact of expected-return shocks"}
@@ -61,6 +75,12 @@ $$ (\E_{t+1} - \E_t)\,r_{t+1+j} = (\E_{t+1} - \E_t)\,\mu_{t+j} = \phi^{j-1}\eta_
 > A shock to the expected return at $t + 1$ raises expected returns at all later dates, decaying at rate $\phi$.
 $$ N_{DR,t+1} = \sum_{j\ge1}\rho^j\phi^{j-1}\eta_{t+1} = \frac{\rho}{1 - \rho\phi}\,\eta_{t+1} $$
 > Sum the geometric series; with $\rho = 0.96$ and $\phi = 0.94$, the multiplier is about 9.8.
+:::
+
+Since the multiplier $\rho/(1 - \rho\phi)$ adds up the discounted revisions of all future expected returns, its size depends on how slowly those revisions decay. @fig:sum draws the revisions year by year and shows that they sum to 9.8 percent when $\phi = 0.94$ but to only 4.1 percent when $\phi = 0.80$.
+
+:::figure{src="V-4-3-discounted-sum" #fig:sum}
+Discount-rate news from a one percentage point rise in the expected return, from @prop:amp. The [revision]{.teal} to the expected return $j$ years ahead is $\phi^{j-1}$ points, and each [bar]{.orange} discounts it by $\rho^j$ with $\rho = 0.96$. The bars sum to $\rho/(1 - \rho\phi)$, which is 9.8 percent with the persistence $\phi = 0.94$ of D3 and 4.1 percent with $\phi = 0.80$, close to Campbell's (1991) estimate of four to five percent. Persistence therefore lets a small change in expected returns move prices a lot.
 :::
 
 :::keyresult
@@ -108,11 +128,19 @@ print('VAR  ', [round(float(v), 3) for v in out[:3]])   # VAR   [0.719, 0.37, -0
 print('noisy', [round(float(v), 3) for v in out[3:]])   # noisy [0.501, 0.699, -0.2]
 ```
 
-In the simulated economy, discount-rate news accounts for 67.5 percent of unexpected return variance and cash-flow news for 32.5 percent. A VAR with the dividend yield estimates shares of 72 and 37 percent with a small offsetting covariance term, so it recovers the decomposition up to sampling error. When the dividend yield is replaced by a proxy measured with error, the VAR captures less of the variation in expected returns, so the estimated discount-rate share falls to 50 percent and the residual cash-flow share rises to 70 percent, an error of the kind that Chen and Zhao (2009) emphasize.
+In the simulated economy, discount-rate news accounts for 67.5 percent of unexpected return variance and cash-flow news for 32.5 percent. A VAR with the dividend yield estimates shares of 72 and 37 percent with a small offsetting covariance term, so it recovers the decomposition up to sampling error. When the dividend yield is replaced by a proxy measured with error, the VAR captures less of the variation in expected returns, so the estimated discount-rate share falls to 50 percent and the residual cash-flow share rises to 70 percent, an error of the kind that Chen and Zhao (2009) emphasize. @fig:noisy shows the averages together with their spread across samples.
+
+:::figure{src="V-4-3-noisy-proxy" #fig:noisy}
+Variance shares of [discount-rate news]{.orange}, [cash-flow news]{.blue} and the [covariance term]{.gold} $-2\cov(N_{CF}, N_{DR})$ in the 2,000 simulated samples of D3. The left panel compares the true shares with the average estimates from a VAR with the dividend yield and from one with a proxy measured with error; the right panel shows the estimated discount-rate share across samples, with the true value dashed. With the [noisy proxy]{.pink}, the whole distribution shifts to the left, so the understatement of discount-rate news is a bias rather than sampling error, and the variance it loses reappears as residual cash-flow news.
+:::
 
 ## Evidence {layer=B}
 
-Campbell (1991) estimated, for the NYSE value-weighted index over 1927–1988, that a one percentage point increase in the expected return is associated with a capital loss of four to five percent and that cash-flow news accounts for one-third to one-half of the variance of unexpected returns, with a larger role for discount-rate news after 1952; he also found that the two kinds of news are negatively correlated, which amplifies the response of prices to dividend news. Campbell and Ammer (1993) found that excess stock returns are driven mainly by news about future excess returns, whereas long-term bond returns are driven mainly by inflation news. At the firm level, Vuolteenaho (2002) found the opposite pattern, with individual stock returns dominated by cash-flow news, which largely diversifies away in the aggregate. Campbell and Vuolteenaho (2004) decomposed market betas into cash-flow and discount-rate betas and found that value and small stocks have higher cash-flow betas, which helps explain their premia ([[V.3.1]]). Chen and Zhao (2009) argued that these conclusions are sensitive to the choice of state variables, and Cochrane (2011) reviewed the evidence and concluded that essentially all variation in aggregate dividend yields corresponds to variation in expected returns.
+Campbell (1991) estimated, for the NYSE value-weighted index over 1927–1988, that a one percentage point increase in the expected return is associated with a capital loss of four to five percent and that cash-flow news accounts for one-third to one-half of the variance of unexpected returns, with a larger role for discount-rate news after 1952; he also found that the two kinds of news are negatively correlated, which amplifies the response of prices to dividend news. Campbell and Ammer (1993) found that excess stock returns are driven mainly by news about future excess returns, whereas long-term bond returns are driven mainly by inflation news. At the firm level, Vuolteenaho (2002) found the opposite pattern, with individual stock returns dominated by cash-flow news, which largely diversifies away in the aggregate. @fig:firms illustrates the mechanism, in which firm-specific cash-flow news cancels across firms while discount-rate news, common to all of them, remains. Campbell and Vuolteenaho (2004) decomposed market betas into cash-flow and discount-rate betas and found that value and small stocks have higher cash-flow betas, which helps explain their premia ([[V.3.1]]). Chen and Zhao (2009) argued that these conclusions are sensitive to the choice of state variables, and Cochrane (2011) reviewed the evidence and concluded that essentially all variation in aggregate dividend yields corresponds to variation in expected returns.
+
+:::figure{src="V-4-3-firms-market" #fig:firms}
+Share of unexpected return variance due to [cash-flow news]{.blue} for an equal-weighted portfolio of $N$ firms, when every firm shares the market news of D3 and also has independent cash-flow news with an illustrative volatility of 30 percent a year. A single firm's return is dominated by cash-flow news, as Vuolteenaho (2002) found, while in a diversified portfolio the firm-specific part cancels and the share falls toward the market's 32.5 percent, leaving [discount-rate news]{.orange} dominant.
+:::
 
 :::validation
 **Data needed:** annual and monthly CRSP value-weighted returns and dividends, the dividend–price ratio, the term spread, the small-stock value spread and the risk-free rate. **Tests:** estimate the VAR and the decomposition @eq:var with bootstrap standard errors; compare the residual approach with direct modeling of dividend growth; check sensitivity to the state vector and sample; decompose market betas of portfolios into cash-flow and discount-rate betas and test whether they are priced.
