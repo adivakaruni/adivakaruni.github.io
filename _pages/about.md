@@ -73,6 +73,18 @@ tools:
         url: /compendium/#IV-1-1
       - label: Diamond–Dybvig
         url: /compendium/#VIII-1-2
+  stablecoins:
+    title: Stablecoin Literature Compendium
+    subtitle: Theories and evidence
+    url: /stablecoins/
+    text: >-
+      37 entries in 8 parts on the economics of stablecoins, from private money and peg design to
+      runs, Treasury bills, banks and regulation, each with its key papers and interactive figures.
+    examples:
+      - label: Making Money
+        url: /stablecoins/#I-1-2
+      - label: stablecoin runs
+        url: /stablecoins/#III-1-2
 
 address:
   - Room 314, Institutt for Økonomi
