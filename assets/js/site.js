@@ -195,3 +195,22 @@
       .catch(function () { /* the widget still describes and links to the monitor */ });
   }
 })();
+
+/* Handbook tabs: list each handbook's volumes or parts and chapters from its outline file. */
+(function () {
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
+  Array.prototype.forEach.call(document.querySelectorAll('.book__toc[data-outline]'), function (ol) {
+    fetch(ol.getAttribute('data-outline')).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }).then(function (txt) {
+      var vols = [], cur = null, base = ol.getAttribute('data-base'), unit = ol.getAttribute('data-unit') || '';
+      txt.split('\n').forEach(function (line) {
+        var f = line.split('|');
+        if (f[0] === 'V') { cur = { id: f[1], title: f[2], ch: [] }; vols.push(cur); }
+        else if (f[0] === 'C' && cur) cur.ch.push({ id: f[1], title: f[2] });
+      });
+      ol.innerHTML = vols.map(function (v) {
+        return '<li class="book__vol"><a class="book__vt" href="' + base + '#vol-' + esc(v.id) + '"><span class="book__vn">' + esc(unit) + ' ' + esc(v.id) + '</span>' + esc(v.title) + '</a><span class="book__ch">' +
+          v.ch.map(function (c) { return '<a href="' + base + '#vol-' + esc(v.id) + ':' + esc(c.id) + '">' + esc(c.title) + '</a>'; }).join('') + '</span></li>';
+      }).join('');
+    }).catch(function () { /* the description and the Open link still work */ });
+  });
+})();

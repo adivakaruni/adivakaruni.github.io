@@ -60,32 +60,27 @@ tools:
     text: >-
       Filed ranges, offer prices and revisions for every US IPO since 2021, rebuilt from
       SEC filings, with the European comparison alongside.
-  handbook:
+books:
+  - id: finance-theory
+    tab: Finance theory
     title: Finance Theory Handbook
-    subtitle: Graduate finance theory
     url: /compendium/
+    unit: Volume
+    entries: 294
     text: >-
-      The models every finance PhD student learns, from Modigliani–Miller and Black–Scholes
-      to bank runs and DeFi, with the derivations written out in full and the evidence
-      that tests them.
-    examples:
-      - label: the equity premium puzzle
-        url: /compendium/#IV-1-1
-      - label: Diamond–Dybvig
-        url: /compendium/#VIII-1-2
-  stablecoins:
-    title: Stablecoin Literature Compendium
-    subtitle: Theories and evidence
+      Finance theory for PhD students and researchers, from asset pricing to corporate finance,
+      banking and crypto. Each entry derives one result step by step, with figures, Python code,
+      the evidence and the papers to read.
+  - id: stablecoins
+    tab: Stablecoins
+    title: Stablecoin Handbook
     url: /stablecoins/
+    unit: Part
+    entries: 37
     text: >-
-      37 entries in 8 parts on the economics of stablecoins, from private money and peg design to
-      runs, Treasury bills, banks and regulation, each with its key papers and interactive figures.
-    examples:
-      - label: Making Money
-        url: /stablecoins/#I-1-2
-      - label: stablecoin runs
-        url: /stablecoins/#III-1-2
-
+      What economists know about stablecoins: why they hold their peg, when they run, and what
+      they mean for banks, Treasury bills and the dollar. Each entry gives the theory, the
+      evidence and the papers to read.
 address:
   - Room 314, Institutt for Økonomi
   - University of Bergen

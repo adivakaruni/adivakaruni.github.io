@@ -1,4 +1,4 @@
-/* Stablecoins: A Literature Compendium — application script.
+/* Stablecoin Handbook — application script.
    Loads data/outline.txt (all volumes, chapters and entries) and data/entries.json
    (metadata for developed entries), renders content/<ID>.md with KaTeX, and routes on
    the URL hash (#home, #how-to-read, #vol-II, #II-2-2). No build step is needed. */
@@ -305,7 +305,7 @@
 
   async function viewEntry(id) {
     const e = model.entries[id];
-    document.title = `${e.id} ${e.title} · Stablecoins: A Literature Compendium`;
+    document.title = `${e.id} ${e.title} · Stablecoin Handbook`;
     if (!e.dev) return viewStub(e);
     let src;
     try {
@@ -458,7 +458,7 @@
   function viewVolume(vid, chap) {
     const v = model.vols.find(x => x.id === vid);
     if (!v) return viewHome();
-    document.title = `Part ${v.id}: ${v.title} · Stablecoins: A Literature Compendium`;
+    document.title = `Part ${v.id}: ${v.title} · Stablecoin Handbook`;
     const n = v.chapters.reduce((s, c) => s + c.entries.length, 0);
     const d = v.chapters.reduce((s, c) => s + c.entries.filter(id => model.entries[id].dev).length, 0);
     setPage(`
@@ -476,7 +476,7 @@
     if (chap) { const sec = document.getElementById(`ch-${slug(chap)}`); if (sec) sec.scrollIntoView({ block: 'start' }); }
   }
 
-  const SITE = 'Stablecoins: A Literature Compendium';
+  const SITE = 'Stablecoin Handbook';
   const partLabel = id => `Part ${id}`;
 
   function allPapers() {
@@ -527,20 +527,20 @@
       <div class="page">
       <div class="hero">
         <h1>Stablecoins</h1>
-        <p class="lede">The economics of stablecoins, written as a guide to the literature for researchers and PhD students. Each entry starts from one question, sets out the theory that answers it, reviews the evidence and names the papers that matter, from Gorton, Ross and Ross's <i>Making Money</i> and the run models of Ma, Zeng and Zhang to the 2026 work on bank deposits, Treasury bills and the GENIUS Act. The banking, asset-pricing and DeFi foundations link to the <a href="/compendium/">Finance Theory Handbook</a>.</p>
+        <p class="lede">What economists know about stablecoins, organized by question: why a privately issued dollar holds its peg, when it breaks, who holds it, and what it means for banks, Treasury bills and the dollar. Each entry gives the argument, the evidence and the papers to read. Background on bank runs, safe assets and DeFi is in the <a href="/compendium/">Finance Theory Handbook</a>.</p>
         <div class="stats"><span><b>${model.vols.length}</b>parts</span><span><b>${chapters}</b>chapters</span><span><b>${total}</b>entries</span><span><b>${nPapers}</b><a href="#reading-list" style="color:inherit">papers</a></span></div>
       </div>
       <nav class="contents" aria-label="Contents">${map}</nav>
       <div class="cols">
         <section>
           <h2 class="sec-h">Where to start</h2>
-          <p style="margin-top:0">The entries below form one argument: what makes a private liability money, how the two-tier stablecoin market holds the peg, why that structure invites runs, what the convenience yield reveals and how stablecoins reach back into banks.</p>
+          <p style="margin-top:0">Eight entries that cover the core ideas, in order.</p>
           <ol class="chain">${chain}</ol>
         </section>
         <section>
-          <h2 class="sec-h">How entries are organized</h2>
-          <p style="margin-top:0">An entry can be read at two depths. The overview gives the answer, the facts that motivate the question and the mechanism in words. The full entry adds the model in its simplest form, the evidence, the open debates and, where a model can be computed, an interactive figure. Every entry ends with its key papers, each tagged by the role it plays in the literature.</p>
-          <h3 style="font:600 17px var(--sans);margin:18px 0 6px">Reading tracks</h3>
+          <h2 class="sec-h">Reading an entry</h2>
+          <p style="margin-top:0">Each entry opens with a short overview. The full entry adds the model, the evidence, open questions and figures, some of which you can change with sliders. The papers at the end are tagged by what they contribute.</p>
+          <h3 style="font:600 17px var(--sans);margin:18px 0 6px">Shorter routes</h3>
           <div class="tablewrap"><table class="tracks article-like">
             <thead><tr><th>Track</th><th>Path</th></tr></thead>
             <tbody>
@@ -549,7 +549,7 @@
               <tr><td>Money and banking policy</td><td>I.1.3–I.1.4, I.2.3, VI, VIII</td></tr>
               <tr><td>International finance</td><td>VI.1.1, VII</td></tr>
             </tbody></table></div>
-          <p style="font:400 14px/1.5 var(--sans);color:var(--ink2)">Every paper cited is collected in the <a href="#reading-list">reading list</a>; notation is explained under <a href="#how-to-read">How to read</a>.</p>
+          <p style="font:400 14px/1.5 var(--sans);color:var(--ink2)">All cited papers are in the <a href="#reading-list">reading list</a>, and the notation is in <a href="#how-to-read">How to read</a>.</p>
         </section>
       </div>
       </div>`, null);
@@ -571,16 +571,16 @@
     setPage(`
       <div class="page"><div class="prose article">
         <div class="crumbs"><a href="#home">Contents</a> › How to read</div>
-        <h1 class="title">How to read the compendium</h1>
-        <p>The compendium is organized in eight parts that move from the theory of private money through the design and fragility of stablecoins to their links with crypto markets, Treasury bills, banks and the international role of the dollar, and end with regulation and open questions. Each entry is organized around one question, and a switch at the top chooses between two depths. The overview states the answer, the facts behind the question and the mechanism in words, while the full entry adds the simplest version of the model, the evidence, the debates that remain open and, where useful, a figure that recomputes the model as its sliders move.</p>
-        <h2>Papers and their roles</h2>
-        <p>Each entry ends with its key papers, and each paper carries a tag that says what it contributes: <i>Original</i> for the paper that introduced the idea, <i>Foundations</i> for the older theory it rests on, <i>Evidence</i> for empirical work, <i>Extension</i> for later theory, <i>Survey</i> for overviews and <i>Policy</i> for official reports and legislation. Working papers are cited in their latest version, and published versions are cited where they exist. The <a href="#reading-list">reading list</a> gathers every paper, by part or by year, with links to the entries that discuss it.</p>
-        <h2>Links to the Finance Theory Handbook</h2>
-        <p>Stablecoins borrow most of their economics from older models of bank runs, global games, money market funds, safe assets and decentralized exchanges. Rather than repeat those models, entries link to the corresponding chapters of the <a href="/compendium/">Finance Theory Handbook</a>, and several interactive figures are shared with it.</p>
-        <h2>Currency of the material</h2>
-        <p>The literature was reviewed in December 2026. Market figures are rounded and dated in the text, and the regulatory entries describe the law as enacted, noting where implementing rules were still being written.</p>
+        <h1 class="title">How to read this handbook</h1>
+        <p>The handbook has eight parts. The first two explain what makes a private dollar work as money and how each design holds its peg; the third covers runs; the next four cover prices, crypto markets, banks and Treasury bills, and the dollar abroad; the last covers regulation and open questions. Every entry answers one question. The overview gives the answer and the mechanism in words, and the full entry adds the model, the evidence, the debates and the figures.</p>
+        <h2>Papers</h2>
+        <p>Each entry ends with its key papers, tagged by what they contribute: <i>Original</i> for the paper that introduced the idea, <i>Foundations</i> for older theory it builds on, <i>Evidence</i> for empirical work, <i>Extension</i> for later theory, <i>Survey</i> for overviews and <i>Policy</i> for official reports and laws. Working papers are cited in their latest version. The <a href="#reading-list">reading list</a> collects them all.</p>
+        <h2>Figures and colours</h2>
+        <p>Figures are numbered within each entry. A coloured word in the text or a caption names the line or area of the same colour in the figure. Figures with sliders recompute their model as you move them; several are shared with the <a href="/compendium/">Finance Theory Handbook</a>, which also covers the older theory of runs, safe assets and decentralized exchanges that this handbook links to.</p>
+        <h2>Dates</h2>
+        <p>The literature and the market figures are as of December 2026. The regulation entries describe the law as enacted and say where rules were still being written.</p>
         <h2>Notation</h2>
-        <p>Entries use the symbols below wherever they apply and define any others at first use.</p>
+        <p>These symbols mean the same thing in every entry; others are defined where they first appear.</p>
         <div class="tablewrap"><table><thead><tr><th>Symbol</th><th>Meaning</th></tr></thead><tbody>
           ${reg.map(([s, d]) => `<tr><td>${tex(s, false)}</td><td>${esc(d)}</td></tr>`).join('')}
         </tbody></table></div>
@@ -614,7 +614,7 @@
       <div class="page"><div class="prose article">
         <div class="crumbs"><a href="#home">Contents</a> › Reading list</div>
         <h1 class="title">Reading list</h1>
-        <p>All ${recs.length} papers, reports and laws cited in the compendium, ${mode === 'part' ? 'grouped by the part that first discusses them' : 'grouped by year of the cited version'}. Show them <a href="#reading-list${mode === 'part' ? ':year' : ''}">${mode === 'part' ? 'by year' : 'by part'}</a> instead.</p>
+        <p>All ${recs.length} papers, reports and laws cited in the handbook, ${mode === 'part' ? 'grouped by the part that first discusses them' : 'grouped by year of the cited version'}. Show them <a href="#reading-list${mode === 'part' ? ':year' : ''}">${mode === 'part' ? 'by year' : 'by part'}</a> instead.</p>
         ${body}
       </div></div>`, null);
   }
@@ -724,7 +724,7 @@
       ]);
       parseOutline(o); attachMeta(j);
     } catch (err) {
-      main.innerHTML = `<div class="err"><p><b>The compendium could not load its data.</b> ${esc(err.message)}</p><p>If you opened <code>index.html</code> directly from disk, serve the folder instead, for example with <code>python3 -m http.server</code>, because browsers block file reads from <code>file://</code> pages.</p></div>`;
+      main.innerHTML = `<div class="err"><p><b>The handbook could not load its data.</b> ${esc(err.message)}</p><p>If you opened <code>index.html</code> directly from disk, serve the folder instead, for example with <code>python3 -m http.server</code>, because browsers block file reads from <code>file://</code> pages.</p></div>`;
       return;
     }
     buildTree();
