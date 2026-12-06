@@ -4,11 +4,19 @@ Option prices imply an expected variance of returns, and that implied variance i
 
 ## Motivation {layer=A}
 
-The gap between implied and realized volatility is one of the best-documented facts in asset pricing, and it measures how much investors fear volatility, a quantity that standard consumption-based models struggle to explain ([[IV.1.1]]). Variance swaps and VIX futures allow volatility to be traded directly, and the premium earned by selling them is a leading example of returns that compensate for crash risk ([[III.2.2]], [[IV.2.3]]). The premium also carries macroeconomic information, since its time variation predicts equity returns and tracks uncertainty.
+The gap between implied and realized volatility is one of the best-documented facts in asset pricing, and it measures how much investors fear volatility, a quantity that standard consumption-based models struggle to explain ([[IV.1.1]]). Variance swaps and VIX futures allow volatility to be traded directly, and the premium earned by selling them is a leading example of returns that compensate for crash risk ([[III.2.2]], [[IV.2.3]]). The premium also carries macroeconomic information, since its time variation predicts equity returns and tracks uncertainty. @fig:selling simulates the record of a seller of variance in the calibrated example below, a steady climb interrupted by sharp losses.
+
+:::figure{src="III-2-5-selling" #fig:selling}
+A short one-month variance swap with notional scaled to its strike, sold every month for twenty years, with monthly realized variance drawn independently from the simulated physical distribution of VP2 and the strike set by the kernel of VP3. The seller earns a third of the strike in an average month, but a few months, marked in [orange]{.orange}, cost several strikes each. The right panel, on a logarithmic scale, shows the distribution behind the record, with a skewness of $-2.47$ and losses beyond 2.62 strikes in the worst 1 percent of months; since realized variance cannot be negative, a month can gain at most the strike.
+:::
 
 ## Mechanism {layer=A}
 
-A delta-hedged option profits when realized variance exceeds the implied variance at which it was bought ([[III.1.3]]), so implied variance is the price of realized variance. A portfolio of options at all strikes, weighted inversely to the square of the strike, has the same exposure to variance at every price level and therefore prices future variance without any assumption about how volatility evolves. If investors are averse to states of high volatility, which coincide with market declines and economic distress, they value claims that pay in those states highly, so the price of variance exceeds its expected value. The difference is the variance risk premium, and its seller earns steady income punctuated by large losses when volatility spikes.
+A delta-hedged option profits when realized variance exceeds the implied variance at which it was bought ([[III.1.3]]), so implied variance is the price of realized variance. A portfolio of options at all strikes, weighted inversely to the square of the strike, has the same exposure to variance at every price level, as @fig:gamma shows, and therefore prices future variance without any assumption about how volatility evolves. If investors are averse to states of high volatility, which coincide with market declines and economic distress, they value claims that pay in those states highly, so the price of variance exceeds its expected value. The difference is the variance risk premium, and its seller earns steady income punctuated by large losses when volatility spikes.
+
+:::figure{src="III-2-5-gamma" #fig:gamma}
+Dollar gamma, $S^2\Gamma$, of one-month Black–Scholes options at 20 percent volatility, struck every 5 points from 50 to 160 (thin curves) and summed (heavy curve), normalized to one at an index level of 100. With [equal weights]{.blue} the portfolio's exposure to variance grows with the square of the index, whereas with [weights $1/K^2$]{.teal} it is flat wherever strikes are available, the property derived in the second exercise. The volatility of 20 percent is illustrative, and the flatness does not depend on it.
+:::
 
 ## Environment {layer=B}
 
@@ -36,11 +44,23 @@ $$ \frac1T\E^{\mathbb Q}\Big[\int_0^T\sigma_t^2\,dt\Big] = \frac{2e^{rT}}{T}\Big
 where $F$ is the forward; the VIX is 100 times the square root of a discretized version of this quantity for a 30-day horizon.
 :::
 
+@fig:area draws the integrand of the formula for the one-month Heston options of VP1. The area under the curve is the implied variance, and because out-of-the-money puts are expensive in a skewed market, they supply most of it.
+
+:::figure{src="III-2-5-mfiv-area" #fig:area}
+Contribution of each strike to the model-free implied variance @eq:mfiv for one-month options in the Heston model of VP1, as a share of the total per index point of strike. The total area, an implied variance of 0.03998 or a volatility of 20.0 percent, matches the model's risk-neutral expected variance of 0.04. Because of the skew, [out-of-the-money puts]{.orange} below the forward supply 61 percent of it and calls 39 percent, and at this maturity most of it comes from strikes within 10 percent of the forward.
+:::
+
 :::derivation{title="The log contract replicates variance"}
 $$ d\ln S_t = \frac{dS_t}{S_t} - \tfrac12\sigma_t^2\,dt \;\Rightarrow\; \int_0^T\sigma_t^2\,dt = 2\int_0^T\frac{dS_t}{S_t} - 2\ln\frac{S_T}{S_0} $$
 > Itô's lemma separates realized variance into a dynamically traded position in the index and a static position in the log contract, which holds for any volatility process without jumps.
 $$ \E^{\mathbb Q}\Big[\int_0^T\frac{dS_t}{S_t}\Big] = rT, \qquad \E^{\mathbb Q}\Big[\ln\frac{S_T}{F}\Big] = -e^{rT}\Big[\int_0^F\frac{P}{K^2}dK + \int_F^\infty\frac{C}{K^2}dK\Big] $$
 > Under $\mathbb Q$ the index earns the riskless rate, and the spanning formula of [[III.2.4]] prices the log contract with out-of-the-money options weighted by $1/K^2$; combining the two gives @eq:mfiv (Britten-Jones and Neuberger 2000; Carr and Madan 1998).
+:::
+
+@fig:replication checks the first step on two simulated months. A position of $2/S_t$ units of the index, rebalanced daily, together with a short position in two log contracts accrues the realized variance of daily returns, whether the month is calm or turbulent and whichever way the index moves.
+
+:::figure{src="III-2-5-replication" #fig:replication}
+Two months simulated daily from the Heston model of VP1. The lines accrue realized variance from daily log returns, the quantity a variance swap pays, in a [calm month]{.teal} and a [turbulent month]{.orange}, and the circles show the value of the replicating strategy of the derivation, $2\sum\Delta S/S - 2\ln(S_t/S_0)$, rebalanced daily. The strategy tracks realized variance in the turbulent month, in which the index falls to 89.7, as closely as in the calm one, so that pricing variance requires no model of how volatility evolves.
 :::
 
 ### The premium and the pricing kernel
@@ -58,12 +78,22 @@ $$ \E^{\mathbb Q}[RV] - \E^{\mathbb P}[RV] = \E^{\mathbb P}[M\,RV] - \E^{\mathbb
 > Subtracting the physical mean gives @eq:vrp; if high variance coincides with bad states, the kernel and variance covary positively, implied variance exceeds expected variance, and buyers of variance pay a premium that sellers earn as compensation for losing in bad states.
 :::
 
+@fig:sources shows where the covariance comes from in the calibrated example of VP2 and VP3. The kernel stays close to one in ordinary months and doubles in the most volatile tenth, so that those months supply most of the premium.
+
+:::figure{src="III-2-5-premium-sources" #fig:sources}
+The covariance @eq:vrp decomposed by decile of monthly realized variance, in the 200,000 simulated months of VP2 with the exponential kernel of VP3 ($\gamma_v = 8.06$). The left panel shows the average [kernel]{.gold} in each decile and the right panel each decile's share of $\mathrm{Cov}^{\mathbb P}(M, RV)$, a premium of 0.015 in variance or 3.9 volatility points. The most volatile tenth of months, where the kernel is twice its average, supplies 78 percent of the premium, so that a seller of variance is paid mainly for losing in rare turbulent months.
+:::
+
 :::keyresult
 A portfolio of out-of-the-money options weighted by the inverse square of the strike prices expected variance without a model, which defines the VIX and variance swap rates. Implied variance exceeds expected realized variance by a premium equal to the covariance between variance and the pricing kernel, so selling variance earns high average returns with severe, negatively skewed losses in volatile periods.
 :::
 
 :::confusion
-The VIX is the square root of a risk-neutral expected variance rather than an expectation of future volatility, so it is biased upward as a forecast by the variance risk premium and by Jensen's inequality, and a high VIX can reflect a high premium as much as high expected volatility. High Sharpe ratios from selling variance also do not indicate a free lunch, because the returns are extremely negatively skewed and their risk shows up in crashes, when other assets also lose ([[I.3.4]]). Finally, @eq:mfiv assumes continuous paths; with jumps, the option portfolio prices a quantity that differs from realized variance by a jump term, so the VIX formula has a small jump bias.
+The VIX is the square root of a risk-neutral expected variance rather than an expectation of future volatility, so it is biased upward as a forecast by the variance risk premium and by Jensen's inequality, two biases that @fig:vixbias separates in the calibrated example, and a high VIX can reflect a high premium as much as high expected volatility. High Sharpe ratios from selling variance also do not indicate a free lunch, because the returns are extremely negatively skewed and their risk shows up in crashes, when other assets also lose ([[I.3.4]]). Finally, @eq:mfiv assumes continuous paths; with jumps, the option portfolio prices a quantity that differs from realized variance by a jump term, so the VIX formula has a small jump bias.
+:::
+
+:::figure{src="III-2-5-vix-bias" #fig:vixbias}
+Implied volatility in the calibrated example decomposed into expected realized volatility and two upward biases, all annualized. Expected realized volatility under the physical measure, the mean of the square root of realized variance, is 15.0 points; [Jensen's inequality]{.blue} adds 2.3 points, because the square root of the mean exceeds the mean of the square root; and the [variance risk premium]{.gold} adds 3.9 points, giving an [implied volatility]{.orange} of 21.2 percent. Even without a premium, implied volatility would exceed expected volatility by the Jensen term.
 :::
 
 ## Computation {layer=B}

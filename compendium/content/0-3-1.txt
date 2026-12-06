@@ -8,9 +8,17 @@ The theory of [[0.2.2]] guarantees that the Bellman equation has a unique soluti
 
 ## Mechanism {layer=A}
 
-Value iteration improves the guess of the value function by one step of discounting at a time, so with a discount factor of 0.96 each iteration removes only 4 percent of the remaining error, and hundreds of iterations are needed. Policy iteration instead computes, for the current policy, the value of following it forever, which solves a linear equation exactly; the improved policy is then greedy with respect to that value. Because each step uses the exact value of a whole policy, it captures the effect of the future in one move, just as Newton's method uses the slope of a function to jump close to its root.
+Value iteration improves the guess of the value function by one step of discounting at a time, so with a discount factor of 0.96 each iteration removes only 4 percent of the remaining error, and hundreds of iterations are needed. Policy iteration instead computes, for the current policy, the value of following it forever, which solves a linear equation exactly; the improved policy is then greedy with respect to that value. Because each step uses the exact value of a whole policy, it captures the effect of the future in one move, just as Newton's method uses the slope of a function to jump close to its root. On the income fluctuation problem solved in the Computation section, [value iteration]{.blue} needs 441 iterations to settle, while [policy iteration]{.orange} reaches the solution of the discretized problem in 9 (@fig:converge).
 
-The endogenous grid method exploits the structure of savings problems. Choosing consumption given cash-on-hand requires solving the Euler equation for consumption, a nonlinear equation at every grid point. Placing the grid on end-of-period assets instead removes this step, because tomorrow's cash-on-hand depends only on today's savings and tomorrow's shock, so expected marginal utility tomorrow can be computed directly and the Euler equation gives today's consumption in closed form. Cash-on-hand today is then assets plus consumption, so the grid of cash-on-hand is determined endogenously.
+:::figure{src="0-3-1-convergence" #fig:converge}
+Largest distance between each iterate and the solution of the discretized income fluctuation problem, on a log scale, with $\beta = 0.96$, $R = 1.03$, $\gamma = 2$ and 300 grid points, as in the code of the Computation section. [Value iteration]{.blue} falls at the constant rate $\beta$, so each iteration removes only 4 percent of the remaining error and the stopping rule is met after 441 iterations. [Policy iteration]{.orange} gains more with every step, as Newton's method does, and its ninth policy is the solution. Both methods end at the same policy.
+:::
+
+The endogenous grid method exploits the structure of savings problems. Choosing consumption given cash-on-hand requires solving the Euler equation for consumption, a nonlinear equation at every grid point. Placing the grid on end-of-period assets instead removes this step, because tomorrow's cash-on-hand depends only on today's savings and tomorrow's shock, so expected marginal utility tomorrow can be computed directly and the Euler equation gives today's consumption in closed form. Cash-on-hand today is then assets plus consumption, so the grid of cash-on-hand is determined endogenously, as the three steps of @fig:egm show.
+
+:::figure{src="0-3-1-egm-step" #fig:egm}
+One step of the endogenous grid method @eq:egm for four grid points of savings, $a = 0, 1, 2, 3$, with the converged policy of the Computation section as next period's consumption function. The grid is placed on savings (①); inverting the Euler equation gives consumption at each point in closed form (②, open dots); and adding consumption to savings moves each point right to the cash-on-hand at which that choice is optimal (③, filled dots), which lie on the [consumption function]{.teal}. The cash-on-hand grid is an output of the step rather than an input, and below $m = 0.88$, the first endogenous point, the [borrowing constraint]{.gold} binds and the agent consumes everything.
+:::
 
 ## Environment {layer=B}
 
@@ -53,7 +61,11 @@ Write the Bellman equation as $F(v) = Tv - v = 0$. Policy iteration produces $v_
 $T v = \max_\sigma\{r_\sigma + \beta P_\sigma v\}$ is piecewise linear in $v$, with slope $\beta P_{\sigma_k}$ where $\sigma_k$ is greedy. Newton's step solves $F(v_k) + DF(v_k)(v - v_k) = 0$, that is, $r_{\sigma_k} + \beta P_{\sigma_k}v - v = 0$, whose solution is $v_{\sigma_k}$, the evaluation step of policy iteration (Puterman and Brumelle 1979).
 :::
 
-Modified policy iteration replaces the exact evaluation by a few applications of $T_\sigma$, which trades the cost of a linear solve against the number of outer iterations; value iteration and policy iteration are its two extremes.
+Modified policy iteration replaces the exact evaluation by a few applications of $T_\sigma$, which trades the cost of a linear solve against the number of outer iterations; value iteration and policy iteration are its two extremes. @fig:newton draws the two extremes for a problem with a single state, in which the Bellman operator is the upper envelope of one line per action. Value iteration approaches the fixed point in small steps between the envelope and the 45-degree line, whereas each step of policy iteration slides along the line of the current greedy action to that line's own fixed point.
+
+:::figure{src="0-3-1-newton" #fig:newton}
+An illustrative problem with one state and three actions, each of which pays a reward and continues with its own probability, so that $Tv$ (black) is the upper envelope of three lines (gray) with slopes 0.3, 0.7 and 0.9. [Value iteration]{.blue} climbs a staircase between $Tv$ and the 45-degree line and takes 42 steps to come within 0.001 of the fixed point. [Policy iteration]{.orange} follows the line of the greedy action to its intersection with the 45-degree line, which is a Newton step on $F(v) = Tv - v$, and reaches the fixed point in three steps.
+:::
 
 ### Time iteration and the endogenous grid method
 
@@ -63,6 +75,12 @@ Under N1–N2 with $\beta R < 1$, the Coleman operator $K$ has a unique fixed po
 
 :::proof
 $K$ is monotone in $\sigma$, and in the metric $\rho(\sigma, \sigma') = \|u'\circ\sigma - u'\circ\sigma'\|$ it is a contraction under conditions that cover N1–N2 (Li and Stachurski 2014); Ma, Stachurski and Toda (2020) extend the result to unbounded income and returns. A fixed point satisfies the Euler equation with the borrowing constraint, which together with a transversality condition characterizes the optimal policy.
+:::
+
+Starting from the policy of consuming everything, $\sigma_0(m) = m$, the iterate $K^n\sigma_0$ is the consumption function of an agent who lives for $n$ more periods, so that time iteration is backward induction over a lengthening horizon. @fig:time shows these functions falling toward the fixed point as the horizon grows.
+
+:::figure{src="0-3-1-time-iteration" #fig:time}
+Iterates $K^n\sigma_0$ of the Coleman operator for the income fluctuation problem of the Computation section, starting from $\sigma_0(m) = m$, the [45-degree line]{.gold} along which the agent consumes all cash-on-hand. An agent with more periods ahead saves more, so each iterate lies below the one before. The iterates approach the [fixed point]{.teal} slowly, since the contraction rate is close to one, and the stopping rule of the code is met after 204 iterations.
 :::
 
 :::proposition{#prop:egm title="the endogenous grid step"}
@@ -90,14 +108,22 @@ The method costs one evaluation of expected marginal utility per grid point, aga
 For a smooth, strictly concave problem, the error in the value of following an approximate policy $\hat c$ instead of the optimal one is of the order of the square of the sup norm of its Euler equation errors (Santos 2000). An Euler error of $10^{-3}$, one dollar per thousand of consumption, is therefore a negligible error in welfare.
 :::
 
-The reason is the envelope theorem. At the optimum the value is flat in the policy, so a first-order mistake in the policy costs only a second-order amount of value.
+The reason is the envelope theorem. At the optimum the value is flat in the policy, so a first-order mistake in the policy costs only a second-order amount of value. In the income fluctuation problem, consuming 2 percent too little at every level of cash-on-hand costs less than a twentieth of a percent of consumption (@fig:flat).
+
+:::figure{src="0-3-1-flat-value" #fig:flat}
+Welfare loss from a policy that consumes a fixed percentage more or less than the optimal policy wherever the borrowing constraint is slack, for the income fluctuation problem of the Computation section. Each policy is valued exactly on a grid, starting from the target cash-on-hand of 1.39, and the loss is the permanent percentage cut in consumption that costs as much. The curve is flat at the optimum, so a 2 percent error costs 0.046 percent of consumption and an error five times as large costs 24 times as much. The flat bottom of the curve explains why small Euler errors imply negligible welfare losses.
+:::
 
 :::keyresult
 Value iteration converges at rate $\beta$; policy iteration is Newton's method on the Bellman equation and converges in a few steps; time iteration on the Euler equation is a contraction for the income fluctuation problem, and the endogenous grid method performs each step in closed form by inverting the Euler equation on a grid of end-of-period assets. Accuracy is measured by Euler equation errors, whose square bounds the welfare loss.
 :::
 
 :::confusion
-A method can converge quickly and still be inaccurate. Value iteration with a discrete choice of savings converges to the exact solution of the discretized problem, whose policy can differ from the true policy by a grid step; refining the state grid does not help unless the choice grid is refined too. Euler errors expose such discretization error, while the change between iterations does not.
+A method can converge quickly and still be inaccurate. Value iteration with a discrete choice of savings converges to the exact solution of the discretized problem, whose policy can differ from the true policy by a grid step (@fig:stairs); refining the state grid does not help unless the choice grid is refined too. Euler errors expose such discretization error, while the change between iterations does not.
+:::
+
+:::figure{src="0-3-1-staircase" #fig:stairs}
+The consumption function of the discrete-choice [value iteration]{.blue} in the code, which restricts savings to the 300-point grid, against the [endogenous grid method]{.teal} solution, over a short range of cash-on-hand. Savings rise by one grid point for each point of the cash-on-hand grid, so consumption creeps above the true policy until savings skip a point and consumption drops below it. Near $m = 3.6$ the gap reaches 0.024, about half the spacing of the savings grid there; the change between iterations cannot reveal it, but it produces the Euler errors of @fig:euler.
 :::
 
 ## Computation {layer=B}
@@ -169,7 +195,11 @@ ms = brentq(lambda m: R * (m - c_egm(m)) + 1 - m, 0.5, 15)        # target: expe
 print(round(ms, 3), round(float(c_egm(ms)), 3), round(float((c_egm(ms + 1e-4) - c_egm(ms)) / 1e-4), 3), round(mm[1], 3))   # 1.393 1.011 0.15 0.882
 ```
 
-Value iteration needs hundreds of iterations and policy iteration fewer than ten to reach the same discrete-choice policy. The endogenous grid method needs about as many iterations as value iteration, because time iteration also contracts at a rate close to one, but each is far cheaper, and its average Euler error is about $10^{-6}$ against about $10^{-2.3}$ for the discrete-choice solution, an accuracy gain of almost four orders of magnitude.
+Value iteration needs hundreds of iterations and policy iteration fewer than ten to reach the same discrete-choice policy. The endogenous grid method needs about as many iterations as value iteration, because time iteration also contracts at a rate close to one, but each is far cheaper, and its average Euler error is about $10^{-6}$ against about $10^{-2.3}$ for the discrete-choice solution, an accuracy gain of almost four orders of magnitude on average (@fig:euler).
+
+:::figure{src="0-3-1-euler-errors" #fig:euler}
+Euler equation errors, in base-ten logarithms, of the two consumption functions computed by the code, at values of cash-on-hand between 1 and 10 where the constraint is slack; thin lines show the errors point by point and thick lines their means. The discrete-choice [value iteration]{.blue} solution averages $10^{-2.3}$, worse than the benchmark of $10^{-3}$, one dollar per thousand of consumption, while the [endogenous grid method]{.teal} averages $10^{-6}$. The difference reflects the discrete choice of savings shown in @fig:stairs, since the endogenous grid method chooses consumption from a continuum.
+:::
 
 ## Evidence {layer=B}
 

@@ -8,7 +8,11 @@ Traders and risk managers need models that fit observed credit spreads exactly a
 
 ## Mechanism {layer=A}
 
-Over a short interval, a firm that has survived defaults with probability equal to its intensity times the length of the interval, so its probability of surviving to a future date is the expected exponential of minus the integrated intensity, just as a bond price is the expected exponential of minus the integrated short rate. If, at default, a bond loses a fixed fraction of its value just before default, then holding it is like holding a default-free bond whose value decays at an extra rate equal to the intensity times the loss fraction, so the bond is priced by discounting at an adjusted short rate. A credit default swap exchanges a periodic premium for compensation of the loss at default, and since the expected loss per year is roughly the intensity times one minus recovery, the fair premium is approximately that product.
+Over a short interval, a firm that has survived defaults with probability equal to its intensity times the length of the interval, so its probability of surviving to a future date is the expected exponential of minus the integrated intensity, just as a bond price is the expected exponential of minus the integrated short rate. @fig:surv builds the [survival probability]{.teal} in this way, by averaging the exponential over simulated paths of the [intensity]{.pink}. If, at default, a bond loses a fixed fraction of its value just before default, then holding it is like holding a default-free bond whose value decays at an extra rate equal to the intensity times the loss fraction, so the bond is priced by discounting at an adjusted short rate. A credit default swap exchanges a periodic premium for compensation of the loss at default, and since the expected loss per year is roughly the intensity times one minus recovery, the fair premium is approximately that product.
+
+:::figure{src="III-4-2-survival-paths" #fig:surv}
+Five simulated paths of the square-root [default intensity]{.pink} of RF1 ($\lambda_0 = 1$ percent, $\kappa = 0.5$, $\theta = 2$ percent, $\sigma = 0.1$) and, for each path, the conditional survival curve $e^{-\int_0^T\lambda_s\,ds}$. The [survival probability]{.teal} @eq:surv is the average of these curves over all paths, 98.8 percent at one year, 92.2 percent at five and 83.7 percent at ten, in the same way that a bond price averages the discount factors of interest-rate paths. The thin lines are simulated; the heavy lines are exact.
+:::
 
 ## Environment {layer=B}
 
@@ -43,6 +47,12 @@ $$ V_t = e^{-(r_t + L\lambda_t)dt}\E^Q_t[V_{t+dt}] + o(dt) $$
 > Since $1 - L\lambda_tdt = e^{-L\lambda_tdt} + o(dt)$, the claim is discounted at $r + L\lambda$, and iterating to maturity gives @eq:ds; with zero recovery, $L = 1$, the formula also follows directly from @eq:surv for a zero-coupon bond when rates and intensity are independent.
 :::
 
+@fig:recursion draws this step as a tree with two branches. Since the default branch costs the claim a fraction $L$ of its value with probability $\lambda_t\,dt$, the expected loss per unit of time is $L\lambda_t$, and it enters the discount rate alongside $r_t$.
+
+:::figure{src="III-4-2-recursion" #fig:recursion}
+One step of the recursion behind @eq:ds. A claim worth $V_t$ (step 1) either survives the next instant with probability $1 - \lambda_t\,dt$ and keeps its value, or [defaults]{.pink} with probability $\lambda_t\,dt$ and keeps a fraction $1 - L$ of it (step 2), so its expected value is scaled by $1 - L\lambda_t\,dt$ (step 3). A loss at the rate $L\lambda_t$ acts like an addition to the riskless rate, and iterating the step to maturity discounts the payoff at $r + L\lambda$.
+:::
+
 ### Credit default swaps
 
 :::proposition{#prop:cds title="the par CDS spread"}
@@ -58,12 +68,22 @@ $$ \text{Premium} = s\sum_i\Delta_iP(t_i)\tfrac{1}{2}\big(S(t_i) + S(t_{i-1})\bi
 > The buyer pays $s\Delta_i$ at each date if the firm survives and, on average, half a period's accrual if it defaults within the period, which gives the denominator of @eq:cds. With $S(t) = e^{-\lambda t}$ and continuous payments, the protection leg is $(1 - R)\lambda\int_0^TP(t)S(t)\,dt$ and the premium leg $s\int_0^TP(t)S(t)\,dt$, so $s = (1 - R)\lambda$.
 :::
 
+@fig:legs lays out the two legs of the five-year contract in the calibration of RF1 to RF3, in which a stream of small [premium payments]{.blue} buys a single large [payment at default]{.pink}.
+
+:::figure{src="III-4-2-cds-legs" #fig:legs}
+Cash flows of a five-year CDS at the par spread of 96.6 basis points from @eq:cds, with recovery of 40 percent and a default at 3.4 years chosen for illustration. The [premium leg]{.blue} pays a quarter of the spread each quarter while the firm survives, plus the premium accrued since the last payment date when default occurs, and the [protection leg]{.pink} pays the loss of 60 percent of notional once, at default, after which the contract ends. The arrows are not drawn to scale.
+:::
+
 :::keyresult
 In reduced-form models default is a surprise arriving at an intensity, survival probabilities are expected exponentials of minus integrated intensities, and defaultable claims are priced by discounting at the riskless rate plus the intensity times the loss rate. CDS spreads are approximately the expected loss rate, $(1 - R)\lambda$, which makes intensities directly observable from quotes.
 :::
 
 :::confusion
-Intensities inferred from spreads are risk-neutral rather than physical, since they include compensation for the risk that default rates rise and for the jump at default, so they typically exceed historical default rates by a factor of two or more, and using them as forecasts overstates default probabilities. The recovery assumption affects interpretation but not fit, because recovery of market value, of face value or of Treasury value give different mappings from spreads to intensities, and recovery and intensity cannot be separately identified from a single bond's spread. The two classes of models are nonetheless related, since Duffie and Lando (2001) showed that a structural model observed with noise has a default intensity.
+Intensities inferred from spreads are risk-neutral rather than physical, since they include compensation for the risk that default rates rise and for the jump at default, so they typically exceed historical default rates by a factor of two or more, and using them as forecasts overstates default probabilities. The recovery assumption affects interpretation but not fit, because recovery of market value, of face value or of Treasury value give different mappings from spreads to intensities, and recovery and intensity cannot be separately identified from a single bond's spread (@fig:ident). The two classes of models are nonetheless related, since Duffie and Lando (2001) showed that a structural model observed with noise has a default intensity.
+:::
+
+:::figure{src="III-4-2-identification" #fig:ident}
+Combinations of the loss rate at default $L$ and the [default intensity]{.pink} $\lambda$ that give the same expected loss rate $L\lambda$ of 97 basis points, the credit-triangle value of the five-year spread with the average intensity of RF1 to five years. A spread alone cannot distinguish a firm with an intensity of 1.62 percent and a loss of 60 percent from one with an intensity of 2.43 percent and a loss of 40 percent. An instrument with a fixed payment at default, such as a digital default swap, measures $\lambda$ directly and selects one point on the curve; the dashed line marks an illustrative quote.
 :::
 
 ## Computation {layer=B}
@@ -113,13 +133,21 @@ u = rng.exponential(size=M); dflt = I > u                                     # 
 print('five-year survival: closed form, Monte Carlo of exp(-integral) and of simulated default times:', round(float(surv(5)), 4), round(float(np.exp(-I).mean()), 4), round(float(1 - dflt.mean()), 4))   # five-year survival: closed form, Monte Carlo of exp(-integral) and of simulated default times: 0.9222 0.9219 0.9214
 ```
 
-Survival falls from 98.8 percent at one year to 83.7 percent at ten years, and par spreads rise from 72.9 to 105.4 basis points as the intensity is expected to rise from 1 to 2 percent; the credit triangle with the average intensity to each maturity is within 1.3 basis points. Bootstrapping recovers hazard rates rising from 1.21 to 1.95 percent that reprice all five quotes to within $10^{-10}$ basis points, and Monte Carlo survival estimates of 0.9219 and 0.9214 bracket the closed form of 0.9222.
+Survival falls from 98.8 percent at one year to 83.7 percent at ten years, and par spreads rise from 72.9 to 105.4 basis points as the intensity is expected to rise from 1 to 2 percent; the credit triangle with the average intensity to each maturity is within 1.3 basis points. Bootstrapping recovers hazard rates rising from 1.21 to 1.95 percent (@fig:bootstrap) that reprice all five quotes to within $10^{-10}$ basis points, and Monte Carlo survival estimates of 0.9219 and 0.9214 bracket the closed form of 0.9222.
+
+:::figure{src="III-4-2-bootstrap" #fig:bootstrap}
+Piecewise-constant hazard rates bootstrapped from the five model CDS quotes (dashed steps) against the [forward default intensity]{.pink} $-d\ln S(T)/dT$ of the square-root model that generated the quotes. Each step reprices one quote and matches the average of the forward intensity over its interval to within 0.005 percentage points, so the dealer's curve recovers the rising term structure of default risk, from 1.21 percent in the first year to 1.95 percent between seven and ten years.
+:::
 
 ## Evidence {layer=B}
 
 Reduced-form models fit and explain corporate spreads in several ways. Duffee (1999) estimated square-root intensities from corporate bond prices and found that they are negatively correlated with Treasury yields and that the model fits individual firms' bonds well, although it requires high intensities for short maturities; Longstaff, Mithal and Neis (2005) used CDS premia to measure the default component of corporate bond spreads and found that it accounts for the majority of the spread, with the share rising as credit quality declines, while the remainder is related to bond liquidity.
 
-The gap between risk-neutral and physical intensities measures the price of default risk. Driessen (2005) estimated that risk-neutral default intensities are about twice physical intensities, which implies a sizable premium for the jump-at-default risk, and Berndt, Douglas, Duffie and Ferguson (2018) found that the ratio of CDS-implied to physical default probabilities, measured with Moody's KMV expected default frequencies, varies strongly over time and rises in periods of market stress, so that credit risk premia are time-varying.
+The gap between risk-neutral and physical intensities measures the price of default risk. Driessen (2005) estimated that risk-neutral default intensities are about twice physical intensities, which implies a sizable premium for the jump-at-default risk, and Berndt, Douglas, Duffie and Ferguson (2018) found that the ratio of CDS-implied to physical default probabilities, measured with Moody's KMV expected default frequencies, varies strongly over time and rises in periods of market stress, so that credit risk premia are time-varying. @fig:premium applies the factor of two to the calibration of RF1, where halving the intensity cuts the ten-year default probability from 16.3 to 8.6 percent and leaves about half of the five-year spread as compensation for risk.
+
+:::figure{src="III-4-2-risk-premium" #fig:premium}
+Risk-neutral default probabilities from RF1 against physical ones computed with an intensity half as large, the ratio Driessen (2005) estimated; the physical intensity is illustrative. Over ten years the risk-neutral default probability is 16.3 percent and the physical one 8.6 percent. Pricing the five-year CDS with physical default probabilities gives an [expected loss]{.pink} of 48.6 basis points, so about half of the 96.6 basis point spread is a [default risk premium]{.orange}.
+:::
 
 :::validation
 **Data needed:** CDS quotes by maturity, recovery assumptions, physical default probabilities (rating-agency or EDF). **Tests:** bootstrap hazard curves; compare risk-neutral and physical default probabilities; estimate an affine intensity model from the CDS term structure and test its forecasts.

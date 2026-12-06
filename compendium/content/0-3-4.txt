@@ -8,9 +8,17 @@ Brennan and Schwartz (1977, 1978) introduced finite-difference methods to financ
 
 ## Mechanism {layer=A}
 
-The pricing equation says how the value of a claim changes as time to maturity increases: it diffuses, because the underlying is uncertain, drifts with the underlying, and is discounted. On a grid, the diffusion term becomes a weighted average of each point with its neighbors. The explicit scheme applies this averaging using values that are already known, which is cheap but fragile, since if the time step is too long a point's new value overshoots its neighbors, the overshoot is amplified at the next step, and the solution oscillates and explodes. The implicit scheme applies the averaging to the unknown new values, which requires solving a linear system but damps every error.
+The pricing equation says how the value of a claim changes as time to maturity increases: it diffuses, because the underlying is uncertain, drifts with the underlying, and is discounted. On a grid, the diffusion term becomes a weighted average of each point with its neighbors. The explicit scheme applies this averaging using values that are already known, which is cheap but fragile, since if the time step is too long a point's new value overshoots its neighbors, the overshoot is amplified at the next step, and the solution oscillates and explodes. The implicit scheme applies the averaging to the unknown new values, which requires solving a linear system but damps every error. @fig:stencil shows which values each scheme combines in one step.
 
-Accuracy and stability are separate properties. A scheme converges when it is consistent, so that its local error vanishes as the grid is refined, and stable, so that errors do not grow; this is the Lax equivalence theorem. Crank–Nicolson has the best local accuracy of the three, but its damping of high-frequency errors is weak, so the kink in an option payoff, which is a high-frequency feature, rings through the solution and shows up as oscillations in the second derivative, the option's gamma.
+:::figure{src="0-3-4-stencils" #fig:stencil}
+The values that each scheme combines in one step of @eq:theta, with time to maturity running from layer $n$, already known (filled dots), to layer $n + 1$, still to be computed (open dots). The [explicit scheme]{.blue} computes each new value from three known ones; the [implicit scheme]{.orange} links three unknown values to each known one, so that a whole layer is found by solving a tridiagonal system (bracket); and [Crank–Nicolson]{.teal} does both with equal weights. The implicit schemes pay for their stability with this linear solve.
+:::
+
+Accuracy and stability are separate properties. A scheme converges when it is consistent, so that its local error vanishes as the grid is refined, and stable, so that errors do not grow; this is the Lax equivalence theorem. Crank–Nicolson has the best local accuracy of the three, but its damping of high-frequency errors is weak, so the kink in an option payoff, which is a high-frequency feature, rings through the solution and shows up as oscillations in the second derivative, the option's gamma. @fig:ring follows the size of such a high-frequency error through twenty Crank–Nicolson steps.
+
+:::figure{src="0-3-4-ringing" #fig:ring}
+Size of the highest-frequency error mode, the sawtooth that alternates in sign from one grid point to the next, over twenty steps at the mesh ratio $\lambda = 142$ of the gamma test in the code, for the diffusion part of the equation. Under [Crank–Nicolson]{.teal} the amplification factor is $-0.986$, so the mode flips sign at every step and keeps 75 percent of its size after twenty steps, whereas four [fully implicit]{.orange} steps at the start multiply it by 0.0035 each and remove it. The kink of the payoff contains this mode, and its survival produces the oscillating gamma of the interactive panel in the Computation section.
+:::
 
 ## Environment {layer=B}
 
@@ -40,6 +48,12 @@ For smooth $V$, the local truncation error of @eq:theta is $O(\Delta\tau + \Delt
 Central differences satisfy $\frac{V_{i+1} - 2V_i + V_{i-1}}{\Delta x^2} = V_{xx} + O(\Delta x^2)$ and $\frac{V_{i+1} - V_{i-1}}{2\Delta x} = V_x + O(\Delta x^2)$ by Taylor expansion. In time, expanding about $\tau_{n+1/2}$ shows that the average $\frac12(\mathcal LV^{n+1} + \mathcal LV^n)$ matches $V_\tau$ at the midpoint to second order, while any other weighting leaves a first-order term $(\theta - \frac12)\Delta\tau V_{\tau\tau}$.
 :::
 
+The code in the Computation section confirms both orders on a call option (@fig:order).
+
+:::figure{src="0-3-4-orders" #fig:order}
+Pricing error of the at-the-money call of the code ($S_0 = K = 100$, $r = 5$ percent, $\sigma = 20$ percent, one year) with $N$ time steps and $N$ space intervals on each side of the current price, on log scales; the dashed lines have slopes $-1$ and $-2$. The [Crank–Nicolson]{.teal} error falls by a factor of four whenever both steps are halved. The [fully implicit]{.orange} error falls by about 2.5 per halving over the grids of the code and approaches slope $-1$ on finer grids, as its first-order time error comes to dominate its second-order space error.
+:::
+
 ### Stability
 
 :::proposition{#prop:vn title="von Neumann stability"}
@@ -57,7 +71,11 @@ $$ \theta = 0:\ |g| \le 1 \iff 1 - 2\lambda \ge -1 \iff \lambda \le 1; \qquad \t
 > The highest-frequency mode, $s = 1$, binds for the explicit scheme; for $\theta \ge \frac12$ the denominator always dominates.
 :::
 
-The derivation also explains Crank–Nicolson's weakness. For $\theta = \tfrac12$ and large $\lambda$, the highest-frequency mode has $g = (1 - \lambda)/(1 + \lambda) \approx -1$, so it is neither amplified nor damped, and its sign alternates each step. The kink of a call payoff contains such modes, which survive into the solution and make the second difference oscillate. Starting with a few fully implicit steps, for which $g \to 0$ at high frequencies, damps them (Rannacher 1984).
+The derivation also explains Crank–Nicolson's weakness. For $\theta = \tfrac12$ and large $\lambda$, the highest-frequency mode has $g = (1 - \lambda)/(1 + \lambda) \approx -1$, so it is neither amplified nor damped, and its sign alternates each step. The kink of a call payoff contains such modes, which survive into the solution and make the second difference oscillate. Starting with a few fully implicit steps, for which $g \to 0$ at high frequencies, damps them (Rannacher 1984). @fig:gain compares the amplification factors of the three schemes across frequencies.
+
+:::figure{src="0-3-4-amplification" #fig:gain}
+Amplification factor $g$ of a Fourier mode against its frequency $s$, from smooth modes ($s = 0$) to the sawtooth mode ($s = 1$), for the diffusion part of the equation; errors grow in the shaded bands, where $|g| > 1$. The [explicit scheme]{.blue} stays inside the bands with $\lambda = 0.71$ but leaves them at high frequencies with $\lambda = 1.42$, the two cases of the code. With $\lambda = 50$, the [fully implicit scheme]{.orange} damps all but the smoothest modes almost completely, while [Crank–Nicolson]{.teal} multiplies the sawtooth mode by $-0.96$ at every step.
+:::
 
 :::proposition{#prop:lax title="Lax equivalence"}
 For a well-posed linear problem, a consistent finite-difference scheme converges if and only if it is stable, and then the global error has the order of the truncation error.
@@ -71,7 +89,11 @@ $$ (I - \Delta\tau\mathcal L_h)V^{n+1} - V^n \ge 0, \qquad V^{n+1} - P \ge 0, \q
 where $P$ is the payoff on the grid. Its solution is the value of the Bermudan option exercisable on the time grid, computed by dynamic programming with the discretized continuation value.
 :::
 
-At each step either the pricing equation holds, in the continuation region, or the value equals the payoff, in the exercise region, which is the discrete version of the free-boundary problem of [[0.2.4]]. Projected successive over-relaxation, penalty methods and, for puts, the direct method of Brennan and Schwartz solve @eq:lcp; the simplest approximation solves the unconstrained step and then takes the maximum with the payoff, which is first-order accurate.
+At each step either the pricing equation holds, in the continuation region, or the value equals the payoff, in the exercise region, which is the discrete version of the free-boundary problem of [[0.2.4]]. Projected successive over-relaxation, penalty methods and, for puts, the direct method of Brennan and Schwartz solve @eq:lcp; the simplest approximation solves the unconstrained step and then takes the maximum with the payoff, which is first-order accurate. @fig:american shows the two regions for the American put of the code.
+
+:::figure{src="0-3-4-american-put" #fig:american}
+The American put of the code ($K = 100$, $r = 5$ percent, $\sigma = 20$ percent), computed by the fully implicit scheme with 400 time steps and projection onto the payoff. Left, one year from maturity the [American value]{.orange} lies above the European value (gray) and meets the [payoff]{.gold} (dashed) below a stock price of about 81, where exercise is optimal. Right, the boundary of the [exercise region]{.gold} found at each time step falls from near the strike as the time to maturity lengthens. At a stock price of 100 the American put is worth 6.08, against 5.57 for the European put.
+:::
 
 :::keyresult
 The θ-scheme is consistent of order $\Delta\tau + \Delta x^2$, or $\Delta\tau^2 + \Delta x^2$ for Crank–Nicolson; the explicit scheme is stable only when $\sigma^2\Delta\tau/\Delta x^2 \le 1$, and schemes with $\theta \ge \frac12$ are unconditionally stable. Crank–Nicolson does not damp high-frequency errors, so payoff kinks produce oscillating Greeks unless the first steps are implicit. American options turn each step into a linear complementarity problem.
@@ -132,7 +154,11 @@ print(gamma_err(0), gamma_err(4))                                 # (142.2, 55.3
 print(round(theta_scheme(1.0, 400, 400, put=True, american=True)[0], 4), round(theta_scheme(0.5, 400, 400, put=True, american=True, rannacher=4)[0], 4))   # 6.0838 6.0882
 ```
 
-Halving both steps cuts the implicit scheme's error by a factor of about 2.5 and Crank–Nicolson's by four, as their orders predict. The explicit scheme explodes with $\lambda = 1.42$ and is accurate with $\lambda = 0.71$. With 20 Crank–Nicolson steps, the largest gamma error near the strike is many times the true gamma itself; four implicit starting steps reduce it to a fraction of a percent. The American put is worth about 6.09, matching the binomial value of [[0.2.4]].
+Halving both steps cuts the implicit scheme's error by a factor of about 2.5 and Crank–Nicolson's by four, as their orders predict. The explicit scheme explodes with $\lambda = 1.42$ and is accurate with $\lambda = 0.71$ (@fig:explode). With 20 Crank–Nicolson steps, the largest gamma error near the strike is many times the true gamma itself; four implicit starting steps reduce it to a fraction of a percent. The American put is worth about 6.09, matching the binomial value of [[0.2.4]].
+
+:::figure{src="0-3-4-explicit-explodes" #fig:explode}
+The [explicit scheme]{.blue} for the call of the code with 200 space intervals on each side of the current price. Left, the error near the strike after 14, 16 and 18 of 500 steps with $\lambda = 1.42$ (lighter to darker), a [sawtooth]{.pink} whose sign alternates between neighboring grid points and whose size grows at every step. Right, the largest error over the year; with $\lambda = 1.42$ it grows by a factor of 1.84 per step, the value of $|1 - 2\lambda|$ for the sawtooth mode, and reaches $10^{130}$, while with $\lambda = 0.71$ it never exceeds four cents and ends below a tenth of a cent.
+:::
 
 ## Evidence {layer=B}
 

@@ -8,9 +8,17 @@ Wald (1947) developed sequential analysis, deciding when to stop sampling, and S
 
 ## Mechanism {layer=A}
 
-Stopping is an option, and options have value even when exercising them now would be profitable. Waiting keeps open the possibility of stopping later on better terms, at the cost of discounting and of forgone cash flows. The value of the problem is therefore at least the reward from stopping now, and strictly more in states where waiting is valuable; it is optimal to stop exactly in the states where the two coincide.
+Stopping is an option, and options have value even when exercising them now would be profitable. Waiting keeps open the possibility of stopping later on better terms, at the cost of discounting and of forgone cash flows. The value of the problem is therefore at least the reward from stopping now, and strictly more in states where waiting is valuable; it is optimal to stop exactly in the states where the two coincide. @fig:regions draws these states for the one-year American put of the Computation section, where they lie below an exercise boundary that rises toward the strike as maturity approaches.
 
-Two properties follow. First, the value process, discounted, can only fall in expectation, because the decision-maker always has the option of stopping and is never forced to continue, so it is a supermartingale. While it is optimal to continue, the value process neither gains nor loses in expectation, so it is a martingale up to the optimal stopping time. Second, in continuous time the value function must meet the reward function smoothly at the boundary; a kink would mean that moving the boundary slightly would raise the value, so the boundary could not have been optimal.
+:::figure{src="0-2-4-regions" #fig:regions}
+The American put of the Computation section (strike 100, riskless rate 5 percent, volatility 20 percent, one year), with the exercise boundary read off the 1,000-step binomial tree. Below [the boundary]{.gold} the value of the put equals its exercise payoff and the holder stops, while above it waiting is worth more. Of two simulated risk-neutral paths, one touches the boundary after about four months at a stock price of 82 and is exercised there, and the other never touches it, so the put expires out of the money.
+:::
+
+Two properties follow. First, the value process, discounted, can only fall in expectation, because the decision-maker always has the option of stopping and is never forced to continue, so it is a supermartingale. While it is optimal to continue, the value process neither gains nor loses in expectation, so it is a martingale up to the optimal stopping time. Second, in continuous time the value function must meet the reward function smoothly at the boundary; a kink would mean that moving the boundary slightly would raise the value, so the boundary could not have been optimal. @fig:martingale shows the first property for the American put, whose expected discounted value stays at 6.09 when the holder stops optimally and drifts down to the European value of 5.57 when she never stops.
+
+:::figure{src="0-2-4-martingale" #fig:martingale}
+Expected discounted values under the risk-neutral measure for the American put of @fig:regions, computed exactly on the 1,000-step tree. [The value process stopped at the optimal time]{.teal} keeps a constant expectation of 6.09, the tree value, as part (iii) of Snell's theorem states, whereas [the value process that is never stopped]{.blue} loses value in expectation and ends at the European price of 5.57. The dashed curve, the expected reward from exercising at a fixed date, never exceeds either.
+:::
 
 ## Environment {layer=B}
 
@@ -47,6 +55,12 @@ $$ \E[Z_{\tau^*}] = \E[U_{\tau^*}] = U_0 $$
 > At $\tau^*$, $U = Z$; taking expectations of the martingale gives (ii) and (iii).
 :::
 
+@fig:tree carries out the backward induction that defines the Snell envelope for the American put on a four-step tree. The holder exercises at the nodes where the payoff exceeds the discounted expected value of continuing, and the value at the root, 5.88, is close to the 6.09 of the 1,000-step tree in the code.
+
+:::figure{src="0-2-4-snell-tree" #fig:tree}
+The Snell envelope $U$ of the American put of @fig:regions on a four-step binomial tree with steps of three months. ① At maturity $U$ is the payoff $(K - S)^+$; ② at earlier nodes $U$ is the larger of the payoff and the discounted risk-neutral expectation of the next $U$, and the holder [stops]{.gold} where the payoff is larger and [waits]{.blue} elsewhere; ③ the root gives the value of the put, 5.88. The stopping nodes are those with low stock prices, so the stopping region has the threshold form of the Markov case.
+:::
+
 ### Markov problems and the stopping region
 
 :::proposition{#prop:markov title="Bellman equation for optimal stopping"}
@@ -81,7 +95,11 @@ $$ A_2 = (K - S^*)S^{*b}, \qquad -b\,\frac{K - S^*}{S^*} = -1 \ \Rightarrow\ S^*
 > Value matching fixes the constant; smooth pasting fixes the boundary, which gives @eq:perp.
 :::
 
-Smooth pasting is the continuous-time optimality condition. For any other boundary $\tilde S$, the function built from value matching alone has the wrong slope at $\tilde S$, and the value at a given $S$ is maximized over $\tilde S$ exactly where the slopes agree. Differentiating $(K - \tilde S)(S/\tilde S)^{-b}$ in $\tilde S$ and setting the derivative to zero gives the same $S^*$.
+Smooth pasting is the continuous-time optimality condition. For any other boundary $\tilde S$, the function built from value matching alone has the wrong slope at $\tilde S$, and the value at a given $S$ is maximized over $\tilde S$ exactly where the slopes agree. Differentiating $(K - \tilde S)(S/\tilde S)^{-b}$ in $\tilde S$ and setting the derivative to zero gives the same $S^*$. @fig:pasting draws this argument with the calibration of the interactive figure, in which the best boundary is $S^* = 71.4$.
+
+:::figure{src="0-2-4-smooth-pasting" #fig:pasting}
+The perpetual American put with $K = 100$, $r = 5$ percent and $\sigma = 20$ percent, so that $b = 2.5$. Left: the value built by value matching alone at three candidate boundaries. A boundary of 60 gives a curve that falls below the payoff (dashed) just above 60, where stopping would pay more, and a boundary of 86 meets the payoff at a kink and gives less value everywhere above it; only [$S^* = 71.4$]{.blue} meets the payoff with the same slope. Right: the value at $S = 100$ as a function of the chosen boundary peaks at $S^*$, where it equals 12.32, so smooth pasting is the first-order condition of this choice.
+:::
 
 :::corollary{#cor:call title="no early exercise of calls without dividends"}
 Under S3, an American call on the stock has the same value as the European call, and early exercise is never optimal.
@@ -89,6 +107,12 @@ Under S3, an American call on the stock has the same value as the European call,
 
 :::proof
 The discounted call payoff $e^{-rt}(S_t - K)^+$ is a submartingale under the risk-neutral measure, because $e^{-rt}S_t$ is a martingale and $x \mapsto (x - Ke^{-rt})^+$ is convex and $e^{-rt}K$ decreases in $t$. For a submartingale, stopping later never lowers the expected value, so the optimal stopping time is maturity.
+:::
+
+@fig:call contrasts the call with the put at the calibration of the Computation section.
+
+:::figure{src="0-2-4-call-vs-put" #fig:call}
+Expected discounted payoff under the risk-neutral measure from exercising an at-the-money option on a stock with no dividends at a fixed date $t$, with $K = 100$, $r = 5$ percent and $\sigma = 20$ percent; each value is a Black–Scholes price with maturity $t$. For [the call]{.blue} the expected discounted payoff rises with every year of waiting, as the submartingale argument implies, so early exercise never pays. For [the put]{.orange} it peaks at 7.1 after about four years and then falls, because the strike is worth less the later it is received, so early exercise of a put can be optimal.
 :::
 
 :::keyresult
@@ -142,7 +166,11 @@ The simulated stopping rule uses the boundary at the next tree date, so it is a 
 
 ## Evidence {layer=B}
 
-Two literatures test whether stopping decisions follow the theory. For traded options, Poteshman and Serbin (2003) find that some customers of discount brokers exercise exchange-traded calls early when doing so is clearly suboptimal, while customers of full-service brokers and firm proprietary traders do not, and Pool, Stoll and Whaley (2008) find that many holders of in-the-money calls fail to exercise just before ex-dividend dates, when exercise is optimal. For real investment, the theory predicts that greater uncertainty raises the value of waiting and delays irreversible commitments. Moel and Tufano (2002) find that the opening and closing of gold mines respond to gold price volatility as the real-options model predicts, and Kellogg (2014) finds that Texas oil producers reduce drilling when expected oil price volatility rises, with responses close to those of the optimal stopping rule.
+Two literatures test whether stopping decisions follow the theory. For traded options, Poteshman and Serbin (2003) find that some customers of discount brokers exercise exchange-traded calls early when doing so is clearly suboptimal, while customers of full-service brokers and firm proprietary traders do not, and Pool, Stoll and Whaley (2008) find that many holders of in-the-money calls fail to exercise just before ex-dividend dates, when exercise is optimal. For real investment, the theory predicts that greater uncertainty raises the value of waiting and delays irreversible commitments. Moel and Tufano (2002) find that the opening and closing of gold mines respond to gold price volatility as the real-options model predicts, and Kellogg (2014) finds that Texas oil producers reduce drilling when expected oil price volatility rises, with responses close to those of the optimal stopping rule. @fig:vol shows the prediction in the perpetual put, whose exercise boundary falls from 71.4 to 38.5 as volatility doubles from 20 to 40 percent.
+
+:::figure{src="0-2-4-volatility" #fig:vol}
+The exercise boundary of the perpetual American put, $S^* = bK/(1 + b)$ with $b = 2r/\sigma^2$, against volatility, with $K = 100$ and $r = 5$ percent. Higher volatility raises the value of waiting, so the holder [waits]{.blue} for a lower stock price before [exercising]{.gold}. The same logic delays irreversible investment, which in Exercise 3 takes place when project value first exceeds a trigger that rises with volatility.
+:::
 
 :::validation
 **Data needed:** daily prices of an exchange-traded American put on a stock with no dividends, with the stock price, interest rate and implied volatility; exercise records from the options clearing house, if available. **Tests:** compute the binomial exercise boundary each day and the share of early exercises that occur below it; compare the market price of the American put with the European price from the same implied volatility to estimate the early-exercise premium, and relate it to moneyness and maturity as the theory predicts.

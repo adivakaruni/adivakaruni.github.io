@@ -4,13 +4,21 @@ Grid-based methods need a number of points that grows exponentially with the num
 
 ## Motivation {layer=A}
 
-Many questions in finance need models with large state spaces: portfolio choice with many assets and predictors ([[I.4.4]]), heterogeneous-agent economies whose aggregate state includes a distribution ([[0.2.5]]), overlapping-generations models with many cohorts, and multi-country models of capital flows. Bellman (1957) named the obstacle the curse of dimensionality. Sparse grids postpone it ([[0.3.2]]); neural networks, trained by the automatic differentiation of [[0.3.5]], aim to sidestep it. Han, Jentzen and E (2018) solved 100-dimensional pricing equations with deep networks, Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022) built general methods for dynamic economic models, and Fernández-Villaverde, Hurtado and Nuño (2023) used networks to solve a heterogeneous-agent model with financial frictions in which the distribution of wealth affects prices.
+Many questions in finance need models with large state spaces: portfolio choice with many assets and predictors ([[I.4.4]]), heterogeneous-agent economies whose aggregate state includes a distribution ([[0.2.5]]), overlapping-generations models with many cohorts, and multi-country models of capital flows. Bellman (1957) named the obstacle the curse of dimensionality. Sparse grids postpone it ([[0.3.2]]); neural networks, trained by the automatic differentiation of [[0.3.5]], aim to sidestep it. Han, Jentzen and E (2018) solved 100-dimensional pricing equations with deep networks, Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022) built general methods for dynamic economic models, and Fernández-Villaverde, Hurtado and Nuño (2023) used networks to solve a heterogeneous-agent model with financial frictions in which the distribution of wealth affects prices. @fig:curse compares the number of grid points with the number of network parameters as the state grows.
+
+:::figure{src="0-3-6-curse" #fig:curse}
+Number of points in a tensor-product [grid]{.orange} with ten points per dimension, $10^d$, and number of parameters of the [network]{.blue} of the Computation section, with two hidden layers of 32 units and one output per economy, as the number of state variables $d$ rises. The grid grows tenfold with each state, while the network adds 97 parameters per economy, so that at $d = 10$ the grid needs $10^{10}$ points and the network has 1,573 parameters. The diamond marks the larger network of the first exercise.
+:::
 
 ## Mechanism {layer=A}
 
 A neural network is a flexible function built from layers of simple nonlinear units, and its parameters can be adjusted by gradient descent to make it fit any target that can be evaluated. In an economic model there is no target to fit directly, because the policy is unknown, but the equilibrium conditions provide one indirectly: a correct policy makes every Euler equation hold. Training therefore draws a batch of states, computes the Euler residuals implied by the current network, and moves the parameters to reduce their squared size.
 
-Training raises two difficulties. The Euler equation involves an expectation over next period's shocks, and squaring a Monte Carlo estimate of an expectation gives a biased estimate of the squared expectation; multiplying two residuals computed from independent shock draws removes the bias, because the product of two independent estimates has the square of their common mean as its expectation. The network should also be accurate where the economy spends time rather than on an arbitrary box, so states are drawn from simulations of the model itself, which concentrates effort on the ergodic set and keeps the cost independent of the dimension of the state.
+Training raises two difficulties. The Euler equation involves an expectation over next period's shocks, and squaring a Monte Carlo estimate of an expectation gives a biased estimate of the squared expectation; multiplying two residuals computed from independent shock draws removes the bias, because the product of two independent estimates has the square of their common mean as its expectation. The network should also be accurate where the economy spends time rather than on an arbitrary box, so in large models states are drawn from simulations of the model itself, which concentrates effort on the ergodic set and keeps the cost independent of the dimension of the state; the small example in the code draws them from a wider box that contains the ergodic set. @fig:bias shows the bias of the squared single-draw residual for an illustrative family of policies.
+
+:::figure{src="0-3-6-bias" #fig:bias}
+Expected loss for an illustrative family of policies indexed by $\theta$, whose residual is $R = a + b\varepsilon$ as in the second exercise, with mean $a = \theta - 1$, which vanishes at the equilibrium policy $\theta = 1$, and shock sensitivity $b = 1.2 - 0.6\theta$. The [all-in-one loss]{.teal} $\E[R_1R_2] = a^2$ is lowest at the equilibrium policy, while the [squared single-draw loss]{.gold} adds the variance $b^2$ and is lowest at $\theta = 1.26$, a policy that violates the Euler equation on average but responds less to the shock.
+:::
 
 ## Environment {layer=B}
 
@@ -18,6 +26,12 @@ Training raises two difficulties. The Euler equation involves an expectation ove
 - **M1 (Model).** States $s \in \mathbb R^d$ evolve as $s' = T(s, \sigma(s), \varepsilon')$ with i.i.d. shocks; the equilibrium conditions are $\E_{\varepsilon'}[R(s, \sigma, \varepsilon')] = 0$ for every $s$, where $R$ collects the Euler-equation residuals.
 - **M2 (Network).** The policy is $\sigma_\theta(s)$, a feedforward network with parameters $\theta$, smooth in $\theta$ and with outputs mapped into the feasible set.
 - **M3 (Sampling).** States are drawn from a distribution $\mu$ that approximates the ergodic distribution of the model, for example by simulating with the current policy.
+:::
+
+@fig:ergodic shows the ergodic set of one of the five economies in the Computation section, together with the states on which the code trains and tests the network.
+
+:::figure{src="0-3-6-ergodic" #fig:ergodic}
+[Simulated states]{.pink} of one of the five economies of the Computation section under the exact policy, which trace out its ergodic set, against the box from which the code draws its training states (dashed) and the box of its test states (dotted), both drawn at two standard deviations of log productivity. The economy spends its time in a narrow band in which capital and productivity move together, so the code trains on a region many times larger than the ergodic set, a conservative choice that also covers states the economy rarely visits.
 :::
 
 ## Definitions {layer=B}
@@ -42,7 +56,11 @@ $$ \int_{\|x\|\le r}\big(f(x) - f_n(x)\big)^2\,\mu(dx) \le \frac{(2rC_f)^2}{n} $
 for any probability measure $\mu$ on the ball (Barron 1993). The rate $1/n$ does not depend on $d$.
 :::
 
-The contrast with grids is central. A tensor-product grid with $m$ points per dimension needs $m^d$ points to reach accuracy that depends on $m$ alone, whereas @eq:barron reaches accuracy $O(1/\sqrt n)$ in $L^2$ with $n$ units, at the cost of $n(d + 2)$ parameters. Whether $C_f$ itself grows with $d$ depends on the problem; smooth functions of a few linear combinations of the states, such as functions of aggregate wealth, have modest Barron norms.
+The contrast with grids is central. A tensor-product grid with $m$ points per dimension needs $m^d$ points to reach accuracy that depends on $m$ alone, whereas @eq:barron reaches accuracy $O(1/\sqrt n)$ in $L^2$ with $n$ units, at the cost of $n(d + 2)$ parameters. Whether $C_f$ itself grows with $d$ depends on the problem; smooth functions of a few linear combinations of the states, such as functions of aggregate wealth, have modest Barron norms. @fig:rates sets the two rates side by side.
+
+:::figure{src="0-3-6-rates" #fig:rates}
+Approximation error against the number of grid points or network parameters $P$, on log scales, with constants set to one for illustration. With linear interpolation on a tensor-product [grid]{.orange}, the error falls like $P^{-2/d}$, quickly with two states and hardly at all with twenty, while the [network]{.blue} bound @eq:barron gives an error that falls like $P^{-1/2}$ whatever the dimension. With more than four states the network's rate is the faster of the two.
+:::
 
 ### Unbiased training
 
@@ -76,7 +94,11 @@ Networks approximate functions with finite Barron norm at a rate that does not d
 :::
 
 :::confusion
-A small training loss does not replace an Euler-error check. The loss averages squared residuals over training states, many of which lie in the dense center of the distribution; Euler errors should be reported as maxima and quantiles over fresh test states, in the same base-ten units used for grid methods in [[0.3.1]], so that methods can be compared.
+A small training loss does not replace an Euler-error check. The loss averages squared residuals over training states, many of which lie in the dense center of the distribution; Euler errors should be reported as maxima and quantiles over fresh test states, in the same base-ten units used for grid methods in [[0.3.1]], so that methods can be compared (@fig:euler).
+:::
+
+:::figure{src="0-3-6-euler-errors" #fig:euler}
+Euler equation errors of the trained [network]{.blue} at 500 fresh test states for each of the five economies, from the code of the Computation section, with expected residuals estimated from 256 shock draws. The errors average $10^{-3.32}$, the worst 5 percent exceed $10^{-2.7}$, and the largest is $10^{-2.5}$, almost three orders of magnitude short of the mean error of the endogenous grid method in one dimension (dashed). Reporting the distribution, rather than the training loss, shows where the network falls short.
 :::
 
 ## Computation {layer=B}
@@ -137,7 +159,11 @@ nparams = sum(W.size + b.size for W, b in ps)
 print(nparams, round(float(alpha * beta), 4), round(float(jnp.abs(sh - alpha * beta).max()), 4), round(float(jnp.log10(jnp.abs(ER)).mean()), 2))   # 1573 0.3456 0.0009 -3.32
 ```
 
-After 5,000 training steps of a few milliseconds each, the network's savings shares are within about 0.001 of the exact value of 0.3456 at every test state, and the average Euler error is about $10^{-3.3}$, comparable with low-order perturbation near the steady state and well short of the $10^{-6}$ of the endogenous grid method in one dimension ([[0.3.1]]), a gap typical of network methods, which gain scale at the cost of precision.
+After 5,000 training steps of a few milliseconds each, the network's savings shares are within about 0.001 of the exact value of 0.3456 at every test state, and the average Euler error is about $10^{-3.3}$, comparable with low-order perturbation near the steady state and well short of the $10^{-6}$ of the endogenous grid method in one dimension ([[0.3.1]]), a gap typical of network methods, which gain scale at the cost of precision. @fig:training follows the accuracy of the savings shares during training.
+
+:::figure{src="0-3-6-training" #fig:training}
+Error of the [network's]{.blue} savings share relative to the exact value $\alpha\beta = 0.3456$, at 500 test states drawn once, every 50 of the 5,000 training steps of the code; the solid line is the largest error across states and economies, and the dashed line the median. The largest error falls from 0.37 to about 0.01 in the first 300 steps and then slowly and unevenly to just below 0.001. Stochastic gradient descent has no contraction that makes every step an improvement, so the path is noisy.
+:::
 
 ## Evidence {layer=B}
 

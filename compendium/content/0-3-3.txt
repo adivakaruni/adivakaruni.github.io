@@ -8,11 +8,23 @@ Expectations appear throughout finance, in Bellman equations ([[0.2.2]]), in pri
 
 ## Mechanism {layer=A}
 
-Gaussian quadrature relies on smoothness. A rule with $n$ nodes has $2n$ free parameters, the nodes and the weights, so it can be chosen to integrate every polynomial of degree up to $2n - 1$ exactly; any function that a polynomial approximates well is then integrated accurately with very few nodes. A kink, such as $\max(S - K, 0)$, cannot be approximated well by a polynomial, and the advantage disappears.
+Gaussian quadrature relies on smoothness. A rule with $n$ nodes has $2n$ free parameters, the nodes and the weights, so it can be chosen to integrate every polynomial of degree up to $2n - 1$ exactly; any function that a polynomial approximates well is then integrated accurately with very few nodes. A kink, such as $\max(S - K, 0)$, cannot be approximated well by a polynomial, and the advantage disappears. In @fig:gh the eight-node rule integrates the polynomial through its nodes exactly, and that polynomial cannot follow the call payoff around the kink.
 
-Monte Carlo rests instead on the law of large numbers. The average of $N$ independent draws has a standard error of $\sigma/\sqrt N$, whatever the dimension of the integral, because the error depends on the variance of the integrand rather than on the geometry of the space. Variance reduction lowers $\sigma$: antithetic draws pair each draw with its mirror image, control variates subtract a correlated quantity with a known mean, and importance sampling draws more often from the region that contributes most to the integral and reweights by the likelihood ratio.
+:::figure{src="0-3-3-gauss-hermite" #fig:gh}
+Left, the eight Gauss–Hermite [nodes]{.blue}, each drawn at the height of its weight, against the standard normal density. Right, the discounted [call payoff]{.gold} of the Computation section ($S_0 = 100$, $K = 110$, $r = 3$ percent, $\sigma = 20$ percent, one year) as a function of the normal draw, with the polynomial of degree 7 that passes through its values at the nodes. Because the rule integrates this polynomial exactly, its error is the density-weighted area between the two curves, which the kink at the strike keeps from vanishing.
+:::
 
-Quasi-Monte Carlo replaces randomness with evenness. Random points cluster and leave gaps; a low-discrepancy sequence places each new point in the largest remaining gap, so that every box in the unit cube receives close to its fair share of points. For integrands of bounded variation the error is bounded by the discrepancy, which falls almost like $1/N$.
+Monte Carlo rests instead on the law of large numbers. The average of $N$ independent draws has a standard error of $\sigma/\sqrt N$, whatever the dimension of the integral, because the error depends on the variance of the integrand rather than on the geometry of the space. Variance reduction lowers $\sigma$: antithetic draws pair each draw with its mirror image, control variates subtract a correlated quantity with a known mean, and importance sampling draws more often from the region that contributes most to the integral and reweights by the likelihood ratio. @fig:funnel follows a running Monte Carlo estimate of a call price as draws accumulate, with and without a control variate.
+
+:::figure{src="0-3-3-mc-funnel" #fig:funnel}
+Running estimates of the call price of the Computation section from the same 100,000 normal draws, by [plain Monte Carlo]{.orange} and with the discounted stock price as a [control variate]{.teal}, with bands of two standard errors around the Black–Scholes price of 5.29. Both bands narrow in proportion to the inverse square root of $N$, so each further digit of accuracy costs a hundred times as many draws. The control variate makes the band about 1.8 times narrower at every $N$, which is worth a 3.2-fold saving in draws.
+:::
+
+Quasi-Monte Carlo replaces randomness with evenness. Random points cluster and leave gaps; a low-discrepancy sequence places each new point in the largest remaining gap, so that every box in the unit cube receives close to its fair share of points. For integrands of bounded variation the error is bounded by the discrepancy, which falls almost like $1/N$. @fig:points counts the points that fall in each of sixteen boxes for 128 random draws and for 128 scrambled Sobol points.
+
+:::figure{src="0-3-3-points" #fig:points}
+The first 128 [random draws]{.orange} and 128 [scrambled Sobol points]{.pink} in the unit square, with the number of points in each of sixteen equal boxes, each of which should hold 8. The random draws leave one box with 4 points and crowd another with 13, while every box receives exactly 8 Sobol points, since the first $2^m$ points of a two-dimensional Sobol sequence place one point in every elementary box of area $2^{-m}$. This evenness, which the discrepancy measures, is the source of the lower error of quasi-Monte Carlo.
+:::
 
 ## Environment {layer=B}
 
@@ -63,7 +75,17 @@ $$ \var\big(f - b^*(X - \mu_X)\big) = \sigma_f^2 - \frac{\cov(f, X)^2}{\var(X)} 
 > Substitute; the variance falls by the share of $f$'s variance explained by $X$.
 :::
 
-Importance sampling with a mean shift is the discrete analogue of Girsanov's theorem ([[0.1.4]]): it changes the drift of the simulated process and corrects with the density ratio. For deep out-of-the-money options, almost all plain Monte Carlo draws pay nothing, and shifting the draws toward the strike reduces the variance by orders of magnitude.
+For the call of the Computation section, the discounted stock price explains 69 percent of the variance of the payoff, and the control variate removes that share (@fig:cv).
+
+:::figure{src="0-3-3-control-variate" #fig:cv}
+Two hundred and fifty of the draws of the Computation section, plotting the discounted [call payoff]{.orange} against the discounted stock price $X$, whose mean of 100 is known, with the [regression line]{.teal} of slope $b^* = 0.45$. The estimator averages $f - b^*(X - 100)$, which slides each draw along the line to $X = 100$, so that only the scatter around the line remains. Since the stock explains 69 percent of the variance of the payoff, the variance of the estimate falls by a factor of 3.2.
+:::
+
+Importance sampling with a mean shift is the discrete analogue of Girsanov's theorem ([[0.1.4]]): it changes the drift of the simulated process and corrects with the density ratio. For deep out-of-the-money options, almost all plain Monte Carlo draws pay nothing, and shifting the draws toward the strike reduces the variance by orders of magnitude. @fig:is draws the shift for the call with a strike of 170 in the code.
+
+:::figure{src="0-3-3-importance" #fig:is}
+Densities of [plain draws]{.orange}, $N(0, 1)$, and of [shifted draws]{.teal}, $N(\mu, 1)$ with $\mu = 2.60$, for the call with a strike of 170 in the code, which pays only when $z > 2.60$ (shaded). Only 0.5 percent of plain draws reach the region where the call pays, against half of the shifted draws, and the weight $\phi(z)/\phi(z - \mu)$ undoes the shift so that the estimate stays unbiased. In the code the shift cuts the variance by a factor of 239.
+:::
 
 ### Quasi-Monte Carlo
 
@@ -80,7 +102,11 @@ Gauss–Hermite quadrature integrates polynomials of degree $2n - 1$ exactly wit
 :::
 
 :::confusion
-Quadrature applied to an option payoff does not converge smoothly as nodes are added, because the kink at the strike falls between nodes in ways that change with $n$, and the error can rise before it falls. The remedy is to integrate the smooth part analytically or to split the integral at the kink rather than to add nodes.
+Quadrature applied to an option payoff does not converge smoothly as nodes are added, because the kink at the strike falls between nodes in ways that change with $n$, and the error can rise before it falls (@fig:kink). The remedy is to integrate the smooth part analytically or to split the integral at the kink rather than to add nodes.
+:::
+
+:::figure{src="0-3-3-smooth-vs-kink" #fig:kink}
+Absolute pricing error of the $n$-node Gauss–Hermite rule for two integrands of the Computation section, the [discounted stock price]{.blue}, which is smooth, and the [call payoff]{.gold}, which has a kink at the strike. The smooth integrand is priced to $2 \times 10^{-7}$ with four nodes and to rounding error with a few more. The call's error lies between 0.1 and 0.3 at the 4, 8 and 16 nodes used in the code, but it rises to 0.47 at 12 nodes and is still 0.06 with 40.
 :::
 
 ## Computation {layer=B}
@@ -129,7 +155,11 @@ qm = [asian(qmc.Sobol(m, scramble=True, seed=s).random(Na)) for s in range(40)]
 print(round(np.mean(qm), 4), round(np.std(mc), 4), round(np.std(qm), 4), round((np.std(mc) / np.std(qm))**2, 1))   # 5.5449 0.1219 0.0124 96.8
 ```
 
-Four nodes integrate the smooth discounted stock price with an error of $2\times10^{-7}$, while the call's error stays between 0.1 and 0.3 up to 16 nodes and is still 0.03 with 32. Antithetic pairs and the stock-price control cut the variance of the call estimate by factors of about 2.6 and 3.2; importance sampling cuts the variance for a strike of 170 by a factor of more than 200, and plain Monte Carlo's estimate is off by 7 percent. For the Asian call, 4,096 scrambled Sobol points give a variance about 100 times smaller than 4,096 random draws, equivalent to 100 times as many Monte Carlo draws.
+Four nodes integrate the smooth discounted stock price with an error of $2\times10^{-7}$, while the call's error is between 0.1 and 0.3 at 4, 8 and 16 nodes, larger at some counts in between, and still 0.03 with 32. Antithetic pairs and the stock-price control cut the variance of the call estimate by factors of about 2.6 and 3.2; importance sampling cuts the variance for a strike of 170 by a factor of more than 200, and plain Monte Carlo's estimate is off by 7 percent. For the Asian call, 4,096 scrambled Sobol points give a variance about 100 times smaller than 4,096 random draws, equivalent to 100 times as many Monte Carlo draws (@fig:asian).
+
+:::figure{src="0-3-3-asian-estimates" #fig:asian}
+Forty independent estimates of the arithmetic Asian call of the code, each from 4,096 points, by [Monte Carlo]{.orange} and by [scrambled Sobol points]{.pink}, with bars of two standard deviations. The Sobol estimates cluster about ten times more tightly around 5.545, with a standard deviation of 0.012 against 0.122, so that matching them by Monte Carlo would take about 100 times as many draws.
+:::
 
 ## Evidence {layer=B}
 

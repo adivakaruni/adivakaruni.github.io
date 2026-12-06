@@ -4,11 +4,19 @@ Instead of modeling the short rate and deriving the curve, the Heath–Jarrow–
 
 ## Motivation {layer=A}
 
-Dealers price and hedge interest-rate derivatives against the curve they observe, so a model that does not reproduce today's bond prices exactly would imply arbitrage between the model and the market. Short-rate models with constant parameters ([[III.3.3]]) cannot fit an arbitrary curve, while HJM takes the curve as an input and specifies only volatilities, which can be calibrated to caps and swaptions. Market models, in turn, justify the market practice of quoting these options through Black's formula, and the change-of-numeraire technique on which they rest is the general method of [[II.1.4]].
+Dealers price and hedge interest-rate derivatives against the curve they observe, so a model that does not reproduce today's bond prices exactly would imply arbitrage between the model and the market. Short-rate models with constant parameters ([[III.3.3]]) cannot fit an arbitrary curve, while HJM takes the curve as an input and specifies only volatilities, which can be calibrated to caps and swaptions. @fig:fan shows what this means for the volatility used in this entry, since today's forward curve is fixed and the model describes only the range of curves that can prevail five years from now. Market models, in turn, justify the market practice of quoting these options through Black's formula, and the change-of-numeraire technique on which they rest is the general method of [[II.1.4]].
+
+:::figure{src="III-3-5-curve-fan" #fig:fan}
+Today's forward curve, the Nelson–Siegel curve of HJ1 (gray), and the forward curves that the Hull–White volatility of HJ2 allows five years from now: six simulated [curves]{.blue} and a band of two standard deviations. A shock moves each forward by $\sigma e^{-\kappa(T - t)}$, so near forwards move most, and the [risk-neutral mean]{.orange} of future forwards lies slightly above today's forwards, by 12 basis points at ten years, because of the HJM drift. The curve itself is an input, and only its movements are modeled.
+:::
 
 ## Mechanism {layer=A}
 
-A bond's price is the exponential of minus the integral of forward rates up to its maturity, so if forward rates move randomly, bond prices move with a volatility that accumulates the volatilities of all the forward rates up to maturity. For discounted bond prices to be martingales under the risk-neutral measure, as the absence of arbitrage requires, forward rates must drift upward by an amount that offsets the convexity of bond prices, and this amount depends only on the volatilities. A simple forward rate for a future period is the ratio of a portfolio of two bonds to the bond maturing at the end of the period, so measured in units of that bond it has no drift and can be modeled as a driftless lognormal process, with its options priced like options on a stock.
+A bond's price is the exponential of minus the integral of forward rates up to its maturity, so if forward rates move randomly, bond prices move with a volatility that accumulates the volatilities of all the forward rates up to maturity. For discounted bond prices to be martingales under the risk-neutral measure, as the absence of arbitrage requires, forward rates must drift upward by an amount that offsets the convexity of bond prices, and this amount depends only on the volatilities. @fig:driftgeo draws it for the volatility of this entry, where it equals the forward's own volatility times the integrated volatility of all forwards up to its maturity. A simple forward rate for a future period is the ratio of a portfolio of two bonds to the bond maturing at the end of the period, so measured in units of that bond it has no drift and can be modeled as a driftless lognormal process, with its options priced like options on a stock.
+
+:::figure{src="III-3-5-drift-geometry" #fig:driftgeo}
+The HJM drift @eq:hjm for the Hull–White volatility of HJ2, $\alpha(t, T) = \cblue{\sigma(t, T)}\cteal{\int_t^T\sigma(t, s)\,ds}$, for forwards two, seven and twenty years from maturity. The [volatility curve]{.blue} falls at rate $\kappa = 0.1$, and the [shaded area]{.teal} under it is the volatility of the bond maturing at $T$, so near forwards have high volatility and little area, distant ones much area and little volatility, and the drift peaks in between at 2.50 basis points a year. This is the drift that the simulation of @fig:repricing needs to reprice the initial curve.
+:::
 
 ## Environment {layer=B}
 
@@ -24,6 +32,12 @@ A bond's price is the exponential of minus the integral of forward rates up to i
 Instantaneous forward rates follow, under the risk-neutral measure,
 $$ df(t, T) = \alpha(t, T)\,dt + \sigma(t, T)\,dW_t, \qquad f(0, T) \text{ given}, $$ {#eq:fdyn}
 with the short rate $r_t = f(t, t)$ and bond prices $P(t, T) = \exp\big(-\int_t^Tf(t, s)\,ds\big)$; the simple forward rate for $[T_k, T_{k+1}]$ is $L_k(t) = \big(P(t, T_k)/P(t, T_{k+1}) - 1\big)/\delta$.
+:::
+
+The caplet of HJ3 is written on the simple forward rate for the sixth year, and @fig:caplet lays out its dates and the portfolio that defines the rate. Since $L_k$ is the value of a position in two bonds divided by the price of the bond maturing at $T_{k+1}$, it is a traded price measured in units of that bond, which is the property the market model exploits.
+
+:::figure{src="III-3-5-caplet-timeline" #fig:caplet}
+The caplet of HJ3 and the forward rate on which it is written. The rate for the sixth year, 4.28 percent today, is fixed at year 5, and the caplet pays $\delta(L(5, 6) - K)^+$ at year 6; the rate equals a long position of $1/\delta$ in the five-year bond and a short position of $1/\delta$ in the six-year bond, divided by the price of the [six-year bond]{.orange}. Measured in units of that bond, the forward rate is the price of a portfolio and so has no drift under the forward measure.
 :::
 
 ## Derivations and results {layer=B}
@@ -42,6 +56,12 @@ $$ \frac{d(P/B)}{P/B} = \Big(\tfrac{1}{2}\Sigma(t, T)^2 - \int_t^T\alpha(t, s)\,
 > Dividing by the bank account $B_t = e^{\int_0^tr_s\,ds}$ removes $r_t$, and Itô's lemma adds half the variance; the drift must vanish for every $T$, and differentiating $\int_t^T\alpha = \tfrac{1}{2}\Sigma^2$ in $T$ gives @eq:hjm. With the Hull–White volatility, $\alpha(t, T) = \sigma^2e^{-\kappa(T - t)}(1 - e^{-\kappa(T - t)})/\kappa$; on a discrete grid of step $h$, the exact counterpart sets the drift of the $j$-th forward so that $h$ times the cumulated drifts equals half the square of $h$ times the cumulated volatilities.
 :::
 
+The drift matters for pricing even though it amounts to only a few basis points a year. @fig:repricing repeats the simulation of the Computation section for bonds of one to six years; with the discrete form of the drift, Monte Carlo discount factors match the initial curve within sampling error, whereas with the drift set to zero the implied yields fall short of the curve by an amount that grows with maturity, reaching 3 and 4 basis points at five and six years.
+
+:::figure{src="III-3-5-drift-repricing" #fig:repricing}
+Yield implied by Monte Carlo discount factors minus the yield on the initial curve, from 40,000 simulated paths of the monthly forward curve under HJ1 and HJ2, as in the code of the Computation section. With the [HJM drift]{.orange} the errors stay within two standard errors (shaded), whereas without it (gray, dashed) the simulated bonds are too valuable and their yields too low, by 3.0 and 3.9 basis points at five and six years. The missing drift is the correction that keeps discounted bond prices martingales.
+:::
+
 ### Market models and Black's formula
 
 :::proposition{#prop:lmm title="caplets in market and Gaussian models"}
@@ -57,6 +77,12 @@ $$ L_k(t) = \frac{\big(P(t, T_k) - P(t, T_{k+1})\big)/\delta}{P(t, T_{k+1})} $$
 > The numerator is the price of a portfolio of bonds, so its ratio to the numeraire bond is a martingale under $Q^{k+1}$; pricing the caplet's payment at $T_{k+1}$ under this measure gives the expectation in the proposition, and a lognormal martingale gives @eq:black, as in Brace, Gatarek and Musiela (1997).
 $$ P(T_k, T_{k+1})\,\delta\big(L_k(T_k) - K\big)^+ = \big(1 - (1 + \delta K)P(T_k, T_{k+1})\big)^+ $$
 > Discounting the payment back to $T_k$ turns the caplet into $(1 + \delta K)$ puts on the bond with strike $K'$; under HJ2 the log bond price is normal with standard deviation $\sigma_p$ under the $T_k$-forward measure, which gives @eq:zbp by the Black–Scholes argument.
+:::
+
+The two caplet formulas rest on different distributions of the same forward rate. @fig:dists compares the Gaussian model of HJ2 with a lognormal market model whose Black volatility of 18.6 percent gives the same at-the-money price; the Gaussian distribution has more mass at low rates and less at high ones, so it values low-strike caplets more and high-strike caplets less, and its Black volatility falls with the strike.
+
+:::figure{src="III-3-5-two-distributions" #fig:dists}
+Distribution of the forward rate $L(5, 6)$ at its fixing under the year-6 forward measure, in the [Gaussian model]{.blue} of HJ2, where $1 + \delta L$ is lognormal with a standard deviation of about 1.7 percent, and in a [lognormal market model]{.orange} with Black volatility 18.6 percent. Both have mean 4.28 percent and give the same at-the-money caplet price of 0.567 percent of notional; the Gaussian model puts 0.7 percent probability below zero and more mass at low rates, while the lognormal model has the fatter right tail. A single Black volatility therefore misprices Gaussian caplets away from the money, which is the declining Black volatility reported in the Computation section.
 :::
 
 :::keyresult
@@ -120,7 +146,11 @@ With the drift, simulated discount factors at five and six years are within a fe
 
 The market for caps and swaptions has tested how many factors and what kind of volatility are needed. Longstaff, Santa-Clara and Schwartz (2001) found systematic discrepancies between the values of caps and swaptions implied by one model and showed that several factors are needed to value the two markets consistently, because swaptions depend on correlations between forward rates that caps do not. Collin-Dufresne and Goldstein (2002) found that returns on cap straddles are largely unexplained by changes in bond yields, so that interest-rate volatility contains unspanned factors that models with deterministic volatility functions cannot capture.
 
-Market practice has followed the theory closely. Caps and swaptions were quoted in Black volatilities for decades, as the market model justifies, and dealers switched to normal or shifted-lognormal quotes when low and negative rates made lognormal dynamics untenable. The cessation of US dollar LIBOR in June 2023 moved derivatives to compounded overnight rates such as SOFR, which are fixed at the end of each period rather than the start, and Lyashenko and Mercurio (2019) extended the market model to these backward-looking rates.
+Market practice has followed the theory closely. Caps and swaptions were quoted in Black volatilities for decades, as the market model justifies, and dealers switched to normal or shifted-lognormal quotes when low and negative rates made lognormal dynamics untenable. @fig:quotes shows why with the at-the-money caplet of this entry. If its normal volatility is held at 79 basis points, the equivalent Black volatility rises from 18.6 percent at a forward of 4.28 percent to 93 percent at 1 percent, and below 0.70 percent no Black volatility can match the price. The cessation of US dollar LIBOR in June 2023 moved derivatives to compounded overnight rates such as SOFR, which are fixed at the end of each period rather than the start, and Lyashenko and Mercurio (2019) extended the market model to these backward-looking rates.
+
+:::figure{src="III-3-5-quote-units" #fig:quotes}
+At-the-money Black volatility equivalent to a normal volatility of 79 basis points a year for the five-year caplet of HJ3, as a function of the forward rate. Because a lognormal model scales absolute volatility with the level of the rate, the [Black quote]{.orange} explodes as the forward falls, and below 0.70 percent no Black volatility reproduces the price, since a Black caplet can never be worth more than the discounted forward rate itself. Normal volatilities stay meaningful at any level of rates, including negative ones.
+:::
 
 :::validation
 **Data needed:** cap and swaption implied volatilities, zero curves. **Tests:** calibrate the volatility function to caplets and price swaptions; compare implied smiles with Gaussian and lognormal model smiles; regress cap straddle returns on yield changes to measure unspanned volatility.

@@ -8,9 +8,17 @@ Empirical corporate finance and asset pricing moved toward explicit identificati
 
 ## Mechanism {layer=A}
 
-Each design replaces the missing counterfactual with an observable comparison and states what must be true for that comparison to be valid. An instrument is a variable that shifts the treatment for reasons unrelated to the outcome, so differences in outcomes across values of the instrument can be due only to the treatment, and they reflect its effect only for units whose treatment responded to the instrument. Difference-in-differences assumes that the gap between treated and control groups would have stayed constant without treatment, so a change in the gap measures the effect. Regression discontinuity assumes that units just on either side of a cutoff are alike except for treatment, so the jump in outcomes at the cutoff measures the effect.
+Each design replaces the missing counterfactual with an observable comparison and states what must be true for that comparison to be valid. An instrument is a variable that shifts the treatment for reasons unrelated to the outcome, so differences in outcomes across values of the instrument can be due only to the treatment, and they reflect its effect only for units whose treatment responded to the instrument. Difference-in-differences assumes that the gap between treated and control groups would have stayed constant without treatment, so a change in the gap measures the effect. Regression discontinuity assumes that units just on either side of a cutoff are alike except for treatment, so the jump in outcomes at the cutoff measures the effect. @fig:designs draws the comparisons behind the last two designs.
 
-The staggered-adoption problem arises from a hidden comparison. A two-way fixed-effects regression with a treatment dummy estimates a weighted average of all two-group, two-period comparisons in the data, including comparisons in which units treated early serve as controls for units treated later. If the effect of treatment grows over time, the early units' outcomes are still rising because of their own treatment when they are used as controls, and that rise is subtracted from the later units' effect. With strongly growing effects, the subtracted amount can exceed the true effect, so the regression reports a small or even negative effect when every true effect is positive.
+:::figure{src="0-4-4-designs" #fig:designs}
+How difference-in-differences and regression discontinuity supply the missing counterfactual. In the left panel, which is illustrative, the [treated group]{.blue} would have followed the dashed path parallel to the control group, so the change in the gap after treatment is the effect. In the right panel the conditional means are those of the RD simulation in the code below, and the jump of 0.3 at the cutoff is the effect there; the effect grows away from the cutoff, where the design says nothing about it.
+:::
+
+The staggered-adoption problem arises from a hidden comparison. A two-way fixed-effects regression with a treatment dummy estimates a weighted average of all two-group, two-period comparisons in the data, including comparisons in which units treated early serve as controls for units treated later. If the effect of treatment grows over time, the early units' outcomes are still rising because of their own treatment when they are used as controls, and that rise is subtracted from the later units' effect. With strongly growing effects, the subtracted amount can exceed the true effect, so the regression reports a small or even negative effect when every true effect is positive. @fig:forbidden isolates one such comparison.
+
+:::figure{src="0-4-4-forbidden" #fig:forbidden}
+One of the two-by-two comparisons inside a two-way fixed-effects regression, with an [early cohort]{.blue} adopting in period 5, a [later cohort]{.orange} adopting in period 12 and effects that grow by 0.5 a period, as in the widget below; the outcomes show only the treatment effects. Between the pre window, in which the early cohort is already treated, and the [post window]{.gold}, the later cohort's average outcome rises by its own effect of 2.25, while the early cohort, serving as control, rises by 3.75 because its effect is still growing. The comparison reports −1.50, a negative effect when every true effect is positive.
+:::
 
 ## Environment {layer=B}
 
@@ -46,7 +54,17 @@ $$ \E[D \mid Z = 1] - \E[D \mid Z = 0] = \Pr(\text{complier}) $$
 > The first stage is the complier share; dividing gives the result.
 :::
 
-The estimand is the effect for the subpopulation the instrument moves, which need not be the population of interest. When the first stage is weak, the ratio's denominator is estimated imprecisely, the two-stage least squares estimator is biased toward ordinary least squares, and conventional confidence intervals undercover; Staiger and Stock (1997) proposed the rule of thumb of a first-stage $F$ above 10, and Lee, McCrary, Moreira and Porter (2022) show that valid 5 percent t-tests require an $F$ near 105 unless critical values are adjusted.
+@fig:compliers draws the decomposition for the lottery of the first exercise. Only compliers change their borrowing when they win, so the whole difference in investment between winners and losers is an area whose width is the complier share and whose height is the LATE.
+
+:::figure{src="0-4-4-compliers" #fig:compliers}
+The complier decomposition for the loan lottery of the first exercise. Among losers 20 percent borrow and among winners 60 percent, so [always-takers]{.pink} are 20 percent of firms, [compliers]{.teal} 40 percent and never-takers 40 percent. Because always-takers and never-takers borrow, or not, whatever the lottery says, the 8 percent by which winners out-invest losers comes entirely from compliers, and dividing it by their share gives the LATE of 20 percent.
+:::
+
+The estimand is the effect for the subpopulation the instrument moves, which need not be the population of interest. When the first stage is weak, the ratio's denominator is estimated imprecisely, the two-stage least squares estimator is biased toward ordinary least squares, and conventional confidence intervals undercover (@fig:weakiv); Staiger and Stock (1997) proposed the rule of thumb of a first-stage $F$ above 10, and Lee, McCrary, Moreira and Porter (2022) show that valid 5 percent t-tests require an $F$ near 105 unless critical values are adjusted.
+
+:::figure{src="0-4-4-weak-iv" #fig:weakiv}
+Distribution of the IV estimate in the code's simulation, with a true effect of zero, strong endogeneity ($\rho = 0.8$) and population first-stage $F$ of 0.5, 2 and 50; the [dashed line]{.gold} marks the true effect and the dotted line the OLS probability limit. With weak instruments the estimates spread widely, their median is pulled toward the OLS limit, to 0.46 when $F = 0.5$, and 95 percent intervals cover the truth in only 87.5 and 90 percent of samples. With $F = 50$ the estimates are centered on zero and coverage is correct.
+:::
 
 ### Difference-in-differences with staggered adoption
 
@@ -58,13 +76,21 @@ In a balanced panel with staggered adoption and no never-treated units, the coef
 By the Frisch–Waugh–Lovell theorem, $\hat\beta = \sum\tilde D_{it}Y_{it}/\sum\tilde D_{it}^2$. Under parallel trends, $Y_{it} = \alpha_i + \lambda_t + D_{it}\tau_{it} + \varepsilon_{it}$, and the double-demeaned $\tilde D$ is orthogonal to the unit and time effects, so $\hat\beta = \sum\tilde D_{it}D_{it}\tau_{it}/\sum\tilde D^2 + $ noise. Since $\sum\tilde D_{it}D_{it} = \sum\tilde D_{it}^2$, the weights on treated cells sum to one. Early-treated units in late periods have $D_{it} = 1$ but a unit mean and a period mean that are both high, so $\tilde D_{it}$ can be negative (de Chaisemartin and D'Haultfœuille 2020; Goodman-Bacon 2021).
 :::
 
-Negative weights mean that $\hat\beta$ need not lie between the smallest and largest true effects. Goodman-Bacon (2021) shows equivalently that $\hat\beta$ averages all two-by-two difference-in-differences comparisons, including those that use already-treated units as controls, and these comparisons subtract the growth of earlier units' effects.
+Negative weights mean that $\hat\beta$ need not lie between the smallest and largest true effects (@fig:weights). Goodman-Bacon (2021) shows equivalently that $\hat\beta$ averages all two-by-two difference-in-differences comparisons, including those that use already-treated units as controls, and these comparisons subtract the growth of earlier units' effects.
+
+:::figure{src="0-4-4-weights" #fig:weights}
+The two-way fixed-effects coefficient in the code's design, three cohorts of 100 units adopting in periods 5, 10 and 15 of 20 with effects growing by 0.5 a period, written as a sum of weight times average effect over blocks of treated cells; $w$ is the block's total weight from the proposition and $\tau$ its average effect. The [early cohort]{.blue} in periods 15 to 19 has the largest effects but a weight of −0.3, and its contribution of −1.95 cancels most of the others, so that without noise the coefficient is 0.25 against a [true average effect]{.gold} of 3.17.
+:::
 
 :::proposition{#prop:cs title="clean comparisons"}
 Under I3, $ATT(g, t) = \E[Y_t - Y_{g-1} \mid G = g] - \E[Y_t - Y_{g-1} \mid G > t]$ for $t \ge g$, comparing cohort $g$ with units not yet treated at $t$. Aggregating $ATT(g, t)$ with nonnegative weights, such as cohort sizes, gives interpretable summary effects (Callaway and Sant'Anna 2021).
 :::
 
-The proposition uses only comparisons whose control units are untreated at both dates, so the growth of other units' effects never enters. The cost is that some cells cannot be estimated, because once every unit is treated no clean control remains. Sun and Abraham (2021) show that event-study regressions with leads and lags suffer from the same contamination and propose an interaction-weighted estimator with the same logic, and Borusyak, Jaravel and Spiess (2024) impute untreated outcomes from never- and not-yet-treated observations.
+The proposition uses only comparisons whose control units are untreated at both dates, so the growth of other units' effects never enters. The cost is that some cells cannot be estimated, because once every unit is treated no clean control remains (@fig:clean). Sun and Abraham (2021) show that event-study regressions with leads and lags suffer from the same contamination and propose an interaction-weighted estimator with the same logic, and Borusyak, Jaravel and Spiess (2024) impute untreated outcomes from never- and not-yet-treated observations.
+
+:::figure{src="0-4-4-clean-cells" #fig:clean}
+The group-time effects $ATT(g, t)$ in the code's design that have a clean comparison. Every treated cell up to period 14 can be compared with a cohort not yet treated, whereas from period 15 all units are treated and no estimate exists, which drops the late cells with the largest effects. Averaged with cohort-size weights over the [estimable cells]{.teal}, the clean-comparison estimate in the code is 2.34 against a true value of 2.33 for the same cells.
+:::
 
 ### Regression discontinuity
 
@@ -76,7 +102,11 @@ Under I4, $\tau_c = \E[Y(1) - Y(0) \mid X = c]$. Local linear regression on each
 At $X = c$, units just above have $Y = Y(1)$ and units just below $Y = Y(0)$; continuity of both conditional means makes the limits from each side equal to $\E[Y(1) \mid X = c]$ and $\E[Y(0) \mid X = c]$. A local linear fit approximates each conditional mean by a line within distance $h$ of the cutoff; the approximation error is of order $h^2$ times the curvature, and the number of observations used is of order $nh$.
 :::
 
-The assumption fails if units can manipulate the running variable precisely, for example by sorting just above a threshold that confers a benefit; McCrary (2008) tests for a discontinuity in the density of the running variable at the cutoff.
+The assumption fails if units can manipulate the running variable precisely, for example by sorting just above a threshold that confers a benefit; McCrary (2008) tests for a discontinuity in the density of the running variable at the cutoff. @fig:rd shows the trade-off between curvature bias and noise in the RD simulation of the code.
+
+:::figure{src="0-4-4-rd" #fig:rd}
+Local linear RD estimates in the code's design, where the effect at the cutoff is 0.3 and treatment adds curvature, $1.5x^2$, above it. In one simulated sample of 2,000 observations, the left panel shows that a [narrow bandwidth]{.teal} tracks the curved outcome near the cutoff, while a [bandwidth of 1]{.orange} fits straight lines through it and understates the jump. The right panel plots the [absolute bias]{.gold}, the standard deviation and the root mean squared error across the code's 300 samples; the error is smallest for bandwidths of 0.25 to 0.5.
+:::
 
 :::keyresult
 IV identifies the effect for compliers and is unreliable with weak first stages. With staggered adoption and dynamic effects, two-way fixed-effects regressions weight treated cells by double-demeaned treatment, which can be negative; group-time comparisons with not-yet-treated controls recover interpretable averages. RD identifies the effect at the cutoff under continuity and is estimated by local linear regression with a bandwidth that balances curvature bias against noise.

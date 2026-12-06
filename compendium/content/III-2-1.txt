@@ -4,11 +4,19 @@ Volatility clusters, mean-reverts and tends to rise when prices fall, so it cann
 
 ## Motivation {layer=A}
 
-The Black–Scholes model ([[III.1.2]]) implies a single volatility for all strikes and maturities, but index options show a steep skew and volatility itself varies predictably over time ([[V.4.4]]). Stochastic volatility models address both, and their consequences extend beyond option pricing, since they make markets incomplete and give volatility risk its own price, which underlies the variance risk premium of [[III.2.5]], and they change hedging, because delta depends on how volatility moves with the price ([[III.1.3]]).
+The Black–Scholes model ([[III.1.2]]) implies a single volatility for all strikes and maturities, but index options show a steep skew and volatility itself varies predictably over time ([[V.4.4]]). Stochastic volatility models address both, and their consequences extend beyond option pricing, since they make markets incomplete and give volatility risk its own price, which underlies the variance risk premium of [[III.2.5]], and they change hedging, because delta depends on how volatility moves with the price ([[III.1.3]]). @fig:path simulates two years of the Heston model studied below, in which [volatility]{.gold} wanders around its long-run level, climbs when the price falls and then decays back.
+
+:::figure{src="III-2-1-path" #fig:path}
+One path of the Heston model with the SV2 parameters ($\kappa = 2$, $\theta = v_0 = 0.04$, $\xi = 0.5$, $\rho = -0.7$), simulated daily for two years. While the price falls 22 percent in the shaded period, [volatility]{.gold} more than doubles to 43 percent, and it then decays toward its long-run level of 20 percent. Clustering, the leverage effect and mean reversion appear together in one series, which a constant-volatility model cannot produce; the draw was chosen to show a large decline.
+:::
 
 ## Mechanism {layer=A}
 
-If volatility is random, the distribution of returns over a period is a mixture of normal distributions with different variances, which has fatter tails than a normal distribution and raises the prices of options far from the money relative to those at the money, producing a smile. If, in addition, volatility tends to rise when prices fall, large declines are more likely than large increases, so the distribution is skewed to the left and out-of-the-money puts become expensive relative to out-of-the-money calls, producing a skew. Mean reversion of volatility makes these effects fade at long maturities, because the average variance over a long horizon is close to its long-run level.
+If volatility is random, the distribution of returns over a period is a mixture of normal distributions with different variances, which has fatter tails than a normal distribution and raises the prices of options far from the money relative to those at the money, producing a smile. If, in addition, volatility tends to rise when prices fall, large declines are more likely than large increases, so the distribution is skewed to the left and out-of-the-money puts become expensive relative to out-of-the-money calls, producing a skew. Mean reversion of volatility makes these effects fade at long maturities, because the average variance over a long horizon is close to its long-run level. @fig:tails draws the two effects in the three-month distribution of the calibrated model, where [zero correlation]{.teal} fattens both tails and [negative correlation]{.orange} moves probability from the right tail to the left.
+
+:::figure{src="III-2-1-tails" #fig:tails}
+Risk-neutral density of the three-month log return in the Heston model with the SV2 parameters, computed by Fourier inversion of @eq:hcf, against the [normal density]{.blue} of Black–Scholes with a volatility of 20 percent; the vertical axis is logarithmic so that the tails are visible. With [$\rho = 0$]{.teal} both tails are fatter than normal, whereas with [$\rho = -0.7$]{.orange} the left tail is fatter still and the right tail thinner than normal. The probability of ending below 80 nearly triples relative to the normal, from 1.3 to 3.5 percent, while the probability of ending above 120 falls from 3.4 to 0.7 percent, so puts struck at 80 become expensive and calls struck at 120 cheap.
+:::
 
 ## Environment {layer=B}
 
@@ -16,6 +24,12 @@ If volatility is random, the distribution of returns over a period is a mixture 
 - **SV1 (Dynamics).** Under the risk-neutral measure, $dS/S = r\,dt + \sqrt{v}\,dZ_1$ and $dv = \kappa(\theta - v)\,dt + \xi\sqrt v\,dZ_2$, with $dZ_1dZ_2 = \rho\,dt$.
 - **SV2 (Calibration).** $S_0 = 100$, $r = 2\%$, $\kappa = 2$, $\theta = v_0 = 0.04$ (20 percent volatility), $\xi = 0.5$ and $\rho = -0.7$, typical of equity index calibrations.
 - **SV3 (Markets).** Options are priced under a risk-neutral measure that includes a price of volatility risk absorbed into $\kappa$ and $\theta$.
+:::
+
+@fig:variance shows what the SV2 calibration implies for the variance process. Variance reverts toward $\theta$ with a half-life of $\ln 2/\kappa$, about four months, and because $2\kappa\theta = 0.16$ falls short of $\xi^2 = 0.25$, the Feller condition of the second exercise fails and the stationary distribution of variance piles up near zero.
+
+:::figure{src="III-2-1-variance" #fig:variance}
+The variance process of SV1 under the SV2 calibration. The left panel plots expected [variance]{.gold}, $\E[v_t] = \theta + (v_0 - \theta)e^{-\kappa t}$, from two starting points, each of which closes half its gap to $\theta = 0.04$ in about four months. The right panel plots the stationary gamma density of variance, whose shape parameter $2\kappa\theta/\xi^2 = 0.64$ is below one, so the density rises without bound at zero and simulations must handle a variance that touches zero.
 :::
 
 ## Equilibrium {layer=B}
@@ -55,6 +69,18 @@ $$ \rho = 0:\quad \ln S_T \mid \{v_t\} \sim N\Big(\ln S_0 + rT - \tfrac12\textst
 > When volatility shocks are independent of price shocks, conditioning on the variance path makes the stock lognormal, so the price is the expected Black–Scholes price at the realized average variance, the mixing formula of Hull and White (1987); a mixture of normals with the same mean has fat tails on both sides, so implied volatility rises in both wings.
 $$ \rho \ne 0:\quad \mathrm{Cov}\big(\ln S_T, \textstyle\int v\,dt\big) \propto \rho\xi $$
 > With correlation, low returns coincide with high subsequent variance, which fattens the left tail and thins the right; expanding implied volatility in small time gives the slope @eq:skew (Gatheral 2006), negative when $\rho < 0$.
+:::
+
+@fig:mixing applies the mixing formula at three months with $\rho = 0$. Because the [Black–Scholes price]{.blue} of an at-the-money option is almost linear in volatility, averaging it over the distribution of average volatility leaves the implied volatility near the mean, whereas the price of an option struck at 120 is convex in volatility, so that the average price exceeds the price at the mean volatility and the implied volatility rises in that wing, as it does in the other.
+
+:::figure{src="III-2-1-mixing" #fig:mixing}
+The mixing formula at a maturity of three months with $\rho = 0$ and the other SV2 parameters. The [curve]{.blue} is the Black–Scholes price at each constant volatility, the [histogram]{.teal} is the distribution of $\bar\sigma$, the square root of average variance over the life of the option, simulated with 40,000 paths, and the [teal point]{.teal} is the average of the Black–Scholes prices over that distribution, read back into an implied volatility on the horizontal axis. At the money the curve is nearly straight and the implied volatility of 19.1 percent is close to the mean of $\bar\sigma$, 19.2 percent. At a strike of 120 the curve bends upward, so the average price of 0.24 exceeds the price of 0.13 at the mean, and implied volatility rises to 21.4 percent, the right wing of the smile.
+:::
+
+With correlation, the short-maturity approximation makes the at-the-money slope proportional to both $\rho$ and $\xi$. @fig:skewformula compares the approximation with skews computed from Heston's call price by Fourier inversion at a maturity of about one week, and the two agree across the whole range of both parameters.
+
+:::figure{src="III-2-1-skew-formula" #fig:skewformula}
+At-the-money skew of implied volatility at a maturity of 0.02 years, computed by Fourier inversion (circles) and from the approximation @eq:skew (line), varying $\rho$ with $\xi = 0.5$ on the left and $\xi$ with $\rho = -0.7$ on the right; the other parameters are those of SV2. The skew is linear in each parameter and vanishes at $\rho = 0$, where only a symmetric smile remains. At the [SV2 values]{.orange} the exact skew of $-0.436$ means that a strike 10 percent below the money carries an implied volatility about 4.6 points higher.
 :::
 
 :::keyresult
@@ -111,7 +137,11 @@ With $\rho = -0.7$, three-month implied volatilities are 26.4, 22.9, 19.1, 15.7 
 
 Volatility is negatively correlated with returns, the leverage effect documented by Black (1976) and Christie (1982), although its size exceeds what financial leverage alone explains, which points to volatility feedback, in which higher expected volatility raises required returns and lowers prices. In options markets, Bakshi, Cao and Chen (1997) found that adding stochastic volatility to Black–Scholes was the most important improvement in pricing S&P 500 options, reducing pricing errors substantially, while adding jumps helped mostly for short-term options.
 
-The term structure of the skew reveals limits of the model. Empirically, the at-the-money skew of index options decays with maturity roughly like a power of maturity, too slowly at long maturities and too steeply at short ones for the Heston model; Gatheral, Jaisson and Rosenbaum (2018) found that log-volatility behaves like a fractional Brownian motion with very low regularity, rough volatility, which reproduces this term structure with few parameters.
+The term structure of the skew reveals limits of the model. Empirically, the at-the-money skew of index options decays with maturity roughly like a power of maturity, too slowly at long maturities and too steeply at short ones for the Heston model; Gatheral, Jaisson and Rosenbaum (2018) found that log-volatility behaves like a fractional Brownian motion with very low regularity, rough volatility, which reproduces this term structure with few parameters. @fig:skewterm sets the at-the-money skew of the calibrated Heston model against a power law with the exponent that rough volatility implies.
+
+:::figure{src="III-2-1-skew-term" #fig:skewterm}
+At-the-money skew against maturity, both on logarithmic scales. The [Heston skew]{.orange} under SV2, computed by Fourier inversion, stays near its short-maturity limit from @eq:skew, 0.44 in absolute value, up to about a month and then falls ever faster. The dashed line is a power law with exponent $H - \tfrac12 = -0.4$, the shape that rough volatility with a Hurst exponent of 0.1 produces, drawn tangent to the Heston curve at about six months; its level is illustrative. The shaded gaps show the misfit described in the text, since the power law is steeper than the Heston skew at short maturities and flatter at long ones.
+:::
 
 :::validation
 **Data needed:** option prices across strikes and maturities, high-frequency returns for realized volatility. **Tests:** calibrate the model to daily surfaces and examine parameter stability; compare risk-neutral and physical volatility dynamics; test the term structure of the skew.

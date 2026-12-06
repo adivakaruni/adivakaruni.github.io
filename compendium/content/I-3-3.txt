@@ -4,11 +4,19 @@ Mean–variance optimization requires expected returns, and expected returns can
 
 ## Motivation {layer=A}
 
-The efficient frontier of [[I.3.1]] assumes known means and covariances. In practice, the mean return of a stock market with a volatility of 15 percent a year is estimated from 50 years of data with a standard error above 2 percentage points, comparable to the differences in expected returns that drive portfolio weights, as Merton (1980) emphasized. Because the optimizer invests most heavily in assets whose estimated means are highest, which are disproportionately those whose means are overestimated, estimation error is not averaged away but amplified. The size of this loss and the remedies for it are central to practical asset allocation and to the evaluation of factor strategies ([[V.3.5]]).
+The efficient frontier of [[I.3.1]] assumes known means and covariances. In practice, the mean return of a stock market with a volatility of 15 percent a year is estimated from 50 years of data with a standard error above 2 percentage points, comparable to the differences in expected returns that drive portfolio weights, as Merton (1980) emphasized. Because the optimizer invests most heavily in assets whose estimated means are highest, which are disproportionately those whose means are overestimated, estimation error is not averaged away but amplified. The size of this loss and the remedies for it are central to practical asset allocation and to the evaluation of factor strategies ([[V.3.5]]). @fig:onesample shows one simulated sample from the computation below, in which the plug-in rule takes its largest long position in the asset whose mean is most overestimated and its largest short position in the one whose mean is most underestimated.
+
+:::figure{src="I-3-3-one-sample" #fig:onesample}
+One simulated sample of ten years of monthly returns from the one-factor model of EE3, with assets sorted by their plug-in weight. On the left, the [true means]{.teal} of the ten assets lie between 2.6 and 9.4 percent a year, while their [estimates]{.blue} range from −12 to 21 percent; on the right, the [plug-in weights]{.blue} $\hat\Sigma^{-1}\hat\mu/\gamma$ are set against the [optimal weights]{.teal}. The two largest positions, darkened on the left, are in the two assets with the largest estimation errors, so the optimizer's largest bets are on its largest errors.
+:::
 
 ## Mechanism {layer=A}
 
-An estimated mean is the true mean plus noise, and the plug-in portfolio responds to the noise as if it were signal. With many assets, the noise produces apparent opportunities in many directions, and the optimizer takes large, offsetting positions to exploit them, adding risk without adding expected return. The loss grows with the number of assets and shrinks with the number of observations, and when the true Sharpe ratio is modest, the loss exceeds the gain from optimization. Shrinkage trades a small bias for a large reduction in variance, by pulling estimates toward a target that does not depend on noisy sample means, such as the premia that would make the market portfolio optimal.
+An estimated mean is the true mean plus noise, and the plug-in portfolio responds to the noise as if it were signal. With many assets, the noise produces apparent opportunities in many directions, and the optimizer takes large, offsetting positions to exploit them, adding risk without adding expected return. The loss grows with the number of assets and shrinks with the number of observations, and when the true Sharpe ratio is modest, the loss exceeds the gain from optimization, as @fig:penalty shows for the simulation below. Shrinkage trades a small bias for a large reduction in variance, by pulling estimates toward a target that does not depend on noisy sample means, such as the premia that would make the market portfolio optimal.
+
+:::figure{src="I-3-3-penalty-parts" #fig:penalty}
+The expected certainty equivalent of the plug-in rule with a known covariance matrix, $\E[\mathrm{CE}(\hat w)] = \frac{1}{2\gamma}\big(\cteal{SR^2} - \cblue{N/T}\big)$ from @eq:kz, split into its parts for the simulation of EE3 ($N = 10$, $T = 120$, $\gamma = 3$ and an annual Sharpe ratio of 0.377) and annualized. Noise leaves the [expected return]{.teal} of 4.7 percent unchanged but adds [16.7 points of risk]{.blue}, seven times the risk of the optimal positions, so that a true optimum of 2.4 percent becomes an expected loss of 14.3 percent.
+:::
 
 ## Environment {layer=B}
 
@@ -42,6 +50,12 @@ $$ \E[\mathrm{CE}(c\,\hat w)] = c\,\frac{SR^2}{\gamma} - \frac{c^2}{2\gamma}\Big
 > With $c = 1$ this gives @eq:kz; maximizing over $c$ gives @eq:scale, which is always positive, so shrinking toward the riskless asset turns a loss into a gain, although the gain is far below the true optimum $SR^2/(2\gamma)$ when $N/T$ is large relative to $SR^2$.
 :::
 
+The certainty equivalent of the scaled rule is a parabola in $c$, drawn in @fig:scale for the simulation of EE3. Scaling down gives up expected return in proportion to $c$ but cuts the risk of the noisy positions in proportion to $c^2$, so the best scale, 0.12, keeps about an eighth of the plug-in portfolio and earns 0.3 percent a year, far below the true optimum of 2.4 percent.
+
+:::figure{src="I-3-3-scaling" #fig:scale}
+Expected certainty equivalent of the plug-in portfolio scaled by $c$, from the derivation of @eq:scale, for the simulation of EE3, when [means are known]{.teal} and when they are [estimated]{.orange} from 120 months. The left panel shows the whole range, in which the full plug-in portfolio loses 14.3 percent a year; the right panel enlarges the region near zero, where the best scale $c^* = 0.12$ earns 0.3 percent. Shrinking toward the riskless asset removes most of the loss but recovers little of the true optimum.
+:::
+
 ### Black–Litterman
 
 :::proposition{#prop:bl title="Black–Litterman posterior mean"}
@@ -57,12 +71,30 @@ $$ \text{precision} = (\tau\Sigma)^{-1} + P^\top\Omega^{-1}P, \qquad \text{preci
 > Completing the square gives @eq:bl, a precision-weighted average of the equilibrium premia and the views; with $P = I$, $q = \hat\mu$ and $\Omega = \Sigma/T$, it shrinks the sample means toward $\pi$ with weight $T\tau/(1 + T\tau)$ on the sample, so $\tau = 1/T$ gives equal weights.
 :::
 
+The weight on the sample means indexes a family of rules that runs from the equilibrium prior to the plug-in rule, and @fig:blweight evaluates the whole family in the simulation below. The certainty equivalent is highest with almost no weight on the sample means and falls as that weight rises, from 2.0 percent with the prior alone to $-3.4$ percent with $\tau = 1/T$ and $-20.4$ percent for the plug-in rule.
+
+:::figure{src="I-3-3-bl-weight" #fig:blweight}
+Average certainty equivalent across the 4,000 simulated samples of the computation below for portfolios built on the Black–Litterman posterior mean @eq:bl with the sample means as views ($P = I$, $q = \hat\mu$, $\Omega = \Sigma/T$), as the weight on the sample means rises from 0 to 1. The [equilibrium prior]{.gold} alone earns 2.0 percent, close to the [true optimum]{.teal}, the rule with $\tau = 1/T$ earns $-3.4$ percent and the [plug-in rule]{.blue} $-20.4$ percent. With ten years of data, the sample means carry so little information that almost any weight on them lowers the certainty equivalent.
+:::
+
 :::keyresult
 Estimation error in expected returns imposes a loss proportional to the number of assets divided by the sample length, which can exceed the entire gain from optimization. Rules that avoid sample means, such as equal weights or equilibrium premia, or that shrink them heavily, usually outperform the plug-in optimizer, so in practice structure, priors and constraints count for more than the precision of the optimizer.
 :::
 
+@fig:rules shows the whole distribution of outcomes for the seven rules of the simulation below. The rules that rely on sample means without restraint lose on average and spread their outcomes widely, whereas the Black–Litterman portfolio without views earns 2.0 percent in every sample, because its weights are proportional to equal weights and do not depend on the data at all.
+
+:::figure{src="I-3-3-rules" #fig:rules}
+Certainty equivalents at the true parameters for the seven rules of the computation below, across 4,000 simulated samples of 120 months from EE3, sorted by their mean. The [plug-in rules]{.blue} lose 14 to 20 percent a year on average, with a long left tail; [scaling the plug-in portfolio]{.orange} and scaling the minimum-variance and equal-weight portfolios by their estimated mean–variance ratios cut the loss but leave noise in the size of the position; the [Black–Litterman portfolio without views]{.gold} has no spread at all and comes closest to the [true optimum]{.teal}.
+:::
+
 :::confusion
 Estimation error is mainly a problem of means rather than covariances, since covariances are estimated far more precisely from high-frequency data and the minimum-variance portfolio, which ignores means, often performs well out of sample, although with many assets the sample covariance matrix is itself ill-conditioned and needs shrinkage. Nor does the success of equal weights show that optimization is useless, since the problem lies in the inputs rather than in the optimizer, and DeMiguel, Garlappi and Uppal (2009) found that the estimation window needed for the plug-in rule to beat equal weights is in the thousands of months. Finally, Black–Litterman is not a forecasting model, because its views must come from elsewhere, and when the views are themselves noisy sample means, as in the simulation below, the posterior inherits much of their noise.
+:::
+
+The first point of the box is a matter of sampling arithmetic. For a market with an expected excess return of 6 percent and a volatility of 15 percent, the standard error of the mean estimated from 50 years of monthly data is still about a third of the mean itself, whereas the standard error of the estimated volatility is 3 percent of the volatility (@fig:precision).
+
+:::figure{src="I-3-3-means-vs-volatility" #fig:precision}
+Standard errors of the [sample mean]{.blue} and of the sample volatility, as percentages of their true values, for i.i.d. normal monthly returns with an expected excess return of 6 percent a year and a volatility of 15 percent; the market is illustrative. The volatility is known to within a few percent after a decade of data, while the mean is uncertain by a third of its value even after 50 years, so that estimation error in portfolio inputs is mostly error in means.
 :::
 
 ## Computation {layer=B}
@@ -104,11 +136,15 @@ print('average out-of-sample Sharpe ratio of the positions taken:', {k: round(fl
 print('certainty equivalent with the optimal scaling @eq:scale computed from true inputs:', round(float(12 * SR2 ** 2 / (2 * gam * (SR2 + N / T))), 4))   # certainty equivalent with the optimal scaling @eq:scale computed from true inputs: 0.003
 ```
 
-The true optimal portfolio has a Sharpe ratio of 0.377 and a certainty equivalent of 2.37 percent a year. The plug-in rule with known covariance has an expected certainty equivalent of $-14.3$ percent by @eq:kz, matched by the simulation, and estimating the covariance as well lowers it to $-20.4$ percent. Scaling the plug-in portfolio with estimated inputs raises the certainty equivalent to $-2.2$ percent, and even with the true inputs, optimal scaling would give only 0.3 percent. The minimum-variance portfolio scaled by estimated means gives $-1.6$ percent and equal weights scaled the same way 0.3 percent, because the estimated scale is itself noisy. The Black–Litterman portfolio without views, which never uses sample means, gives 2.0 percent, close to the optimum even though its assumed premium of 4.8 percent a year is below the true 6 percent, whereas adding the sample means as views lowers it to $-3.4$ percent. The Sharpe ratios of the positions taken point the same way, at 0.125 for the plug-in rule against 0.355 for equal weights held long.
+The true optimal portfolio has a Sharpe ratio of 0.377 and a certainty equivalent of 2.37 percent a year. The plug-in rule with known covariance has an expected certainty equivalent of $-14.3$ percent by @eq:kz, matched by the simulation, and estimating the covariance as well lowers it to $-20.4$ percent. Scaling the plug-in portfolio with estimated inputs raises the certainty equivalent to $-2.2$ percent, and even with the true inputs, optimal scaling would give only 0.3 percent. The minimum-variance portfolio scaled by estimated means gives $-1.5$ percent and equal weights scaled the same way 0.3 percent, because the estimated scale is itself noisy. The Black–Litterman portfolio without views, which never uses sample means, gives 2.0 percent, close to the optimum even though its assumed premium of 4.8 percent a year is below the true 6 percent, whereas adding the sample means as views lowers it to $-3.4$ percent. The Sharpe ratios of the positions taken point the same way, at 0.125 for the plug-in rule against 0.355 for equal weights held long.
 
 ## Evidence {layer=B}
 
-DeMiguel, Garlappi and Uppal (2009) compared fourteen models of optimal portfolio choice with equal weights across seven datasets and found that none was consistently better in Sharpe ratio, certainty equivalent or turnover; for parameters calibrated to the US stock market, they estimated that the plug-in rule would need about 3,000 months of data to beat equal weights with 25 assets and about 6,000 months with 50. Subsequent work showed that combining the plug-in rule with equal weights (Tu and Zhou 2011) or using simple timing rules (Kirby and Ostdiek 2012) can beat equal weights, mainly by controlling estimation error rather than by better forecasts.
+DeMiguel, Garlappi and Uppal (2009) compared fourteen models of optimal portfolio choice with equal weights across seven datasets and found that none was consistently better in Sharpe ratio, certainty equivalent or turnover; for parameters calibrated to the US stock market, they estimated that the plug-in rule would need about 3,000 months of data to beat equal weights with 25 assets and about 6,000 months with 50. @fig:months sets these requirements against the sample lengths available. Subsequent work showed that combining the plug-in rule with equal weights (Tu and Zhou 2011) or using simple timing rules (Kirby and Ostdiek 2012) can beat equal weights, mainly by controlling estimation error rather than by better forecasts.
+
+:::figure{src="I-3-3-months-needed" #fig:months}
+Months of data the plug-in rule needs, against the number of assets. The [line]{.blue} is the break-even sample length $T = N/SR^2$ implied by @eq:kz for beating the riskless asset with a monthly Sharpe ratio of 0.11, as in the first exercise, and the diamonds are the estimates of DeMiguel, Garlappi and Uppal (2009) for beating equal weights with 25 and 50 assets in a US calibration. Both requirements lie far above the shaded range of samples of 50 years or less.
+:::
 
 Shrinkage of covariances is also effective. Ledoit and Wolf (2004) proposed shrinking the sample covariance matrix toward a structured target and found large improvements in minimum-variance portfolios of stocks, and Jagannathan and Ma (2003) showed that imposing no-short-sale constraints acts like shrinking the covariance matrix, which explains why constrained portfolios often perform better out of sample even when the constraints are wrong.
 

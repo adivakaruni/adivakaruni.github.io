@@ -4,11 +4,19 @@ Rather than specify how volatility evolves and derive the implied volatility sur
 
 ## Motivation {layer=A}
 
-Traders who price exotic options ([[III.1.5]]) need a model that agrees with the prices of liquid European options; otherwise a book of exotics hedged with vanillas would show arbitrage between model and market. Stochastic volatility and jump models ([[III.2.1]], [[III.2.2]]) have few parameters and cannot fit a whole surface exactly. Local volatility fits the surface exactly, is Markovian in the stock price and can be simulated or solved on a grid, so it became the benchmark for consistency with the vanilla market. The relation between local and implied volatility also clarifies what the surface encodes.
+Traders who price exotic options ([[III.1.5]]) need a model that agrees with the prices of liquid European options; otherwise a book of exotics hedged with vanillas would show arbitrage between model and market. Stochastic volatility and jump models ([[III.2.1]], [[III.2.2]]) have few parameters and cannot fit a whole surface exactly. Local volatility fits the surface exactly, is Markovian in the stock price and can be simulated or solved on a grid, so it became the benchmark for consistency with the vanilla market. @fig:directions sets the two approaches side by side, since local volatility reverses the direction of calibration and starts from the quoted surface. The relation between local and implied volatility also clarifies what the surface encodes.
+
+:::figure{src="III-2-3-two-directions" #fig:directions}
+Two directions of calibration. A stochastic volatility or jump model maps a few parameters into a model surface, which can come close to the [quoted surface]{.gold} but cannot match all of it. Local volatility starts from the quoted surface (①), recovers the [volatility function]{.orange} from it by Dupire's formula (②) and prices exotics by solving or simulating the resulting diffusion (③), so that every vanilla in the surface is repriced exactly.
+:::
 
 ## Mechanism {layer=A}
 
-The price of a call as a function of its strike encodes the risk-neutral distribution of the stock price at maturity, and how that price changes with maturity encodes how the distribution spreads over time. A diffusion whose volatility depends on the current price and time spreads the distribution at each price level according to the local volatility there, so matching how call prices change with maturity and strike determines that volatility level by level. Implied volatility for a given strike is an average of local volatilities along the paths that end near the strike, roughly the paths between the current price and the strike. A local volatility that changes with price therefore changes implied volatility at half the rate, and the local skew is about twice the implied skew.
+The price of a call as a function of its strike encodes the risk-neutral distribution of the stock price at maturity, and how that price changes with maturity encodes how the distribution spreads over time. A diffusion whose volatility depends on the current price and time spreads the distribution at each price level according to the local volatility there, so matching how call prices change with maturity and strike determines that volatility level by level. Implied volatility for a given strike is an average of local volatilities along the paths that end near the strike, roughly the paths between the current price and the strike. A local volatility that changes with price therefore changes implied volatility at half the rate, and the local skew is about twice the implied skew. @fig:averaging draws this average for the stylized equity surface used below.
+
+:::figure{src="III-2-3-averaging" #fig:averaging}
+Implied and local volatility at a maturity of 0.02 years for the stylized surface of LV2, with local volatility computed from @eq:gath. The [implied volatility]{.blue} at $k = -0.2$, 22.8 percent, is the height of the dashed rectangle whose area matches the shaded area under [local volatility]{.orange} between the strike and the money, an average of 23.0 percent, and roughly equals local volatility halfway to the strike. Because local volatility at the midpoint sets implied volatility at the strike, the local curve falls about twice as fast, with an at-the-money slope of $-0.20$ against $-0.10$.
+:::
 
 ## Environment {layer=B}
 
@@ -25,6 +33,12 @@ The local variance implied by call prices $C(K, T)$ is
 $$ \sigma_{\mathrm{loc}}^2(K, T) = \frac{\partial_TC + rK\,\partial_KC}{\tfrac12K^2\,\partial_{KK}C}, $$ {#eq:dupire}
 and in terms of total implied variance $w(k, T) = \sigma_{\mathrm{imp}}^2T$,
 $$ \sigma_{\mathrm{loc}}^2 = \frac{\partial_Tw}{1 - \frac{k}{w}\partial_kw + \frac14\big(-\frac14 - \frac1w + \frac{k^2}{w^2}\big)(\partial_kw)^2 + \frac12\partial_{kk}w}. $$ {#eq:gath}
+:::
+
+@fig:ratio evaluates the numerator and the denominator of Dupire's formula across strikes at half a year. Both peak near the money, but the numerator, which measures how fast calls gain value with maturity, falls off more slowly in the left wing than the density in the denominator, so that local volatility climbs far above implied volatility at low strikes.
+
+:::figure{src="III-2-3-dupire-ratio" #fig:ratio}
+The two parts of @eq:dupire for the LV2 surface at a maturity of half a year, computed by finite differences of Black–Scholes prices at the quoted implied volatilities. The [numerator]{.teal} (①) measures how fast a call gains value with maturity and the [denominator]{.pink} (②) is proportional to the risk-neutral density of the final price at the strike; their ratio (③) is the [local variance]{.orange}, shown as a volatility beside the dashed [implied volatility]{.blue}. Where the density is thin but call prices still grow with maturity, as at low strikes, local volatility is high.
 :::
 
 ## Derivations and results {layer=B}
@@ -58,12 +72,22 @@ $$ \sigma_{\mathrm{imp}}(k) \approx \frac1k\int_0^k\sigma_{\mathrm{loc}}(y)\,dy 
 > At short maturities, implied volatility at log-moneyness $k$ is approximately the average of local volatility along the straight line from the current price to the strike, the most likely path; differentiating the average at zero gives the factor one half.
 :::
 
+@fig:mimic illustrates the first part of the proposition with a stochastic volatility model. Local volatility at each price is the average variance of the simulated paths that end there, and since variance in this model rises when the price falls, paths that end low carry high variance and local volatility slopes down.
+
+:::figure{src="III-2-3-mimic" #fig:mimic}
+Gyöngy's mimicking theorem illustrated with the Heston model of [[III.2.1]] at its SV2 calibration ($\rho = -0.7$), six months ahead. Each dot is one simulated path, placed by its final log price relative to the forward and its volatility at maturity; the [curve]{.orange} is the square root of the average variance among the 60,000 simulated paths that end at each price, which is the local volatility of a model with the same European prices. The Heston parameters are illustrative and belong to the other entry, not to this one's calibration.
+:::
+
 :::keyresult
 A local volatility function, unique given a smooth arbitrage-free surface, makes a one-factor diffusion reproduce every European option price, and equals the risk-neutral expectation of variance conditional on the stock price. Because implied volatility averages local volatility between the spot and the strike, local volatility is about twice as skewed as implied volatility near the money.
 :::
 
 :::confusion
-Fitting today's surface exactly does not mean the model describes how the surface will move, because local volatility predicts that when the stock falls, the smile shifts to the right relative to the new price, whereas observed smiles tend to move with the stock, so its deltas and the prices of forward-starting and cliquet options are unreliable, as Hagan, Kumar, Lesniewski and Woodward (2002) emphasized. Local volatility is also a risk-neutral conditional expectation rather than a forecast of future realized volatility at a price level. Finally, computing @eq:dupire from quoted prices is numerically delicate, because it differentiates noisy data twice, so practitioners first fit a smooth arbitrage-free parametrization of implied volatility and differentiate that.
+Fitting today's surface exactly does not mean the model describes how the surface will move, because local volatility predicts that when the stock falls, the smile shifts to the right relative to the new price, whereas observed smiles tend to move with the stock, so its deltas and the prices of forward-starting and cliquet options are unreliable, as Hagan, Kumar, Lesniewski and Woodward (2002) emphasized. Local volatility is also a risk-neutral conditional expectation rather than a forecast of future realized volatility at a price level. Finally, computing @eq:dupire from quoted prices is numerically delicate, because it differentiates noisy data twice, as @fig:noise shows, so practitioners first fit a smooth arbitrage-free parametrization of implied volatility and differentiate that.
+:::
+
+:::figure{src="III-2-3-noise" #fig:noise}
+Local volatility at half a year from @eq:dupire, computed by finite differences on a grid of strikes 2.5 apart and maturities 0.05 years apart, after adding independent pricing errors of half a cent to every call price (circles), against the local volatility of the smooth LV2 surface (the [curve]{.orange}). Near the money the errors barely show, but in the wings, where the density in the denominator is small, they swamp the signal, and at 6 of the 35 strikes the estimated local variance is negative. The noise level is illustrative.
 :::
 
 ## Computation {layer=B}
@@ -106,7 +130,11 @@ At half a year, local volatility is 26.3 percent at $k = -0.2$, 19.6 percent at 
 
 The stability of fitted volatility functions is the main empirical test. Dumas, Fleming and Whaley (1998) fitted deterministic volatility functions of the price and time to S&P 500 option prices weekly and found that the fitted functions changed substantially from week to week, and that out-of-sample pricing and hedging with them was no better, and often worse, than an ad hoc Black–Scholes model that simply interpolates implied volatilities. This instability is what one expects if volatility is stochastic and local volatility is only a conditional expectation that moves with the state.
 
-Practice reflects these findings. Hagan, Kumar, Lesniewski and Woodward (2002) showed that local volatility models produce hedges that are worse than naive Black–Scholes hedges because of the wrong smile dynamics, and proposed the SABR stochastic volatility model, now standard in interest rate markets, while stochastic local volatility models, which combine a local function with stochastic volatility, are common for equity exotics.
+Practice reflects these findings. Hagan, Kumar, Lesniewski and Woodward (2002) showed that local volatility models produce hedges that are worse than naive Black–Scholes hedges because of the wrong smile dynamics, and proposed the SABR stochastic volatility model, now standard in interest rate markets, while stochastic local volatility models, which combine a local function with stochastic volatility, are common for equity exotics. @fig:dynamics reproduces the mechanism for the stylized surface, in which a fall of the stock from 100 to 90 moves the local volatility smile to the right while a smile that moves with the stock shifts to the left.
+
+:::figure{src="III-2-3-smile-dynamics" #fig:dynamics}
+Six-month implied volatility before and after the stock falls from 100 to 90, with the local volatility function calibrated to LV2 at a price of 100 held fixed and options repriced by solving the forward equation for call prices. The [local volatility model]{.orange} shifts the smile up, which for a downward-sloping smile means to the right, against the stock, and raises at-the-money volatility from 20.0 to 22.9 percent; a smile that [moves with the stock]{.teal}, the sticky-moneyness benchmark, shifts left and keeps at-the-money volatility at 20 percent. The difference feeds into the model's deltas, the channel through which the wrong dynamics worsen hedges.
+:::
 
 :::validation
 **Data needed:** daily option surfaces for an index. **Tests:** fit local volatility surfaces and measure their stability; compare hedging errors of local volatility, stochastic volatility and sticky-strike Black–Scholes deltas; examine the co-movement of the smile with the underlying.

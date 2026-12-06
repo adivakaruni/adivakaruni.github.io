@@ -4,11 +4,19 @@ Option prices across strikes reveal the market's risk-neutral probability distri
 
 ## Motivation {layer=A}
 
-Risk-neutral densities summarize what option markets imply about the likelihood and pricing of different outcomes, and central banks and researchers use them to measure market expectations and fears around events such as elections or policy decisions. They link option prices to the state prices of [[II.1.4]], provide the starting point for recovering investors' beliefs and preferences ([[III.2.6]]), and underlie model-free volatility indices such as the VIX ([[III.2.5]]). They also show directly where the Black–Scholes lognormal fails ([[III.1.2]]).
+Risk-neutral densities summarize what option markets imply about the likelihood and pricing of different outcomes, and central banks and researchers use them to measure market expectations and fears around events such as elections or policy decisions. They link option prices to the state prices of [[II.1.4]], provide the starting point for recovering investors' beliefs and preferences ([[III.2.6]]), and underlie model-free volatility indices such as the VIX ([[III.2.5]]). They also show directly where the Black–Scholes lognormal fails ([[III.1.2]]). For the stylized equity smile used below, @fig:lognormal locates the failure, since the smile moves probability away from moderate falls and large rises toward large falls and the center.
+
+:::figure{src="III-2-4-vs-lognormal" #fig:lognormal}
+The risk-neutral density implied by the RN2 smile at six months minus the [lognormal]{.blue} density with the at-the-money volatility of 20 percent, both under RN1. The [smile density]{.orange} takes probability from moderate falls and from large rises and places it on large falls and near the forward, so that its skewness is zero against 0.43 for the lognormal, and the probability of a fall of more than 20 percent, left of the dashed line, rises from 6.6 to 7.7 percent.
+:::
 
 ## Mechanism {layer=A}
 
-A butterfly spread, long calls at two strikes and short two calls at the strike between them, pays off only if the final price ends near the middle strike, so its price is the price of a claim on that small range of outcomes. As the strikes come together, the butterfly's price per unit width squared becomes the price of a claim paying one if the final price is at the middle strike, which is the state price density. Because the curvature of the call price in the strike is the butterfly price, the density is the second derivative of call prices. Conversely, combining calls and puts at all strikes with weights equal to a payoff's curvature replicates any smooth payoff.
+A butterfly spread, long calls at two strikes and short two calls at the strike between them, pays off only if the final price ends near the middle strike, so its price is the price of a claim on that small range of outcomes. As the strikes come together, the butterfly's price per unit width squared becomes the price of a claim paying one if the final price is at the middle strike, which is the state price density. Because the curvature of the call price in the strike is the butterfly price, the density is the second derivative of call prices. Conversely, combining calls and puts at all strikes with weights equal to a payoff's curvature replicates any smooth payoff. @fig:butterfly builds one butterfly and then prices butterflies at every middle strike for the stylized smile used below.
+
+:::figure{src="III-2-4-butterfly" #fig:butterfly}
+Left, a butterfly made of long calls at 95 and 105 and two short calls at 100, which pays only if the index ends between 95 and 105 and costs 0.71 under RN1 and RN2. Right, [butterfly prices]{.teal} at middle strikes 5 apart, multiplied by $e^{rT}/h^2$ with $h = 5$, against the [risk-neutral density]{.orange} of @eq:bl. At 100 the butterfly gives 2.86 percent per index point against an exact 2.89 percent, and the bars converge to the curve as the strikes close in.
+:::
 
 ## Environment {layer=B}
 
@@ -41,6 +49,12 @@ $$ \partial_{KK}C = e^{-rT}q(K) $$
 > Differentiating again gives the discounted density; in discrete terms, the butterfly $[C(K - h) - 2C(K) + C(K + h)]/h^2$ is the price of a claim on a neighborhood of $K$, which converges to the state price density.
 :::
 
+@fig:curves follows the two differentiations for the stylized smile. The call price falls with the strike at a rate equal to the discounted probability of finishing above it, and its curvature traces the density; at 100 the skew raises that probability to 0.529, against 0.500 under a flat volatility of 20 percent, the effect described in the first exercise.
+
+:::figure{src="III-2-4-three-curves" #fig:curves}
+Call prices under RN1 and RN2 (①); minus their slope in the strike times $e^{rT}$, which is the risk-neutral probability of finishing above the strike (②); and their curvature times $e^{rT}$, the [density]{.orange} of @eq:bl (③). The [tangent]{.teal} at 100 has a slope of $-0.524$, and the probability of finishing above 100 is 0.529 against 0.500 for the [lognormal]{.blue} with 20 percent volatility, drawn dashed.
+:::
+
 ### Spanning payoffs with options
 
 :::proposition{#prop:span title="Carr–Madan spanning"}
@@ -56,12 +70,28 @@ $$ \int_F^Sf''(K)(S - K)\,dK = \int_F^\infty f''(K)(S - K)^+dK + \int_0^Ff''(K)(
 > For $S > F$, only strikes between $F$ and $S$ contribute, which the call integral captures; for $S < F$, the put integral captures the strikes between $S$ and $F$; the forward term $f'(F)(S - F)$ has zero value, which gives @eq:span (Carr and Madan 1998).
 :::
 
+@fig:spanning applies the spanning formula to the payoff $S_T^2$ that the code below prices. A bond and a forward reproduce the tangent of the payoff at the forward, and out-of-the-money puts and calls, each weighted by $f''(K) = 2$ per unit of strike, supply the remaining curvature.
+
+:::figure{src="III-2-4-spanning" #fig:spanning}
+Replicating the payoff $S_T^2$ by @eq:span. On the left (①), the payoff and its tangent at the forward $F = 101.0$, which a position in bonds and forwards delivers; the shaded gap is what the options must supply. On the right (②), the gap $(S_T - F)^2$ and a [portfolio of puts and calls]{.teal} struck 20 points apart with weights $f''(K)\,\Delta K = 40$, which already traces the curve. As the spacing shrinks, the portfolio converges to the payoff, and the code prices it at 10,311.4 against 10,312.3 from the density.
+:::
+
 :::keyresult
 The curvature of call prices in the strike is the discounted risk-neutral density, and options at all strikes span every smooth payoff on the final price. Option markets therefore reveal the entire risk-neutral distribution, which for equity indices is more left-skewed and fat-tailed than the lognormal; extracting it requires smoothing, since second differences magnify price errors.
 :::
 
+@fig:noise repeats the extraction with the half-cent pricing errors of RN3. Near the money, where the density is high, the butterflies still track it, but in the tails, where the density is small, the errors dominate and 10 of the 55 estimates are negative.
+
+:::figure{src="III-2-4-noise" #fig:noise}
+Density estimates from second differences of call prices at strikes 2.5 apart, after adding independent errors with a standard deviation of half a cent (RN3), against the [density]{.orange} from the smooth smile. Each circle is one scaled butterfly, and the [highlighted circles]{.pink}, 10 of 55 or 18 percent, are negative, which no probability can be. The errors matter most where the density is small, and smoothing the implied volatilities before differentiating removes them.
+:::
+
 :::confusion
-The risk-neutral density is not the market's forecast of the future price, because it weights each outcome by its probability and by how much investors value a dollar in that outcome, so its fat left tail reflects both the likelihood of crashes and their high marginal utility ([[III.2.6]]). A smooth implied volatility curve also does not guarantee a valid density, since a curve can be smooth yet imply negative butterfly prices, which is a static arbitrage. Densities extracted from a finite range of strikes say nothing about the tails beyond the last quoted strikes, which must be extrapolated, and tail probabilities are sensitive to that choice.
+The risk-neutral density is not the market's forecast of the future price, because it weights each outcome by its probability and by how much investors value a dollar in that outcome, so its fat left tail reflects both the likelihood of crashes and their high marginal utility ([[III.2.6]]). A smooth implied volatility curve also does not guarantee a valid density, since a curve can be smooth yet imply negative butterfly prices, which is a static arbitrage. Densities extracted from a finite range of strikes say nothing about the tails beyond the last quoted strikes, which must be extrapolated, and tail probabilities are sensitive to that choice, as @fig:tails shows for the stylized smile.
+:::
+
+:::figure{src="III-2-4-tails" #fig:tails}
+The density implied by the RN2 smile when it is extended far beyond the strikes from 40 to 200 used in the computation, on logarithmic scales. Outside that range the quadratic smile makes the [density]{.pink} rise again in both tails, adding 6.5 percent of probability below 40, so that the implied probability of finishing above 5 is 1.065, while above about 280 call prices increase with the strike. Total implied variance there grows faster than linearly in log-moneyness, which Lee (2004) showed is inconsistent with the absence of arbitrage.
 :::
 
 ## Computation {layer=B}

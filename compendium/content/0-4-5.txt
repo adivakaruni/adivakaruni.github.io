@@ -8,9 +8,17 @@ Reduced-form regressions in corporate finance often cannot answer questions abou
 
 ## Mechanism {layer=A}
 
-A structural model maps parameters into behavior, and the data reveal behavior. If a model with high adjustment costs predicts investment that responds sluggishly to profitability, and the data show sluggish investment, the estimate of adjustment costs should be high. Simulated moments formalize this logic by choosing summary statistics of the data, such as means, variances and regression coefficients, computing the same statistics in data simulated from the model, and searching for the parameters that make them agree. The model is solved inside the search, by the methods of [[0.3.1]], and simulated with the same random draws at every trial parameter so that the criterion is smooth.
+A structural model maps parameters into behavior, and the data reveal behavior. If a model with high adjustment costs predicts investment that responds sluggishly to profitability, and the data show sluggish investment, the estimate of adjustment costs should be high. Simulated moments formalize this logic by choosing summary statistics of the data, such as means, variances and regression coefficients, computing the same statistics in data simulated from the model, and searching for the parameters that make them agree. The model is solved inside the search, by the methods of [[0.3.1]], and simulated with the same random draws at every trial parameter so that the criterion is smooth. @fig:loop lays out the loop that the search repeats.
 
-Two conditions determine whether the exercise is informative. The first is identification, which requires that each parameter change some moment in a distinctive way, with precisely measured moments carrying more weight. The second is specification, since with more moments than parameters the model cannot generally match them all, and a large remaining discrepancy indicates that the model is wrong in a way the parameters cannot fix.
+:::figure{src="0-4-5-loop" #fig:loop}
+The simulated method of moments for the investment model of the code. The [data]{.blue} are summarized once by their moments, while each trial parameter requires solving the [model]{.orange}, simulating five panels with the same random draws and computing the same moments. The [estimate]{.teal} is the trial parameter at which the weighted distance between the two sets of moments is smallest.
+:::
+
+Two conditions determine whether the exercise is informative. The first is identification, which requires that each parameter change some moment in a distinctive way, with precisely measured moments carrying more weight. The second is specification, since with more moments than parameters the model cannot generally match them all, and a large remaining discrepancy indicates that the model is wrong in a way the parameters cannot fix. @fig:ident shows the first condition at work in the investment model: the mean investment rate falls steeply with adjustment costs and is measured precisely, so it confines $\psi$ to a narrow interval, whereas the autocorrelation of profitability does not depend on $\psi$ and says nothing about it.
+
+:::figure{src="0-4-5-identification" #fig:ident}
+Two simulated moments of the investment model as functions of the adjustment cost $\psi$, with $\rho = 0.7$, $\sigma = 0.04$ and the code's simulated panels, against the code's [data moment]{.blue} and its [band]{.gold} of two bootstrap standard errors. The [mean investment rate]{.orange} enters the band only for $\psi$ between 3.92 and 4.05, so this moment alone confines adjustment costs to within about 2 percent of the true value of 4. The autocorrelation of profitability is the same for every $\psi$, since profitability does not respond to investment, and it identifies $\rho$ instead.
+:::
 
 ## Environment {layer=B}
 
@@ -48,15 +56,23 @@ $$ \Rightarrow N\Big(0, \big(1 + \tfrac1S\big)(G'WG)^{-1}G'W\Omega WG(G'WG)^{-1}
 > Combine; the J-statistic is rescaled by the same factor so that it has its usual limit.
 :::
 
-With $S = 5$ simulated samples, the standard errors are only $\sqrt{1.2} = 1.10$ times those of an estimator that could compute model moments exactly, so a handful of simulations is usually enough.
+With $S = 5$ simulated samples, the standard errors are only $\sqrt{1.2} = 1.10$ times those of an estimator that could compute model moments exactly, so a handful of simulations is usually enough (@fig:noise).
+
+:::figure{src="0-4-5-simulation-noise" #fig:noise}
+The variance of the gap between data and simulated moments at the true parameter, relative to the data's sampling variance $\Omega$, for several numbers of simulated samples. [Sampling error in the data]{.blue} is fixed, while [simulation error]{.orange} shrinks as $\Omega/S$, so the factor on standard errors, shown above each bar, falls from 1.41 with one simulation to 1.10 with five and 1.02 with twenty, the values of the first exercise.
+:::
 
 ### Identification and sensitivity
 
 :::proposition{#prop:sens title="sensitivity of estimates to moments"}
-Under S1–S3, if the moment conditions are misspecified so that the data moments converge to $m(\theta_0) + \Delta/\sqrt n$, the estimator converges to $\theta_0 + \Lambda\Delta/\sqrt n$ with $\Lambda = -(G'WG)^{-1}G'W$ (Andrews, Gentzkow and Shapiro 2017).
+Under S1–S3, if the moment conditions are misspecified so that the data moments converge to $m(\theta_0) + \Delta/\sqrt n$, the estimator converges to $\theta_0 + \Lambda\Delta/\sqrt n$ with $\Lambda = (G'WG)^{-1}G'W$ (Andrews, Gentzkow and Shapiro 2017, who define $G$ as the Jacobian of $\hat m - m(\theta)$ and so write it with a minus sign).
 :::
 
-The matrix $G$, scaled by the standard errors of the moments, shows which moments respond to which parameters, and a parameter that moves no precisely measured moment is weakly identified whatever the optimizer reports. $\Lambda$ shows the reverse mapping, how a misspecified moment would bias each estimate, which tells readers which features of the data the conclusions rely on.
+The matrix $G$, scaled by the standard errors of the moments, shows which moments respond to which parameters, and a parameter that moves no precisely measured moment is weakly identified whatever the optimizer reports. $\Lambda$ shows the reverse mapping, how a misspecified moment would bias each estimate, which tells readers which features of the data the conclusions rely on. @fig:sens computes this mapping for the investment model of the code.
+
+:::figure{src="0-4-5-sensitivity" #fig:sens}
+Sensitivity of the three estimates to the five moments in the investment model of the code, computed from the Jacobian at the estimates and the efficient weighting matrix: each cell gives the shift in an estimate, in its standard errors, if one data moment were one of its standard errors higher, with [decreases]{.blue} and [increases]{.orange} shaded by size. A higher mean investment rate would lower the estimated adjustment cost by 0.9 standard errors, while an error in the dispersion or the autocorrelation of profitability would move mainly the estimated volatility.
+:::
 
 ### The investment model
 
@@ -76,7 +92,11 @@ $$ v(z) = z + (1 - \delta)q + \frac{(q - 1)^2}{2\psi} $$
 > Substitute $i = (q - 1)/\psi$: the firm earns profits, keeps undepreciated capital worth $q$, and earns the rent from investing at $q > 1$.
 :::
 
-The model has a finite solution only when the value of growth does not outpace discounting, a Gordon-type condition ([[II.5.1]]); the code checks for divergence at each trial parameter. Profitability is observed, so $\rho$ and $\sigma$ are determined by its autocorrelation and dispersion, while adjustment costs are identified by how strongly and how variably investment responds to profitability.
+The model has a finite solution only when the value of growth does not outpace discounting, a Gordon-type condition ([[II.5.1]]); the code checks for divergence at each trial parameter. Profitability is observed, so $\rho$ and $\sigma$ are determined by its autocorrelation and dispersion, while adjustment costs are identified by how strongly and how variably investment responds to profitability (@fig:policy).
+
+:::figure{src="0-4-5-policy" #fig:policy}
+The investment rate $i = (q - 1)/\psi$ as a function of profitability, from @eq:qv solved on the code's 15-point grid with $\rho = 0.7$ and $\sigma = 0.04$, for three adjustment costs; the shaded curve is the stationary distribution of profitability. A higher $\psi$ flattens the policy, so the [true value of 4]{.orange} produces a mean, a dispersion and a slope of investment that $\psi = 2$ or $\psi = 8$ cannot, and these are three of the moments the estimator matches.
+:::
 
 :::keyresult
 SMM matches simulated to data moments; its variance is the GMM sandwich inflated by $1 + 1/S$, and $J$ rescaled by the same factor tests overidentifying restrictions. Identification requires that each parameter move precisely measured moments, which the scaled Jacobian displays, and the Andrews–Gentzkow–Shapiro sensitivity matrix shows how misspecified moments would bias the estimates.
@@ -146,7 +166,11 @@ print(md.round(4), th.round(4), np.sqrt(np.diag(V)).round(4), round(J, 2))   # [
 print((G * 0.1 * th[None, :] / np.sqrt(np.diag(Om))[:, None]).T.round(1))   # [[-11.8  -7.4   0.    0.  -12.1] |  [  2.3  23.3   8.5   8.4  27.7] |  [  0.7   6.7   8.9   0.    0. ]]
 ```
 
-The estimates are within about one standard error of the true values, and the J-statistic of about 1.2 with two degrees of freedom does not reject the model, which is correctly specified. The last output displays the identification pattern. A 10 percent rise in adjustment costs lowers the mean investment rate by about 12 standard errors, its standard deviation by about 7 and the investment–profitability slope by about 12, while leaving the profitability moments unchanged; persistence moves the autocorrelation of profitability and, through expected future profitability, the investment moments; and volatility moves the dispersion of both. Each parameter therefore has distinct, precisely measured moments to discipline it.
+The estimates are within about one standard error of the true values, and the J-statistic of about 1.2 with two degrees of freedom does not reject the model, which is correctly specified. The last output displays the identification pattern (@fig:jacobian). A 10 percent rise in adjustment costs lowers the mean investment rate by about 12 standard errors, its standard deviation by about 7 and the investment–profitability slope by about 12, while leaving the profitability moments unchanged; persistence moves the autocorrelation of profitability and, through expected future profitability, the investment moments; and volatility moves the dispersion of both. Each parameter therefore has distinct, precisely measured moments to discipline it.
+
+:::figure{src="0-4-5-jacobian" #fig:jacobian}
+The scaled Jacobian printed by the code: the change in each simulated moment, in standard errors of the data moment, when one parameter rises by 10 percent from its estimate, with [decreases]{.blue} and [increases]{.orange} shaded by size. Adjustment costs move only the three investment moments, persistence moves every moment and most strongly the dispersion of investment and the slope, and volatility moves the two dispersions, so each parameter is disciplined by a distinct set of precisely measured moments.
+:::
 
 ## Evidence {layer=B}
 

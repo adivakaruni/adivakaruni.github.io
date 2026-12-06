@@ -8,7 +8,11 @@ If structural models cannot account for the level of corporate bond spreads, the
 
 ## Mechanism {layer=A}
 
-A bond's spread compensates for expected losses under the risk-neutral measure, which weights each state by marginal utility; if defaults are no more likely in bad times than the asset's average correlation with the market implies, the risk-neutral default probability exceeds the physical one only by a modest factor, and the spread of an investment-grade bond is small. If instead defaults cluster in recessions, when marginal utility is high and recoveries are low, the risk-neutral default probability can be several times the physical one, and spreads rise substantially without any change in average default rates. Since investment-grade defaults are rare, average default rates are measured from a handful of events, and the benchmark itself is uncertain.
+A bond's spread compensates for expected losses under the risk-neutral measure, which weights each state by marginal utility; if defaults are no more likely in bad times than the asset's average correlation with the market implies, the risk-neutral default probability exceeds the physical one only by a modest factor, and the spread of an investment-grade bond is small. If instead defaults cluster in recessions, when marginal utility is high and recoveries are low, the risk-neutral default probability can be several times the physical one, and spreads rise substantially without any change in average default rates. @fig:waterfall builds the ten-year spread of a bond with a 4.5 percent default probability from these pieces: [expected losses]{.pink} account for 23 basis points, the [risk adjustment]{.orange} implied by a standard asset Sharpe ratio for another 52, and [concentrating defaults in bad times]{.gold} for 41 more, which still leaves the model well below the Baa–Treasury spread. Since investment-grade defaults are rare, average default rates are measured from a handful of events, and the benchmark itself is uncertain.
+
+:::figure{src="III-4-3-waterfall" #fig:waterfall}
+The ten-year spread of the bond in CS1 (physical default probability 4.5 percent, recovery 50 percent) built up from its parts. The [expected-loss spread]{.pink} @eq:el is 22.8 basis points; the [Merton risk adjustment]{.orange} at an asset Sharpe ratio of 0.2 adds 51.9, and [moving 80 percent of defaults into the bad regime]{.gold} adds another 41.3, for a model spread of 116 basis points. The [Baa–Treasury spread]{.blue} of roughly two percentage points, which also contains non-default components, remains well above the model.
+:::
 
 ## Environment {layer=B}
 
@@ -43,6 +47,12 @@ $$ \Phi^{-1}(PD^Q) - \Phi^{-1}(PD^P) = \frac{(\mu - r)T}{\sigma\sqrt{T}} = \lamb
 > Subtracting the two arguments eliminates leverage and volatility and leaves the Sharpe ratio times the square root of the horizon, which gives @eq:pdq; as Huang and Huang (2012) emphasized, calibrating to default rates and to the equity premium thus determines the spread.
 :::
 
+@fig:mapping shows the mapping as a shift of the default threshold. Since the risk-neutral drift is lower than the physical one by $\mu - r$, the threshold moves up by $\lambda\sqrt{T}$ standard deviations, 0.63 for a Sharpe ratio of 0.2 over ten years, and the tail below it grows from 4.5 to 14.4 percent.
+
+:::figure{src="III-4-3-mapping" #fig:mapping}
+The Merton mapping @eq:pdq for the bond of CS1. Standardized log assets at the ten-year horizon are normal, and the [physical default probability]{.pink} of 4.5 percent is the tail below a threshold 1.70 standard deviations under the mean. Pricing with the riskless drift moves the threshold up by 0.63 standard deviations for an asset Sharpe ratio of 0.2, which raises the [risk-neutral default probability]{.orange} to 14.4 percent, and a Sharpe ratio of 0.4 moves it twice as far, to 33.3 percent. Leverage and volatility drop out, so the physical probability and the Sharpe ratio alone fix the risk adjustment.
+:::
+
 ### Defaults in bad times
 
 :::proposition{#prop:conc title="countercyclical defaults raise spreads"}
@@ -57,6 +67,12 @@ $$ PD^Q = \E^P\big[M_T\mathbf{1}_{\text{default}}\big] = \E^P[M_T]\,\E^P[\mathbf
 > The risk-neutral probability of an event is its physical probability weighted by the normalized kernel, and splitting the expectation of a product gives @eq:cov.
 $$ PD^Q - PD^P = \pi_B(M_B - 1)(d_B - d_G) $$
 > In the two-regime case, the covariance equals the bad regime's probability, its excess marginal utility and the difference in default rates, which for fixed $PD^P$ by @eq:conc rises with the share of defaults in the bad regime; Chen, Collin-Dufresne and Goldstein (2009) generate this covariance with habit-formation preferences and a default boundary that rises in recessions.
+:::
+
+@fig:area draws the two-regime case as areas, without the within-regime adjustment, as in the second exercise. The risk-neutral measure gives the [bad regime]{.gold} 2.5 times its physical weight, which leaves the default probability unchanged when defaults are spread evenly but raises it from 4.5 to 9.6 percent when 80 percent of them occur in the bad regime.
+
+:::figure{src="III-4-3-concentration-area" #fig:area}
+Default probability as the area under the regime default rates, for the [bad regime]{.gold} ($\pi_B = 0.2$, $M_B = 2.5$) and the [good regime]{.teal}, without the within-regime Merton adjustment. Under physical weights both rows have an area of 4.5 percent. Risk-neutral weights stretch the bad regime to a probability of 0.5, so the area rises to 9.6 percent when 80 percent of defaults occur there, which is @eq:cov with a covariance of 5.06 percentage points.
 :::
 
 :::keyresult
@@ -109,13 +125,21 @@ est = np.array(est)
 print('estimated 10-year default rate from 3 cohorts of 60 issuers: 5th and 95th percentiles:', round(float(np.percentile(est, 5)), 4), round(float(np.percentile(est, 95)), 4))   # estimated 10-year default rate from 3 cohorts of 60 issuers: 5th and 95th percentiles: 0.0111 0.0944
 ```
 
-The expected-loss spread is 22.8 basis points, and an asset Sharpe ratio of 0.2 raises the risk-neutral default probability from 4.5 to 14.4 percent and the spread to 74.7 basis points; it takes a Sharpe ratio of 0.4 to reach 182 basis points, near the average Baa–Treasury spread of roughly two percentage points. Holding the Sharpe ratio at 0.2, moving 80 percent of defaults into the bad regime raises the spread to 116 basis points. Varying the physical default probability between 2 and 8 percent moves the spread from 40 to 117 basis points, and with three cohorts of 60 issuers whose defaults are correlated, the estimated default rate has a 90 percent range from 1.1 to 9.4 percent, wide enough to span most of the puzzle.
+The expected-loss spread is 22.8 basis points, and an asset Sharpe ratio of 0.2 raises the risk-neutral default probability from 4.5 to 14.4 percent and the spread to 74.7 basis points; it takes a Sharpe ratio of 0.4 to reach 182 basis points, near the average Baa–Treasury spread of roughly two percentage points. Holding the Sharpe ratio at 0.2, moving 80 percent of defaults into the bad regime raises the spread to 116 basis points (@fig:conc). Varying the physical default probability between 2 and 8 percent moves the spread from 40 to 117 basis points, and with three cohorts of 60 issuers whose defaults are correlated, the estimated default rate has a 90 percent range from 1.1 to 9.4 percent, wide enough to span most of the puzzle.
+
+:::figure{src="III-4-3-concentration" #fig:conc}
+The ten-year spread of the bond in CS1 as the share of defaults that occur in the bad regime rises from 20 percent, which is no concentration, to 80 percent, with the physical default probability held at 4.5 percent. [Concentration alone]{.gold} raises the spread from the [expected-loss spread]{.pink} of 22.8 to 49 basis points, and together with the [Merton adjustment]{.orange} at an asset Sharpe ratio of 0.2 it raises the spread from 74.7 to 116. Average default rates are the same at every point, so the increase comes entirely from the covariance of defaults with marginal utility.
+:::
 
 ## Evidence {layer=B}
 
 Calibrated structural models fall short of investment-grade spreads. Huang and Huang (2012) calibrated a range of structural models to historical default rates, recoveries and equity premia and found that credit risk accounts for only a small fraction of investment-grade spreads but a much larger fraction for high-yield bonds, and Collin-Dufresne, Goldstein and Martin (2001) found that changes in credit spreads are driven largely by a common factor that structural variables such as leverage, volatility and interest rates do not explain.
 
-Several resolutions have support in the data. Chen, Collin-Dufresne and Goldstein (2009) showed that habit-formation preferences, which make marginal utility high in recessions when default boundaries rise, can match the Baa–Aaa spread while matching the equity premium, and Chen (2010) and Bhamra, Kuehn and Strebulaev (2010) obtained similar results with macroeconomic regimes that link default, recovery and risk premia. Feldhütter and Schaefer (2018) argued that default rates estimated over short samples are too noisy to discipline the models and, calibrating the Black–Cox model with a more precise method, found that it matches the level of investment-grade spreads, while its spreads for speculative-grade bonds are too low, partly because of bond illiquidity. Bai, Goldstein and Yang (2020) countered that calibrating to the market rather than the book value of debt reverses this conclusion and that matching default rates requires a large price of jump risk, which restores a puzzle for investment-grade bonds.
+Several resolutions have support in the data. Chen, Collin-Dufresne and Goldstein (2009) showed that habit-formation preferences, which make marginal utility high in recessions when default boundaries rise, can match the Baa–Aaa spread while matching the equity premium, and Chen (2010) and Bhamra, Kuehn and Strebulaev (2010) obtained similar results with macroeconomic regimes that link default, recovery and risk premia. Feldhütter and Schaefer (2018) argued that default rates estimated over short samples are too noisy to discipline the models and, calibrating the Black–Cox model with a more precise method, found that it matches the level of investment-grade spreads, while its spreads for speculative-grade bonds are too low, partly because of bond illiquidity. In the calibration of CS1, @fig:sampling shows how much room sampling error leaves: three cohorts of 60 correlated issuers produce default-rate estimates between 1.1 and 9.4 percent in 90 percent of samples, which at an asset Sharpe ratio of 0.2 map into model spreads between 25 and 132 basis points. Bai, Goldstein and Yang (2020) countered that calibrating to the market rather than the book value of debt reverses this conclusion and that matching default rates requires a large price of jump risk, which restores a puzzle for investment-grade bonds.
+
+:::figure{src="III-4-3-sampling" #fig:sampling}
+Left: the ten-year default rate estimated from three independent cohorts of 60 issuers when the true rate is 4.5 percent and defaults within a cohort are linked by a one-factor Gaussian copula with asset correlation 0.15 (20,000 simulated samples, as in the code). Right: the model spread at an asset Sharpe ratio of 0.2 as a function of the physical default probability. The [90 percent range of estimates]{.blue}, 1.1 to 9.4 percent, maps into spreads from 25 to 132 basis points, a range too wide for the expected-loss benchmark to settle the size of the puzzle.
+:::
 
 :::validation
 **Data needed:** corporate bond or CDS spreads by rating and maturity, long-run cumulative default rates by rating, recovery rates, equity premia. **Tests:** compute expected-loss spreads and Merton spreads by rating; estimate the covariance between default rates and recessions; quantify the sampling uncertainty in default rates.

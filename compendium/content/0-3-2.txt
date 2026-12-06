@@ -10,9 +10,17 @@ The choice between the two methods is consequential in asset pricing, because ri
 
 ## Mechanism {layer=A}
 
-A projection method converts a functional equation into a finite system. Guessing that the policy is a polynomial of degree $n$ leaves $n + 1$ unknown coefficients; requiring the Euler equation to hold exactly at $n + 1$ points gives $n + 1$ equations, which Newton's method solves. The placement of the points determines accuracy. Equally spaced points make high-degree polynomials oscillate wildly near the edges of the interval, whereas Chebyshev points, which cluster near the edges, spread the approximation error evenly and make it shrink geometrically as the degree rises.
+A projection method converts a functional equation into a finite system. Guessing that the policy is a polynomial of degree $n$ leaves $n + 1$ unknown coefficients; requiring the Euler equation to hold exactly at $n + 1$ points gives $n + 1$ equations, which Newton's method solves. The placement of the points determines accuracy. Equally spaced points make high-degree polynomials oscillate wildly near the edges of the interval, whereas Chebyshev points, which cluster near the edges, spread the approximation error evenly and make it shrink geometrically as the degree rises. With a polynomial of degree 4 in the growth model of the Computation section, the Euler residual is exactly zero at the five nodes and below $10^{-4}$ between them (@fig:residual).
 
-A perturbation method expands the solution around a point where it is known, the deterministic steady state, in which shocks are switched off. Differentiating the equilibrium conditions once gives a system for the first derivatives of the policy, which is the familiar linearization; differentiating twice gives a linear system for the second derivatives, and so on. Shocks enter through a scale parameter $\sigma$. Because the first derivative of the policy with respect to $\sigma$ is zero, risk enters only through second-order terms, which shift policies by a constant, and third-order terms, which make the effect of risk depend on the state.
+:::figure{src="0-3-2-collocation-residual" #fig:residual}
+Euler residual of the Chebyshev collocation solution of degree 4 for the growth model of the Computation section ($\alpha = 0.33$, $\beta = 0.96$, $\delta = 0.1$, $\gamma = 2$) on $[0.5\bar k, 1.5\bar k]$, as a fraction of consumption in units of $10^{-4}$. Collocation forces the [residual]{.blue} to zero at the five nodes and leaves it free between them, where it oscillates and reaches its largest size, $10^{-4.1}$, at the edge of the interval. Raising the degree adds nodes and shrinks the oscillations, as @fig:degree shows.
+:::
+
+A perturbation method expands the solution around a point where it is known, the deterministic steady state, in which shocks are switched off. Differentiating the equilibrium conditions once gives a system for the first derivatives of the policy, which is the familiar linearization; differentiating twice gives a linear system for the second derivatives, and so on. Shocks enter through a scale parameter $\sigma$. Because the first derivative of the policy with respect to $\sigma$ is zero, risk enters only through second-order terms, which shift policies by a constant, and third-order terms, which make the effect of risk depend on the state. @fig:risk draws the three cases for a risk premium that varies with the state.
+
+:::figure{src="0-3-2-risk-orders" #fig:risk}
+An illustrative risk premium that rises with a state variable $x$ (dashed), and its perturbation approximations around the deterministic steady state $\bar x$. The [first-order]{.orange} approximation has no premium at all, the [second-order]{.teal} approximation has the constant premium $\tfrac12g_{\sigma\sigma}\sigma^2$ evaluated at $\bar x$, and only the [third-order]{.pink} term $g_{x\sigma\sigma}$ lets the premium move with the state. The dashed curve is illustrative, while the pattern across orders follows from @prop:ce.
+:::
 
 ## Environment {layer=B}
 
@@ -42,7 +50,11 @@ If $f$ is analytic inside an ellipse with foci $\pm1$ and semi-axes summing to $
 For any interpolating polynomial, $f(x) - p_n(x) = \frac{f^{(n+1)}(\xi)}{(n + 1)!}\prod_i(x - x_i)$ for some $\xi$. With Chebyshev nodes, $\prod_i(x - x_i) = 2^{-n}T_{n+1}(x)$, whose maximum absolute value $2^{-n}$ is the smallest possible for a monic polynomial of degree $n + 1$ on $[-1, 1]$. The geometric rate for analytic functions follows from the decay of Chebyshev coefficients (Trefethen 2013).
 :::
 
-With equally spaced nodes the node polynomial is much larger near the ends of the interval, and for functions such as $1/(1 + 25x^2)$ the interpolation error grows without bound as $n$ rises, which is Runge's phenomenon and the reason projection methods use Chebyshev nodes.
+With equally spaced nodes the node polynomial is much larger near the ends of the interval, and for functions such as $1/(1 + 25x^2)$ the interpolation error grows without bound as $n$ rises, which is Runge's phenomenon and the reason projection methods use Chebyshev nodes. @fig:nodes shows where Chebyshev nodes come from and how much smaller they keep the node polynomial near the ends of the interval.
+
+:::figure{src="0-3-2-chebyshev-nodes" #fig:nodes}
+Left, the $n + 1 = 11$ Chebyshev nodes are the projections onto $[-1, 1]$ of points spaced at equal angles on a semicircle, so they crowd toward the ends of the interval. Right, the node polynomial $\prod_i(x - x_i)$ of the interpolation error formula, scaled by $2^n$; with [Chebyshev nodes]{.blue} it oscillates evenly and never exceeds $2^{-n}$, while with [equally spaced nodes]{.gold} it is almost nine times larger near the ends, where Runge's oscillations start. The interactive panel in the Computation section shows the consequence for the interpolant itself.
+:::
 
 ### Collocation
 
@@ -50,7 +62,11 @@ With equally spaced nodes the node polynomial is much larger near the ends of th
 Under P1, choosing $\theta \in \mathbb R^{n+1}$ so that $\mathcal R(\hat c_\theta)(k_i) = 0$ at the $n + 1$ nodes is a system of $n + 1$ equations in $n + 1$ unknowns. If the residual is smooth in $\theta$ and the true solution is analytic, the Euler residual of the collocation solution over the whole interval falls geometrically in $n$.
 :::
 
-The code below illustrates the second statement, since each increase of four in the degree removes more than one further digit of Euler error.
+The code below illustrates the second statement, since each increase of four in the degree removes more than one further digit of Euler error. On a log scale the largest error falls along a straight line in the degree (@fig:degree).
+
+:::figure{src="0-3-2-collocation-convergence" #fig:degree}
+Largest Euler error of the Chebyshev [collocation]{.blue} solution over $[0.5\bar k, 1.5\bar k]$ against the degree of the polynomial, computed with the code of the Computation section, together with the largest errors of the [first-order]{.orange} and [second-order]{.teal} perturbation solutions over the same range (dashed). The collocation error falls by about 0.6 of a digit per degree, the geometric convergence of @prop:colloc. Already at degree 2, collocation is more accurate over the whole range than either perturbation.
+:::
 
 ### Perturbation in the state
 
@@ -71,7 +87,11 @@ $$ \frac{u'}{u''} = -\frac{\bar c}{\gamma} $$
 > Power utility; substituting gives @eq:quad. The other root, $1/(\beta h_1)$, would make capital explode, which violates the transversality condition.
 :::
 
-Higher-order coefficients follow by differentiating $E$ again: the coefficient $h_2 = h''(\bar k)$ solves a linear equation given $h_1$, and in general the $j$-th order terms solve a linear system once lower orders are known. The Blanchard–Kahn condition generalizes the choice of root: the number of eigenvalues outside the unit circle must equal the number of non-predetermined variables.
+Higher-order coefficients follow by differentiating $E$ again: the coefficient $h_2 = h''(\bar k)$ solves a linear equation given $h_1$, and in general the $j$-th order terms solve a linear system once lower orders are known. The Blanchard–Kahn condition generalizes the choice of root: the number of eigenvalues outside the unit circle must equal the number of non-predetermined variables. In the growth model of the Computation section the two roots are 0.903 and 1.154, and only the first returns capital to its steady state (@fig:roots).
+
+:::figure{src="0-3-2-two-roots" #fig:roots}
+Left, the quadratic @eq:quad for the growth model of the Computation section, whose roots multiply to $1/\beta$, so that one lies inside the unit circle and the other outside it. Right, the gap between capital and its steady state when capital starts 50 percent below it, under each root of the linearized policy. The [stable root]{.teal} closes half the gap in 6.8 years, while the [unstable root]{.pink} drives capital ever further from the steady state, which violates the transversality condition.
+:::
 
 ### Perturbation in the size of shocks
 
@@ -84,7 +104,7 @@ $$ g(x, \sigma) \approx \bar y + g_x(x - \bar x) + \tfrac12(x - \bar x)'g_{xx}(x
 Differentiating $\E_tF = 0$ with respect to $\sigma$ at $\sigma = 0$ gives a homogeneous linear system in $(g_\sigma, h_\sigma)$, because every term involving the shock is multiplied by $\E[\varepsilon] = 0$; under the Blanchard–Kahn condition the system has the unique solution zero. Differentiating with respect to $x$ and $\sigma$ gives another homogeneous system with the same conclusion. Differentiating twice with respect to $\sigma$ brings in $\E[\varepsilon\varepsilon'] = I$, which makes the system inhomogeneous (Schmitt-Grohé and Uribe 2004).
 :::
 
-These results have direct consequences for asset pricing. In a first-order approximation all expected returns equal the riskless rate. In a second-order approximation, risk premia are constant, because the only effect of risk is the constant $\tfrac12g_{\sigma\sigma}\sigma^2$. Time-varying risk premia require the third-order terms $g_{x\sigma\sigma}$ (Rudebusch and Swanson 2012), or a global method.
+These results have direct consequences for asset pricing. In a first-order approximation all expected returns equal the riskless rate. In a second-order approximation, risk premia are constant, because the only effect of risk is the constant $\tfrac12g_{\sigma\sigma}\sigma^2$. Time-varying risk premia require the third-order terms $g_{x\sigma\sigma}$ (Rudebusch and Swanson 2012), or a global method, as the third panel of @fig:risk illustrates.
 
 :::keyresult
 Chebyshev collocation turns a functional equation into a finite root-finding problem whose solution converges geometrically in the degree for smooth problems. Perturbation computes Taylor coefficients of the solution at the deterministic steady state by solving a sequence of linear systems; it is certainty-equivalent at first order, gives constant risk corrections at second order, and needs third order for time-varying risk premia.
@@ -148,7 +168,11 @@ for d in (0.05, 0.2, 0.5):
 print(out)                                                        # [(0.05, -4.42, -5.81), (0.2, -3.11, -3.9), (0.5, -2.01, -2.42)]
 ```
 
-Collocation gains about two-thirds of a digit of accuracy per degree, reaching Euler errors near $10^{-9}$ with degree 12 over a range of $\pm50$ percent around the steady state. The perturbation solutions are accurate to about $10^{-4.4}$ (first order) and $10^{-5.8}$ (second order) within 5 percent of the steady state, but their accuracy falls to about $10^{-2}$ and $10^{-2.4}$ at the edges of the range, where the global solution is still accurate to nine digits.
+Collocation gains about two-thirds of a digit of accuracy per degree, reaching Euler errors near $10^{-9}$ with degree 12 over a range of $\pm50$ percent around the steady state. The perturbation solutions are accurate to about $10^{-4.4}$ (first order) and $10^{-5.8}$ (second order) within 5 percent of the steady state, but their accuracy falls to about $10^{-2}$ and $10^{-2.4}$ at the edges of the range, where the global solution is still accurate to nine digits (@fig:local).
+
+:::figure{src="0-3-2-local-accuracy" #fig:local}
+Euler errors along the capital grid of the [first-order]{.orange} and [second-order]{.teal} perturbation solutions and the degree-12 [collocation]{.blue} solution of the growth model, from the code above. Perturbation is exact at the steady state and loses accuracy with distance from it, reaching about $10^{-2}$ and $10^{-2.4}$ at the edges of the range, while collocation keeps errors near $10^{-9}$ or below everywhere. The second-order terms help most near the steady state, where they gain about one and a half digits, and least at the edges.
+:::
 
 ## Evidence {layer=B}
 

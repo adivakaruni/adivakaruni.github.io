@@ -8,7 +8,17 @@ Exotic options are common in structured products, foreign-exchange and commodity
 
 ## Mechanism {layer=A}
 
-Monte Carlo pricing simulates many paths of the underlying under the risk-neutral measure, computes the payoff on each, and averages the discounted payoffs. The estimate's error shrinks slowly with the number of paths, but it can be reduced greatly by subtracting a correlated quantity whose expectation is known, such as the payoff of an option on the geometric average, which has a closed form and moves closely with the payoff on the arithmetic average. Discrete monitoring makes knock-out options more valuable than their continuous counterparts, because the price can cross a barrier between monitoring dates without being detected. For early exercise, the holder must compare exercise with the expected value of continuing, which simulation alone does not provide; regressing realized future cash flows on current prices across paths estimates it.
+Monte Carlo pricing simulates many paths of the underlying under the risk-neutral measure, computes the payoff on each, and averages the discounted payoffs (@fig:paths). The estimate's error shrinks slowly with the number of paths, but it can be reduced greatly by subtracting a correlated quantity whose expectation is known, such as the payoff of an option on [the geometric average]{.teal}, which has a closed form and moves closely with the payoff on [the arithmetic average]{.orange}.
+
+:::figure{src="III-1-5-paths" #fig:paths}
+Thirty of the 100,000 risk-neutral paths of EX1 to EX3, observed on 50 dates over a year, with one path highlighted. On that path [the arithmetic average]{.orange} of the 50 prices is 103.8 and [the geometric average]{.teal} slightly lower at 103.7, so the arithmetic Asian call pays 3.84; averaging the discounted payoffs over all paths gives the estimate of 5.85. The geometric average never exceeds the arithmetic one, and the two move closely together across paths, which makes the option on the first a good control for the second.
+:::
+
+Discrete monitoring makes knock-out options more valuable than their continuous counterparts, because the price can cross [a barrier]{.pink} between monitoring dates without being detected (@fig:gap). For early exercise, the holder must compare exercise with the expected value of continuing, which simulation alone does not provide; regressing realized future cash flows on current prices across paths estimates it.
+
+:::figure{src="III-1-5-barrier-gap" #fig:gap}
+One simulated risk-neutral path of the underlying of EX1, drawn on a fine grid, with [the barrier]{.pink} at 90 and the 50 monitoring dates of EX2 as dots. The path falls to 87.8 between two dates and recovers before the next, so the discretely monitored down-and-out call survives and pays 5.05, whereas a continuously monitored one would have been knocked out. Such undetected crossings raise the value of the down-and-out call from 8.67 with continuous monitoring to about 9.15 with 50 dates.
+:::
 
 ## Environment {layer=B}
 
@@ -24,6 +34,12 @@ Monte Carlo pricing simulates many paths of the underlying under the risk-neutra
 The Monte Carlo price of a payoff $X$ is $\hat V = \frac1M\sum_{m=1}^M e^{-rT}X_m$, with standard error $\hat\sigma_X/\sqrt M$. With a control $Y$ of known expectation $\E[Y]$, the control-variate estimator is
 $$ \hat V_{cv} = \frac1M\sum_m\big(X_m - b(Y_m - \E[Y])\big), \qquad b^* = \frac{\mathrm{Cov}(X, Y)}{\mathrm{Var}(Y)}, $$ {#eq:cv}
 whose variance is $(1 - \rho_{XY}^2)$ times that of the plain estimator.
+:::
+
+In the Asian example the payoff of the geometric-average call serves as the control. Across paths the two payoffs lie almost on a straight line with slope $b^* = 1.03$, so that subtracting the control removes nearly all of the variation in the arithmetic payoff and the estimate settles within a few paths (@fig:cv).
+
+:::figure{src="III-1-5-control-variate" #fig:cv}
+Left, [the arithmetic-average payoff]{.orange} against [the geometric-average payoff]{.teal} on 150 of the 100,000 paths, with the regression line of slope $b^* = 1.03$; the correlation across all paths is 0.9996. Right, the running estimate of the price over the first 2,000 paths, plain and with the control of @eq:cv; the plain estimate wanders by more than a unit, while the control-variate estimate, the heavier line, settles near 5.857 within a few paths. Since $1 - \rho^2$ is about 1/1,300, the control cuts the variance by that factor.
 :::
 
 ## Derivations and results {layer=B}
@@ -44,6 +60,12 @@ $$ \mathbb Q\big(\min_{t \le T}S_t \le H,\; S_T > K\big) \text{ via reflection a
 > For a Brownian motion with drift, paths that touch the barrier and end above $K$ correspond, by reflecting them at the barrier, to paths that start at $H^2/S$ and end above $K$, weighted by a factor that corrects for the drift; subtracting the value of these knocked-out paths from the vanilla call gives @eq:barrier, as in Merton (1973).
 :::
 
+@fig:reflect draws the reflection argument for one path. Mirroring the segment before the first touch matches a path from 100 that touches 90 and ends above the strike with a path from $H^2/S = 81$ that ends above the strike, and the drift correction $(H/S)^{2r/\sigma^2 - 1}$ turns the value of such paths into the knock-out discount of 1.79, the gap between the vanilla call's 10.45 and the barrier call's 8.67.
+
+:::figure{src="III-1-5-reflection" #fig:reflect}
+The reflection principle behind @eq:barrier, on a log scale, for one simulated path with $S = 100$, [barrier]{.pink} $H = 90$ and strike 100. [The path]{.blue} touches the barrier after about five months and ends above the strike; its mirror image in the barrier before the first touch (dashed) starts at $H^2/S = 81$, and after the touch the two coincide. Every knocked-out path that ends in the money corresponds in this way to a path from 81 that ends in the money, so the knocked-out paths are worth $(H/S)^{2r/\sigma^2 - 1}C(81) = 0.854 \times 2.09 = 1.79$.
+:::
+
 ### Early exercise by regression
 
 :::proposition{#prop:lsm title="Longstaff–Schwartz least-squares Monte Carlo"}
@@ -58,12 +80,22 @@ $$ V_k = g(S_{t_k})\,\mathbb 1\{g > \hat C_k\} + e^{-r\Delta t}V_{k+1}\,\mathbb 
 > Using the realized cash flow rather than the fitted value when continuing avoids compounding regression errors; the resulting policy is feasible, so its value on independent paths is a lower bound for the true price, which the method approaches as the basis and the number of paths grow, as Clément, Lamberton and Protter (2002) proved.
 :::
 
+@fig:lsm shows one step of the backward recursion, at the exercise date half a year out. The fitted continuation value falls below the exercise value for prices under about 85, where the policy exercises, a little above the binomial boundary of 83.6 for the continuously exercisable put of III.1.4.
+
+:::figure{src="III-1-5-lsm-regression" #fig:lsm}
+One step of @eq:lsm at the exercise date $t = 0.5$ for the Bermudan put of EX2, using the 100,000 paths of EX3. [Each dot]{.blue} is the realized discounted cash flow from continuing on one in-the-money path (180 shown), and the cubic fit through all of them estimates the continuation value; where the exercise value $K - S$ exceeds the fit, below 85.2, [the paths are exercised]{.gold}. The estimated boundary lies a little above the binomial boundary of 83.6 for the continuously exercisable put, since a holder who can exercise on only 50 dates has less reason to wait.
+:::
+
 :::keyresult
 Path-dependent options are priced as risk-neutral expectations by simulation, made practical by variance reduction, which exploits closed-form prices of related payoffs, and by regression methods that estimate continuation values for early exercise. The monitoring schedule written into a contract also affects its value, since discrete barrier monitoring raises knock-out values materially and requires a correction when continuous formulas are used.
 :::
 
 :::confusion
-Monte Carlo error is statistical rather than numerical, so doubling accuracy requires four times as many paths, and a price reported without its standard error hides the uncertainty. The control variate is also not a model approximation, since the estimator remains unbiased for the arithmetic option and the geometric option's closed form only reduces the noise. Discrete and continuous barriers define different contracts rather than approximations to each other, and the continuity correction of Broadie, Glasserman and Kou (1997) shifts the barrier in the continuous formula to approximate the discretely monitored price, which is what most contracts specify.
+Monte Carlo error is statistical rather than numerical, so doubling accuracy requires four times as many paths (@fig:se), and a price reported without its standard error hides the uncertainty. The control variate is also not a model approximation, since the estimator remains unbiased for the arithmetic option and the geometric option's closed form only reduces the noise. Discrete and continuous barriers define different contracts rather than approximations to each other, and the continuity correction of Broadie, Glasserman and Kou (1997) shifts the barrier in the continuous formula to approximate the discretely monitored price, which is what most contracts specify.
+:::
+
+:::figure{src="III-1-5-error-vs-paths" #fig:se}
+Standard error of the Asian call's price against the number of paths, [plain]{.orange} and with the geometric control (the heavier line), from the standard deviations of the 100,000 simulated payoffs of EX3. Both lines fall with slope $-\tfrac12$ on the log scale, and the control shifts the whole line down by a factor of about 36, so that matching its error of 0.0007 without it would take about 1,300 times as many paths, some 130 million; the 138 million of the first exercise comes from the rounded standard errors.
 :::
 
 ## Computation {layer=B}

@@ -20,15 +20,20 @@
     '\\E': '\\mathbb{E}', '\\Prob': '\\mathbb{P}', '\\Q': '\\mathbb{Q}',
     '\\cov': '\\operatorname{cov}', '\\var': '\\operatorname{var}', '\\corr': '\\operatorname{corr}',
     '\\Rf': 'R^{f}', '\\rf': 'r^{f}', '\\one': '\\mathbf{1}', '\\diag': '\\operatorname{diag}',
-    '\\NPV': '\\mathrm{NPV}'
+    '\\NPV': '\\mathrm{NPV}',
+    // colour-coded maths that matches the figures: \cblue{x}, \corange{x}, \cteal{x}, \cgold{x}, \cpink{x}
+    '\\cblue': '\\textcolor{##257de0}{#1}', '\\corange': '\\textcolor{##f47230}{#1}', '\\cteal': '\\textcolor{##00a887}{#1}',
+    '\\cgold': '\\textcolor{##f2a600}{#1}', '\\cpink': '\\textcolor{##ee7fac}{#1}'
   };
+  const HUES = { '#257de0': 1, '#f47230': 2, '#00a887': 3, '#f2a600': 4, '#ee7fac': 5 };
+  const themeColours = html => html.replace(/color:(#257de0|#f47230|#00a887|#f2a600|#ee7fac)/gi, (_, h) => `color:var(--cs${HUES[h.toLowerCase()]})`);
   window.__mathErrors = [];
   function tex(src, display) {
     const opts = { displayMode: display, throwOnError: true, macros: MACROS, strict: 'ignore', output: 'html' };
-    try { return katex.renderToString(src, opts); }
+    try { return themeColours(katex.renderToString(src, opts)); }
     catch (e) {
       window.__mathErrors.push({ src: src.slice(0, 120), msg: e.message });
-      return katex.renderToString(src, { ...opts, throwOnError: false });
+      return themeColours(katex.renderToString(src, { ...opts, throwOnError: false }));
     }
   }
   window.CompTex = tex;
@@ -146,7 +151,7 @@
     let m;
     while ((m = reLabelled.exec(src))) { eqN++; labels[m[2]] = { text: `(${eqN})`, anchor: m[2].replace(':', '-'), n: eqN, kind: 'eq' }; }
 
-    const counters = { proposition: 0, lemma: 0, corollary: 0, definition: 0, exercise: 0 };
+    const counters = { proposition: 0, lemma: 0, corollary: 0, definition: 0, exercise: 0, figure: 0 };
     function number(nodes) {
       for (const n of nodes) {
         if (n.t !== 'dir') continue;
@@ -155,6 +160,10 @@
           if (n.attrs.id) labels[n.attrs.id] = { text: `${THM[n.name]} ${n.n}`, anchor: n.attrs.id.replace(':', '-'), kind: n.name };
         }
         if (n.name === 'exercise') n.n = ++counters.exercise;
+        if (n.name === 'figure') {
+          n.n = ++counters.figure;
+          if (n.attrs.id) labels[n.attrs.id] = { text: `Figure ${n.n}`, anchor: n.attrs.id.replace(':', '-'), kind: 'figure' };
+        }
         if (n.children) number(n.children);
       }
     }
@@ -172,7 +181,7 @@
       return text;
     }
     function refs(text) {
-      text = text.replace(/@((?:eq|prop|lem|cor|def):[\w-]+)/g, (_, key) => {
+      text = text.replace(/@((?:eq|prop|lem|cor|def|fig):[\w-]+)/g, (_, key) => {
         const L = labels[key];
         if (!L) { window.__mathErrors.push({ src: key, msg: 'undefined reference' }); return `<span class="xref">??</span>`; }
         return `<a class="xref" tabindex="0" data-target="${L.anchor}" data-kind="${L.kind}">${L.text}</a>`;
@@ -191,6 +200,8 @@
       text = text.replace(/^```[\s\S]*?^```/gm, b => { code.push(b); return `CODEPH${code.length - 1}Z`; });
       text = text.replace(/^(#{2,4})\s+(.*?)\s*\{layer=([ABC])\}\s*$/gm, (_, h, t, L) => `${h} ${t} LAYERMARK${L}Z`);
       text = refs(protectMath(text));
+      // colour-coded words that name an element of a figure: [the riskless rate]{.blue}
+      text = text.replace(/\[([^\[\]\n]+)\]\{\.(blue|orange|teal|gold|pink)\}/g, (_, t, c) => `<span class="cw cw-${c}">${t}</span>`);
       text = text.replace(/CODEPH(\d+)Z/g, (_, i) => code[+i]);
       let html = inline ? marked.parseInline(text) : marked.parse(text);
       html = html.replace(/<(h[234])>([\s\S]*?)\s*LAYERMARK([ABC])Z<\/h[234]>/g, (_, h, t, L) => `<${h} data-layer="${L}">${t}</${h}>`);
@@ -243,6 +254,7 @@
         if (n.name === 'idea') return `<div class="idea"><span class="ph">${esc(a.title || 'Proof idea')}</span>${inner()}</div>`;
         if (n.name === 'derivation') return derivation(n);
         if (BOX[n.name]) return `<div class="box ${BOX[n.name][0]}"><div class="bt">${esc(a.title || BOX[n.name][1])}</div>${inner()}</div>`;
+        if (n.name === 'figure') return `<figure class="sfig"${anchor} data-src="figs/${esc(a.src)}.svg"><div class="sfig-img"></div><figcaption><span class="sfig-n">Figure ${n.n}.</span> ${md(n.raw.trim(), true)}</figcaption></figure>`;
         if (n.name === 'widget') return `<figure class="widget" data-type="${esc(a.type)}"><div class="w-mount"></div>${n.children && n.children.length ? `<figcaption class="w-note">${inner()}</figcaption>` : ''}</figure>`;
         if (n.name === 'validation') return `<div class="validation"><div class="bt">${esc(a.title || 'Replication: data and tests')}</div>${inner()}</div>`;
         if (n.name === 'details') return `<details class="more"><summary>${md(a.title || 'More', true)}</summary><div class="mb">${inner()}</div></details>`;
@@ -342,6 +354,7 @@
     finishArticle(e);
   }
 
+  const svgCache = {};
   function finishArticle(e) {
     const art = document.getElementById('article');
     // group each h2 and what follows into a section that carries its layer
@@ -367,6 +380,17 @@
     toc.addEventListener('click', ev => { const b = ev.target.closest('[data-goto]'); if (b) goTo(b.dataset.goto); });
     // tables scroll inside their own box on phones
     art.querySelectorAll('table').forEach(t => { if (!t.parentElement.classList.contains('tablewrap')) { const w = document.createElement('div'); w.className = 'tablewrap'; t.replaceWith(w); w.appendChild(t); } });
+    // static figures: inline the SVG so it follows the page's light or dark theme
+    art.querySelectorAll('figure.sfig').forEach(f => {
+      const box = f.querySelector('.sfig-img');
+      (svgCache[f.dataset.src] ||= fetch(f.dataset.src).then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))))
+        .then(t => {
+          box.innerHTML = t.replace(/<script[\s\S]*?<\/script>/gi, '');
+          const svg = box.querySelector('svg');
+          if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', f.querySelector('figcaption').textContent.trim().slice(0, 300)); }
+        })
+        .catch(() => { box.textContent = 'This figure could not be loaded.'; box.classList.add('sfig-missing'); });
+    });
     // the entry's Python becomes a runnable notebook; other code keeps a copy button
     if (window.CompNotebook && typeof Worker === 'function') art.querySelectorAll('pre > code.language-python').forEach(c => {
       try { CompNotebook.mount(c.parentElement, { id: e.id, slug: slug(e.id), title: e.title, question: e.meta.question }); } catch (err) { console.error(err); }
@@ -579,6 +603,7 @@
     const r = x.getBoundingClientRect();
     let html;
     if (x.dataset.kind === 'eq') html = (t.querySelector('.katex-display') || t).outerHTML;
+    else if (x.dataset.kind === 'figure') html = `<div class="sfig-tip">${t.querySelector('.sfig-img')?.innerHTML || ''}</div>`;
     else html = t.querySelector('.th')?.outerHTML + (t.querySelector('.tb')?.innerHTML || '');
     showTip(html, r.left + r.width / 2, r.bottom + 8, 'eqtip');
   });

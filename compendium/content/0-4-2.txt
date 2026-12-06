@@ -8,9 +8,17 @@ Fisher (1922) developed maximum likelihood, and Kalman (1960) the filter that be
 
 ## Mechanism {layer=A}
 
-The likelihood of a sample is the product of one-step-ahead predictive densities: the density of the first observation, times the density of the second given the first, and so on. For a model with a hidden state, each predictive density requires knowing what the past data say about the current state. The Kalman filter maintains this summary, a mean and a variance, and updates it with each new observation in two steps, first predicting the state from the model's dynamics and then correcting the prediction in proportion to the surprise in the new observation. The weight on the surprise, the Kalman gain, is large when the state is uncertain relative to measurement noise and small when observations are noisy.
+The likelihood of a sample is the product of one-step-ahead predictive densities: the density of the first observation, times the density of the second given the first, and so on. For a model with a hidden state, each predictive density requires knowing what the past data say about the current state. The Kalman filter maintains this summary, a mean and a variance, and updates it with each new observation in two steps, first predicting the state from the model's dynamics and then correcting the prediction in proportion to the surprise in the new observation. The weight on the surprise, the Kalman gain, is large when the state is uncertain relative to measurement noise and small when observations are noisy. @fig:update draws one step of the filter in both cases: the [updated estimate]{.teal} lands most of the way to a precise observation but stays near the prediction when the observation is noisy.
 
-The gain has an economic interpretation for returns. If realized returns equal expected returns plus large noise, each month's return is a weak signal about the expected return, so the filter updates its estimate slowly, and the estimate becomes a long, exponentially weighted average of past returns. The same weakness of the signal makes the persistence of expected returns hard to estimate: many combinations of persistence and noise produce return series that look almost the same.
+:::figure{src="0-4-2-update" #fig:update}
+One updating step of the Kalman filter for a scalar state, with prediction variance 1 and observation-noise variance 0.25 (left) or 9 (right), both illustrative. The [updated estimate]{.teal} moves from the dashed prediction toward the [observation]{.orange} by the fraction $K = P/(P + R)$ of the surprise, 0.80 in the left panel and 0.10 in the right, and its variance falls to $1 - K$ times the prediction variance. Monthly returns are the right panel taken to an extreme, with a gain of 0.017 in the example below.
+:::
+
+The gain has an economic interpretation for returns. If realized returns equal expected returns plus large noise, each month's return is a weak signal about the expected return, so the filter updates its estimate slowly, and the estimate becomes a long, exponentially weighted average of past returns. The same weakness of the signal makes the persistence of expected returns hard to estimate: many combinations of persistence and noise produce return series that look almost the same. In @fig:lookalike two very different combinations of persistence and predictability imply autocorrelations of returns below 0.02 at every lag, a small fraction of the sampling noise in 600 months.
+
+:::figure{src="0-4-2-look-alike" #fig:lookalike}
+Autocorrelations of returns implied by L3, $\phi^jR^2$ at lag $j$ (third exercise), for the [example]{.blue} with $\phi = 0.95$ and $R^2 = 2$ percent, for a [less persistent alternative]{.pink} with $\phi = 0.5$ and $R^2 = 3.8$ percent that has the same first autocorrelation, and for returns with no predictability. All three lie well inside the [band]{.gold} of two standard errors, $\pm 0.08$, that sampling noise produces in 600 months, so a sample of that length cannot tell them apart.
+:::
 
 ## Environment {layer=B}
 
@@ -18,6 +26,12 @@ The gain has an economic interpretation for returns. If realized returns equal e
 - **L1 (Likelihood).** Observations $y_1, \ldots, y_T$ have joint density $f(y; \theta_0)$ in a parametric family, the log likelihood $\ell_T(\theta) = \sum_t\ln f(y_t \mid y_{t-1}, \ldots; \theta)$ is twice differentiable, $\theta_0$ is identified and interior, and the usual regularity conditions for laws of large numbers and central limit theorems hold.
 - **L2 (Linear Gaussian state space).** A state $z_t$ and observation $y_t$ satisfy $z_{t+1} = c + \Phi z_t + \eta_{t+1}$ and $y_t = d + Hz_t + \varepsilon_t$, with $\eta_t \sim N(0, Q)$ and $\varepsilon_t \sim N(0, R)$ independent of each other and over time.
 - **L3 (Example).** Expected returns follow $z_{t+1} = \bar\mu + \phi(z_t - \bar\mu) + \sigma_\eta\eta_{t+1}$, and realized returns are $y_t = z_t + \sigma_\varepsilon\varepsilon_t$.
+:::
+
+@fig:statespace draws the structure of L2 for the example of L3, a hidden chain of expected returns in which each link emits a realized return with noise.
+
+:::figure{src="0-4-2-state-space" #fig:statespace}
+The state-space model of L2 in the expected-return example of L3. The [expected return]{.blue} $z_t$ is hidden and follows an AR(1) with persistence $\phi$, and each month it emits a [realized return]{.orange} $y_t$ equal to itself plus noise. The econometrician sees only the bottom row, and the Kalman filter reconstructs the top row from it one month at a time.
 :::
 
 ## Definitions {layer=B}
@@ -43,6 +57,12 @@ $$ \sqrt T(\hat\theta - \theta_0) \approx \Big(-\frac1T\frac{\partial^2\ell_T}{\
 > Expand the first-order condition $\partial\ell_T(\hat\theta)/\partial\theta = 0$ around $\theta_0$.
 $$ \Rightarrow N\big(0, \mathcal I^{-1}\mathcal I\mathcal I^{-1}\big) = N(0, \mathcal I^{-1}) $$
 > The scores are martingale differences with variance $\mathcal I$, and the Hessian converges to $-\mathcal I$.
+:::
+
+Since the information equals minus the expected Hessian, it measures the curvature of the log likelihood at its peak, and a sample is informative about a parameter when its likelihood is sharply peaked in that direction. @fig:curvature draws the log likelihood for a mean return with a monthly volatility of 4.5 percent, the case of the second exercise.
+
+:::figure{src="0-4-2-curvature" #fig:curvature}
+Log likelihood of an i.i.d. normal sample, relative to its maximum, as a function of the mean, with $\sigma = 4.5$ percent a month and a sample mean of 0.5 percent, for 5, 27 and 100 years of monthly data. The curvature is the information $T/\sigma^2$, and the points where each curve crosses the [likelihood-ratio cutoff]{.gold} of 1.92 bound its 95 percent interval. With [27 years]{.blue}, or 324 months, the interval just excludes zero, which is the t-statistic of 2 found in the second exercise.
 :::
 
 :::proposition{#prop:qmle title="quasi-maximum likelihood"}
@@ -83,7 +103,17 @@ Returns therefore follow an ARMA(1,1) process.
 Substituting the scalar version of @eq:kf into itself gives the Riccati recursion $P_{t+1|t} = \phi^2P_{t|t-1}\sigma_\varepsilon^2/(P_{t|t-1} + \sigma_\varepsilon^2) + \sigma_\eta^2$, a monotone contraction whose fixed point solves the quadratic. The forecast recursion follows from the update and prediction steps, and iterating it backward gives the weighted sum, which converges because $\phi(1 - K) < 1$.
 :::
 
-When expected returns explain a share $R^2$ of return variance, the gain is small and each month's return moves the forecast very little, so the forecast averages many months of returns, with weights whose half-life is about ten months in the example below. For this reason expected returns cannot be learned quickly from returns alone, and present-value restrictions linking prices, dividends and expected returns are used to sharpen the filter ([[V.4.3]]).
+@fig:riccati draws the Riccati recursion of the proof for the example of the code. Starting from the unconditional variance of the expected return, each month's return lowers the variance of the forecast error a little, and the recursion settles where 86 percent of that variance remains, so that past returns reveal about 14 percent of the variation in expected returns, close to the eighth that the forecast captures in the simulated sample below.
+
+:::figure{src="0-4-2-riccati" #fig:riccati}
+The Riccati map $P_{t+1|t} = \phi^2P_{t|t-1}\sigma_\varepsilon^2/(P_{t|t-1} + \sigma_\varepsilon^2) + \sigma_\eta^2$ for the example of the code, with $\phi = 0.95$, $\sigma_\varepsilon = 4.5$ percent and $R^2 = 2$ percent, and both axes scaled by the unconditional variance of the [expected return]{.blue}. The filter starts at 1, knowing nothing beyond the unconditional distribution, and the staircase converges to the [fixed point]{.teal} at 0.86, where the gain is 0.017. The remaining 86 percent is uncertainty about the expected return that no amount of past returns removes.
+:::
+
+When expected returns explain a share $R^2$ of return variance, the gain is small and each month's return moves the forecast very little, so the forecast averages many months of returns, with weights whose half-life is about ten months in the example below (@fig:weights). For this reason expected returns cannot be learned quickly from returns alone, and present-value restrictions linking prices, dividends and expected returns are used to sharpen the filter ([[V.4.3]]).
+
+:::figure{src="0-4-2-weights" #fig:weights}
+Weights $\phi K(\phi(1 - K))^j$ from @eq:ewma on the return $j$ months back, in percent, for $\phi = 0.95$ and three values of the share $R^2$ of return variance explained by expected returns; the dots mark each half-life. In the [example]{.teal} with $R^2 = 2$ percent the gain is 0.017, so a return moves the forecast by only 1.6 percent of its surprise and the weights halve every ten months, whereas with $R^2 = 20$ percent the forecast leans on the last few months. Lower predictability makes the forecast a longer and flatter average.
+:::
 
 :::keyresult
 Maximum likelihood is efficient under correct specification, with variance $\mathcal I^{-1}$; under misspecification the sandwich $A^{-1}BA^{-1}$ applies. For linear Gaussian state-space models the Kalman filter computes conditional means and the likelihood exactly by prediction and Gaussian updating. A latent expected return observed through noisy returns is forecast by an exponentially weighted average of past returns, and its persistence is weakly identified when its share of return variance is small.
@@ -144,7 +174,11 @@ a = se**2 * (1 - phi**2) - sh**2; P = (-a + np.sqrt(a * a + 4 * sh**2 * se**2)) 
 print(round(K, 4), round(phi * (1 - K), 4), round(np.corrcoef(pred, z)[0, 1]**2, 3), round(1 - ((y - pred)**2).sum() / ((y - y.mean())**2).sum(), 4))   # 0.0173 0.9336 0.127 0.0005
 ```
 
-In 600 months the likelihood cannot distinguish persistent expected returns from noise. The estimate of persistence is near zero, and the estimated volatilities of the state and the noise trade places, because with $\phi$ near zero the two components are not separately identified. In 20,000 months the estimates recover the truth, with persistence 0.93 and a standard error of 0.02. Even with the true parameters, the filtered forecast captures only about an eighth of the variation in the true expected return over 600 months, and its predictive $R^2$ for returns is a few hundredths of a percent.
+In 600 months the likelihood cannot distinguish persistent expected returns from noise (@fig:surface). The estimate of persistence is near zero, and the estimated volatilities of the state and the noise trade places, because with $\phi$ near zero the two components are not separately identified. In 20,000 months the estimates recover the truth, with persistence 0.93 and a standard error of 0.02. Even with the true parameters, the filtered forecast captures only about an eighth of the variation in the true expected return over 600 months, and its predictive $R^2$ for returns is a few hundredths of a percent.
+
+:::figure{src="0-4-2-likelihood-surface" #fig:surface}
+Log likelihood over persistence $\phi$ and the share $R^2$ of return variance explained by expected returns, in one simulated sample of each length from the model of the code, with the mean and total variance of returns fixed at their sample values; the [dot]{.blue} marks the true values and the cross the maximum. The [shaded region]{.gold}, within 3 units of the maximum, is an approximate 95 percent confidence region. In 600 months it covers every combination drawn, while in 20,000 months it shrinks to a small patch around the truth.
+:::
 
 ## Evidence {layer=B}
 

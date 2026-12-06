@@ -8,9 +8,17 @@ Hansen (1982) introduced GMM, and Hansen and Singleton (1982) used it to estimat
 
 ## Mechanism {layer=A}
 
-A model with $k$ parameters that implies $r \ge k$ moment conditions can make at most $k$ of them hold exactly in a sample; the rest are left over. GMM chooses the parameters to make a weighted average of the squared sample moments as small as possible. The weights are important because moments are measured with different precision. A condition whose sample average is very noisy should count for less than one that is measured precisely, and two conditions that move together carry less information than two independent ones; weighting by the inverse of their covariance matrix is optimal for both reasons. The leftover conditions then provide a test: if the model is right, their weighted squared size should be no larger than sampling noise would produce.
+A model with $k$ parameters that implies $r \ge k$ moment conditions can make at most $k$ of them hold exactly in a sample; the rest are left over. GMM chooses the parameters to make a weighted average of the squared sample moments as small as possible. The weights are important because moments are measured with different precision. A condition whose sample average is very noisy should count for less than one that is measured precisely, and two conditions that move together carry less information than two independent ones; weighting by the inverse of their covariance matrix is optimal for both reasons. The leftover conditions then provide a test: if the model is right, their weighted squared size should be no larger than sampling noise would produce. @fig:geometry draws the smallest such case, two moments and one parameter, in which the sample moments trace a line that misses the origin as $\theta$ varies. The estimate is the point on that line closest to the origin, and [efficient weights]{.orange} measure closeness so that the noisy moment may miss by more, which moves the estimate toward the value at which the precise moment holds.
 
-Serial correlation changes how precisely a sample mean is measured. When positive values tend to follow positive values, a sample of $T$ observations contains less independent information than $T$ draws, and the variance of the mean is the long-run variance, the sum of all autocovariances, rather than the variance of one observation. Ignoring this makes standard errors too small, and t-statistics too large, by the square root of the ratio of the two variances.
+:::figure{src="0-4-1-geometry" #fig:geometry}
+Two sample moments, $\bar g_1(\theta) = \theta - 1$ and $\bar g_2(\theta) = \theta - 2$, and one parameter, with moment variances of 4 and 1 (illustrative). The black line collects the moment pairs the model can reach, the rings are contours of $\bar g'W\bar g$, and the estimate is where the smallest contour touches the line: [equal weights]{.blue} give $\theta = 1.5$, while [efficient weights]{.orange} discount the noisy first moment and give $\theta = 1.8$, close to the value at which the precise moment holds. Since the line misses the origin, a weighted distance remains, and the J test asks whether it is larger than sampling noise would produce.
+:::
+
+Serial correlation changes how precisely a sample mean is measured. When positive values tend to follow positive values, a sample of $T$ observations contains less independent information than $T$ draws, and the variance of the mean is the long-run variance, the sum of all autocovariances, rather than the variance of one observation. Ignoring this makes standard errors too small, and t-statistics too large, by the square root of the ratio of the two variances. In @fig:persistence a series with autocorrelation 0.64, the value for the score in the simulation below, stays on one side of zero for long stretches, so that the spread of its sample mean is 2.1 times what a naive standard error assumes and 250 observations carry the information of about 55 independent draws.
+
+:::figure{src="0-4-1-persistence" #fig:persistence}
+Simulated series with variance 1, [independent draws]{.blue} and an [AR(1)]{.orange} with $\rho = 0.64$. The persistent series runs on one side of zero for twelve periods at a stretch, and the right panel draws the normal distribution of its sample mean for $T = 250$, whose standard deviation is 2.1 times the naive one, the square root of the long-run variance ratio $(1+\rho)/(1-\rho) = 4.6$. Dividing 250 by that ratio gives the 55 independent draws that would measure the mean as precisely.
+:::
 
 ## Environment {layer=B}
 
@@ -49,12 +57,24 @@ $$ (G'WG)^{-1}G'WSWG(G'WG)^{-1} - (G'S^{-1}G)^{-1} \succeq 0 $$
 > The difference is the variance of a residual from projecting on $S^{-1}$-weighted directions, so it is positive semidefinite; equality holds at $W = S^{-1}$.
 :::
 
+In the two-moment example of @fig:geometry the gain from efficient weighting can be read off one curve. @fig:efficiency plots the sandwich variance against the weight on the precise moment: [equal weights]{.blue} give 1.25, and [the efficient weights]{.orange} reach the bound of 0.8, below the variance of 1 that the precise moment gives alone, since even a noisy moment adds information when it is weighted by its precision.
+
+:::figure{src="0-4-1-efficiency" #fig:efficiency}
+Asymptotic variance of the estimate from @eq:sandwich in the example of @fig:geometry, with $G = (1, 1)'$, $S = \mathrm{diag}(4, 1)$ and $W = \mathrm{diag}(1 - w, w)$. The curve falls from 4, the variance with the noisy moment alone, to its minimum of 0.8 at $w = 0.8$, which is the [efficient weighting]{.orange} $W \propto S^{-1}$ and attains the bound $(G'S^{-1}G)^{-1}$; [equal weights]{.blue} give 1.25. The minimum lies below the variance of 1 from the precise moment alone, so the noisy moment still helps.
+:::
+
 :::proposition{#prop:J title="test of overidentifying restrictions"}
 Under G1–G3 with $W_T = \hat S^{-1}$ and $\hat S \to S$, $J \Rightarrow \chi^2_{r - k}$.
 :::
 
 :::proof
 At the efficient estimate, $\sqrt T\hat S^{-1/2}\bar g_T(\hat\theta) \approx (I - P)\hat S^{-1/2}\sqrt T\bar g_T(\theta_0)$, where $P$ projects onto the $k$-dimensional column space of $S^{-1/2}G$. The vector $S^{-1/2}\sqrt T\bar g_T(\theta_0)$ is asymptotically standard normal in $r$ dimensions, and $I - P$ is idempotent of rank $r - k$, so the squared length is $\chi^2_{r-k}$.
+:::
+
+Estimating $k$ parameters sets $k$ weighted combinations of the sample moments exactly to zero, so the quadratic form at the estimate loses $k$ of its $r$ degrees of freedom. @fig:jtest compares the two reference distributions for the Euler-equation example of the code below, which has six moments and two parameters.
+
+:::figure{src="0-4-1-j-test" #fig:jtest}
+Reference distributions for the J statistic with $r = 6$ moments and $k = 2$ parameters, as in the Euler-equation example of the code below. At the true $\theta_0$ the quadratic form $T\bar g_T'S^{-1}\bar g_T$ is $\chi^2_6$ (dashed), while at the estimate it is $\chi^2_4$ (solid) and lies further left, because two combinations of the moments are fitted exactly. The test rejects at the 5 percent level when J falls in the [shaded tail]{.gold} above 9.49; the simulated sample of the code gives $J = 1.2$ and a p-value of 0.88.
 :::
 
 Ordinary least squares is GMM with moments $x_t(y_t - x_t'\beta)$ and $r = k$; its variance from @eq:sandwich is the heteroskedasticity- and autocorrelation-robust sandwich $(X'X/T)^{-1}S(X'X/T)^{-1}/T$, of which White's (1980) estimator is the special case with no autocorrelation.
@@ -76,7 +96,17 @@ $$ = \sigma^2\Big(1 + \frac{2\rho}{1 - \rho}\Big) = \sigma^2\frac{1 + \rho}{1 - 
 The Bartlett-kernel estimator $\hat S = \hat\Gamma_0 + \sum_{j=1}^L\big(1 - \frac{j}{L + 1}\big)(\hat\Gamma_j + \hat\Gamma_j')$ with sample autocovariances $\hat\Gamma_j$ is positive semidefinite, and it is consistent for $S$ when $L \to \infty$ with $L/T^{1/2} \to 0$ (Newey and West 1987). Andrews (1991) shows that the mean-squared-error-optimal bandwidth for the Bartlett kernel grows like $T^{1/3}$ and, for an AR(1) approximation with coefficient $\rho$, equals $1.1447\big(\alpha T\big)^{1/3}$ with $\alpha = 4\rho^2/((1 - \rho)^2(1 + \rho)^2)$.
 :::
 
-The Bartlett weights trade bias against variance, since truncating at $L$ omits autocovariances beyond the bandwidth and downweights those within it, which biases $\hat S$ downward when the data are persistent, while including more lags adds sampling noise. In samples of typical length, the bias and the noise in $\hat S$ make HAC t-statistics too large; Kiefer and Vogelsang (2005) derive nonstandard critical values that account for both by holding the ratio $b = L/T$ fixed in the asymptotics, and Lazarus, Lewis, Stock and Watson (2018) recommend larger bandwidths with those critical values.
+@fig:autocov draws both formulas for $\rho = 0.64$. The [long-run variance]{.orange} adds every autocovariance to the [variance of one observation]{.blue}, whereas [Newey–West]{.teal} with the Andrews bandwidth of 12 for 250 observations keeps the autocovariances up to lag 12 and shrinks them linearly, so that its probability limit is 3.8 times the variance rather than 4.6.
+
+:::figure{src="0-4-1-autocovariances" #fig:autocov}
+Autocovariances of an AR(1) with $\rho = 0.64$, relative to its variance, by lag. In the left panel the [variance of one observation]{.blue} is the center bar and the [long-run variance]{.orange} is the sum of all bars, $(1+\rho)/(1-\rho) = 4.6$. In the right panel [Newey–West]{.teal} with $L = 12$ multiplies each bar by the Bartlett weight $1 - |j|/(L+1)$, drawn dashed, and recovers 3.8; the open outlines mark what the weights drop, which is the source of the downward bias discussed next.
+:::
+
+The Bartlett weights trade bias against variance, since truncating at $L$ omits autocovariances beyond the bandwidth and downweights those within it, which biases $\hat S$ downward when the data are persistent, while including more lags adds sampling noise, as the simulated estimates in @fig:bandwidth show. In samples of typical length, the bias and the noise in $\hat S$ make HAC t-statistics too large; Kiefer and Vogelsang (2005) derive nonstandard critical values that account for both by holding the ratio $b = L/T$ fixed in the asymptotics, and Lazarus, Lewis, Stock and Watson (2018) recommend larger bandwidths with those critical values.
+
+:::figure{src="0-4-1-bandwidth" #fig:bandwidth}
+[Newey–West]{.teal} estimates of the long-run variance ratio in 4,000 simulated samples of 250 observations from an AR(1) with $\rho = 0.64$, at three bandwidths; the dashed line is the [true value]{.orange} of 4.6. A short bandwidth gives tight estimates that all fall short, the Andrews bandwidth of 12 raises their mean to 3.5 but leaves 84 percent of them below the truth, and a bandwidth of 40 spreads them far more without raising their mean, since in a sample of 250 the long lags are estimated with large error and a downward bias from demeaning. Because the estimate tends to be too small, HAC t-statistics tend to be too large.
+:::
 
 :::keyresult
 GMM estimates parameters from moment conditions with the sandwich variance @eq:sandwich, which is minimized by weighting with the inverse long-run variance of the moments; the J-statistic tests overidentifying restrictions against $\chi^2_{r-k}$. With serially correlated moments the long-run variance exceeds the variance by $(1 + \rho)/(1 - \rho)$ for an AR(1), and Newey–West estimation with an Andrews bandwidth corrects most, but not all, of the resulting understatement of uncertainty.
@@ -147,7 +177,11 @@ Js = [gmm(*simulate(1000))[2] for _ in range(200)]
 print(round(np.mean(np.array(Js) > chi2.ppf(0.95, 4)), 3))       # 0.025
 ```
 
-Ordinary and White intervals cover the true slope only 64 and 63 percent of the time, as the long-run variance ratio of the score predicts; Newey–West with the Andrews bandwidth raises coverage to 88 percent, short of 95 percent because the HAC estimate is itself noisy and biased downward in a sample of 250. In the Euler-equation example, the estimates lie within their standard errors of the truth, but the standard error of risk aversion is above one, because with smooth consumption the moments contain little information about curvature, the weak identification that Stock and Wright (2000) document for the consumption CAPM. The J-test rejects in 2.5 percent of samples at the 5 percent level, slightly undersized, as is common for two-step GMM in moderate samples.
+Ordinary and White intervals cover the true slope only 64 and 63 percent of the time (@fig:coverage), as the long-run variance ratio of the score predicts; Newey–West with the Andrews bandwidth raises coverage to 88 percent, short of 95 percent because the HAC estimate is itself noisy and biased downward in a sample of 250. In the Euler-equation example, the estimates lie within their standard errors of the truth, but the standard error of risk aversion is above one, because with smooth consumption the moments contain little information about curvature, the weak identification that Stock and Wright (2000) document for the consumption CAPM. The J-test rejects in 2.5 percent of samples at the 5 percent level, slightly undersized, as is common for two-step GMM in moderate samples.
+
+:::figure{src="0-4-1-coverage" #fig:coverage}
+Ninety-five percent confidence intervals for the slope in the first 100 of the 2,000 simulated samples of the code, in which the regressor and the error are both AR(1) with coefficient 0.8 and $T = 250$; intervals that miss the true slope of 0.5 are drawn solid. [Ordinary]{.blue} and [White]{.pink} intervals are too narrow and miss about a third of the time, whereas [Newey–West]{.teal} intervals are wider and miss far less often, though still more often than 5 percent. The coverage rates above each panel are those of all 2,000 samples.
+:::
 
 ## Evidence {layer=B}
 

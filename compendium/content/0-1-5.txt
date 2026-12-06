@@ -4,15 +4,27 @@ Crashes, earnings announcements, defaults and central-bank surprises make prices
 
 ## Motivation {layer=A}
 
-Mandelbrot (1963) showed that cotton price changes have far fatter tails than a normal distribution, and the 1987 crash, a one-day fall of more than 20 percent in the US stock market, made fat tails impossible to ignore. Press (1967) and Merton (1976) proposed adding Poisson-arriving jumps to the diffusion of [[0.1.4]], and later work generalized the approach to the whole class of Lévy processes, which includes infinite-activity processes with many small jumps such as the variance gamma process of Madan, Carr and Chang (1998).
+Mandelbrot (1963) showed that cotton price changes have far fatter tails than a normal distribution, and the 1987 crash, a one-day fall of more than 20 percent in the US stock market, made fat tails impossible to ignore. Press (1967) and Merton (1976) proposed adding Poisson-arriving jumps to the diffusion of [[0.1.4]], and later work generalized the approach to the whole class of Lévy processes, which includes infinite-activity processes with many small jumps such as the variance gamma process of Madan, Carr and Chang (1998). @fig:path simulates Merton's model with the parameters of the widget and the code, in which [jumps]{.pink} arrive about once a year on top of a diffusion.
+
+:::figure{src="0-1-5-path" #fig:path}
+Five years of simulated daily prices from the Merton jump-diffusion of the Computation section, with diffusive volatility of 15 percent and jumps that arrive once a year on average, with sizes drawn from a normal distribution with mean $-10$ percent and standard deviation 10 percent. Between [the jumps]{.pink} the price moves in small continuous steps, while at a jump it moves by several percent at once, as in the marked fall of 14 percent. This path has six jumps, close to the five that the intensity implies.
+:::
 
 Jumps appear in three parts of finance theory. They generate the skewed and fat-tailed return distributions documented in option prices ([[III.2.2]], [[III.2.4]]), they drive rare-disaster models of the equity premium ([[IV.2.3]]), and they create default events in credit models ([[III.4.2]]).
 
 ## Mechanism {layer=A}
 
-A jump-diffusion combines two kinds of risk. Most of the time prices move smoothly with small normal shocks, but occasionally a jump of random size arrives. Over a short horizon, the chance of a jump is small but its effect is large relative to the diffusion, so the return distribution is a mixture of a narrow normal and a rare wide component, which produces fat tails, and if jumps are negative on average, a long left tail. Over longer horizons, many jumps and many diffusive shocks accumulate, and by the central limit theorem the distribution becomes closer to normal, so skewness and kurtosis fall with the horizon.
+A jump-diffusion combines two kinds of risk. Most of the time prices move smoothly with small normal shocks, but occasionally a jump of random size arrives. Over a short horizon, the chance of a jump is small but its effect is large relative to the diffusion, so the return distribution is a mixture of a narrow normal and a rare wide component, which produces fat tails, and if jumps are negative on average, a long left tail. @fig:mixture separates the monthly return density of Merton's model into these two components. Over longer horizons, many jumps and many diffusive shocks accumulate, and by the central limit theorem the distribution becomes closer to normal, so skewness and kurtosis fall with the horizon.
 
-Jumps also break the replication argument behind Black–Scholes. With continuous paths, a position in the stock can be adjusted continuously to offset an option's exposure; when the price can jump by an unknown amount, no single hedge ratio offsets every possible jump. The option's price then depends on the compensation investors require for bearing jump risk, which the stock price alone does not reveal.
+:::figure{src="0-1-5-mixture" #fig:mixture}
+The density of the monthly log return in the Merton model of the Computation section, on a log scale and split into its Poisson components. [The density]{.blue} mixes a narrow normal for the 92 percent of months without a jump with [a wide component]{.pink} for the 8 percent of months with one jump, which supplies almost all of the left tail; the dashed curve is [a normal]{.orange} with the same mean and variance. The mixture has a monthly skewness of $-1.58$ and an excess kurtosis of 6.6, the values in the widget's caption.
+:::
+
+Jumps also break the replication argument behind Black–Scholes. With continuous paths, a position in the stock can be adjusted continuously to offset an option's exposure; when the price can jump by an unknown amount, no single hedge ratio offsets every possible jump. In @fig:hedge, a call hedged with the stock is almost unaffected by a day's diffusive moves, whereas jumps of 10, 20 and 30 percent leave [hedge errors]{.pink} of different sizes that no single position in the stock can offset. The option's price then depends on the compensation investors require for bearing jump risk, which the stock price alone does not reveal.
+
+:::figure{src="0-1-5-hedge" #fig:hedge}
+A three-month at-the-money call, valued by Black–Scholes with volatility 15 percent and a riskless rate of 3 percent, and the stock position with the same delta, 0.55 (illustrative). For a day's diffusive moves, shaded, [the call value]{.blue} and the dashed hedge agree to first order, so the hedge error is negligible. After falls of 10, 20 and 30 percent [the errors]{.pink} are 2.3, 6.7 and 11.0, and because they grow nonlinearly with the size of the jump, a hedge sized for one jump is wrong for every other.
+:::
 
 ## Environment {layer=B}
 
@@ -60,7 +72,11 @@ $$ \E[Y^3] = m^3 + 3m\delta^2, \qquad \E[Y^4] = m^4 + 6m^2\delta^2 + 3\delta^4 $
 > Moments of a normal variable; the diffusion contributes only to the variance, which gives @eq:cum.
 :::
 
-The scaling explains why daily returns are strongly fat-tailed while annual returns are much closer to normal, a property called aggregational Gaussianity, and why option-implied skews are steepest at short maturities.
+The scaling explains why daily returns are strongly fat-tailed while annual returns are much closer to normal, a property called aggregational Gaussianity, and why option-implied skews are steepest at short maturities. @fig:horizon plots both moments against the horizon for the model of the Computation section.
+
+:::figure{src="0-1-5-horizon" #fig:horizon}
+Skewness and excess kurtosis of the log return in the Merton model of the Computation section as functions of the horizon, from @eq:cum. [Skewness]{.blue} shrinks like $t^{-1/2}$, from $-1.58$ at a month to $-0.46$ at a year, and excess kurtosis shrinks like $t^{-1}$, from 6.6 to 0.55, so both approach zero, the value for [a normal distribution]{.orange}. At a daily horizon the same model has a skewness of about $-7$ and an excess kurtosis of about 140.
+:::
 
 ### Itô's lemma with jumps and incompleteness
 
@@ -81,7 +97,11 @@ Under J2 with $\lambda > 0$ and $\delta > 0$, an option on $S$ cannot be replica
 A portfolio holding $\Delta_t$ shares changes in value by $\Delta_tS_{t^-}(e^{Y} - 1)$ at a jump, while the option changes by $V(S_{t^-}e^Y) - V(S_{t^-})$; since $V$ is nonlinear in $S$ for an option, no single $\Delta_t$ matches the two for every possible $Y$ when $Y$ has a continuous distribution. Any change of measure that alters $\lambda$ and the distribution of $Y$, adjusting the drift so that the discounted stock remains a martingale, is admissible, and different choices price the option differently ([[II.1.6]]).
 :::
 
-Merton (1976) resolved the indeterminacy by assuming that jump risk is diversifiable and unpriced, which gives an option price equal to a Poisson-weighted average of Black–Scholes prices with adjusted volatilities and rates. When jump risk is systematic, as for market crashes, its price must be estimated, and the gap between risk-neutral and physical jump intensities is one of the largest risk premia in options markets.
+Merton (1976) resolved the indeterminacy by assuming that jump risk is diversifiable and unpriced, which gives an option price equal to a Poisson-weighted average of Black–Scholes prices with adjusted volatilities and rates, and @fig:merton decomposes that average for the three-month call of the code. When jump risk is systematic, as for market crashes, its price must be estimated, and the gap between risk-neutral and physical jump intensities is one of the largest risk premia in options markets.
+
+:::figure{src="0-1-5-merton-terms" #fig:merton}
+Merton's price of a three-month at-the-money call with $S_0 = K = 100$ and $r = 3$ percent in the model of the Computation section, built as in the code. Each bar on the left is the Black–Scholes price given $n$ jumps, with the volatility and rate adjusted for those jumps, and its weight is the Poisson probability of $n$ jumps under the risk-neutral intensity; the terms for no jump and one jump account for nearly all of [the weighted sum]{.blue} of 4.20 on the right. [The Black–Scholes price with the same total variance]{.orange} is 4.48, so matching the variance overprices the at-the-money call.
+:::
 
 :::keyresult
 A Lévy process is characterized by a drift, a diffusion volatility and a jump measure; its cumulants grow linearly with the horizon, so skewness falls as $t^{-1/2}$ and excess kurtosis as $t^{-1}$. Jumps add a non-local term to Itô's lemma and make markets incomplete, so option prices depend on the price of jump risk.
@@ -136,7 +156,11 @@ The last number is the Black–Scholes price with the same total variance; the d
 
 ## Evidence {layer=B}
 
-Jumps are well documented in high-frequency data. Barndorff-Nielsen and Shephard (2006) and Aït-Sahalia and Jacod (2009) develop tests that separate jumps from diffusive moves using intraday returns, and they find that jumps account for a modest but significant share of the quadratic variation of stock and index prices, concentrated around news releases. In options, Bates (1996) and Pan (2002) estimate jump-diffusions with stochastic volatility and find that the risk-neutral intensity of negative jumps is much higher than the physical intensity, a large jump risk premium that explains the steep implied volatility skew of index options ([[III.2.2]]).
+Jumps are well documented in high-frequency data. Barndorff-Nielsen and Shephard (2006) and Aït-Sahalia and Jacod (2009) develop tests that separate jumps from diffusive moves using intraday returns, and they find that jumps account for a modest but significant share of the quadratic variation of stock and index prices, concentrated around news releases. In options, Bates (1996) and Pan (2002) estimate jump-diffusions with stochastic volatility and find that the risk-neutral intensity of negative jumps is much higher than the physical intensity, a large jump risk premium that explains the steep implied volatility skew of index options ([[III.2.2]]). Even without a premium, the jump-diffusion of the Computation section produces a skew that is steep at short maturities and flattens with the horizon (@fig:smile).
+
+:::figure{src="0-1-5-smile" #fig:smile}
+Implied Black–Scholes volatilities of calls priced by Merton's formula in the model of the Computation section, with unpriced jump risk and $r = 3$ percent, across strikes at three maturities. At one month the implied volatility falls from 36 percent at a strike of 80 to 18 percent at the money, because the risk of a large negative jump makes low-strike options worth more than the at-the-money volatility implies, while at one year the curve is nearly flat around [the Black–Scholes volatility with the same variance]{.orange}, 20.6 percent. The flattening mirrors the decline of skewness and kurtosis with the horizon in @fig:horizon; index option skews in the data are steeper still, which Bates (1996) and Pan (2002) attribute to a jump risk premium.
+:::
 
 The rare-disaster literature uses jumps in consumption rather than in prices. Barro (2006) calibrates disaster probabilities and sizes from twentieth-century cross-country data, and the resulting jump in marginal utility generates a large equity premium ([[IV.2.3]]). Whether consumption jumps of that size are frequent enough is debated, but the two literatures share the same mathematics.
 

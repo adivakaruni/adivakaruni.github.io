@@ -8,7 +8,11 @@ Option dealers make markets by selling options to customers and hedging the resu
 
 ## Mechanism {layer=A}
 
-An option's price is a convex function of the stock price, so a hedge that offsets the first-order effect of a stock move leaves a second-order effect, proportional to gamma times the squared move. The option's time decay, theta, pays for this convexity, since in the model the expected gain from convexity offsets the decay when the stock moves with the assumed volatility. A hedged option buyer therefore profits if the stock moves more than expected and loses if it moves less, and a seller the reverse. Rebalancing only at discrete times lets the squared moves accumulate randomly between hedges, which leaves an error that averages out slowly.
+An option's price is a convex function of the stock price, so a hedge that offsets the first-order effect of a stock move leaves a second-order effect, proportional to gamma times the squared move. In @fig:convex, [the delta hedge]{.blue} is the tangent to [the price curve]{.orange} at today's stock price, and [the gap between them]{.gold} is what a hedged holder gains when the stock moves in either direction. The option's time decay, theta, pays for this convexity, since in the model the expected gain from convexity offsets the decay when the stock moves with the assumed volatility. A hedged option buyer therefore profits if the stock moves more than expected and loses if it moves less, and a seller the reverse. Rebalancing only at discrete times lets the squared moves accumulate randomly between hedges, which leaves an error that averages out slowly.
+
+:::figure{src="III-1-3-convexity" #fig:convex}
+The price of the three-month call of GK1 against the stock price, with [the tangent]{.blue} at $S = 100$, whose slope is delta, 0.57. A position long the call and short 0.57 shares gains [the gap]{.gold} between the curve and the tangent after an immediate move in either direction, 1.98 after a fall to 90 and 1.68 after a rise to 110, close to $\tfrac12\Gamma(\Delta S)^2 = 1.96$. The holder pays for this convexity through time decay, which lowers the curve as maturity approaches.
+:::
 
 ## Environment {layer=B}
 
@@ -23,6 +27,12 @@ An option's price is a convex function of the stock price, so a hedge that offse
 :::definition{#def:greeks title="the Greeks"}
 For an option price $V(S, t; \sigma, r)$, delta is $\Delta = V_S$, gamma $\Gamma = V_{SS}$, theta $\Theta = V_t$, vega $\mathcal V = V_\sigma$ and rho $\rho = V_r$. For a call in the Black–Scholes model,
 $$ \Delta = \Phi(d_1), \qquad \Gamma = \frac{\phi(d_1)}{S\sigma\sqrt\tau}, \qquad \mathcal V = S\phi(d_1)\sqrt\tau. $$ {#eq:greeks}
+:::
+
+The three Greeks change shape as the option ages (@fig:greeks). As maturity approaches, [delta]{.blue} steepens toward a step at the strike, [gamma]{.gold} concentrates in a narrow spike around it, and [vega]{.teal} shrinks, so that the hedge of a short-dated option near the money must change sharply with small moves in the stock.
+
+:::figure{src="III-1-3-greeks" #fig:greeks}
+Delta, gamma and vega of a call with $K = 100$, $r = 5\%$ and $\sigma = 20\%$ against the stock price, with three months (heavy lines, the option of GK1), one month and one week to maturity. The dots mark the values at $S = 100$ with three months to go, $\Delta = 0.57$, $\Gamma = 0.039$ and a vega of 19.6. As maturity approaches, [gamma]{.gold} rises at the money while [vega]{.teal} falls, so that near maturity the option is hardly exposed to changes in implied volatility while its delta swings with small moves in the stock.
 :::
 
 ## Derivations and results {layer=B}
@@ -41,6 +51,12 @@ $$ d\Pi - r\Pi\,dt = \Theta\,dt + \tfrac12\Gamma(dS)^2 - r(V - \Delta S)\,dt = \
 > Subtracting the financing cost of the position $\Pi = V - \Delta S$ and using the Black–Scholes equation, which is the identity in the proposition, to replace $\Theta - r(V - \Delta S)$ gives @eq:gt, so the hedged option gains when the squared return exceeds $\sigma^2dt$ and loses otherwise.
 :::
 
+Over one day, the hedged profit in the proposition is a parabola in the stock's move (@fig:breakeven), which loses [the day's time decay]{.pink}, net of financing, when the stock stays put and turns into a [convexity gain]{.gold} once the move exceeds one daily standard deviation of 1.05.
+
+:::figure{src="III-1-3-breakeven" #fig:breakeven}
+One-day profit of a long call hedged with delta and financed at the riskless rate, from @eq:gt with the Greeks of GK1 and a 365-day year. If the stock does not move, the position loses 0.0215, [the day's time decay]{.pink} net of financing; a move of $\pm 1.05$, one daily standard deviation, breaks even, and larger moves earn [the convexity gain]{.gold}. Since the squared move averages one daily variance, the expected gain and the decay offset when the stock moves with the volatility used to price the option; the gray shape is the distribution of daily moves.
+:::
+
 ### Discrete hedging and misspecified volatility
 
 :::proposition{#prop:disc title="hedging error and volatility P&L"}
@@ -56,8 +72,20 @@ $$ \E\big[(\Gamma_tS_t^2\sigma^2)^2\big] \text{ integrated over } [0, T] \;\Righ
 > For an at-the-money option, gamma rises as maturity approaches, and integrating its square against the lognormal distribution gives the constant $\sqrt{\pi/4}$, as Kamal and Derman (1999) showed; with misspecified volatility, the expected value of $(dS/S)^2 - \sigma_h^2dt$ is $(\sigma_r^2 - \sigma_h^2)dt$, which accumulates into the volatility profit.
 :::
 
+In simulation, the hedging error is centered at zero, and its spread halves with each fourfold increase in the number of rebalancings, as the approximation in the proposition predicts (@fig:errors).
+
+:::figure{src="III-1-3-error-distribution" #fig:errors}
+Distribution of the discounted profit of a call sold at 4.615 and delta-hedged 13, 63 and 252 times over its three months, across the 20,000 simulated paths of GK3 with realized volatility equal to the 20 percent used for pricing. All three distributions are centered at zero, and their standard deviations of 0.92, 0.43 and 0.22 fall with the square root of the number of rebalancings, close to the values of 0.97, 0.44 and 0.22 from @eq:kd. Precision is expensive, since halving the error requires four times as much trading.
+:::
+
 :::keyresult
 A delta-hedged option is a position in realized volatility, whose profit over each interval is half its gamma times the difference between the squared return and the implied variance. Discrete hedging leaves an error whose standard deviation falls with the square root of the number of rebalancings, and hedging at the wrong volatility produces a gain or loss approximately equal to the difference between the option's values at the realized and implied volatilities.
+:::
+
+The approximation holds on average rather than path by path, because the volatility profit weights the excess variance by gamma along the path, so that two paths with the same realized volatility can earn very different amounts (@fig:path).
+
+:::figure{src="III-1-3-path-dependence" #fig:path}
+Two simulated three-month paths with realized volatility of 25 percent, for a long call bought and delta-hedged at 20 percent, with the volatility profit $\int_0^t e^{-rs}\tfrac12\Gamma_sS_s^2(\sigma_r^2 - \sigma_h^2)\,ds$ accumulated along each. [The path that stays near the strike]{.gold} earns 1.81, most of it in the last weeks when gamma is large, while the path that drifts away earns 0.32, since far from the strike gamma, and with it the reward for excess variance, is small. The dashed line marks the expected profit, close to the price difference of 0.98.
 :::
 
 :::confusion
@@ -99,7 +127,11 @@ The call is worth 4.615, with delta 0.5695, gamma 0.0393, vega 19.64 and theta $
 
 ## Evidence {layer=B}
 
-The volatility exposure of delta-hedged options reveals how volatility risk is priced. Bakshi and Kapadia (2003) found that delta-hedged positions in S&P 500 index options lost money on average, more so when volatility was high, and attributed the losses to a negative market price of volatility risk, under which option buyers pay a premium for protection against rising volatility and sellers earn it as compensation ([[III.2.5]]). Hedging errors also raise market makers' costs; Figlewski (1989) showed that transaction costs and discrete rebalancing make arbitrage between options and the underlying risky and costly, so option prices can deviate from model values within wide bands.
+The volatility exposure of delta-hedged options reveals how volatility risk is priced. Bakshi and Kapadia (2003) found that delta-hedged positions in S&P 500 index options lost money on average, more so when volatility was high, and attributed the losses to a negative market price of volatility risk, under which option buyers pay a premium for protection against rising volatility and sellers earn it as compensation ([[III.2.5]]). @fig:wrongvol simulates the mechanism for a seller who prices and hedges at 20 percent when realized volatility is 25 percent, and who loses on average the difference between the option's values at the two volatilities; when implied volatility exceeds realized volatility instead, which is what a negative price of volatility risk implies, the hedged buyer is the one who loses. Hedging errors also raise market makers' costs; Figlewski (1989) showed that transaction costs and discrete rebalancing make arbitrage between options and the underlying risky and costly, so option prices can deviate from model values within wide bands.
+
+:::figure{src="III-1-3-wrong-volatility" #fig:wrongvol}
+Discounted profit of a call sold at its 20 percent price and delta-hedged 252 times at 20 percent, across 20,000 simulated paths, when realized volatility is 20 percent (gray) and when it is [25 percent]{.pink}. With the higher realized volatility, the seller loses 0.982 on average, within 0.001 of the 0.983 difference between the option's values at 25 and 20 percent, and the spread of outcomes widens. A delta-hedged option position is a bet on realized against implied volatility.
+:::
 
 Practitioners adjust the Black–Scholes delta for the correlation between price and volatility, and Hull and White (2017) showed that the minimum-variance delta for equity index options is substantially below the Black–Scholes delta, reducing hedging error variance, consistent with the leverage effect of [[III.2.1]].
 

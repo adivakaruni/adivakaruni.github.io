@@ -8,9 +8,17 @@ Almost every dynamic model in this compendium is a dynamic program, including th
 
 ## Mechanism {layer=A}
 
-A sequential problem asks for a whole plan, one action for every date and every possible history, which is an object of infinite dimension. The Bellman equation replaces it with a function of the current state alone: if the decision-maker knows what each possible next state is worth, today's decision is a one-period problem of trading off the current payoff against the value of where it leads. The difficulty moves to finding the value function, which appears on both sides of the equation.
+A sequential problem asks for a whole plan, one action for every date and every possible history, which is an object of infinite dimension. The Bellman equation replaces it with a function of the current state alone: if the decision-maker knows what each possible next state is worth, today's decision is a one-period problem of trading off the current payoff against the value of where it leads. The difficulty moves to finding the value function, which appears on both sides of the equation. @fig:plan contrasts the two objects. A plan needs an action at every node of a tree of histories that doubles each period even with only two shocks, whereas the Bellman equation needs only the action at the current state and the value of each state that can follow.
 
-Discounting resolves the difficulty. Suppose two guesses of the value function differ by at most one unit in every state. After one application of the Bellman operator, the difference shrinks to at most $\beta$ units, because the guesses enter only through the discounted future. Repeating the operation shrinks the difference geometrically, so every starting guess is drawn to the same function, and that function is the value of the problem.
+:::figure{src="0-2-2-plan-vs-bellman" #fig:plan}
+Left: with two possible shocks each period, a plan specifies an action for each of the $2^t$ histories at date $t$, so its size grows without bound with the horizon. Right: the Bellman equation @eq:T asks only for the action at the current state, given the [value of each next state]{.teal}, because [the value function]{.blue}, which appears on both sides, summarizes everything that happens after the first step.
+:::
+
+Discounting resolves the difficulty. Suppose two guesses of the value function differ by at most one unit in every state. After one application of the Bellman operator, the difference shrinks to at most $\beta$ units, because the guesses enter only through the discounted future. Repeating the operation shrinks the difference geometrically, so every starting guess is drawn to the same function, and that function is the value of the problem. @fig:squeeze runs value iteration in the Brock–Mirman model of the Computation section from two guesses 40 units apart, and the gap between the iterates shrinks by the factor $\beta = 0.95$ at each step while both approach the value function.
+
+:::figure{src="0-2-2-squeeze" #fig:squeeze}
+Value iteration in the Brock–Mirman model of the Computation section ($\alpha = 0.36$, $\beta = 0.95$, $A = 1$), evaluated at the steady-state capital stock and started from $v_0 = 0$ and from $v_0 = -40$. Because the two guesses differ by a constant, each application of @eq:T multiplies the gap by exactly $\beta$, so that it falls from 40 to 23.9 after 10 iterations and to 5.1 after 40, while both sequences approach [the value function]{.blue} (dashed). Any two guesses are squeezed together at least this fast, so the fixed point is unique and every starting guess reaches it.
+:::
 
 ## Environment {layer=B}
 
@@ -41,7 +49,11 @@ $$ d(v_n, v^*) \le \beta^n d(v_0, v^*), \qquad d(v_n, v^*) \le \frac{\beta}{1 - 
 By induction $d(v_{n+1}, v_n) \le \beta^nd(v_1, v_0)$, so for $m > n$ the triangle inequality gives $d(v_m, v_n) \le \beta^n d(v_1, v_0)/(1 - \beta)$, and the sequence is Cauchy. Its limit $v^*$ exists by completeness and is a fixed point because $T$ is continuous. If $w^*$ were a second fixed point, $d(v^*, w^*) = d(Tv^*, Tw^*) \le \beta d(v^*, w^*)$ would force $d(v^*, w^*) = 0$. The first bound follows from $d(v_n, v^*) = d(Tv_{n-1}, Tv^*)$; the second from $d(v_n, v^*) \le d(v_n, v_{n+1}) + d(v_{n+1}, v^*) \le \beta d(v_{n-1}, v_n) + \beta d(v_n, v^*)$.
 :::
 
-The second bound in @eq:bound is the one used in practice, because it gives a stopping rule based only on the distance between successive iterates, which can be computed.
+The second bound in @eq:bound is the one used in practice, because it gives a stopping rule based only on the distance between successive iterates, which can be computed. The factor $\beta/(1 - \beta)$ cannot be dropped, since in the Brock–Mirman example of @fig:stop the error of each iterate settles at nineteen times its change from the previous iterate.
+
+:::figure{src="0-2-2-stopping-rule" #fig:stop}
+Value iteration on the 400-point grid of the code below with $\beta = 0.95$, with the true error measured against the grid's fixed point. The [error]{.gold} stays nineteen times larger than the change between successive iterates, the only quantity the computation reveals, and the bound $\beta/(1 - \beta)$ times that change (dashed) coincides with the error after a few iterations. A rule that stops when successive iterates differ by $10^{-4}$ would therefore leave an error near $2 \times 10^{-3}$.
+:::
 
 :::proposition{#prop:blackwell title="Blackwell's sufficient conditions"}
 Let $B(X)$ be the bounded functions on $X$ with the sup norm, and let $T : B(X) \to B(X)$ satisfy (monotonicity) $v \le w \Rightarrow Tv \le Tw$ and (discounting) $T(v + c) \le Tv + \beta c$ for every constant $c \ge 0$. Then $T$ is a contraction with modulus $\beta$.
@@ -70,6 +82,18 @@ Under D1 and D2, the value function $v^*$ is the unique bounded continuous solut
 Let $v_\sigma$ be the value of following a stationary policy $\sigma$; it is the fixed point of the operator $T_\sigma v(x) = r(x, \sigma(x)) + \beta\E v(g(x, \sigma(x), \varepsilon))$, which is also a contraction. For any feasible plan, possibly history-dependent, repeated application of $r + \beta\E v^\dagger \le Tv^\dagger$ for the fixed point $v^\dagger$ of $T$ shows that its value is at most $v^\dagger$. If $\sigma$ is $v^\dagger$-greedy, $T_\sigma v^\dagger = Tv^\dagger = v^\dagger$, so $v_\sigma = v^\dagger$ and the bound is attained; hence $v^* = v^\dagger$ and greedy policies are optimal. Conversely, if $\sigma$ is optimal, $v_\sigma = v^*$ and $T_\sigma v^* = v^* = Tv^*$, so $\sigma$ attains the maximum (Stachurski 2022, ch. 5).
 :::
 
+In the Brock–Mirman model the greedy policy is $k' = \alpha\beta Ak^\alpha$, and @fig:policy shows that the policy computed on the grid of the code coincides with it and that, applied period after period, it carries any initial capital stock monotonically to the steady state.
+
+:::figure{src="0-2-2-policy" #fig:policy}
+The greedy policy of the Brock–Mirman model, $k' = \alpha\beta Ak^\alpha$ with $\alpha = 0.36$, $\beta = 0.95$ and $A = 1$, together with the policy computed on the grid of the code (circles, every eighteenth grid point), which agrees with it to within one grid step. The [path]{.pink} marked ①②③ starts from $0.2k^*$ and moves each period up to the policy and across to the 45-degree line, and a second path starts from $2k^*$. Both converge to the steady state $k^* = 0.187$, where the policy crosses the 45-degree line.
+:::
+
+The policy that is greedy for the $n$th iterate of value iteration approaches the optimal policy much faster than the iterate approaches the value function, because the policy depends only on the slope of the iterate, whose error shrinks at rate $\alpha\beta$, while the error in its level shrinks at rate $\beta$ (@fig:greedy).
+
+:::figure{src="0-2-2-greedy-convergence" #fig:greedy}
+Errors of value iteration in the Brock–Mirman model from $v_0 = 0$, computed exactly from the iterates $E_n + F_n\ln k$ and measured relative to their size at $n = 0$. The error of [the iterate]{.blue} over the plotted range of capital falls at rate $\beta$ and is still 7.5 percent after 50 iterations, as in the interactive figure, whereas the savings rate of the greedy policy depends only on the slope $F_n$ and differs from $\alpha\beta$ by less than one part in ten thousand after nine iterations. Value iteration therefore finds the optimal policy long before it finds the value function.
+:::
+
 ### Concavity, differentiability and the Euler equation
 
 :::proposition{#prop:euler title="Benveniste–Scheinkman and the Euler equation"}
@@ -86,6 +110,12 @@ $$ v'(x) = \beta\,\E\big[R'\,v'(x')\big] = u'(c) $$
 > Envelope theorem: differentiate the Bellman equation in $x$ holding $c$ at its optimum (Benveniste and Scheinkman 1979), then use the first-order condition.
 $$ u'(c_t) = \beta\,\E_t\big[R_{t+1}\,u'(c_{t+1})\big] $$
 > Substitute $v'(x') = u'(c')$ one period ahead; this is the pricing equation $\E_t[M_{t+1}R_{t+1}] = 1$ with $M_{t+1} = \beta u'(c_{t+1})/u'(c_t)$ ([[II.1.4]]).
+:::
+
+The same steps apply to the Brock–Mirman model, where the first-order condition $\corange{u'(c)} = \cteal{\beta v^{*\prime}(k')}$ equates the marginal utility of consumption today with the discounted marginal value of capital tomorrow. @fig:foc draws the two sides for three capital stocks, and their crossings trace out the policy $k' = \alpha\beta Ak^\alpha$.
+
+:::figure{src="0-2-2-first-order-condition" #fig:foc}
+The one-period problem inside the Bellman equation of the Brock–Mirman model ($\alpha = 0.36$, $\beta = 0.95$, $A = 1$ and log utility). Saving one more unit of capital costs [marginal utility today]{.orange}, $u'(c) = 1/(Ak^\alpha - k')$, which rises with saving and is higher when today's capital $k$ is lower, and yields [the discounted marginal value of capital tomorrow]{.teal}, $\beta v^{*\prime}(k') = \beta F/k'$. The optimal saving lies where the two meet, and at the steady state it reproduces $k^*$. Substituting the envelope condition $v^{*\prime}(k') = u'(c')\,\alpha Ak'^{\alpha - 1}$ turns the crossing into the Euler equation @eq:euler with gross return $\alpha Ak'^{\alpha - 1}$.
 :::
 
 :::keyresult

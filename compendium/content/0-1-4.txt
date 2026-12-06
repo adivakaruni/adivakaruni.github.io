@@ -4,15 +4,27 @@ Continuous-time finance rests on four results about Brownian motion. Brownian mo
 
 ## Motivation {layer=A}
 
-Bachelier (1900) modeled stock prices as Brownian motion, and Merton (1969, 1971) and Black and Scholes (1973) showed that continuous trading turns portfolio choice and option pricing into tractable problems, because with continuous paths a stock and a bond can replicate an option exactly. Tractability comes at the cost of a calculus in which ordinary rules fail, since Brownian paths have no derivative and their wiggles are large enough that second-order terms survive in the limit.
+Bachelier (1900) modeled stock prices as Brownian motion, and Merton (1969, 1971) and Black and Scholes (1973) showed that continuous trading turns portfolio choice and option pricing into tractable problems, because with continuous paths a stock and a bond can replicate an option exactly. Tractability comes at the cost of a calculus in which ordinary rules fail, since Brownian paths have no derivative and their wiggles are large enough that second-order terms survive in the limit. @fig:zoom shows this roughness by zooming in on one simulated path.
+
+:::figure{src="0-1-4-zoom" #fig:zoom}
+One simulated [Brownian path]{.blue} on $[0, 1]$ at three magnifications, with each box marking the window enlarged in the next panel. Shrinking the time window by a factor of 16 shrinks the typical move only by a factor of 4, because a move over an interval of length $h$ has standard deviation $h^{1/2}$, so the path looks equally rough at every scale and never settles into a line with a slope. The slope of a chord over an interval of length $h$ is of order $h^{-1/2}$, which grows without bound as $h$ shrinks.
+:::
 
 Quadratic variation, Itô's lemma, Girsanov's theorem and the Feynman–Kac formula are the minimum needed to read continuous-time finance. They underlie the Black–Scholes formula ([[III.1.2]]), Merton's portfolio problem ([[I.4.2]]), the intertemporal CAPM ([[II.4.2]]), term-structure models ([[III.3.3]]) and the macro-finance models of [[VIII.3.4]].
 
 ## Mechanism {layer=A}
 
-Over a short interval of length $h$, a Brownian motion moves by a normal amount with standard deviation $\sqrt h$, which is much larger than $h$ when $h$ is small. Its squared move has mean $h$ and is nearly deterministic when added up over many short intervals. A function of the process therefore changes by its slope times the move plus half its curvature times the squared move, and the second term, which ordinary calculus discards, contributes a deterministic drift proportional to time.
+Over a short interval of length $h$, a Brownian motion moves by a normal amount with standard deviation $\sqrt h$, which is much larger than $h$ when $h$ is small. Its squared move has mean $h$ and is nearly deterministic when added up over many short intervals. A function of the process therefore changes by its slope times the move plus half its curvature times the squared move, and the second term, which ordinary calculus discards, contributes a deterministic drift proportional to time. @fig:taylor draws the second term for the logarithm, whose curvature makes a move up and a move down of the same size lower its average.
 
-For a stock whose returns have mean $\mu$ and volatility $\sigma$, the logarithm of the price is a concave function of the price, so the curvature term pulls its drift down by $\tfrac12\sigma^2$. The typical, or median, outcome grows at $\mu - \tfrac12\sigma^2$ while the average grows at $\mu$; the gap is the volatility drag that makes high-volatility strategies compound poorly. Changing the probability measure tilts the likelihood of paths, which shifts the drift but cannot change the size of the wiggles, so volatility is the same under the physical and the risk-neutral measures.
+:::figure{src="0-1-4-ito-taylor" #fig:taylor}
+Itô's second-order term as geometry, for $f(S) = \ln S$ at $S = 100$ and a move $dX$ of 40 up or down with equal probability (illustrative). The dashed tangent is the first-order change $f'\,dX$, which averages to zero over the two moves, while [the average of $f$ after the move]{.gold} lies below $f(100)$ by about $\tfrac12 f''(dX)^2 = -0.08$, or $-0.087$ exactly. Because $(dX)^2 = \sigma^2\,dt$ adds up to a deterministic amount over many short intervals, this gap becomes the drift term $\tfrac12\sigma^2 f_{xx}\,dt$ of @eq:ito.
+:::
+
+For a stock whose returns have mean $\mu$ and volatility $\sigma$, the logarithm of the price is a concave function of the price, so the curvature term pulls its drift down by $\tfrac12\sigma^2$. The typical, or [median]{.blue}, outcome grows at $\mu - \tfrac12\sigma^2$ while [the average]{.orange} grows at $\mu$; the gap is the volatility drag that makes high-volatility strategies compound poorly, and @fig:drag shows it growing with the square of volatility. Changing the probability measure tilts the likelihood of paths, which shifts the drift but cannot change the size of the wiggles, so volatility is the same under the physical and the risk-neutral measures.
+
+:::figure{src="0-1-4-vol-drag" #fig:drag}
+Mean and median growth rates of a price that follows geometric Brownian motion with expected return $\mu = 8$ percent, the example of the widget, as volatility rises. [The mean]{.orange} grows at $\mu$ whatever the volatility, while [the median]{.blue} grows at $\mu - \tfrac12\sigma^2$, so the shaded drag is 2 percentage points at a volatility of 20 percent and consumes the whole expected return at 40 percent. A drag of about 2 points is also the gap between the geometric and arithmetic average returns of US stocks reported in the Evidence section.
+:::
 
 ## Environment {layer=B}
 
@@ -40,12 +52,24 @@ Under B1, $[W]_t = t$, and for an Itô process $[X]_t = \int_0^t\sigma_s^2\,ds$.
 For an even partition with $h = t/n$, the sum $\sum_k(\Delta W_k)^2$ has mean $nh = t$ and variance $n\cdot2h^2 = 2t^2/n \to 0$, since each $(\Delta W_k)^2$ has mean $h$ and variance $2h^2$. The terms involving $\Delta t$ vanish because $\sum_k|\Delta W_k|\Delta t \le t\max_k|\Delta W_k| \to 0$ by continuity of paths.
 :::
 
+@fig:qv shows both sides of the proof as the partition refines, with the sum of squared increments settling at $t$ while the sum of absolute increments grows without bound, so that a Brownian path has infinite length on every interval.
+
+:::figure{src="0-1-4-quadratic-variation" #fig:qv}
+Sums of squared and of absolute increments of a Brownian motion over $[0, 1]$ cut into $n$ equal steps, computed exactly from the distribution of the increments. [The sum of squares]{.blue} has mean 1 for every $n$ and standard deviation $(2/n)^{1/2}$, so the band that holds 90 percent of paths collapses onto the quadratic variation $[W]_1 = 1$; the code's 500 steps give a standard deviation of 0.063. [The sum of absolute moves]{.pink} has mean $(2n/\pi)^{1/2}$ and grows without bound.
+:::
+
 :::proposition{#prop:isometry title="the Itô isometry"}
 For adapted $\theta$ with $\E\int_0^T\theta_s^2ds < \infty$, $I_t = \int_0^t\theta_s\,dW_s$ is a martingale with $\E[I_t^2] = \E\int_0^t\theta_s^2\,ds$.
 :::
 
 :::proof
 For simple integrands, each term $\theta_{t_k}\Delta W_k$ has conditional mean zero because $\theta_{t_k}$ is known at $t_k$ ([[0.1.2]]), and cross terms vanish for the same reason, leaving $\sum_k\E[\theta_{t_k}^2]\Delta t_k$. The general case follows by approximation in $L^2$.
+:::
+
+For $\theta = W$ the integral has the closed form $\int_0^TW\,dW = \tfrac12(W_T^2 - T)$ of the first exercise, which @fig:itoint checks path by path.
+
+:::figure{src="0-1-4-ito-integral" #fig:itoint}
+Left-endpoint sums $\sum_k W_{t_k}\Delta W_k$ for 200 simulated paths with 500 steps on $[0, 1]$, plotted against the terminal value $W_1$. The points lie on [the curve $\tfrac12(W_1^2 - 1)$]{.blue} rather than on the dashed curve $\tfrac12W_1^2$ that ordinary calculus would give, and [the gap]{.gold} of one half is half the quadratic variation of @prop:qv. Shifted down by this amount, the sums average zero, as a martingale must, and their second moment is $T^2/2$, as the Itô isometry requires.
 :::
 
 ### Itô's lemma
@@ -83,7 +107,11 @@ Under B1–B3, let $\xi_T = \exp\!\big(-\int_0^T\lambda_s\,dW_s - \tfrac12\int_0
 Novikov's condition makes $\xi_t$ a martingale with mean one, so $\Q$ is a probability measure equivalent to $\Prob$. For constant $\lambda$, the moment generating function of $W^{\Q}_t$ under $\Q$ is $\E[\xi_Te^{u(W_t + \lambda t)}] = e^{u\lambda t}\E[e^{(u-\lambda)W_t - \frac12\lambda^2t}] = e^{u\lambda t + \frac12(u-\lambda)^2t - \frac12\lambda^2t} = e^{\frac12u^2t}$, that of $N(0,t)$; independence of increments follows by the same calculation conditionally. The general case uses Lévy's characterization: $W^{\Q}$ is a continuous $\Q$-local martingale with quadratic variation $t$.
 :::
 
-With $\lambda = (\mu - r)/\sigma$, the market price of risk, the stock's drift under $\Q$ becomes the riskless rate $r$, and $\xi_T e^{rT}$ is the stochastic discount factor scaled by the money-market account; this is the continuous-time version of the lognormal measure change in [[II.1.4]].
+With $\lambda = (\mu - r)/\sigma$, the market price of risk, the stock's drift under $\Q$ becomes the riskless rate $r$, and $\xi_T e^{rT}$ is the stochastic discount factor scaled by the money-market account; this is the continuous-time version of the lognormal measure change in [[II.1.4]]. @fig:girsanov shows the effect on the distribution of the log price.
+
+:::figure{src="0-1-4-girsanov" #fig:girsanov}
+Bands that contain 90 percent of the change in the log price of a stock with $\mu = 8$ percent, $\sigma = 20$ percent and $r = 3$ percent, the values of the code, under the physical measure and [the risk-neutral measure]{.teal}. With $\lambda = (\mu - r)/\sigma = 0.25$, the change of measure lowers the drift of the log price from $\mu - \tfrac12\sigma^2 = 6$ percent to $r - \tfrac12\sigma^2 = 1$ percent a year, while the width of the band, $2 \times 1.645\,\sigma t^{1/2}$, is the same under both measures. The thin lines are the same five simulated paths in both panels, since Girsanov's theorem changes the probabilities of paths and leaves the paths themselves unchanged.
+:::
 
 ### Feynman–Kac
 
@@ -97,14 +125,18 @@ with suitable growth conditions. Then $u(x, t) = \E\big[e^{-r(T-t)}g(X_T)\,\big|
 Apply @eq:ito to $Z_s = e^{-rs}u(X_s, s)$: $dZ = e^{-rs}\big(u_t + \mu u_x + \tfrac12\sigma^2u_{xx} - ru\big)ds + e^{-rs}\sigma u_x\,dW$. The drift is zero by @eq:fkpde, so $Z$ is a martingale under the growth conditions, and $e^{-rt}u(x, t) = \E[e^{-rT}u(X_T, T)\mid X_t = x] = \E[e^{-rT}g(X_T)\mid X_t = x]$.
 :::
 
-Pricing an option on a stock with $dS = rS\,dt + \sigma S\,dW^{\Q}$ under the risk-neutral measure therefore amounts to solving $V_t + rSV_S + \tfrac12\sigma^2S^2V_{SS} - rV = 0$ with the option's payoff at maturity, which is the Black–Scholes equation ([[III.1.2]]).
+Pricing an option on a stock with $dS = rS\,dt + \sigma S\,dW^{\Q}$ under the risk-neutral measure therefore amounts to solving $V_t + rSV_S + \tfrac12\sigma^2S^2V_{SS} - rV = 0$ with the option's payoff at maturity, which is the Black–Scholes equation ([[III.1.2]]). @fig:fk computes one call price by both routes.
+
+:::figure{src="0-1-4-feynman-kac" #fig:fk}
+A one-year at-the-money call with $S_0 = K = 100$, $r = 3$ percent and $\sigma = 20$ percent, the example of the code, priced by the two routes of @prop:fk. On the left, simulated risk-neutral paths end either [above the strike]{.teal}, where the call pays, or below it, and the discounted average payoff over many paths is 9.41, against 9.40 in the code's simulation. On the right, the pricing equation is solved backward from the payoff, drawn dashed, through three and six months before maturity to [one year before maturity]{.blue}, where the solution at $S = 100$ is the same 9.41.
+:::
 
 :::keyresult
 Brownian motion has quadratic variation $t$, so Itô's lemma adds $\tfrac12\sigma^2f_{xx}\,dt$ to the chain rule; prices grow at $\mu$ on average but at $\mu - \tfrac12\sigma^2$ in the median. Girsanov's theorem changes drifts but not volatilities, and Feynman–Kac turns expected discounted payoffs into solutions of PDEs.
 :::
 
 :::confusion
-The $-\tfrac12\sigma^2$ in the drift of $\ln S$ is a property of compounding rather than a cost or a risk premium. The arithmetic expected return is $\mu$, whereas the expected log return, which governs the long-run growth of a single investor's wealth, is lower by half the variance. Comparing strategies by average returns rather than by log returns overstates the value of volatile ones.
+The $-\tfrac12\sigma^2$ in the drift of $\ln S$ is a property of compounding rather than a cost or a risk premium. The arithmetic expected return is $\mu$, whereas the expected log return, which governs the long-run growth of a single investor's wealth, is lower by half the variance (@fig:drag). Comparing strategies by average returns rather than by log returns overstates the value of volatile ones.
 :::
 
 ## Computation {layer=B}

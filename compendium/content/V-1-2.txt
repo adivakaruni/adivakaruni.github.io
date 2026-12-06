@@ -8,9 +8,17 @@ Whether a piece of information affects firm value is often the central question 
 
 ## Mechanism {layer=A}
 
-The researcher first estimates how a stock normally moves with the market over a period before the event, typically a year of daily returns, and uses that relation to predict its return on the event day. The difference between the actual and predicted return is the abnormal return, which isolates the effect of the event from market-wide movements. Averaging abnormal returns across many firms experiencing the same type of event removes firm-specific noise, and cumulating them over a few days captures leakage before and slow adjustment after the event.
+The researcher first estimates how a stock normally moves with the market over a period before the event, typically a year of daily returns, and uses that relation to predict its return on the event day. The difference between the actual and predicted return is the abnormal return, which isolates the effect of the event from market-wide movements. Averaging abnormal returns across many firms experiencing the same type of event removes firm-specific noise, and cumulating them over a few days captures leakage before and slow adjustment after the event. @fig:windows numbers these steps on a time line of the estimation and event windows.
 
-Inference requires an estimate of the noise in abnormal returns. Using the variance from the estimation window is efficient if the event does not change volatility, but events often bring uncertainty, so event-day variance rises and tests based on pre-event variance overstate significance. Using the cross-sectional variance of event-day abnormal returns is robust to this. Both approaches assume that abnormal returns are independent across firms, which fails when events share a date, such as a regulatory announcement affecting a whole industry. The effective number of independent observations is then much smaller than the number of firms, and tests must account for cross-correlation.
+:::figure{src="V-1-2-windows" #fig:windows}
+The two windows of an event study under V1 and V2. The [market model]{.blue} is estimated over the 250 trading days before the event and predicts normal returns in the event window around day 0, where [abnormal returns]{.orange} are measured, averaged across firms and cumulated from $t_1$ to $t_2$. Because the estimation window ends before the event window begins, the event's own effect does not enter the estimates of $\alpha_i$ and $\beta_i$.
+:::
+
+Inference requires an estimate of the noise in abnormal returns. Using the variance from the estimation window is efficient if the event does not change volatility, but events often bring uncertainty, so event-day variance rises and tests based on pre-event variance overstate significance. Using the cross-sectional variance of event-day abnormal returns is robust to this. Both approaches assume that abnormal returns are independent across firms, which fails when events share a date, such as a regulatory announcement affecting a whole industry. The effective number of independent observations is then much smaller than the number of firms, and tests must account for cross-correlation. @fig:cluster shows the problem in simulated samples, where a shock common to all firms moves the whole cross-section together and the dispersion across firms, from which the test infers the noise in the average, misses that common movement.
+
+:::figure{src="V-1-2-clustering" #fig:cluster}
+Standardized abnormal returns of 50 firms (gray ticks) in six simulated samples without an event effect, with each sample's [mean]{.orange} and the [95 percent interval]{.gold} that the standardized cross-sectional test builds from the dispersion across firms. With independent dates the means stay inside their intervals around zero. With one shared date and a residual correlation of 0.3, the common shock moves the whole sample, so the means scatter nearly five times as much as the intervals assume and four of the six samples reject a true null.
+:::
 
 ## Environment {layer=B}
 
@@ -25,6 +33,12 @@ Inference requires an estimate of the noise in abnormal returns. Using the varia
 
 :::definition{#def:ar title="abnormal and cumulative abnormal returns"}
 The abnormal return of firm $i$ on day $t$ is $AR_{it} = R_{it} - \hat\alpha_i - \hat\beta_iR_{mt}$, the cumulative abnormal return over a window is $CAR_i(t_1, t_2) = \sum_{t = t_1}^{t_2}AR_{it}$, and the average across $N$ events is $\overline{CAR} = N^{-1}\sum_iCAR_i$.
+:::
+
+For a single stock, @fig:mm draws the abnormal return as the vertical distance between the event-day return and the market-model line fitted over the estimation window.
+
+:::figure{src="V-1-2-market-model" #fig:mm}
+One simulated stock with a beta of 1.2 and residual volatility of 2 percent a day, within the ranges of V4, and its fitted market model over 250 days of market returns (gray dots); the event-day returns are illustrative. The [abnormal return]{.orange} is the vertical distance between the actual return and the [normal return]{.blue} that the fitted line predicts for the market's move that day, so a stock that rises with the market earns an abnormal return only on the part of its rise that its beta does not explain.
 :::
 
 ## Derivations and results {layer=B}
@@ -48,6 +62,12 @@ $$ t_{cs}, t_{bmp} \to N(0, 1) $$
 > Their denominators estimate the actual dispersion of event-day abnormal returns, including the event-induced component.
 :::
 
+Event-induced variance stretches the distribution of the traditional statistic by $\sqrt k$ while the critical values stay at $\pm1.96$, so more of its mass falls in the rejection region, and @fig:evar traces the rejection rate as $k$ rises.
+
+:::figure{src="V-1-2-event-variance" #fig:evar}
+The left panel shows the density of the [traditional statistic]{.pink} under the null when event-day variance triples, $t_{trad} \approx \sqrt3\,Z$, against the standard normal that the test assumes (gray), with the mass beyond $\pm1.96$ shaded. The right panel plots the rejection rate $2\Phi(-1.96/\sqrt k)$ from the derivation, which is 17 percent at $k = 2$, as in the first exercise, and 26 percent at $k = 3$; the open diamond marks the 24.7 percent rate in the simulation of the Computation section. A modest rise in event-day variance turns a five percent test into one that rejects a true null a quarter of the time.
+:::
+
 ### Clustered events
 
 :::proposition{#prop:cluster title="cross-correlation and the Kolari–Pynnönen adjustment"}
@@ -58,6 +78,12 @@ with $\bar\rho$ estimated from estimation-window residuals (Kolari and Pynnönen
 
 :::proof
 With equicorrelated standardized returns, $\var(\overline{SAR}) = N^{-1}\sigma^2[1 + (N - 1)\bar\rho]$ and $\E[s^2(SAR)] = \sigma^2(1 - \bar\rho)$. The ratio of the true variance of the mean to the one implied by the cross-sectional variance is $(1 + (N - 1)\bar\rho)/(1 - \bar\rho)$, and scaling $t_{bmp}$ by the inverse square root gives @eq:kp. With $N = 50$ and $\bar\rho = 0.3$ the correction factor is $\sqrt{0.7/15.7} = 0.21$.
+:::
+
+The variance of the mean in the proposition implies an effective number of independent events, $N/(1 + (N - 1)\bar\rho)$, which rises with $N$ but can never exceed $1/\bar\rho$, and @fig:neff traces it for the two correlations used in this entry.
+
+:::figure{src="V-1-2-effective-n" #fig:neff}
+The effective number of independent events, $N/(1 + (N - 1)\bar\rho)$, for [residual correlations]{.teal} of 0.1 and 0.3, against the dashed diagonal of independent dates. Each curve flattens at its ceiling $1/\bar\rho$, so 100 firms with $\bar\rho = 0.1$ carry the information of about 9 independent events, as in the third exercise, and the 50 firms of the simulation with $\bar\rho = 0.3$ carry that of 3.2. Once $N\bar\rho$ is large, adding firms that share an event date adds almost no information.
 :::
 
 :::keyresult
@@ -102,7 +128,11 @@ for case, kw in [('null,k=1', dict(A=0, k=1)), ('null,k=3', dict(A=0, k=3)), ('A
 print(out)   # {'null,k=1': [0.048, 0.053, 0.049, 0.052], 'null,k=3': [0.247, 0.053, 0.046, 0.05], 'A=0.5%,k=1': [0.398, 0.403, 0.492, 0.497], 'A=0.5%,k=3': [0.46, 0.172, 0.205, 0.206], 'null,clustered': [0.62, 0.669, 0.684, 0.065]}
 ```
 
-Without an event effect and without extra variance, all four tests reject about five percent of the time. When event-day variance triples, the traditional test rejects 25 percent of the time, as the derivation predicts, while the cross-sectional and standardized tests stay near five percent. With a true abnormal return of 0.5 percent, power is 40 percent for the traditional and cross-sectional tests and 49 percent for the standardized test, which gains by down-weighting noisy stocks; with tripled variance, power of the correctly sized tests falls to 17 to 21 percent. When all events share a date with residual correlation 0.3, the first three tests reject 62 to 68 percent of the time under the null, whereas the Kolari–Pynnönen adjustment restores a rejection rate of 6.5 percent.
+Without an event effect and without extra variance, all four tests reject about five percent of the time. When event-day variance triples, the traditional test rejects 25 percent of the time, as the derivation predicts, while the cross-sectional and standardized tests stay near five percent. With a true abnormal return of 0.5 percent, power is 40 percent for the traditional and cross-sectional tests and 49 percent for the standardized test, which gains by down-weighting noisy stocks; with tripled variance, power of the correctly sized tests falls to 17 to 21 percent. When all events share a date with residual correlation 0.3, the first three tests reject 62 to 68 percent of the time under the null, whereas the Kolari–Pynnönen adjustment restores a rejection rate of 6.5 percent. @fig:rates sets the twenty rejection rates side by side, separating the three cases in which a test should reject five percent of the time from the two in which a higher rate means more power.
+
+:::figure{src="V-1-2-rejection-rates" #fig:rates}
+Rejection rates at the five percent level in the 2,000 simulated samples of the code above, for the [traditional]{.pink}, cross-sectional (gray), [standardized cross-sectional]{.gold} and [Kolari–Pynnönen]{.teal} tests. In the three upper rows there is no event effect, so every rate above the dashed five percent line is a false rejection, while in the two lower rows the abnormal return is 0.5 percent and the rate is the test's power. The traditional test fails when event-day variance triples, every test except the Kolari–Pynnönen adjustment fails when events share a date, and among correctly sized tests the two standardized ones have the most power.
+:::
 
 ## Evidence {layer=B}
 

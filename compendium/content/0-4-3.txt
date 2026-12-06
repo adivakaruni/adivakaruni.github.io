@@ -8,9 +8,17 @@ Petersen (2009) surveyed papers in the leading finance journals and found that a
 
 ## Mechanism {layer=A}
 
-Standard errors measure how much an estimate would vary across samples, and that depends on how many independent pieces of information the sample contains. If a firm's residual is persistently high and its regressor is persistently high, the ten annual observations of that firm repeat much of the same information, and treating them as ten independent observations exaggerates the sample's information. The exaggeration is proportional to the number of repeated observations per firm and to how much of the variation in both the regressor and the residual is a persistent firm component; if either the regressor or the residual has no firm component, the repetition does no harm.
+Standard errors measure how much an estimate would vary across samples, and that depends on how many independent pieces of information the sample contains. If a firm's residual is persistently high and its regressor is persistently high, the ten annual observations of that firm repeat much of the same information, and treating them as ten independent observations exaggerates the sample's information. The exaggeration is proportional to the number of repeated observations per firm and to how much of the variation in both the regressor and the residual is a persistent firm component; if either the regressor or the residual has no firm component, the repetition does no harm. @fig:clumps shows the repetition in a simulated panel, in which a firm with a high residual component sits above the fitted line in every one of its ten years.
 
-Clustering treats each cluster, rather than each observation, as the independent unit, allowing any correlation within a cluster and estimating the variance from the variation of cluster-level sums. The cost is that the effective sample size becomes the number of clusters, so the correction is reliable only when there are many of them.
+:::figure{src="0-4-3-clumps" #fig:clumps}
+Simulated panels of 12 firms over 10 years with $y = x + u$, without firm effects (left) and with [firm effects]{.blue} accounting for half the variance of both $x$ and $u$ (right), where two firms are highlighted and joined to their means. With firm effects a firm's observations are displaced together, and by @eq:moulton the 120 observations carry the information of about 37 independent ones, since $1 + 9 \times 0.25 = 3.25$. Ordinary standard errors treat the two panels as equally informative.
+:::
+
+Clustering treats each cluster, rather than each observation, as the independent unit, allowing any correlation within a cluster and estimating the variance from the variation of cluster-level sums. The cost is that the effective sample size becomes the number of clusters, so the correction is reliable only when there are many of them. In @fig:few, with ten clusters the clustered standard error is about 15 percent too small, and a nominal 5 percent test rejects a true null more than twice as often as it should.
+
+:::figure{src="0-4-3-few-clusters" #fig:few}
+Simulated clusters of 20 observations, with cluster components accounting for half the variance of both the regressor and the residual, and 4,000 samples for each number of clusters $G$. The left panel shows the average clustered standard error relative to the true standard deviation of the slope, which approaches the [correct value]{.gold} only with several dozen clusters; at ten clusters the shortfall matches the 15 percent found for clustering by year in the code below. The right panel shows how often a 5 percent test rejects a true null with normal critical values and with $t_{G-1}$ critical values, which remove much but not all of the excess.
+:::
 
 ## Environment {layer=B}
 
@@ -47,7 +55,17 @@ $$ \frac{\var(\hat\beta)}{\sigma_u^2/(NT\sigma_x^2)} = 1 + (T - 1)\rho_x^f\rho_u
 > Divide by the OLS formula, which keeps only the first term.
 :::
 
-The factor is a product, so both the regressor and the residual must be correlated within clusters for the bias to arise. It grows with cluster size, so that with 500 firms per year and time effects accounting for half the variance of both, ordinary standard errors are too small by a factor of eleven.
+@fig:grid draws the sum in the derivation for one firm observed for ten years, with firm effects accounting for half the variance of both variables. Ordinary standard errors count only the ten diagonal cells, whereas the true variance also includes the 90 off-diagonal cells, each worth a quarter of a diagonal one.
+
+:::figure{src="0-4-3-moulton-grid" #fig:grid}
+The products $\E[x_{it}x_{is}]\E[u_{it}u_{is}]$ for one firm with $T = 10$ and $\rho_x^f = \rho_u^f = 0.5$, in units of $\sigma_x^2\sigma_u^2$. The dark diagonal cells are the own products that ordinary and White standard errors count, and the [light cells]{.blue} are the within-firm cross products they omit, each equal to $\rho_x^f\rho_u^f = 0.25$. The total is 32.5 against 10, the ratio of 3.25 in @eq:moulton, so standard errors are too small by a factor of 1.8.
+:::
+
+The factor is a product, so both the regressor and the residual must be correlated within clusters for the bias to arise (@fig:product). It grows with cluster size, so that with 500 firms per year and time effects accounting for half the variance of both, ordinary standard errors are too small by a factor of eleven.
+
+:::figure{src="0-4-3-product" #fig:product}
+Contours of the factor by which ordinary standard errors are too small, the square root of $1 + (m - 1)\rho_x\rho_u$, for clusters of $m = 10$ observations, as with [ten years per firm]{.blue}, and of $m = 500$, as with [500 firms per year]{.orange}. Because only the product of the two shares matters, the contours are hyperbolas and the factor is one along either axis. The dots mark cluster effects accounting for half the variance of both variables, with factors of 1.8 and 11.2; with large clusters the factor is large even when both shares are small.
+:::
 
 ### Cluster-robust inference
 
@@ -63,10 +81,20 @@ $\hat\beta - \beta = (X'X)^{-1}\sum_gX_g'u_g$ is a sum of $G$ independent terms,
 When residuals are correlated within firms and within periods but independent otherwise, $\hat V_{\text{firm}} + \hat V_{\text{time}} - \hat V_{\text{firm}\cap\text{time}}$ is consistent as both $N$ and $T$ grow (Cameron, Gelbach and Miller 2011; Thompson 2011).
 :::
 
-The subtraction removes the double counting of each observation's own variance, which appears in both one-way variances. In small samples the two-way estimate can fail to be positive definite and is then adjusted by eigenvalue truncation.
+The subtraction removes the double counting of each observation's own variance, which appears in both one-way variances. In small samples the two-way estimate can fail to be positive definite and is then adjusted by eigenvalue truncation. @fig:twoway shows which cross products each estimator sums when the regressor and the residual have both firm and time effects.
+
+:::figure{src="0-4-3-two-way" #fig:twoway}
+The cross products of the scores $x_{it}u_{it}$ for four firms observed over four years with both firm and time effects, sorted by firm and then by year. Clustering by firm sums the own products on the diagonal and the [within-firm]{.blue} blocks but leaves out the [within-period]{.orange} cells, and clustering by time does the reverse. Adding the two counts the diagonal twice, and subtracting the variance clustered by firm–period cell, which here is White's variance, counts it once.
+:::
 
 :::proposition{#prop:fmb title="Fama–MacBeth standard errors"}
 The Fama–MacBeth estimator averages $T$ cross-sectional slopes and estimates its variance from their time-series variance. This is robust to any correlation across firms within a period, because each period contributes one slope, but it treats the slopes as independent over time; with persistent firm effects in both $x$ and $u$, the slopes are positively autocorrelated and the Fama–MacBeth standard error is too small, by the same mechanism as @eq:moulton (Petersen 2009).
+:::
+
+@fig:fm shows the mechanism in simulated panels with firm effects only. Within each panel the ten yearly slopes lie close together but away from the true slope, because they share the same firm effects, so their spread understates the uncertainty in their mean.
+
+:::figure{src="0-4-3-fama-macbeth" #fig:fm}
+Sixteen simulated panels of 500 firms and 10 years from the code's design with firm effects only. In each panel the [ten yearly slopes]{.pink} cluster around a common value that differs from the true slope of 1, so the Fama–MacBeth interval, built from their spread, is short and misses the true slope in 5 of the 16 panels, whereas the interval [clustered by firm]{.blue} misses it once. Over the code's 500 samples the Fama–MacBeth standard error is 46 percent of the true standard deviation.
 :::
 
 :::keyresult
@@ -116,7 +144,11 @@ print(res)                                                         # {'firm': [0
 print(round(np.sqrt(1 + (T - 1) * 0.25), 2), round(np.sqrt(1 + (N - 1) * 0.25), 1))   # 1.8 11.2
 ```
 
-The columns are ordinary, White, clustered by firm, clustered by time, two-way, and Fama–MacBeth. With firm effects, ordinary and White standard errors are about half the true value, matching the Moulton factor of 1.8, and Fama–MacBeth is equally wrong, while clustering by firm is accurate. With time effects, ordinary standard errors are about a tenth of the truth, Fama–MacBeth is exact, and clustering by time recovers most of the gap but falls 15 percent short because there are only ten periods. With both effects, the time dimension dominates because each period contains 500 firms, so clustering by time and two-way clustering come closest, both inheriting the few-clusters shortfall, while Fama–MacBeth, which ignores the firm effects, falls about 30 percent short.
+The columns are ordinary, White, clustered by firm, clustered by time, two-way, and Fama–MacBeth, and @fig:results plots them for the three designs. With firm effects, ordinary and White standard errors are about half the true value, matching the Moulton factor of 1.8, and Fama–MacBeth is equally wrong, while clustering by firm is accurate. With time effects, ordinary standard errors are about a tenth of the truth, Fama–MacBeth is exact, and clustering by time recovers most of the gap but falls 15 percent short because there are only ten periods. With both effects, the time dimension dominates because each period contains 500 firms, so clustering by time and two-way clustering come closest, both inheriting the few-clusters shortfall, while Fama–MacBeth, which ignores the firm effects, falls about 30 percent short.
+
+:::figure{src="0-4-3-results" #fig:results}
+The average estimated standard error divided by the true standard deviation of the estimator, as printed by the code, for six methods in Petersen's three designs with 500 firms and 10 years; the [dashed line]{.gold} at one marks a correct standard error. Each design is handled only by the methods that cluster in its dimension, [by firm]{.blue} for firm effects and [by time]{.orange}, [two-way]{.teal} or by [Fama–MacBeth]{.pink} for time effects, while ordinary and White standard errors are far too small whenever time effects are present.
+:::
 
 ## Evidence {layer=B}
 

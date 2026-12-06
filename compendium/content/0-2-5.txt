@@ -10,9 +10,17 @@ Continuous time has three computational advantages. First-order conditions hold 
 
 ## Mechanism {layer=A}
 
-Over a short interval $dt$, the decision-maker receives a flow payoff and the state moves. The Bellman equation compares the value today with the flow payoff plus the discounted value a moment later. Expanding the value a moment later with Itô's lemma turns the comparison into a statement about rates: the opportunity cost of holding the problem, $\rho V$, equals the flow payoff plus the drift of the value, which has a first-order term from the expected change in the state and a second-order term from its volatility, and the optimization takes place inside this equation at each instant.
+Over a short interval $dt$, the decision-maker receives a flow payoff and the state moves. The Bellman equation compares the value today with the flow payoff plus the discounted value a moment later. Expanding the value a moment later with Itô's lemma turns the comparison into a statement about rates: the opportunity cost of holding the problem, $\rho V$, equals the flow payoff plus the drift of the value, which has a first-order term from the expected change in the state and a second-order term from its volatility, and the optimization takes place inside this equation at each instant. @fig:ito separates the two terms of the drift of the value. An expected move in the state changes the value along its slope, while a symmetric spread around the expected move lowers the average value of a concave function in proportion to its curvature.
 
-With a population of agents, each agent's state drifts and diffuses according to the policy that solves the HJB equation, and the population's distribution evolves according to the forward equation, which tracks the flow of mass across states. The two equations share the generator of the state process under the optimal policy, which the HJB equation applies to the value function and the forward equation, through its adjoint, to the density.
+:::figure{src="0-2-5-ito-geometry" #fig:ito}
+The two terms of Itô's lemma for a concave value function, drawn with the logarithm and exaggerated step sizes for illustration. Left: [the drift term]{.teal} $\mu V'\,dt$ is the change in value from the expected move $\mu\,dt$, read off the tangent. Right: [the volatility term]{.pink} $\tfrac12\sigma^2V''\,dt$ is the gap between the value at the expected state and the average of the values one standard deviation $\sigma\sqrt{dt}$ above and below it, which is negative when $V$ is concave. Together they make up the expected rate of change $\mathcal L^aV$ in the HJB equation @eq:hjb.
+:::
+
+With a population of agents, each agent's state drifts and diffuses according to the policy that solves the HJB equation, and the population's distribution evolves according to the forward equation, which tracks the flow of mass across states. The two equations share the generator of the state process under the optimal policy, which the HJB equation applies to the value function and the forward equation, through its adjoint, to the density. On a grid the generator is a sparse matrix, and @fig:generator shows that the matrix of the HJB equation and the matrix of the forward equation are transposes of each other.
+
+:::figure{src="0-2-5-generator" #fig:generator}
+The generator matrix $\mathbf A$ of the Huggett economy of the Computation section on a coarse grid of eight wealth levels for each income state, drawn for illustration (the code uses 500). Each row of $\mathbf A$ holds the rates of leaving a grid point: [saving]{.teal} moves a high-income agent one point up, [dissaving]{.pink} moves a low-income agent one point down, income switches move agents between the two blocks, and the light diagonal is minus the total rate of leaving. The forward equation uses the transpose, whose rows collect the rates of arriving at each point, so one sparse matrix serves both equations.
+:::
 
 ## Environment {layer=B}
 
@@ -78,6 +86,12 @@ $$ A^{-1/\gamma} = \frac{\rho - (1 - \gamma)\big(r + \frac{(\mu - r)^2}{2\gamma\
 > Multiply by $(1 - \gamma)/A$ and solve for $A^{-1/\gamma}$, which gives @eq:merton.
 :::
 
+With the calibration of Exercise 1, the policies imply a risky share of 41.7 percent and consumption of 3.36 percent of wealth a year, and @fig:merton shows how both vary with risk aversion.
+
+:::figure{src="0-2-5-merton" #fig:merton}
+Merton's policies @eq:merton with $\rho = 4$ percent, $r = 2$ percent, $\mu - r = 5$ percent and $\sigma = 20$ percent, the calibration of Exercise 1. The risky share falls in proportion to risk tolerance $1/\gamma$ and does not depend on wealth. The consumption–wealth ratio is the average of $\rho$ and the certainty-equivalent return $r + (\mu - r)^2/(2\gamma\sigma^2)$ with weights $1/\gamma$ and $1 - 1/\gamma$, so it equals $\rho$ under log utility, rises slightly while the certainty-equivalent return exceeds $\rho$, and then declines toward $r$.
+:::
+
 ### Heterogeneous agents: HJB and Kolmogorov forward equations
 
 :::proposition{#prop:kf title="the forward equation is the adjoint of the HJB generator"}
@@ -90,14 +104,28 @@ and a stationary distribution solves $(\mathcal L^*)^\dagger g = 0$. On a grid, 
 For any smooth test function $f$, $\frac{d}{dt}\int fg_t = \int(\mathcal L^*f)g_t = \int f(\mathcal L^*)^\dagger g_t$ by Itô's lemma and integration by parts, which gives @eq:kf. On a grid, the HJB equation reads $\rho V = u + \mathbf AV$, where row $i$ of $\mathbf A$ holds the rates of moving from grid point $i$ to each other point; mass at point $j$ changes by the inflow $\sum_{i\ne j}g_i\mathbf A_{ij}$ less the outflow $g_j\sum_{k\ne j}\mathbf A_{jk}$, which is $(\mathbf A'g)_j$ because each row of $\mathbf A$ sums to zero, so $\mathbf A_{jj} = -\sum_{k\ne j}\mathbf A_{jk}$.
 :::
 
-Achdou et al. (2022) discretize the HJB equation with an upwind scheme: the derivative of $V$ is approximated by a forward difference where the optimal drift is positive and a backward difference where it is negative, which makes the scheme monotone and puts a borrowing constraint $x \ge \underline x$ into the boundary condition $V'(\underline x) \ge u'(y + r\underline x)$. The resulting matrix $\mathbf A$ is sparse and is reused, transposed, for the distribution.
+The forward equation also describes how the distribution evolves away from the steady state. @fig:forward starts every agent in the Huggett economy at the same wealth and solves $\partial_tg = \mathbf A'g$ forward in time, and the mass spreads out and drifts toward the borrowing limit until it settles at the stationary distribution.
+
+:::figure{src="0-2-5-forward-dynamics" #fig:forward}
+The cross-sectional density of wealth in the Huggett economy of the Computation section ($r = 3.5$ percent, $\rho = 5$ percent, $\gamma = 2$), with every agent starting at wealth 0.2 and the income shares at their stationary values of 0.4 and 0.6, computed with implicit time steps of a quarter-year and the transposed generator $\mathbf A'$. Saving and dissaving spread the initial mass, and after 20 years the density is close to [the stationary density]{.teal} that solves $\mathbf A'g = 0$. The curves exclude the [point mass at the borrowing limit]{.gold}, which builds up slowly, from none after 3 years to 1.0 percent after 20 and 1.5 percent in the long run.
+:::
+
+Achdou et al. (2022) discretize the HJB equation with an upwind scheme: the derivative of $V$ is approximated by a forward difference where the optimal drift is positive and a backward difference where it is negative, which makes the scheme monotone and puts a borrowing constraint $x \ge \underline x$ into the boundary condition $V'(\underline x) \ge u'(y + r\underline x)$. The resulting matrix $\mathbf A$ is sparse and is reused, transposed, for the distribution. @fig:upwind shows the optimal drift of wealth in the Huggett economy of the code, whose sign at each grid point selects the difference the scheme uses there.
+
+:::figure{src="0-2-5-upwind" #fig:upwind}
+The optimal drift of wealth, income minus consumption, in the Huggett economy of the Computation section. [High-income agents]{.orange} save at every level of wealth shown, so the scheme uses a [forward difference]{.teal} for them, while [low-income agents]{.blue} dissave, so it uses a [backward difference]{.pink}. At [the borrowing limit]{.gold} the low-income drift is held at zero and consumption equals income, $y_L + r\underline a = 0.0948$, so the boundary condition takes the place of a multiplier.
+:::
 
 :::keyresult
 The HJB equation $\rho V = \max_a\{u + \mathcal L^aV\}$ is the continuous-time Bellman equation; a smooth solution that satisfies a transversality condition is the value function, and monotone schemes converge to viscosity solutions when it is not smooth. With heterogeneous agents, the stationary distribution solves the forward equation, whose discretization is the transpose of the HJB generator matrix.
 :::
 
 :::confusion
-In continuous time the borrowing constraint appears as a boundary condition rather than as a Lagrange multiplier. At the constraint the optimal drift of wealth cannot be negative, so consumption cannot exceed income, and because agents can sit at the constraint with positive mass, stationary wealth distributions in these models have a point mass at the borrowing limit.
+In continuous time the borrowing constraint appears as a boundary condition rather than as a Lagrange multiplier. At the constraint the optimal drift of wealth cannot be negative, so consumption cannot exceed income, and because agents can sit at the constraint with positive mass, stationary wealth distributions in these models have a point mass at the borrowing limit. @fig:spells shows such spells at the limit along a simulated path.
+:::
+
+:::figure{src="0-2-5-limit-spells" #fig:spells}
+Forty years of one agent's wealth in the Huggett economy of the Computation section, simulated from the optimal drift with income switching at rates $\lambda_L = 1.5$ and $\lambda_H = 1$; shaded periods are spells of low income. Low income drives wealth down, and once it reaches [the borrowing limit]{.gold} the agent consumes her income and stays there until income switches up, so that a positive share of the population sits at the limit at any moment. This path spends 7 percent of its time at the limit, while the long-run share of the population there is 1.5 percent.
 :::
 
 ## Computation {layer=B}

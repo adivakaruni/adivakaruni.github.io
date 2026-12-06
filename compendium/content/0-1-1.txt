@@ -4,15 +4,31 @@ Modern finance describes uncertainty with a probability space, information with 
 
 ## Motivation {layer=A}
 
-Every pricing equation in this compendium has the form $P_t = \E_t[M_{t+1}X_{t+1}]$, where the subscript $t$ means "conditional on what investors know at date $t$". Making that phrase precise requires a model of information, and Kolmogorov's (1933) axioms provide one: a set of states, a collection of events to which probabilities can be assigned, and a probability measure. Information at date $t$ is the collection of events whose occurrence is known by then, and a forecast that uses only that information is a random variable measurable with respect to it.
+Every pricing equation in this compendium has the form $P_t = \E_t[M_{t+1}X_{t+1}]$, where the subscript $t$ means "conditional on what investors know at date $t$". Making that phrase precise requires a model of information, and Kolmogorov's (1933) axioms provide one: a set of states, a collection of events to which probabilities can be assigned, and a probability measure. Information at date $t$ is the collection of events whose occurrence is known by then, and a forecast that uses only that information is a random variable measurable with respect to it. In the two-period example of @fig:info, the information at each date splits the states into cells, and a forecast that uses only that information takes one value on each cell.
 
-Two features make the framework necessary for finance. First, conditional expectation can be defined and manipulated without writing down densities, which is essential in the infinite-dimensional problems of continuous-time finance ([[0.1.4]]). Second, changes of probability measure, which underlie risk-neutral pricing ([[II.1.4]]), are statements about densities between measures, and their rules for conditional expectations are not obvious without the general theory.
+:::figure{src="0-1-1-information-tree" #fig:info}
+Information in an illustrative two-period example, in which a price of 100 rises or falls by 10 percent each period with probability one half. Each column partitions the four states into the events known at that date, and each cell holds the [forecast]{.blue} of the final price $X$ given that information. The partition refines from left to right, the forecast takes one value on each cell, and that value is the average of $X$ over the cell, as in @eq:partition.
+:::
+
+Two features make the framework necessary for finance. First, conditional expectation can be defined and manipulated without writing down densities, which is essential in the infinite-dimensional problems of continuous-time finance ([[0.1.4]]). Second, changes of probability measure, which underlie risk-neutral pricing ([[II.1.4]]), are statements about densities between measures, and their rules for conditional expectations are not obvious without the general theory. @fig:density shows the simplest case, in which a density raises the weight of high values of a normal signal and so shifts its mean.
+
+:::figure{src="0-1-1-density" #fig:density}
+The change of measure used in the Computation section. The left panel plots the density $\xi = d\Q/d\Prob = e^{0.5s - 0.125}$ of a [new measure $\Q$]{.teal} for a signal $s$ that is standard normal under $\Prob$, and the right panel plots the distribution of $s$ under each measure. Reweighting every state by $\xi$, which exceeds one where $s > 0.25$, turns $N(0,1)$ into $N(0.5,1)$, so that every expectation under $\Q$ is a $\Prob$-expectation of $\xi X$.
+:::
 
 ## Mechanism {layer=A}
 
-A conditional expectation is a forecast that is as good as it can be given what is known. If the forecast could be improved by using some piece of available information, the forecast error would be correlated with that information, and adding a multiple of it would reduce the mean squared error. The best forecast is therefore the one whose error is uncorrelated with every function of the available information, which is the geometric statement that the forecast is the orthogonal projection of the variable onto the space of variables that can be computed from the information.
+A conditional expectation is a forecast that is as good as it can be given what is known. If the forecast could be improved by using some piece of available information, the forecast error would be correlated with that information, and adding a multiple of it would reduce the mean squared error. The best forecast is therefore the one whose error is uncorrelated with every function of the available information, which is the geometric statement that the forecast is the orthogonal projection of the variable onto the space of variables that can be computed from the information. In @fig:proj, where the known variables form a plane, [the best forecast]{.blue} is the foot of the perpendicular dropped from $X$ and [the forecast error]{.orange} is the perpendicular itself, so every other point of the plane lies farther from $X$.
 
-Seen this way, the main rules follow from geometry. Projecting first onto a large space and then onto a smaller one is the same as projecting onto the smaller space directly, which is the tower property. The variance of a variable splits into the variance of its projection and the variance of the error, which is the law of total variance. And changing the probability measure changes the inner product, so projections must be reweighted by the density of the new measure.
+:::figure{src="0-1-1-projection" #fig:proj}
+Conditional expectation as orthogonal projection (@prop:proj). The plane is $L^2(\mathcal G)$, the variables that can be computed from the information, and $X$ lies outside it. [The best forecast]{.blue} $\E[X\mid\mathcal G]$ is the point of the plane closest to $X$, and [the forecast error]{.orange} meets the plane at a right angle, which is @eq:orth. By Pythagoras, any other forecast $Z$ in the plane has a larger mean squared error, as the third line of the derivation below shows.
+:::
+
+Seen this way, the main rules follow from geometry. Projecting first onto a large space and then onto a smaller one is the same as projecting onto the smaller space directly, which is the tower property drawn in @fig:tower. The variance of a variable splits into the variance of [its projection]{.blue} and the variance of [the error]{.orange}, which is the law of total variance. And changing the probability measure changes the inner product, so projections must be reweighted by the density of the new measure.
+
+:::figure{src="0-1-1-tower" #fig:tower}
+The tower property as two projections. The plane is $L^2(\mathcal G)$ and the line inside it is $L^2(\mathcal H)$ for coarser information $\mathcal H \subseteq \mathcal G$. Projecting $X$ onto the plane gives [the finer forecast]{.blue} $\E[X\mid\mathcal G]$, and projecting that point onto the line gives [the coarser forecast]{.gold} $\E[X\mid\mathcal H]$, the same point that a single projection of $X$ onto the line reaches along the dashed path. A forecaster with less information can therefore start from the better-informed forecast and lose nothing.
+:::
 
 ## Environment {layer=B}
 
@@ -78,6 +94,12 @@ Each property is checked against Definition 1. For the tower property, $\E[X\mid
 
 In asset pricing the tower property is the law of iterated expectations that turns conditional pricing equations into unconditional ones ([[II.4.4]]), and "taking out what is known" justifies moving prices and portfolio weights chosen at $t$ outside $\E_t$.
 
+The law of total variance in part 5 measures what information is worth in units of variance. @fig:varsplit applies it to the binned-signal example of the Computation section, in which each refinement of the information moves variance from [the forecast error]{.orange} to [the forecast]{.blue} while the two parts always add up to $\var(X)$.
+
+:::figure{src="0-1-1-variance-split" #fig:varsplit}
+The law of total variance for $X = \rho s + (1-\rho^2)^{1/2}\varepsilon$ with $\rho = 0.8$, when the information $\mathcal G$ reveals which of $k$ equal-width bins of $[-3, 3]$ the signal $s$ fell in, computed from @eq:partition. Each bar splits $\var(X) = 1$ into [the variance of the forecast]{.blue} and [the expected variance of the error]{.orange}. Finer bins move variance from the second part to the first, with four bins explaining 54 percent and eight bins 61 percent, but no partition of $s$ explains more than the $\rho^2 = 64$ percent that knowledge of $s$ itself explains.
+:::
+
 ### Changing the probability measure
 
 :::proposition{#prop:rn title="densities and Bayes' formula"}
@@ -89,14 +111,18 @@ $$ \E^{\Q}[X\mid\mathcal G] = \frac{\E[\xi X\mid\mathcal G]}{\E[\xi\mid\mathcal 
 The existence of $\xi$ is the Radon–Nikodym theorem. For @eq:bayes, let $Y$ denote the right-hand side, which is $\mathcal G$-measurable. For $A \in \mathcal G$, $\E^{\Q}[Y\one_A] = \E[\xi Y\one_A] = \E\big[\E[\xi\mid\mathcal G]\,Y\one_A\big] = \E\big[\E[\xi X\mid\mathcal G]\one_A\big] = \E[\xi X\one_A] = \E^{\Q}[X\one_A]$, using the tower property twice; so $Y$ satisfies the defining property under $\Q$.
 :::
 
-The density process $\xi_t = \E_t[\xi]$ is a $\Prob$-martingale ([[0.1.2]]), and @eq:bayes reads $\E^{\Q}_t[X_T] = \E_t[\xi_TX_T]/\xi_t$. With $\xi_T = M_{0,T}B_T$, the discount factor times the value of the money-market account, this is the statement that risk-neutral expectations of payoffs deflated by $B_T$ equal discount-factor prices ([[II.1.3]], [[II.1.4]]).
+The density process $\xi_t = \E_t[\xi]$ is a $\Prob$-martingale ([[0.1.2]]), and @eq:bayes reads $\E^{\Q}_t[X_T] = \E_t[\xi_TX_T]/\xi_t$. @fig:bayes computes $\xi_t$ node by node on the tree of @fig:info and applies the formula in three steps. With $\xi_T = M_{0,T}B_T$, the discount factor times the value of the money-market account, this is the statement that risk-neutral expectations of payoffs deflated by $B_T$ equal discount-factor prices ([[II.1.3]], [[II.1.4]]).
+
+:::figure{src="0-1-1-bayes-tree" #fig:bayes}
+Bayes' formula @eq:bayes on the tree of @fig:info, with a [measure $\Q$]{.teal} that assigns probability 0.4 to each up move instead of one half (illustrative). Each final cell holds the density $\xi = \Q(\omega)/\Prob(\omega)$, and each earlier cell holds $\xi_t = \E_t[\xi]$, the average of the two cells to its right, so the density process is a $\Prob$-martingale. The three steps on the right compute the $\Q$-forecast of $X$ after an up move as $\E_1[\xi X]/\xi_1 = 107.8$, which equals the value that the conditional $\Q$-probabilities of 0.4 and 0.6 give directly.
+:::
 
 :::keyresult
 Conditional expectation is the orthogonal projection onto the information available. Its error is uncorrelated with everything known, it obeys the tower property and the law of total variance, and under a change of measure it transforms by $\E^{\Q}[X\mid\mathcal G] = \E[\xi X\mid\mathcal G]/\E[\xi\mid\mathcal G]$.
 :::
 
 :::confusion
-$\E[X\mid\mathcal G]$ is a random variable rather than a number, since it gives a different forecast in each state that the information distinguishes. Statements such as $\E_t[R_{t+1}] = \Rf_t$ hold state by state, and averaging them over states gives unconditional statements only through the tower property.
+$\E[X\mid\mathcal G]$ is a random variable rather than a number, since it gives a different forecast in each state that the information distinguishes, such as 110 or 90 at $t = 1$ in @fig:info. Statements such as $\E_t[R_{t+1}] = \Rf_t$ hold state by state, and averaging them over states gives unconditional statements only through the tower property.
 :::
 
 ## Computation {layer=B}
@@ -134,7 +160,11 @@ The first line confirms that, up to simulation error, the forecast error is unco
 
 ## Evidence {layer=B}
 
-Conditional expectation is a mathematical object, so its empirical role is in how finance measures information and expectations. Predictive regressions estimate linear projections, which equal conditional expectations only when the true relation is linear; the gap between the two is a recurring theme in return predictability ([[V.4.1]]) and in the use of machine learning to estimate conditional expected returns, which Gu, Kelly and Xiu (2020) frame as approximating $\E_t[R_{t+1}]$ with flexible functions of many predictors ([[V.5.1]]). The law of total variance underlies variance decompositions of returns and valuation ratios ([[II.5.2]]).
+Conditional expectation is a mathematical object, so its empirical role is in how finance measures information and expectations. Predictive regressions estimate linear projections, which equal conditional expectations only when the true relation is linear; the gap between the two is a recurring theme in return predictability ([[V.4.1]]) and in the use of machine learning to estimate conditional expected returns, which Gu, Kelly and Xiu (2020) frame as approximating $\E_t[R_{t+1}]$ with flexible functions of many predictors ([[V.5.1]]). The law of total variance underlies variance decompositions of returns and valuation ratios ([[II.5.2]]). @fig:linear shows the extreme case of Exercise 2, in which [the conditional expectation]{.blue} explains most of the variance of the outcome while [the linear projection]{.gold} explains none of it.
+
+:::figure{src="0-1-1-linear-vs-ce" #fig:linear}
+Simulated draws of $X = s^2 + 0.5\,\varepsilon$ with $s$ and $\varepsilon$ independent standard normals, an illustrative version of Exercise 2 with noise added. [The conditional expectation]{.blue} $\E[X\mid s] = s^2$ explains 89 percent of the variance of $X$, whereas [the linear projection]{.gold} on a constant and $s$ is flat, because $s$ and $s^2$ are uncorrelated, and explains nothing. A predictive regression that finds no slope can therefore miss predictability that a nonlinear forecast captures.
+:::
 
 The distinction between the investor's information and the econometrician's is the other practical consequence. Hansen and Richard (1987) show that tests using a coarser information set than investors use are valid by the tower property, because a conditional restriction implies the unconditional one, but they lose power and can mislead when conditioning variables are omitted ([[II.4.4]]).
 

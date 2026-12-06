@@ -8,7 +8,11 @@ Modern derivatives markets rest on the Black–Scholes model, which gave traders
 
 ## Mechanism {layer=A}
 
-Over an instant, both the option and the stock respond to the same Brownian shock, so holding the right number of shares, the option's delta, against the option eliminates all risk. A riskless portfolio must earn the riskless rate, which yields an equation linking the option's time decay, its curvature in the stock price and the interest rate. The stock's expected return drops out because the hedge removes exposure to it. The same price is obtained by pretending that the stock grows at the riskless rate and discounting the expected payoff at that rate, which is the risk-neutral valuation that the replication justifies.
+Over an instant, both the option and the stock respond to the same Brownian shock, so holding the right number of shares, the option's delta, against the option eliminates all risk. Over a single day, [the at-the-money option]{.orange} moves nearly in step with 0.64 shares, so that subtracting [those shares]{.blue} leaves [a hedged position]{.teal} whose daily standard deviation is 0.02 rather than 0.80 (@fig:shock). A riskless portfolio must earn the riskless rate, which yields an equation linking the option's time decay, its curvature in the stock price and the interest rate. The stock's expected return drops out because the hedge removes exposure to it. The same price is obtained by pretending that the stock grows at the riskless rate and discounting the expected payoff at that rate, which is the risk-neutral valuation that the replication justifies.
+
+:::figure{src="III-1-2-hedge-removes-shock" #fig:shock}
+One-day changes in the value of the call of BS3 (left) and of the call hedged with $\Phi(d_1) = 0.64$ shares (right), for 120 simulated days with an illustrative real-world drift of 10 percent; the standard deviations come from 200,000 simulated days. [The option]{.orange} moves along a line whose slope is delta, and once [the hedge]{.blue} removes that line, [the hedged position]{.teal} keeps only a small remainder that comes from the curvature of the price. As the interval shortens, the remainder vanishes faster than the shock, so that the continuously hedged position is riskless.
+:::
 
 ## Environment {layer=B}
 
@@ -24,6 +28,12 @@ Over an instant, both the option and the stock respond to the same Brownian shoc
 The price of a European call is
 $$ C = S\,\Phi(d_1) - Ke^{-rT}\Phi(d_2), \qquad d_{1,2} = \frac{\ln(S/K) + (r \pm \frac12\sigma^2)T}{\sigma\sqrt T}, $$ {#eq:bs}
 and the put follows from put–call parity, $P = C - S + Ke^{-rT}$. The implied volatility of an option is the $\sigma$ at which @eq:bs equals its market price.
+:::
+
+Because the Black–Scholes price rises with volatility at every level, each observed price corresponds to a single implied volatility, which a one-dimensional search recovers (@fig:iv).
+
+:::figure{src="III-1-2-implied-volatility" #fig:iv}
+The Black–Scholes price of a one-year call struck at 110, with $S = 100$ and $r = 5\%$, as the volatility in the formula varies. A price of 8.03, the formula's value at 25 percent, is read across to [the price curve]{.orange} and down to the volatility axis, which recovers 25 percent, the round trip checked in the code below. Since the curve rises everywhere, from zero toward the stock price, prices and implied volatilities determine each other, and traders can quote either.
 :::
 
 ## Derivations and results {layer=B}
@@ -45,6 +55,12 @@ $$ d\Pi = r\Pi\,dt \;\Rightarrow\; V_t + \tfrac12\sigma^2S^2V_{SS} = r(V - SV_S)
 > A riskless portfolio must earn the riskless rate, or there would be an arbitrage; rearranging gives @eq:pde, in which $\mu$ does not appear.
 :::
 
+At the money with a year to maturity, the terms of the pricing equation can be read off directly (@fig:pde). Written as $\cpink{V_t} + \cgold{\tfrac12\sigma^2S^2V_{SS}} = \cteal{r(V - SV_S)}$, the equation requires the option's [time decay]{.pink} of 6.41 a year, net of its [convexity gain]{.gold} of 3.75, to equal [the interest]{.teal} on the hedged position, which is worth −53.23 because the short shares are worth more than the option.
+
+:::figure{src="III-1-2-pde-terms" #fig:pde}
+The terms of @eq:pde for the call of BS3 at $S = 100$ and $t = 0$, in value per year. [Time decay]{.pink} takes 6.41 and [convexity]{.gold} adds back 3.75, and the net of −2.66 equals [the riskless rate times the value of the hedged position]{.teal}, $0.05 \times (-53.23)$. The expected return $\mu$ appears nowhere in the balance.
+:::
+
 ### The martingale solution
 
 :::proposition{#prop:mart title="risk-neutral valuation"}
@@ -58,6 +74,18 @@ $$ dZ^{\mathbb Q} = dZ + \frac{\mu - r}{\sigma}dt \;\Rightarrow\; \ln S_T \sim N
 > By Girsanov's theorem, changing the drift of the Brownian motion by the market price of risk defines $\mathbb{Q}$, under which the stock grows at $r$; the Feynman–Kac theorem states that the discounted expectation in @eq:mart solves @eq:pde with the terminal payoff ([[0.1.4]]).
 $$ e^{-r\tau}\E^{\mathbb Q}\big[(S_T - K)^+\big] = e^{-r\tau}\big(\E^{\mathbb Q}[S_T\mathbb{1}_{S_T > K}] - K\,\mathbb{Q}(S_T > K)\big) = S\Phi(d_1) - Ke^{-r\tau}\Phi(d_2) $$
 > The probability that the call finishes in the money under $\mathbb Q$ is $\Phi(d_2)$, and the expectation of $S_T$ on that event, computed under the measure that uses the stock as numeraire, gives $S\Phi(d_1)e^{r\tau}$, which yields @eq:bs.
+:::
+
+@fig:density compares the two distributions of the stock price at maturity. [Under $\mathbb Q$]{.teal} the stock grows at the riskless rate and the call is exercised with probability $\Phi(d_2) = 0.56$, whereas a real-world drift of 15 percent shifts the distribution to the right and raises the probability of exercise to 0.74, while the price, which depends only on the distribution under $\mathbb Q$, stays at 10.45.
+
+:::figure{src="III-1-2-risk-neutral-density" #fig:density}
+Densities of the stock price in one year with $\sigma = 20\%$, [under the risk-neutral measure]{.teal}, where the stock grows at 5 percent, and under a real-world measure with an illustrative drift of 15 percent (dashed). The shaded area is the probability of exercise under $\mathbb Q$, $\Phi(d_2) = 0.56$, against 0.74 under the real-world measure. The call's price of 10.45 is the discounted expected payoff under the solid curve, so beliefs about the drift, which move only the dashed curve, do not enter it.
+:::
+
+The two terms of the formula have a direct reading, $C = \cblue{S\Phi(d_1)} - \cteal{Ke^{-rT}\Phi(d_2)}$. The first is the value of receiving the stock if the call is exercised, and the second the value of paying the strike in that event, so that at the money the call is the small difference between two large legs (@fig:legs); $\Phi(d_1)$, the number of shares in the first leg, is also the hedge ratio (Exercise 1).
+
+:::figure{src="III-1-2-two-legs" #fig:legs}
+The Black–Scholes price of the call of BS3 at $S = 100$ split into its two legs. [The asset leg]{.blue}, $S\Phi(d_1) = 63.68$, is the value of receiving the stock if the call is exercised, and [the cash leg]{.teal}, $Ke^{-rT}\Phi(d_2) = 53.23$, the value of paying the strike in that event. [The call]{.orange}, worth 10.45, is the part of the asset leg that the cash leg does not offset; the two legs are the prices of an asset-or-nothing and a cash-or-nothing option, as the numeraire approach under Extensions makes explicit.
 :::
 
 :::keyresult
@@ -106,7 +134,11 @@ The formula gives a call price of 10.4506 and a put price of 5.5735, satisfying 
 
 ## Evidence {layer=B}
 
-Before 1987, the model fitted index and stock option prices reasonably well, with modest biases across strikes; Rubinstein (1985) found that the direction of the biases changed over time. After the crash of October 1987, index options developed a persistent skew, with implied volatilities of out-of-the-money puts far above those of at-the-money options, which Bates (1991) and Rubinstein (1994) interpreted as the market pricing crash risk that a lognormal model excludes. Bakshi, Cao and Chen (1997) found that adding stochastic volatility and jumps reduced pricing and hedging errors substantially relative to Black–Scholes.
+Before 1987, the model fitted index and stock option prices reasonably well, with modest biases across strikes; Rubinstein (1985) found that the direction of the biases changed over time. After the crash of October 1987, index options developed a persistent skew, with implied volatilities of out-of-the-money puts far above those of at-the-money options, which Bates (1991) and Rubinstein (1994) interpreted as the market pricing crash risk that a lognormal model excludes. Bakshi, Cao and Chen (1997) found that adding stochastic volatility and jumps reduced pricing and hedging errors substantially relative to Black–Scholes. In a model with occasional crashes, the fatter left tail of the risk-neutral distribution raises the prices of out-of-the-money puts and hence their implied volatilities, which produces a skew of this shape (@fig:skew).
+
+:::figure{src="III-1-2-crash-skew" #fig:skew}
+Risk-neutral density of the stock price in one year (left, log scale) and implied volatilities of one-year options (right) in a jump-diffusion model with an illustrative crash once a decade on average, a mean log jump of $-0.25$ with standard deviation 0.10, and a diffusion volatility chosen so that the at-the-money implied volatility is 20 percent. [The crash model]{.orange} puts more mass far below today's price than the lognormal (dashed), so puts struck there cost more than the Black–Scholes formula at 20 percent implies, and their implied volatility rises to about 22 percent at a strike of 70. The parameters are illustrative rather than estimated from option prices.
+:::
 
 The model's influence on markets is itself evidence of its usefulness, since implied volatility became the standard quotation for options, and the VIX index, computed from S&P 500 option prices, became the benchmark measure of market risk ([[III.2.5]]).
 

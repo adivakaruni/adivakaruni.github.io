@@ -8,7 +8,11 @@ Much of the information that moves prices arrives as text. Tetlock (2007) showed
 
 ## Mechanism {layer=A}
 
-A document's words are a noisy signal of the quantities a researcher wants to measure, such as the firm's prospects, the tone of management or the topic of a speech. The statistical problem is to aggregate thousands of weak signals, one per word, into a measure. A dictionary fixes the aggregation weights in advance, which avoids overfitting but works only if the weights are right for the domain; when many words are misclassified, the measure mixes the concept with irrelevant variation. Supervised methods estimate the weights from an outcome, which adapts them to the domain at the cost of possible overfitting and of measuring only the part of the text that predicts that outcome. Unsupervised methods find structure, such as topics, without an outcome, and their output must then be interpreted.
+A document's words are a noisy signal of the quantities a researcher wants to measure, such as the firm's prospects, the tone of management or the topic of a speech. The statistical problem is to aggregate thousands of weak signals, one per word, into a measure. A dictionary fixes the aggregation weights in advance, which avoids overfitting but works only if the weights are right for the domain; when many words are misclassified, the measure mixes the concept with irrelevant variation. Supervised methods estimate the weights from an outcome, which adapts them to the domain at the cost of possible overfitting and of measuring only the part of the text that predicts that outcome. Unsupervised methods find structure, such as topics, without an outcome, and their output must then be interpreted. @fig:sentence shows how a misclassified word list changes the tone of a single sentence.
+
+:::figure{src="0-4-7-sentence" #fig:sentence}
+Two dictionaries scoring the same illustrative sentence. The finance dictionary counts one [positive]{.teal} and one [negative]{.pink} word and gives a neutral tone, while a general negative list also counts [tax and liability]{.orange}, which describe routine business in a filing, and gives a tone of −0.18. Across documents, such words make a general-purpose measure track how often a firm discusses taxes and liabilities.
+:::
 
 Every resulting measure contains error, because finite documents contain finite information and because the method is imperfect. When such a measure is used as a regressor, the error behaves like classical measurement error, attenuating the coefficient toward zero in proportion to the share of the measure's variance that is noise and so understating the economic effect of the underlying concept.
 
@@ -18,6 +22,12 @@ Every resulting measure contains error, because finite documents contain finite 
 - **T1 (Representation).** Document $i$ is represented by its vector of counts $c_i \in \mathbb N^V$ over a vocabulary of $V$ terms (words or phrases), with length $m_i = \sum_jc_{ij}$, after tokenization, removal of rare terms and, optionally, stemming.
 - **T2 (Generative model).** Given a latent attribute $s_i$, counts are multinomial with probabilities $p_{ij} \propto \exp(a_j + b_js_i)$: most terms have $b_j = 0$, some load positively and some negatively on $s_i$.
 - **T3 (Use).** The quantity of interest is $s_i$, or its effect $\beta$ in $y_i = \alpha + \beta s_i + u_i$, estimated with a text-based measure $\hat s_i$ in place of $s_i$.
+:::
+
+@fig:vocab draws the vocabulary of the simulation in the code, in which the tone-carrying terms are spread over ranks 50 to 500 and the most frequent terms are neutral.
+
+:::figure{src="0-4-7-vocabulary" #fig:vocab}
+Baseline term frequencies in the code's simulated corpus, which follow a Zipf law over 500 terms, with the 30 [positive]{.teal} and 30 [negative]{.pink} terms of T2 marked. The tone-carrying terms make up 4 percent of all words, whereas the 40 most frequent [neutral terms]{.orange}, which the code's general dictionary counts as negative, make up 71 percent. By @eq:tone their frequency adds noise to the general dictionary's tone without adding signal.
 :::
 
 ## Definitions {layer=B}
@@ -45,7 +55,11 @@ $$ \var(\text{tone}_i \mid s_i) \approx \frac1{m_i}\sum_{j\in\mathcal P\cup\math
 > Multinomial frequencies have variance $p_j(1 - p_j)/m_i$ and small negative covariances; for small $p_j$ the variance of the sum is the sum of the frequencies divided by length.
 :::
 
-The proposition explains the Loughran–McDonald finding. A general negative-word list contains many words that are frequent in financial documents but carry no tone there; they contribute nothing to the slope and a great deal to the noise, so the measure is dominated by how often a firm happens to discuss costs, taxes or liabilities.
+The proposition explains the Loughran–McDonald finding. A general negative-word list contains many words that are frequent in financial documents but carry no tone there; they contribute nothing to the slope and a great deal to the noise, so the measure is dominated by how often a firm happens to discuss costs, taxes or liabilities. @fig:tonescatter shows the result in the simulation of the code.
+
+:::figure{src="0-4-7-tone-scatter" #fig:tonescatter}
+Standardized tone against true sentiment for 600 held-out documents of the code's corpus. The [finance dictionary]{.blue}, built from the 60 terms that load on sentiment, has a correlation of 0.93, while the [general dictionary]{.orange}, with half of the true positive terms, a third of the true negative ones and 40 frequent neutral terms counted as negative, has a correlation of 0.29. The general measure mostly records the sampling variation in how often frequent neutral words appear.
+:::
 
 ### Supervised measures
 
@@ -57,7 +71,11 @@ Under T2 with known loadings, the projection $z_i = \sum_jb_jc_{ij}/m_i$ is a su
 The multinomial log likelihood is $\sum_jc_{ij}(a_j + b_js_i) - m_i\ln\sum_ke^{a_k + b_ks_i}$, which depends on $c_i$ only through $\sum_jc_{ij}b_j = m_iz_i$ and $m_i$ once $a$ and $b$ are fixed; by the factorization theorem, $z_i$ is sufficient.
 :::
 
-Direct regression of the outcome on all term frequencies, with ridge or lasso penalties, is the forward alternative; with thousands of terms it requires strong regularization and, as the code shows, can come close to a well-built dictionary when the training sample is large.
+Direct regression of the outcome on all term frequencies, with ridge or lasso penalties, is the forward alternative; with thousands of terms it requires strong regularization and, as the code shows, can come close to a well-built dictionary when the training sample is large. @fig:ridgew shows what the ridge regression of the code learns: without being told which terms carry tone, it gives positive weights to the positive terms and negative weights to the negative ones.
+
+:::figure{src="0-4-7-ridge-weights" #fig:ridgew}
+Weights that the code's ridge regression of the outcome on 500 term frequencies, trained on 2,000 documents, assigns to each term, grouped by the term's true loading. The [positive]{.teal} and [negative]{.pink} terms receive weights centered near +5 and −6, and the 440 neutral terms weights centered near zero, so the learned score approximates the sufficient projection $\sum_jb_jc_{ij}/m_i$ of the proposition up to scale and noise. The resulting measure has a correlation of 0.88 with true sentiment.
+:::
 
 ### Measurement error in text-based regressors
 
@@ -65,7 +83,17 @@ Direct regression of the outcome on all term frequencies, with ridge or lasso pe
 Under T3, if $\hat s_i = \lambda s_i + e_i$ with $e_i$ independent of $s_i$ and $u_i$, the OLS slope of $y$ on $\hat s$ converges to $\beta\lambda\var(s)/(\lambda^2\var(s) + \var(e))$; for a standardized measure this equals $\beta\,\mathrm{sd}(s)\,\corr(\hat s, s)$, the effect of a one-standard-deviation change in $s$ scaled down by the measure's correlation with it.
 :::
 
-The reliability of a text measure can be estimated from repeated measurements, such as two halves of a document or two annotators, and used to correct coefficients, or the measure can be instrumented with an independent second measure.
+@fig:atten checks the formula in the code's corpus for all three measures.
+
+:::figure{src="0-4-7-attenuation" #fig:atten}
+Slope of the outcome $r = 0.5s + u$ on each standardized text measure against the measure's correlation with true sentiment, in the code's held-out documents. The proposition predicts a slope of 0.5 times the correlation, shown by the line and the open circles; the [finance dictionary]{.blue} and [ridge]{.gold} measures come close to it, and the [general dictionary]{.orange}, at 0.09 against a predicted 0.15, falls short by about two standard errors of the slope. A weak text measure therefore understates the effect of sentiment roughly in proportion to its correlation with it.
+:::
+
+The reliability of a text measure can be estimated from repeated measurements, such as two halves of a document or two annotators (@fig:split), and used to correct coefficients, or the measure can be instrumented with an independent second measure.
+
+:::figure{src="0-4-7-split-half" #fig:split}
+Finance-dictionary tone computed separately from two random halves of each held-out document in the code's corpus, with each word assigned to a half at random (simulated). The halves are correlated 0.83, and the Spearman–Brown formula $2r/(1 + r)$ turns this into a reliability of 0.91 for the whole document, close to the squared correlation of 0.87 with true sentiment. The reliability is slightly higher because the halves share all of the variation in expected tone, which in the multinomial model is a nonlinear function of sentiment.
+:::
 
 :::keyresult
 Dictionary tone tracks the target only if the dictionary's words load on it in the domain; misclassified frequent words add noise without signal. Under a multinomial model, the loading-weighted word frequency is sufficient for the latent attribute, which justifies supervised scores estimated by inverse regression with screening. A text measure correlated $\rho$ with the target attenuates standardized regression coefficients by the factor $\rho$.
