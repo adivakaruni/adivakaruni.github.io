@@ -63,7 +63,7 @@ tools:
 books:
   - id: finance-theory
     tab: Finance theory
-    title: Finance Theory Handbook
+    title: Financial Economics
     url: /compendium/
     unit: Volume
     entries: 294
@@ -73,7 +73,7 @@ books:
       the evidence and the papers to read.
   - id: stablecoins
     tab: Stablecoins
-    title: Stablecoin Handbook
+    title: Stablecoins
     url: /stablecoins/
     unit: Part
     entries: 37

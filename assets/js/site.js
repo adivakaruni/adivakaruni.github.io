@@ -208,8 +208,8 @@
         else if (f[0] === 'C' && cur) cur.ch.push({ id: f[1], title: f[2] });
       });
       ol.innerHTML = vols.map(function (v) {
-        return '<li class="book__vol"><a class="book__vt" href="' + base + '#vol-' + esc(v.id) + '"><span class="book__vn">' + esc(unit) + ' ' + esc(v.id) + '</span>' + esc(v.title) + '</a><span class="book__ch">' +
-          v.ch.map(function (c) { return '<a href="' + base + '#vol-' + esc(v.id) + ':' + esc(c.id) + '">' + esc(c.title) + '</a>'; }).join('') + '</span></li>';
+        var chapters = v.ch.map(function (c) { return c.title; }).join(' · ');
+        return '<li class="book__vol"><span class="book__vn">' + esc(v.id) + '</span><a class="book__vt" href="' + base + '#vol-' + esc(v.id) + '" title="' + esc(chapters) + '">' + esc(v.title) + '</a></li>';
       }).join('');
     }).catch(function () { /* the description and the Open link still work */ });
   });

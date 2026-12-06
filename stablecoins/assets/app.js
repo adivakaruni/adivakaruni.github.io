@@ -1,4 +1,4 @@
-/* Stablecoin Handbook — application script.
+/* Stablecoins — application script.
    Loads data/outline.txt (all volumes, chapters and entries) and data/entries.json
    (metadata for developed entries), renders content/<ID>.md with KaTeX, and routes on
    the URL hash (#home, #how-to-read, #vol-II, #II-2-2). No build step is needed. */
@@ -305,7 +305,7 @@
 
   async function viewEntry(id) {
     const e = model.entries[id];
-    document.title = `${e.id} ${e.title} · Stablecoin Handbook`;
+    document.title = `${e.id} ${e.title} · Stablecoins`;
     if (!e.dev) return viewStub(e);
     let src;
     try {
@@ -458,7 +458,7 @@
   function viewVolume(vid, chap) {
     const v = model.vols.find(x => x.id === vid);
     if (!v) return viewHome();
-    document.title = `Part ${v.id}: ${v.title} · Stablecoin Handbook`;
+    document.title = `Part ${v.id}: ${v.title} · Stablecoins`;
     const n = v.chapters.reduce((s, c) => s + c.entries.length, 0);
     const d = v.chapters.reduce((s, c) => s + c.entries.filter(id => model.entries[id].dev).length, 0);
     setPage(`
@@ -476,7 +476,7 @@
     if (chap) { const sec = document.getElementById(`ch-${slug(chap)}`); if (sec) sec.scrollIntoView({ block: 'start' }); }
   }
 
-  const SITE = 'Stablecoin Handbook';
+  const SITE = 'Stablecoins';
   const partLabel = id => `Part ${id}`;
 
   function allPapers() {
@@ -527,7 +527,7 @@
       <div class="page">
       <div class="hero">
         <h1>Stablecoins</h1>
-        <p class="lede">What economists know about stablecoins, organized by question: why a privately issued dollar holds its peg, when it breaks, who holds it, and what it means for banks, Treasury bills and the dollar. Each entry gives the argument, the evidence and the papers to read. Background on bank runs, safe assets and DeFi is in the <a href="/compendium/">Finance Theory Handbook</a>.</p>
+        <p class="lede">What economists know about stablecoins, organized by question: why a privately issued dollar holds its peg, when it breaks, who holds it, and what it means for banks, Treasury bills and the dollar. Each entry gives the argument, the evidence and the papers to read. Background on bank runs, safe assets and DeFi is in the <a href="/compendium/">Financial Economics</a>.</p>
         <div class="stats"><span><b>${model.vols.length}</b>parts</span><span><b>${chapters}</b>chapters</span><span><b>${total}</b>entries</span><span><b>${nPapers}</b><a href="#reading-list" style="color:inherit">papers</a></span></div>
       </div>
       <nav class="contents" aria-label="Contents">${map}</nav>
@@ -571,12 +571,12 @@
     setPage(`
       <div class="page"><div class="prose article">
         <div class="crumbs"><a href="#home">Contents</a> › How to read</div>
-        <h1 class="title">How to read this handbook</h1>
-        <p>The handbook has eight parts. The first two explain what makes a private dollar work as money and how each design holds its peg; the third covers runs; the next four cover prices, crypto markets, banks and Treasury bills, and the dollar abroad; the last covers regulation and open questions. Every entry answers one question. The overview gives the answer and the mechanism in words, and the full entry adds the model, the evidence, the debates and the figures.</p>
+        <h1 class="title">How to read</h1>
+        <p>The material is organized in eight parts. The first two explain what makes a private dollar work as money and how each design holds its peg; the third covers runs; the next four cover prices, crypto markets, banks and Treasury bills, and the dollar abroad; the last covers regulation and open questions. Every entry answers one question. The overview gives the answer and the mechanism in words, and the full entry adds the model, the evidence, the debates and the figures.</p>
         <h2>Papers</h2>
         <p>Each entry ends with its key papers, tagged by what they contribute: <i>Original</i> for the paper that introduced the idea, <i>Foundations</i> for older theory it builds on, <i>Evidence</i> for empirical work, <i>Extension</i> for later theory, <i>Survey</i> for overviews and <i>Policy</i> for official reports and laws. Working papers are cited in their latest version. The <a href="#reading-list">reading list</a> collects them all.</p>
         <h2>Figures and colours</h2>
-        <p>Figures are numbered within each entry. A coloured word in the text or a caption names the line or area of the same colour in the figure. Figures with sliders recompute their model as you move them; several are shared with the <a href="/compendium/">Finance Theory Handbook</a>, which also covers the older theory of runs, safe assets and decentralized exchanges that this handbook links to.</p>
+        <p>Figures are numbered within each entry. A coloured word in the text or a caption names the line or area of the same colour in the figure. Figures with sliders recompute their model as you move them; several are shared with the <a href="/compendium/">Financial Economics</a>, which also covers the older theory of runs, safe assets and decentralized exchanges that these entries link to.</p>
         <h2>Dates</h2>
         <p>The literature and the market figures are as of December 2026. The regulation entries describe the law as enacted and say where rules were still being written.</p>
         <h2>Notation</h2>
@@ -614,7 +614,7 @@
       <div class="page"><div class="prose article">
         <div class="crumbs"><a href="#home">Contents</a> › Reading list</div>
         <h1 class="title">Reading list</h1>
-        <p>All ${recs.length} papers, reports and laws cited in the handbook, ${mode === 'part' ? 'grouped by the part that first discusses them' : 'grouped by year of the cited version'}. Show them <a href="#reading-list${mode === 'part' ? ':year' : ''}">${mode === 'part' ? 'by year' : 'by part'}</a> instead.</p>
+        <p>All ${recs.length} papers, reports and laws cited here, ${mode === 'part' ? 'grouped by the part that first discusses them' : 'grouped by year of the cited version'}. Show them <a href="#reading-list${mode === 'part' ? ':year' : ''}">${mode === 'part' ? 'by year' : 'by part'}</a> instead.</p>
         ${body}
       </div></div>`, null);
   }
@@ -724,7 +724,7 @@
       ]);
       parseOutline(o); attachMeta(j);
     } catch (err) {
-      main.innerHTML = `<div class="err"><p><b>The handbook could not load its data.</b> ${esc(err.message)}</p><p>If you opened <code>index.html</code> directly from disk, serve the folder instead, for example with <code>python3 -m http.server</code>, because browsers block file reads from <code>file://</code> pages.</p></div>`;
+      main.innerHTML = `<div class="err"><p><b>The page could not load its data.</b> ${esc(err.message)}</p><p>If you opened <code>index.html</code> directly from disk, serve the folder instead, for example with <code>python3 -m http.server</code>, because browsers block file reads from <code>file://</code> pages.</p></div>`;
       return;
     }
     buildTree();
