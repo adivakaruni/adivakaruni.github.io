@@ -8,7 +8,11 @@ Bank runs can destroy solvent banks, because a bank that must sell long-term ass
 
 ## Mechanism {layer=A}
 
-A bank funds risky long-term assets with short-term debt held by professional investors and holds some cash. If many investors withdraw, the bank must sell assets at a discount, and the loss can make an otherwise solvent bank fail. Each investor observes a noisy signal of the bank's asset quality and withdraws if the probability of failure is high enough. Because the losses from fire sales grow with the number of withdrawals, a bank with mediocre but adequate assets fails when investors expect others to withdraw, and in the unique equilibrium investors withdraw whenever the bank's asset quality is below a threshold that exceeds the solvency threshold. A lender of last resort that stands ready to lend against the bank's assets replaces fire sales with borrowing at a lower cost, which reduces the losses from withdrawals and thus the incentive to withdraw.
+A bank funds risky long-term assets with short-term debt held by professional investors and holds some cash. If many investors withdraw, the bank must sell assets at a discount, and the loss can make an otherwise solvent bank fail, as @fig:balance shows for a bank whose assets return 0.90 against debts of 0.80. Each investor observes a noisy signal of the bank's asset quality and withdraws if the probability of failure is high enough. Because the losses from fire sales grow with the number of withdrawals, a bank with mediocre but adequate assets fails when investors expect others to withdraw, and in the unique equilibrium investors withdraw whenever the bank's asset quality is below a threshold that exceeds the solvency threshold. A lender of last resort that stands ready to lend against the bank's assets replaces fire sales with borrowing at a lower cost, which reduces the losses from withdrawals and thus the incentive to withdraw.
+
+:::figure{src="VIII-5-2-balance-sheets" #fig:balance}
+Date-2 resources of the calibrated bank of the computation ($I = 1$, $M = 0.10$, $D = 0.80$) with an asset return $\theta = 0.90$, which makes it solvent, when an illustrative 80 percent of investors withdraw. Raising the withdrawals beyond cash by selling assets at the discount $\lambda = 0.5$ costs 0.27 in [fire-sale losses]{.orange} and leaves 0.09 for the investors who stay, who are owed 0.16, so the bank fails. Borrowing the same amount from [a lender of last resort]{.teal} at $\rho = 0.10$ costs 0.05, pays the stayers in full and leaves [equity]{.blue} of 0.15.
+:::
 
 ## Environment {layer=B}
 
@@ -23,6 +27,12 @@ A bank funds risky long-term assets with short-term debt held by professional in
 
 :::definition{#def:lolr title="run equilibrium"}
 An equilibrium is a signal threshold $x^*$ and a fundamental threshold $\theta^*$ such that investors withdraw if and only if $x_i < x^*$, the bank fails if and only if $\theta < \theta^*$ given the resulting withdrawals, and an investor with signal $x^*$ assigns probability exactly $\gamma$ to failure. A bank is solvent but illiquid when $\theta_s \le \theta < \theta^*$, where $\theta_s$ is the threshold below which it fails even without withdrawals.
+:::
+
+@fig:boundary draws these regions for the calibrated bank of the computation. The failure condition @eq:solv gives the asset return a bank needs to survive each fraction of withdrawals, which stays at $\theta_s$ while cash lasts and rises once fire sales begin, and the equilibrium selects the point on this boundary at which the fraction withdrawing is $1 - \gamma$.
+
+:::figure{src="VIII-5-2-failure-boundary" #fig:boundary}
+Asset return needed to survive a fraction $x$ of withdrawals, from @eq:solv with the calibration of the computation. Below the dashed [solvency threshold]{.blue} the bank fails without any run, and between it and the [fire-sale boundary]{.orange} it is solvent but fails if enough investors withdraw. At the fraction $1 - \gamma = 0.8$ that withdraws at the critical fundamental, the boundary gives $\theta^* = 0.97$, while [a central bank loan]{.teal} at $\rho = 0.10$ flattens the boundary and lowers the threshold to 0.75.
 :::
 
 ## Derivations and results {layer=B}
@@ -46,6 +56,12 @@ $$ \Prob(\theta < \theta^* \mid x^*) = \Phi\Big(\frac{\theta^* - x^*}{\sigma}\Bi
 > With a diffuse prior, the posterior of $\theta$ given $x^*$ is normal around $x^*$, so the marginal investor's indifference fixes the fraction withdrawing at the critical fundamental, and substituting it gives @eq:star, which holds for any noise level and, as noise vanishes, for any continuous prior.
 :::
 
+The threshold does not depend on the precision of investors' information, which @fig:fixed shows by drawing the equilibrium withdrawals for three noise levels against the withdrawals the bank can survive.
+
+:::figure{src="VIII-5-2-fixed-point" #fig:fixed}
+[Equilibrium withdrawals]{.orange} $x(\theta) = \Phi((x^* - \theta)/\sigma)$ for illustrative noise levels $\sigma = 0.10$, 0.04 and 0.01, against the largest fraction of withdrawals the bank survives, from @eq:solv with the calibration of the computation. The bank fails wherever withdrawals lie above the black line. Because the marginal investor's indifference fixes withdrawals at $1 - \gamma$ at the critical fundamental, every curve crosses the line at $\theta^* = 0.97$, so less noise makes the run more abrupt without moving the threshold.
+:::
+
 ### A lender of last resort shrinks the illiquidity region
 
 :::proposition{#prop:bagehot title="the value of a lender of last resort"}
@@ -57,6 +73,12 @@ which lies between $\theta_s$ and $\theta^*$; lending at no penalty eliminates f
 :::derivation{title="Borrowing replaces fire sales"}
 $$ \theta I - (1 + \rho)(xD - M) < (1 - x)D \iff \theta < \theta_s + \frac{\rho}{I}(xD - M) \quad \text{for } xD > M $$
 > Withdrawals beyond cash are financed by borrowing from the central bank at cost $\rho$ rather than by selling assets at cost $\lambda$, so the same steps that led to @eq:star apply with $\rho$ in place of $\lambda$.
+:::
+
+Since @eq:star and @eq:bagehot differ only in the cost of meeting withdrawals beyond cash, @fig:penalty plots both as one line in that cost, together with the effect of investors' conservatism.
+
+:::figure{src="VIII-5-2-penalty-rate" #fig:penalty}
+Failure threshold from @eq:star and @eq:bagehot with the calibration of the computation. In the left panel the threshold rises linearly with the cost of meeting withdrawals beyond cash, so every [penalty rate]{.teal} below the [fire-sale discount]{.orange} of 0.5 removes part of the [region of solvent failures]{.gold}, and lending at no penalty removes all of it. In the right panel, lower values of $\gamma$, which describe fund managers more afraid of being caught in a failure, raise the threshold, and illiquid failures vanish only once cash covers the marginal withdrawals at $\gamma = 0.875$.
 :::
 
 :::keyresult
@@ -91,11 +113,19 @@ prob = lambda t: round(float(100 * norm.cdf((t - mu) / sd)), 2)
 print('probability of insolvency, and of failure without and with a facility at penalty rate 0.1 (percent):', prob(thresholds(lam)[0]), prob(thresholds(lam)[1]), prob(thresholds(0.10)[1]))   # probability of insolvency, and of failure without and with a facility at penalty rate 0.1 (percent): 0.38 19.31 1.05
 ```
 
-Without a lender of last resort, the bank fails whenever the asset return is below 0.97, although it is insolvent only below 0.70, so that most failures are of solvent banks; under the assumed distribution the probability of insolvency is 0.4 percent while the probability of failure is 19 percent. Raising cash from 0.10 to 0.30 and 0.50 lowers the solvency threshold to 0.63 and 0.50 and the failure threshold more, to 0.84 and 0.62, and cash of 0.64, enough to meet the 80 percent of withdrawals that occur at the critical fundamental, eliminates illiquid failures, with both thresholds at 0.35. A facility lending at penalty rates of 0.25, 0.10 and zero lowers the failure threshold to 0.84, 0.75 and 0.70, and at the 0.10 rate the probability of failure falls to 1.1 percent.
+Without a lender of last resort, the bank fails whenever the asset return is below 0.97, although it is insolvent only below 0.70, so that most failures are of solvent banks; under the assumed distribution the probability of insolvency is 0.4 percent while the probability of failure is 19 percent. @fig:prob draws both probabilities as areas under the assumed distribution, in which the band of solvent failures carries almost all the mass. Raising cash from 0.10 to 0.30 and 0.50 lowers the solvency threshold to 0.63 and 0.50 and the failure threshold more, to 0.84 and 0.62, and cash of 0.64, enough to meet the 80 percent of withdrawals that occur at the critical fundamental, eliminates illiquid failures, with both thresholds at 0.35. A facility lending at penalty rates of 0.25, 0.10 and zero lowers the failure threshold to 0.84, 0.75 and 0.70, and at the 0.10 rate the probability of failure falls to 1.1 percent.
+
+:::figure{src="VIII-5-2-failure-probability" #fig:prob}
+Distribution of the asset return, normal with mean 1.10 and standard deviation 0.15 as in the computation, with the [insolvency region]{.blue} below $\theta_s = 0.70$ and the [solvent banks that fail]{.gold} between $\theta_s$ and the failure threshold. Without a lender of last resort the threshold is 0.97 and the bank fails with probability 19.3 percent, almost always while solvent. A facility at a penalty rate of 0.10 lowers the threshold to 0.75 and the probability of failure to 1.1 percent, of which 0.4 percent is insolvency.
+:::
 
 ## Evidence {layer=B}
 
-Quasi-experimental historical evidence supports the value of liberal central bank lending in panics. Richardson and Troost (2009) studied Mississippi, which the Federal Reserve Act divided between the Atlanta and St. Louis districts. During the 1930 banking panic the Atlanta Fed expedited lending to banks in need while the St. Louis Fed, following the real bills doctrine, did not, and banks in the Atlanta district survived at higher rates, lending continued at higher levels and commerce contracted less. Evidence from the 2007–2009 crisis is consistent with the model's emphasis on wholesale runs, since Duygan-Bump, Parkinson, Rosengren, Suarez and Willen (2013) found that the Federal Reserve's facility financing purchases of asset-backed commercial paper from money market funds reduced fund outflows and commercial paper yields ([[VIII.2.4]]).
+Quasi-experimental historical evidence supports the value of liberal central bank lending in panics. Richardson and Troost (2009) studied Mississippi, which the Federal Reserve Act divided between the Atlanta and St. Louis districts. During the 1930 banking panic the Atlanta Fed expedited lending to banks in need while the St. Louis Fed, following the real bills doctrine, did not, and banks in the Atlanta district survived at higher rates, lending continued at higher levels and commerce contracted less. @fig:miss sets out the design, in which a district boundary assigned banks in one state, hit by the same panic, to two lending policies. Evidence from the 2007–2009 crisis is consistent with the model's emphasis on wholesale runs, since Duygan-Bump, Parkinson, Rosengren, Suarez and Willen (2013) found that the Federal Reserve's facility financing purchases of asset-backed commercial paper from money market funds reduced fund outflows and commercial paper yields ([[VIII.2.4]]).
+
+:::figure{src="VIII-5-2-mississippi" #fig:miss}
+Design of the natural experiment in Richardson and Troost (2009). The Federal Reserve Act split Mississippi between the Atlanta and St. Louis districts, so that banks facing the same 1930 panic met either [a Reserve Bank that expedited lending]{.teal} or one that, following the real bills doctrine, did not. Comparing the two halves of the state separates the effect of last-resort lending from the effect of the shock, and the outcomes on the right are relative to the other district.
+:::
 
 Two practical problems qualify the theory. Armantier, Ghysels, Sarkar and Shrader (2015) found that during the 2007–2008 crisis banks were willing to pay about 44 basis points, and 126 basis points after Lehman's bankruptcy, to borrow through the Term Auction Facility rather than the discount window, a stigma that deters the healthy banks the facility is meant to help. Drechsler, Drechsel, Marques-Ibanez and Schnabl (2016) found that during the European sovereign debt crisis weakly capitalized banks borrowed more from the European Central Bank and pledged riskier collateral, and used the loans to buy risky assets such as distressed sovereign debt, illustrating how lending against collateral at subsidized haircuts can finance risk-shifting by weak banks.
 

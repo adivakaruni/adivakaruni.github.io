@@ -8,7 +8,11 @@ Before 2008, bank regulation targeted the risk of each institution in isolation:
 
 ## Mechanism {layer=A}
 
-The economic idea behind the measures is that the costs of a financial crisis come from the aggregate shortfall of capital in the financial sector, which forces deleveraging, cuts lending and may require public support. An institution contributes to systemic risk if it is likely to be undercapitalized when the system is, either because its losses are large when the market falls or because its distress spreads to others. CoVaR looks in the direction from the institution to the system, measuring how much worse the system's losses are in states where the institution is in distress. MES and SRISK look in the opposite direction, measuring the institution's losses in states where the system is in distress, and SRISK converts these losses into a capital shortfall by combining them with the institution's size and leverage. The two directions coincide only under special assumptions, so different measures can rank institutions differently.
+The economic idea behind the measures is that the costs of a financial crisis come from the aggregate shortfall of capital in the financial sector, which forces deleveraging, cuts lending and may require public support. An institution contributes to systemic risk if it is likely to be undercapitalized when the system is, either because its losses are large when the market falls or because its distress spreads to others. CoVaR looks in the direction from the institution to the system, measuring how much worse the system's losses are in states where the institution is in distress. MES and SRISK look in the opposite direction, measuring the institution's losses in states where the system is in distress, and SRISK converts these losses into a capital shortfall by combining them with the institution's size and leverage. @fig:directions draws both directions for the most leveraged bank of the example in the Computation section. The two directions coincide only under special assumptions, so different measures can rank institutions differently.
+
+:::figure{src="VIII-4-4-two-directions" #fig:directions}
+The two directions of tail dependence for bank A of the code, whose daily returns are jointly normal with the system's, with a correlation of 0.8 and annual volatilities of 35 and 20 percent; the ellipses are contours of the joint distribution. Left: moving bank A from its median to its 1 percent quantile shifts the system's conditional distribution down, and the system's 1 percent quantile falls by 2.3 percentage points, the [ΔCoVaR]{.gold}. Right: on the [system's worst 5 percent of days]{.blue}, bank A's return averages −3.6 percent, its [MES]{.orange}.
+:::
 
 ## Environment {layer=B}
 
@@ -16,6 +20,12 @@ The economic idea behind the measures is that the costs of a financial crisis co
 - **SR1 (Returns).** The daily equity return of institution $i$ and the return of the system are jointly normal with volatilities $\sigma_i$ and $\sigma_s$ and correlation $\rho_i$; the institution's beta with the market is $\beta_i$.
 - **SR2 (Balance sheets).** Institution $i$ has equity market value $W_i$ and debt $D_i$; it is adequately capitalized if equity is at least a fraction $k$ of total assets $W_i + D_i$.
 - **SR3 (Crisis).** A systemic crisis is a market decline of $d$ over six months, in which each institution's equity falls by its long-run marginal expected shortfall, $\mathrm{LRMES}_i = 1 - (1 - d)^{\beta_i}$.
+:::
+
+@fig:lrmes shows how SR3 translates a market decline into an institution's equity loss. A bank with a beta above one loses more than the market, so that in a 40 percent decline bank A of the example loses 51 percent of its equity, while bank C, with a beta of 0.8, loses 34 percent.
+
+:::figure{src="VIII-4-4-lrmes" #fig:lrmes}
+[Long-run marginal expected shortfall]{.orange} against the market decline $d$ for the betas of the three banks in the code. The dashed line is a beta of one, at which the bank loses as much as the market; at the crisis decline of 40 percent, bank A ($\beta = 1.4$) loses 51 percent of its equity and bank C ($\beta = 0.8$) 34 percent. These losses are the inputs to SRISK in @eq:srisk.
 :::
 
 ## Equilibrium {layer=B}
@@ -42,6 +52,12 @@ $$ \E[R_i \mid R_s < \sigma_sz_{0.05}] = \rho_i\frac{\sigma_i}{\sigma_s}\E[R_s \
 > The expected value of a normal variable below its 5 percent quantile is $-\sigma_s\phi(z_{0.05})/0.05$, and the institution's return loads on the system's with slope $\rho_i\sigma_i/\sigma_s$, which gives @eq:mes.
 :::
 
+@fig:rhosigma places the three banks of the example in the plane of correlation and volatility. Since ΔCoVaR depends on correlation alone, it ranks banks from left to right, whereas MES ranks them by the contours of $\rho_i\sigma_i$, so that a volatile bank with low correlation, such as B, can rank above a less volatile but more correlated one, such as C, by MES and below it by ΔCoVaR.
+
+:::figure{src="VIII-4-4-rho-sigma" #fig:rhosigma}
+The three banks of the code in the plane of correlation with the system and annual equity volatility. The [orange curves]{.orange} join points of equal daily MES, which by @eq:mes is proportional to $\rho_i\sigma_i$, and the [gold dashes]{.gold} mark each bank's correlation, which alone determines ΔCoVaR in @eq:covar. Bank B lies on a higher MES contour than C but to its left, so the two measures order B and C differently.
+:::
+
 ### Capital shortfall in a crisis
 
 :::proposition{#prop:srisk title="Brownlees and Engle (2017)"}
@@ -55,6 +71,12 @@ $$ \text{shortfall} = k(D_i + W_i^{\text{crisis}}) - W_i^{\text{crisis}}, \qquad
 > In the crisis, equity falls by LRMES while debt is unchanged; the institution needs equity of $k$ times its assets, and the shortfall is the difference.
 $$ \text{shortfall} = kD_i - (1 - k)W_i(1 - \mathrm{LRMES}_i) $$
 > Collecting terms gives @eq:srisk; a negative value is a capital surplus, which does not offset others' shortfalls, so it is set to zero.
+:::
+
+@fig:srisk draws @eq:srisk for the three banks of the example as $\mathrm{SRISK}_i = \cgold{k(D_i + W_i^{\text{crisis}})} - \cteal{W_i^{\text{crisis}}}$. Bank A loses half its equity in the crisis while its debt, nineteen times its equity, keeps the capital requirement high, whereas bank C keeps more equity than it needs.
+
+:::figure{src="VIII-4-4-srisk-bars" #fig:srisk}
+Capital shortfall in a crisis with a 40 percent market decline and a prudential ratio of 8 percent, for the three banks of the code. Each bank's equity now is split into the [crisis loss]{.orange} $W_i\,\mathrm{LRMES}_i$ and the [equity left]{.teal}; the [gold line]{.gold} is the capital required in the crisis, 8 percent of debt plus remaining equity, and the [gap]{.pink} between the two is SRISK. Bank A lacks 53.5 units and bank B 3.4, while bank C has a surplus of 13.1, which counts as zero because it cannot cover others' shortfalls.
 :::
 
 :::keyresult
@@ -93,11 +115,19 @@ rm = sm * Z[:, 0]; ri = b['sig'] / np.sqrt(252) * (b['rho'] * Z[:, 0] + np.sqrt(
 print('simulated MES for bank A (percent):', round(float(100 * ri[rm < np.quantile(rm, 0.05)].mean()), 2))   # simulated MES for bank A (percent): -3.64
 ```
 
-By ΔCoVaR, bank A is the most systemic, with a 2.3 percent shift in the system's daily 1 percent quantile, followed by C at 2.1 percent and B at 1.8 percent, because C is more correlated with the system than B. By MES, A again ranks first with a daily expected loss of 3.6 percent on the system's worst days, but B, with its higher volatility, now ranks above C. SRISK changes the ranking again, since A, with leverage of 20, would lack 53.5 units of capital in a 40 percent market decline, B would lack 3.4, and C, with large equity, would have a surplus, so it contributes nothing. The simulated MES of bank A matches the formula.
+By ΔCoVaR, bank A is the most systemic, with a 2.3 percent shift in the system's daily 1 percent quantile, followed by C at 2.1 percent and B at 1.8 percent, because C is more correlated with the system than B. By MES, A again ranks first with a daily expected loss of 3.6 percent on the system's worst days, but B, with its higher volatility, now ranks above C. SRISK changes the ranking again, since A, with leverage of 20, would lack 53.5 units of capital in a 40 percent market decline, B would lack 3.4, and C, with large equity, would have a surplus, so it contributes nothing. The simulated MES of bank A matches the formula. @fig:rankings sets the three rankings side by side.
+
+:::figure{src="VIII-4-4-rankings" #fig:rankings}
+Rankings of the three banks by ΔCoVaR, MES and SRISK, with the values the code prints; ΔCoVaR and MES are shown as losses in percent a day and SRISK in units of capital. Bank A ranks first throughout, but B and C swap places between [ΔCoVaR]{.gold} and [MES]{.orange}, and [SRISK]{.pink} sets A far apart from the other two because it scales with size and leverage.
+:::
 
 ## Evidence {layer=B}
 
-The measures have been evaluated by their ability to predict which institutions suffered in the crisis of 2007–09. Acharya, Pedersen, Philippon and Richardson (2017) derived systemic expected shortfall from a model in which undercapitalization of the financial sector harms the real economy, showed that it increases with leverage and MES, and found that MES and leverage measured before the crisis predicted institutions' equity losses during it, their capital shortfalls in the 2009 Supervisory Capital Assessment Program and the rise in their credit default swap spreads. Brownlees and Engle (2017) found that SRISK delivered useful rankings at various stages of the crisis, identifying Fannie Mae, Freddie Mac, Morgan Stanley, Bear Stearns and Lehman Brothers as top contributors as early as the first quarter of 2005, and that aggregate SRISK gave early warning of deterioration in indicators of real activity.
+The measures have been evaluated by their ability to predict which institutions suffered in the crisis of 2007–09. Acharya, Pedersen, Philippon and Richardson (2017) derived systemic expected shortfall from a model in which undercapitalization of the financial sector harms the real economy, showed that it increases with leverage and MES, and found that MES and leverage measured before the crisis predicted institutions' equity losses during it, their capital shortfalls in the 2009 Supervisory Capital Assessment Program and the rise in their credit default swap spreads. Brownlees and Engle (2017) found that SRISK delivered useful rankings at various stages of the crisis, identifying Fannie Mae, Freddie Mac, Morgan Stanley, Bear Stearns and Lehman Brothers as top contributors as early as the first quarter of 2005, and that aggregate SRISK gave early warning of deterioration in indicators of real activity. @fig:timeline lays out the design of these tests, in which measures taken before the crisis are judged by outcomes during it.
+
+:::figure{src="VIII-4-4-evidence-timeline" #fig:timeline}
+The timing of the evidence. Brownlees and Engle (2017) found that SRISK placed Fannie Mae, Freddie Mac, Morgan Stanley, Bear Stearns and Lehman Brothers among the top contributors as early as the first quarter of 2005, and Acharya, Pedersen, Philippon and Richardson (2017) found that MES and leverage measured before the crisis predicted equity losses and the rise in credit default swap spreads during it, as well as the capital shortfalls found by the 2009 Supervisory Capital Assessment Program.
+:::
 
 Adrian and Brunnermeier (2016) estimated ΔCoVaR with quantile regressions for US financial institutions and found that characteristics such as leverage, size, maturity mismatch and asset-price booms predict an institution's future contribution to systemic risk, which allows countercyclical regulation based on forward-looking measures. Benoit, Colliard, Hurlin and Pérignon (2017), reviewing the literature, cautioned that market-based measures often rank institutions in line with simple characteristics such as size or market beta and can be unstable over time.
 

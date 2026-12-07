@@ -4,11 +4,19 @@ With thousands of funds, some will have large positive alphas by luck alone, so 
 
 ## Motivation {layer=A}
 
-Measuring a single fund's alpha requires a benchmark and a long sample ([[VIII.7.1]]), but even with both, the cross-section of funds creates a multiple-testing problem, because among many funds with zero alpha about 2.5 percent will have t-statistics above 2 by chance. Investors who select funds on past performance and researchers who count significant alphas need to know how many of the apparent stars are lucky. The question bears on market efficiency ([[V.1.1]]), on the Berk–Green view that competition for skill drives net alphas to zero ([[VIII.7.3]]), and on the same statistical problem that arises in the search for return factors ([[V.2.4]]).
+Measuring a single fund's alpha requires a benchmark and a long sample ([[VIII.7.1]]), but even with both, the cross-section of funds creates a multiple-testing problem, because among many funds with zero alpha about 2.3 percent will have t-statistics above 2 by chance. @fig:stars shows the consequence in the entry's simulation of 2,000 funds, in which two-thirds of the 48 funds with t-statistics above 2 have zero true alpha. Investors who select funds on past performance and researchers who count significant alphas need to know how many of the apparent stars are lucky. The question bears on market efficiency ([[V.1.1]]), on the Berk–Green view that competition for skill drives net alphas to zero ([[VIII.7.3]]), and on the same statistical problem that arises in the search for return factors ([[V.2.4]]).
+
+:::figure{src="VIII-7-2-stars" #fig:stars}
+The 48 funds with t-statistics above 2 in the simulated population of the Computation section, one dot per fund, in which 75 percent of funds have zero alpha, 24 percent are unskilled and 1 percent are [skilled]{.orange}. The 32 zero-alpha funds (gray) crowd just above the threshold, while the 16 [skilled funds]{.orange} spread further into the tail. A fund that only just clears $t = 2$ is far more likely to be lucky than skilled.
+:::
 
 ## Mechanism {layer=A}
 
-Each fund's estimated alpha is its true alpha plus noise. If most funds have zero true alpha, the funds with the highest estimates are disproportionately those with the luckiest noise, and the expected number of lucky funds above any threshold can be computed from the share of zero-alpha funds and the distribution of the noise. Comparing the number of funds above the threshold with the number expected under luck reveals whether skill exists, and the ratio of expected lucky funds to all funds above the threshold, the false discovery rate, tells how often a significant fund is a false positive. The share of zero-alpha funds can itself be estimated from funds with insignificant alphas, because their p-values are uniformly distributed under the null.
+Each fund's estimated alpha is its true alpha plus noise. If most funds have zero true alpha, the funds with the highest estimates are disproportionately those with the luckiest noise, and the expected number of lucky funds above any threshold can be computed from the share of zero-alpha funds and the distribution of the noise. Comparing the number of funds above the threshold with the number expected under luck reveals whether skill exists, and the ratio of expected lucky funds to all funds above the threshold, the false discovery rate, tells how often a significant fund is a false positive. @fig:crossing draws this count for the simulated population, in which the expected number of [skilled funds]{.orange} above 2 is about half the number of lucky ones and skilled funds outnumber lucky ones only beyond a t-statistic of about 3. The share of zero-alpha funds can itself be estimated from funds with insignificant alphas, because their p-values are uniformly distributed under the null.
+
+:::figure{src="VIII-7-2-tail-crossing" #fig:crossing}
+Expected number of funds per unit of t-statistic among 1,500 zero-alpha funds (gray) and 20 [skilled funds]{.orange} with an alpha of 3 percent, 4 percent tracking error and 20 years of data, so that a skilled fund's expected t-statistic is 3.35. The shaded areas beyond the dashed threshold are the expected counts, 34 lucky and 18 skilled funds, which give a false discovery rate of 65 percent. The curves cross at a t-statistic of about 3.0, below which a significant fund is more likely to be lucky than skilled.
+:::
 
 ## Environment {layer=B}
 
@@ -41,6 +49,12 @@ $$ FDR^+ = \frac{N\pi_0\Phi(-c)}{N\,\Prob(t > c)} $$
 > Dividing by the number of funds above the threshold, which is observed, gives @eq:fdr; the only unknown is $\pi_0$.
 :::
 
+@fig:fdr shows how @eq:fdr responds to its two inputs. Raising the threshold from 2 to 3 cuts the expected false discovery rate in the simulated population from 65 to 14 percent, because the lucky tail thins faster than the skilled one, while a larger share of skilled funds lowers the rate at a given threshold. At the 0.6 percent share that Barras, Scaillet and Wermers estimated, three in four funds with t-statistics above 2 are lucky.
+
+:::figure{src="VIII-7-2-fdr-statics" #fig:fdr}
+The expected false discovery rate @eq:fdr in the population of the Computation section, with 24 percent unskilled funds and an expected t-statistic of $\pm 3.35$ for funds with non-zero alpha. Left: the threshold $c$ varies with 1 percent skilled funds. Right: the [share of skilled funds]{.orange} varies at $c = 2$, and zero-alpha funds take the remainder. The expected rate of 65 percent at $c = 2$ is lower than the 71 percent of the simulated sample, which has 48 significant funds against 52 expected.
+:::
+
 ### Estimating the share of zero-alpha funds
 
 :::proposition{#prop:storey title="the Storey estimator"}
@@ -53,6 +67,12 @@ is a conservative estimate of $\pi_0$, exact if non-zero-alpha funds never have 
 $$ \E\big[\#\{p_i > \lambda\}\big] = N\pi_0(1 - \lambda) + N(1 - \pi_0)\Prob(p > \lambda \mid \alpha \ne 0) $$
 > Zero-alpha funds' p-values are uniform, so a fraction $1 - \lambda$ of them exceed $\lambda$; non-zero-alpha funds contribute only if their tests have low power.
 > Dividing by $N(1 - \lambda)$ gives @eq:storey plus a nonnegative term that vanishes as power rises, so the estimate errs toward finding too many zero-alpha funds when power is low.
+:::
+
+@fig:storey shows why the estimator works. Zero-alpha funds spread their p-values evenly between 0 and 1, while funds with non-zero alpha pile up near 0, so the average height of the histogram above $\lambda$ measures the [zero-alpha share]{.gold}.
+
+:::figure{src="VIII-7-2-storey" #fig:storey}
+Two-sided p-values of the 2,000 simulated funds of the Computation section, drawn as a density so that the uniform p-values of zero-alpha funds (gray) sit at height $\pi_0$; [unskilled funds]{.pink} and the few skilled ones form the spike near zero. The [average height of the bars beyond 0.5]{.gold} is the Storey estimate @eq:storey, 0.73 against the true 0.75. Funds with non-zero alpha but low power would add mass above $\lambda$ and push the estimate up.
 :::
 
 :::keyresult
@@ -92,13 +112,21 @@ zero_max = np.max(rng.standard_normal((5000, N)), axis=1)                   # lu
 print('median and 95th percentile of the best t-statistic among 2,000 zero-alpha funds:', round(float(np.median(zero_max)), 2), round(float(np.quantile(zero_max, 0.95)), 2))   # median and 95th percentile of the best t-statistic among 2,000 zero-alpha funds: 3.39 4.07
 ```
 
-Of the 48 funds with t-statistics above 2, 32 have zero true alpha and 16 are skilled, so two-thirds of the apparent stars are lucky; the false discovery rate implied by the true zero-alpha share is 71 percent. The Storey estimator gives a zero-alpha share of 0.73, close to the true 0.75. The best t-statistic among 2,000 zero-alpha funds has a median of 3.4 and a 95th percentile of 4.1, so a single fund with a t-statistic of 3 in a large universe is unremarkable.
+Of the 48 funds with t-statistics above 2, 32 have zero true alpha and 16 are skilled, so two-thirds of the apparent stars are lucky; the false discovery rate implied by the true zero-alpha share is 71 percent. The Storey estimator gives a zero-alpha share of 0.73, close to the true 0.75. The best t-statistic among 2,000 zero-alpha funds has a median of 3.4 and a 95th percentile of 4.1, so a single fund with a t-statistic of 3 in a large universe is unremarkable, and @fig:bestofn shows that the bar rises further with the size of the universe.
+
+:::figure{src="VIII-7-2-best-of-n" #fig:bestofn}
+Left: the best t-statistic among 2,000 zero-alpha funds in 5,000 simulated universes from the code above, with its median of 3.4 and 95th percentile of 4.1 dashed; a fund with $t = 3$ (solid line) falls below the best lucky fund in more than 90 percent of universes. Right: the median best t-statistic, $\Phi^{-1}(0.5^{1/N})$, as the number of zero-alpha funds grows, against the approximation $\sqrt{2\ln N}$ of the second exercise. The bar that a star must clear rises from 3.4 with 2,000 funds to 3.8 with 10,000.
+:::
 
 ## Evidence {layer=B}
 
 Cross-sectional methods changed the conclusions about skill. Kosowski, Timmermann, Wermers and White (2006), bootstrapping the cross-section of alphas of US domestic equity funds from 1975 to 2002, found that a sizable minority of managers pick stocks well enough to more than cover their costs and that their superior alphas persist. Fama and French (2010) found that the aggregate portfolio of active US equity funds is close to the market portfolio, so that the costs of active management show up as lower returns to investors, and that few funds produce benchmark-adjusted returns sufficient to cover costs, although before fees there is evidence of both inferior and superior performance in the extreme tails.
 
-Barras, Scaillet and Wermers (2010), controlling the false discovery rate, estimated that 75 percent of funds have zero alpha net of expenses, 24 percent are unskilled and 0.6 percent skilled, with a significant share of skilled funds before 1996 but almost none by 2006. Berk and van Binsbergen (2015), measuring skill as the dollar value a fund extracts from markets relative to available index funds, found that the average fund adds about \$3.2 million a year, that differences in skill persist for as long as ten years, and that investors reward skill by investing more with better funds, so that skill is reflected mainly in fund size rather than in gross alpha.
+Barras, Scaillet and Wermers (2010), controlling the false discovery rate, estimated that 75 percent of funds have zero alpha net of expenses, 24 percent are unskilled and 0.6 percent skilled, with a significant share of skilled funds before 1996 but almost none by 2006. @fig:population draws these shares, in which the skilled funds form a sliver that must be magnified to be seen. Berk and van Binsbergen (2015), measuring skill as the dollar value a fund extracts from markets relative to available index funds, found that the average fund adds about \$3.2 million a year, that differences in skill persist for as long as ten years, and that investors reward skill by investing more with better funds, so that skill is reflected mainly in fund size rather than in gross alpha.
+
+:::figure{src="VIII-7-2-population" #fig:population}
+Estimated shares of US equity mutual funds with [negative]{.pink}, zero and [positive]{.orange} alpha net of expenses, from Barras, Scaillet and Wermers (2010) as reported in the text, with the zero-alpha group taking the remainder. At a skilled share this small, @fig:fdr implies that three in four funds with t-statistics above 2 are lucky.
+:::
 
 :::validation
 **Data needed:** survivorship-free fund returns gross and net of fees, assets under management, benchmark and index fund returns. **Tests:** bootstrap the cross-section of t-statistics under the null of zero alpha; estimate $\pi_0$ and the false discovery rate; compute value added and test its persistence across subperiods.
