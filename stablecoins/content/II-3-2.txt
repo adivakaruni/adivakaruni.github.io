@@ -4,13 +4,33 @@ A seigniorage-shares stablecoin keeps its price at one dollar by letting holders
 
 ## Mechanism {layer=A}
 
-Sams (2014) proposed a coin whose supply expands by issuing new coins to holders of a share token when the price is above one dollar and contracts by exchanging shares for coins when it is below. TerraUSD implemented a version: anyone could burn one UST to mint one dollar's worth of LUNA at the protocol's price, or burn LUNA to mint UST, so arbitrage kept UST near par in normal times. Liu, Makarov and Schoar (2026) describe UST as convertible debt of infinite maturity with a face value of one dollar, backed by LUNA. The promise is good only if LUNA can absorb the redemptions, but each redemption creates LUNA that is sold, which lowers LUNA's price and the value backing the remaining coins.
+Sams (2014) proposed a coin whose supply expands by issuing new coins to holders of a share token when the price is above one dollar and contracts by exchanging shares for coins when it is below. TerraUSD implemented a version: anyone could burn one UST to mint one dollar's worth of LUNA at the protocol's price, or burn LUNA to mint UST, so arbitrage kept UST near par in normal times. @fig:arbitrage shows the two trades. When UST traded below par, arbitrageurs bought it and burned it for a dollar of newly minted [LUNA]{.blue}, and when it traded above par they burned LUNA to mint [UST]{.orange} and sold it, so each trade pushed the price back toward one dollar while only the first, a redemption, created LUNA.
+
+:::figure{src="II-3-2-arbitrage" #fig:arbitrage}
+The two arbitrage trades that held UST near par, with illustrative prices of 98 cents and 1.02 dollars. Below par (top), arbitrageurs buy UST in the market and burn it at the protocol for a dollar of new [LUNA]{.blue}; above par (bottom), they burn LUNA to mint [UST]{.orange} and sell it. Both trades earn 2 cents before costs and push the price toward one dollar, but only the redemption creates new LUNA, the source of dilution in a run.
+:::
+
+Liu, Makarov and Schoar (2026) describe UST as convertible debt of infinite maturity with a face value of one dollar, backed by LUNA. The promise is good only if LUNA can absorb the redemptions, but each redemption creates LUNA that is sold, which lowers LUNA's price and the value backing the remaining coins. @fig:payoff draws UST as such a claim. Each coin is worth its dollar of face value while the market value of LUNA exceeds the coins outstanding and only LUNA's value per coin once it falls short, so the redemptions that depress LUNA push the coin toward the region where the promise fails.
+
+:::figure{src="II-3-2-debt-payoff" #fig:payoff}
+Value of one UST and the residual left to LUNA holders against the market value of LUNA per UST outstanding, a stylized reading of Liu, Makarov and Schoar (2026) that ignores price impact. [UST]{.orange} receives its dollar of face value while LUNA is worth more than the coins, and below that point each coin receives only LUNA's value per coin. Redemptions dilute and depress [LUNA]{.blue}, which moves the economy left from the simulation's starting point of 1.6.
+:::
 
 ## Model {layer=B}
 
-The figure simulates this feedback. Coins outstanding start at one, the backing token is worth $M$ in total, and a shock redeems a share $s$ of coins. Each redemption mints a dollar of token at the pre-sale price, the sale lowers the token's price, and next-day redemptions rise with the token's fall and with any shortfall of token value below coins outstanding. When the ratio of panic sensitivity to market depth and token value, $\varphi/(dM)$, is below one, a small shock dies out; when the shock is large enough to push the token's value down toward the coins outstanding, the ratio rises above one and the system collapses within days.
+The interactive figure simulates this feedback. Coins outstanding start at one, the backing token is worth $M$ in total, and a shock redeems a share $s$ of coins. Each redemption mints a dollar of token at the pre-sale price, the sale lowers the token's price, and next-day redemptions rise with the token's fall and with any shortfall of token value below coins outstanding. @fig:oneday works through the first day of an 8 percent shock when the token is worth 1.6 times the coins. The minted token adds 8 cents of value at the old price, but the sale lowers the price of every token by 15 percent, so the backing loses 18 cents while the coins fall by only 8. When the ratio of panic sensitivity to market depth and token value, $\varphi/(dM)$, is below one, a small shock dies out; when the shock is large enough to push the token's value down toward the coins outstanding, the ratio rises above one and the system collapses within weeks.
+
+:::figure{src="II-3-2-one-day" #fig:oneday}
+Balance sheet per coin outstanding on day 0 for the first day of the simulation, with the token worth 1.6 times the coins, an 8 percent shock and the interactive figure's default market depth $d = 0.3$. Redeemed [coins]{.orange} mint 8 cents of [token]{.blue} at the old price, and selling it lowers the price of every token by 15 percent, so the token's value falls from 1.60 to 1.42 while the coins fall from 1.00 to 0.92. Because the backing shrinks by more than the coins it retires, the cover per coin falls with each redemption.
+:::
 
 :::widget{type="sc-terra-spiral"}
+:::
+
+@fig:shocks runs the same simulation for three shocks with the token worth 1.6 times the coins, where $\varphi/(dM)$ starts at 0.83. The 2 percent shock fades as the gain settles below one and the 4 percent shock leaves the gain creeping toward one, whereas the 8 percent shock drives the token's value toward the coins outstanding, lifts the gain above one on day 8 and wipes out the token by day 21.
+
+:::figure{src="II-3-2-three-shocks" #fig:shocks}
+Simulated token price (left) and loop gain $\varphi/(dM)$ (right), where $M$ is the token's value relative to the coins still outstanding, for redemption shocks of [2]{.teal}, [4]{.gold} and [8 percent]{.pink}. The token starts at 1.6 times the coins, and the interactive figure's defaults $d = 0.3$ and $\varphi = 0.4$ apply. The two smaller shocks keep the gain below the dashed line at one, whereas the largest pushes it above one on day 8, after which each redemption begets more than one and the token collapses by day 21.
 :::
 
 :::keyresult
@@ -19,4 +39,8 @@ A seigniorage-shares coin is backed by the market value of a token whose supply 
 
 ## Theory and evidence {layer=B}
 
-d'Avernas, Maurin and Vandeweyer (2026) characterize this outcome formally: in their model a platform without collateral can sustain a peg that is locally stable and generates seigniorage, but it is vulnerable to large negative demand shocks, and full collateralization is needed for robust stability. The illustrative simulation abstracts from the yield that drew demand to UST, the subsidized rate of nearly 20 percent paid on the Anchor protocol, whose decline weakened demand before the run. The evidence on the collapse itself is in [[III.2.1]].
+d'Avernas, Maurin and Vandeweyer (2026) characterize this outcome formally: in their model a platform without collateral can sustain a peg that is locally stable and generates seigniorage, but it is vulnerable to large negative demand shocks, and full collateralization is needed for robust stability. @fig:outcomes maps the same pattern in the illustrative simulation. The peg survives small shocks whenever $\varphi/(dM)$ starts below one, the largest shock it survives shrinks as the token's value approaches the coins outstanding, and below $M = \varphi/d$ even a small shock ends in a death spiral. The illustrative simulation abstracts from the yield that drew demand to UST, the subsidized rate of nearly 20 percent paid on the Anchor protocol, whose decline weakened demand before the run. The evidence on the collapse itself is in [[III.2.1]].
+
+:::figure{src="II-3-2-outcomes" #fig:outcomes}
+Outcome after 30 days of the illustrative simulation for each token value $M$ and initial shock $s$, with $d = 0.3$ and $\varphi = 0.4$. Following the interactive figure, the [peg survives]{.teal} if the token keeps at least 60 percent of its price, the economy is in [severe stress]{.gold} if it keeps 5 to 60 percent, and a [death spiral]{.pink} leaves less than 5 percent; the dashed line marks $\varphi/(dM) = 1$, the dots are the three shocks of @fig:shocks, and the diamond is the interactive figure's default. The peg absorbs small shocks when the token is worth well above the coins, yet a large enough shock tips it into stress or collapse at every token value, the fragility that d'Avernas, Maurin and Vandeweyer formalize.
+:::

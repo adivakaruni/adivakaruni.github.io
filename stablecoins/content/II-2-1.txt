@@ -8,11 +8,27 @@ Fiat-backed coins depend on a company, a bank account and a legal system. Crypto
 
 ## Mechanism {layer=A}
 
-A user who deposits collateral worth $C$ can mint up to $C/m$ coins, where $m>1$ is the minimum collateral ratio, and pays a stability fee on the debt. If the collateral's value falls until $C < mD$, the position is liquidated: the collateral is auctioned or sold for coins that repay the debt, and a penalty compensates the system. Because every coin is backed by more than a dollar of collateral, holders lose only if collateral falls so fast that positions cannot be liquidated before $C<D$. Klages-Mundt et al. (2020) analyze this structure as a system of collateralized debt in which coin holders hold senior claims and position owners hold leveraged equity.
+A user who deposits collateral worth $C$ can mint up to $C/m$ coins, where $m>1$ is the minimum collateral ratio, and pays a stability fee on the debt. If the collateral's value falls until $C < mD$, the position is liquidated: the collateral is auctioned or sold for coins that repay the debt, and a penalty compensates the system. @fig:vault follows one position through these steps, with [collateral]{.blue} locked in the vault and [debt]{.pink} minted against it.
+
+:::figure{src="II-2-1-vault" #fig:vault}
+One position through its life, with illustrative values $C = 150$ and $D = 100$ at the minimum ratio $m = 1.5$. The user locks [collateral]{.blue} in the vault and receives newly minted coins, which are the position's [debt]{.pink}; if the collateral falls until $C < mD$, the vault auctions it to bidders, who pay in coins that repay the debt and a penalty. Coin holders are safe as long as step 3 happens before the collateral falls below the debt.
+:::
+
+Because every coin is backed by more than a dollar of collateral, holders lose only if collateral falls so fast that positions cannot be liquidated before $C<D$. Klages-Mundt et al. (2020) analyze this structure as a system of collateralized debt in which coin holders hold senior claims and position owners hold leveraged equity. @fig:payoffs draws the two claims as payoff diagrams, in which holders bear losses only when the collateral at settlement is worth less than the debt.
+
+:::figure{src="II-2-1-payoffs" #fig:payoffs}
+Payoffs per 100 of debt when a position is settled, ignoring the liquidation penalty. [Coin holders]{.pink} hold a senior claim, paid in full whenever the collateral covers the debt, and the [position owner]{.teal} holds leveraged equity, the residual above the debt. Liquidation at the [liquidation line]{.gold} is meant to settle positions inside the safety margin, so holders lose only if the collateral falls through that band before anyone can act, the case drawn in @fig:margin.
+:::
 
 :::derivation{title="the margin of safety"}
 $$ C \ge mD \quad\text{and}\quad C' < D \quad\Longrightarrow\quad \frac{C'}{C} \;<\; \frac{1}{m} $$ {#eq:gap}
 > A position that met the minimum ratio becomes undercollateralized only if the collateral price falls by more than $1-1/m$ before it can be liquidated; with $m=1.5$, that is a fall of one third.
+:::
+
+The margin in @eq:gap is the other side of the coins a position can mint, since each dollar of collateral supports $1/m$ of coins and leaves $1-1/m$ as protection (@fig:split). A higher minimum ratio buys a larger [margin of safety]{.gold} at the cost of fewer coins per dollar, and a fall of one third, which ether exceeded within a day in March 2020, exhausts the margin of a position at $m = 1.5$.
+
+:::figure{src="II-2-1-split" #fig:split}
+Each dollar of collateral split between the [coins it can mint]{.pink}, $1/m$, and the [margin of safety]{.gold}, $1-1/m$, as the minimum collateral ratio varies. At $m = 1.5$ the split is two thirds and one third, so a fall of one third (dashed line) leaves just enough collateral to cover the debt, and positions held at lower ratios would be left short. Each extra point of margin is a coin that cannot be minted, which is the price of safety in this design.
 :::
 
 @fig:margin shows how a sudden fall defeats this protection.
@@ -23,7 +39,23 @@ An illustrative position. Liquidation is meant to happen when the [collateral va
 
 ## Evidence {layer=B}
 
-The design was tested on 12 March 2020, when the price of ether fell by more than a third within a day, congestion on the Ethereum network delayed bids, and some liquidation auctions cleared at prices near zero, leaving the system short of collateral; the shortfall was covered by issuing and selling the governance token MKR. Kozhan and Viswanath-Natraj (2021) show that DAI's deviations from par rise with the risk of its collateral, and Qin et al. (2021) document the incentives and costs of liquidations across lending protocols. To stabilize DAI, its governance later allowed it to be minted against USDC, so that by 2023 a large share of DAI was backed by a fiat-backed coin, which tied DAI to USDC's depeg in March 2023 [[III.2.2]].
+The design was tested on 12 March 2020, when the price of ether fell by more than a third within a day, congestion on the Ethereum network delayed bids, and some liquidation auctions cleared at prices near zero, leaving the system short of collateral; the shortfall was covered by issuing and selling the governance token MKR. @fig:march-2020 follows one liquidated position through the four steps of that day, from the price fall to the sale of new MKR.
+
+:::figure{src="II-2-1-march-2020" #fig:march-2020}
+A liquidated position with 100 of debt on 12 March 2020; the values are illustrative, while the sequence and the fall of more than a third are from the text. The price fall pushed the [collateral]{.blue} through the [liquidation line]{.gold}, congestion then delayed bids so that some auctions cleared near zero and left the [debt]{.pink} unbacked, and the system filled the gap by issuing and selling new [MKR]{.orange}. Selling new MKR shifts the shortfall from coin holders to MKR holders, whose claims are diluted.
+:::
+
+Kozhan and Viswanath-Natraj (2021) show that DAI's deviations from par rise with the risk of its collateral, and Qin et al. (2021) document the incentives and costs of liquidations across lending protocols. @fig:volatility shows how collateral risk reaches holders, since the chance that a position at the minimum ratio ends below its debt rises steeply with the volatility of collateral over the time it takes to liquidate.
+
+:::figure{src="II-2-1-volatility" #fig:volatility}
+The chance that a position at the minimum ratio ends below its debt before it can be liquidated, $\Phi(-\ln m/\sigma)$, when the log change in the collateral price over the time to liquidate is normal with mean zero and standard deviation $\sigma$, an illustrative assumption. The chance is negligible in calm markets and rises steeply once $\sigma$ exceeds about 15 percent at $m = 1.5$, and riskier collateral and a congested network both move a position to the right. The pattern is consistent with the finding of Kozhan and Viswanath-Natraj (2021) that DAI's deviations from par rise with the risk of its collateral.
+:::
+
+To stabilize DAI, its governance later allowed it to be minted against USDC, so that by 2023 a large share of DAI was backed by a fiat-backed coin, which tied DAI to USDC's depeg in March 2023 [[III.2.2]]. @fig:usdc-link traces that channel, through which the failure of USDC's bank reached DAI.
+
+:::figure{src="II-2-1-usdc-link" #fig:usdc-link}
+How fiat-backed collateral tied DAI to USDC in March 2023. Governance allowed DAI to be minted against USDC, which by 2023 backed a large share of DAI alongside its original [crypto collateral]{.blue}, so when USDC fell below par after its bank failed, the value of DAI's backing fell with it along the [path of losses]{.pink}. Stabilizing one coin with another imports the second coin's risks, as the key result below states.
+:::
 
 :::keyresult
 Overcollateralization protects holders against collateral falls smaller than $1-1/m$ between liquidations. The protection fails in sudden crashes with congested networks or illiquid collateral markets, and stabilizing such coins has in practice meant adding fiat-backed collateral, which imports the risks of the coins it borrows from.
