@@ -354,7 +354,14 @@
     finishArticle(e);
   }
 
-  const svgCache = {};
+  const svgCache = {}, figBundles = {};
+  // figures ship as one JSON bundle per chapter (figs/IV-1.json), with single SVG files as a fallback
+  const fetchText = src => fetch(src).then(r => r.ok ? r.text() : Promise.reject(new Error(r.status)));
+  const loadFigure = src => {
+    const name = src.replace(/^figs\//, '').replace(/\.svg$/, ''), ch = name.split('-').slice(0, 2).join('-');
+    return (figBundles[ch] ||= fetch(`figs/${ch}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({})))
+      .then(b => typeof b[name] === 'string' ? b[name] : fetchText(src));
+  };
   function finishArticle(e) {
     const art = document.getElementById('article');
     // group each h2 and what follows into a section that carries its layer
@@ -383,7 +390,7 @@
     // static figures: inline the SVG so it follows the page's light or dark theme
     art.querySelectorAll('figure.sfig').forEach(f => {
       const box = f.querySelector('.sfig-img');
-      (svgCache[f.dataset.src] ||= fetch(f.dataset.src).then(r => r.ok ? r.text() : Promise.reject(new Error(r.status))))
+      (svgCache[f.dataset.src] ||= loadFigure(f.dataset.src))
         .then(t => {
           box.innerHTML = t.replace(/<script[\s\S]*?<\/script>/gi, '');
           const svg = box.querySelector('svg');
