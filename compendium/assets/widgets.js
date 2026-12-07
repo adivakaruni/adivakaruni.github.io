@@ -6487,10 +6487,12 @@
     const N = W.__normal, V = 100, r = 0.04;
     const merton = (p, T) => { const s = p.sig, d1 = (Math.log(V / p.F) + (r + 0.5 * s * s) * T) / (s * Math.sqrt(T)), d2 = d1 - s * Math.sqrt(T), D = p.F * Math.exp(-r * T) * N.Phi(d2) + V * N.Phi(-d1); return -Math.log(D / (p.F * Math.exp(-r * T))) / T; };
     const fp = (p, T) => { const s = p.sig, B = p.bar, nu = r - 0.5 * s * s, a = Math.log(B / V); if (B >= V) return 1; return N.Phi((a - nu * T) / (s * Math.sqrt(T))) + Math.pow(B / V, 2 * nu / (s * s)) * N.Phi((a + nu * T) / (s * Math.sqrt(T))); };
-    const bc = (p, T) => -Math.log(1 - (1 - p.R) * fp(p, T)) / T;
+    const band = (p, x, T) => { const s = p.sig, d = (K, e) => (Math.log(x / K) + (r + e * 0.5 * s * s) * T) / (s * Math.sqrt(T)); return p.F * Math.exp(-r * T) * (N.Phi(-d(p.F, -1)) - N.Phi(-d(p.bar, -1))) - x * (N.Phi(-d(p.F, 1)) - N.Phi(-d(p.bar, 1))); };
+    const dop = (p, T) => p.bar >= p.F || p.bar >= V ? 0 : band(p, V, T) - Math.pow(p.bar / V, 2 * r / (p.sig * p.sig) - 1) * band(p, p.bar * p.bar / V, T);   // default at maturity without touching the barrier
+    const bc = (p, T) => -Math.log(1 - (1 - p.R) * fp(p, T) - dop(p, T) * Math.exp(r * T) / p.F) / T;
     W['credit-term-structure'] = W.__line({
       title: 'The term structure of credit spreads in structural models', prefix: 'credit-term-structure',
-      sub: 'Spreads on zero-coupon debt of a firm with assets of 100 (volatility σ, riskless rate 4%). Merton: default only at maturity. Black–Cox: default when assets hit a barrier, with recovery of a fraction of face value paid at maturity.',
+      sub: 'Spreads on zero-coupon debt of a firm with assets of 100 (volatility σ, riskless rate 4%). Merton: default only at maturity. Black–Cox: default when assets hit a barrier, with recovery of a fraction of face value paid at maturity, or at maturity when assets end below face value.',
       legend: [['Merton', 'var(--series1)'], ['Black–Cox (barrier)', 'var(--series2)']],
       sliders: [{ id: 'credit-term-structure-F', key: 'F', label: 'Face value of debt', min: 20, max: 95, step: 5, value: 70, fmt: v => v.toFixed(0) },
                 { id: 'credit-term-structure-sig', key: 'sig', label: 'Asset volatility σ', min: 0.1, max: 0.5, step: 0.01, value: 0.25, fmt: v => pct(v, 0) },
@@ -6611,8 +6613,8 @@
     const kap = 0.02;
     const eq = (p, d, loss) => { const ph = p.phi * (1 - loss); let lo = -0.2, hi = 0.5; const f = x => x - kap * Math.log(d / (p.sg + ph * Math.max(x, 0)));
       for (let i = 0; i < 80; i++) { const m = 0.5 * (lo + hi); if (f(m) > 0) hi = m; else lo = m; } const pi = 0.5 * (lo + hi);
-      if (p.rb - pi >= 0) return { pi, rs: p.rb - pi, sp: p.phi * Math.max(pi, 0), Y: 1 };
-      return { pi: p.rb, rs: 0, sp: p.phi * p.rb, Y: (p.sg + ph * p.rb) / d * Math.exp(p.rb / kap) }; };
+      if (p.rb - pi >= 0) return { pi, rs: p.rb - pi, sp: ph * Math.max(pi, 0), Y: 1 };
+      return { pi: p.rb, rs: 0, sp: ph * p.rb, Y: (p.sg + ph * p.rb) / d * Math.exp(p.rb / kap) }; };
     W['safe-assets'] = W.__line({
       title: 'Safe-asset demand, the safety premium and the safety trap', prefix: 'safe-assets',
       sub: 'Output relative to potential as demand for safe assets (a multiple of GDP) rises, with private safe assets intact and after a fraction loses its safety. Safety premium π = 0.02 ln(demand / supply); the safe rate r̄ − π cannot fall below zero.',

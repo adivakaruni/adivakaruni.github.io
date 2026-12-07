@@ -8,7 +8,11 @@ Lending protocols such as Aave, Compound and MakerDAO hold tens of billions of d
 
 ## Mechanism {layer=A}
 
-Depositors supply a token to a pool and borrowers take loans from it against collateral worth more than the loan. The interest rate on loans rises with the pool's utilization, the share of deposits lent out, while depositors receive the borrowers' payments in proportion to utilization. Each loan carries a health factor, the threshold-adjusted value of its collateral divided by its debt, and when the health factor falls below one anyone can repay part of the debt and receive collateral worth more than the repayment, the liquidation bonus. Because liquidators sell the collateral they receive, a large price fall triggers sales that lower the price further, which can push more loans below their thresholds and, if the cascade is fast enough, leave loans whose collateral no longer covers their debt.
+Depositors supply a token to a pool and borrowers take loans from it against collateral worth more than the loan. The interest rate on loans rises with the pool's utilization, the share of deposits lent out, while depositors receive the borrowers' payments in proportion to utilization. Each loan carries a health factor, the threshold-adjusted value of its collateral divided by its debt, and when the health factor falls below one anyone can repay part of the debt and receive collateral worth more than the repayment, the liquidation bonus. In @fig:position, which draws one position to scale with the parameters of DL2, a loan of 18,000 dollars against 10 ETH bought at 3,000 dollars starts with a health factor of 1.38, a fall of 27.7 percent brings the threshold-adjusted [collateral]{.blue} down to the [debt]{.gold}, and a [liquidation]{.orange} of half the debt lifts the health factor back to 1.13. Because liquidators sell the collateral they receive, a large price fall triggers sales that lower the price further, which can push more loans below their thresholds and, if the cascade is fast enough, leave loans whose collateral no longer covers their debt.
+
+:::figure{src="X-2-4-position" #fig:position}
+A position under DL2, drawn to scale in thousands of dollars, with 10 ETH of [collateral]{.blue} bought at 3,000 dollars against 18,000 stablecoins of [debt]{.gold}, a loan-to-value of 0.6. The dashed line is the collateral counted at the threshold of 0.83, and the health factor @eq:health is its ratio to the debt. When the price has fallen 27.7 percent the counted collateral equals the debt, and a [liquidator]{.orange} repays half the debt, 9,000 dollars, and takes 9,450 dollars of collateral, the shaded amounts, which raises the health factor to 1.13 because it was above $\mathrm{LT}(1 + \beta)$.
+:::
 
 ## Environment {layer=B}
 
@@ -26,6 +30,12 @@ $$ r_b(U) = \begin{cases} s_1 U/U^* & U \le U^*,\\ s_1 + s_2\,\dfrac{U - U^*}{1 
 and an equilibrium utilization equates $U$ to the ratio of borrowing demand at $r_b(U)$ to deposits at $r_s(U)$. A position with collateral $c$, price $p_t$ and debt $D$ has health factor
 $$ H_t = \frac{\mathrm{LT}\,p_t c}{D}, $$ {#eq:health}
 and it can be liquidated when $H_t < 1$: a liquidator repays $\delta D$ and receives collateral worth $(1 + \beta)\delta D$.
+:::
+
+@fig:rates shows how the kinked schedule of @eq:rates caps utilization. Below the kink the [borrow rate]{.pink} rises by only 4 percentage points over the whole range of utilization, so utilization moves from 67 to 84.5 percent when borrowing demand grows by half, whereas past 90 percent the rate rises by 60 points, and raising demand to 2.5 times its base level moves utilization only to 90.3 percent.
+
+:::figure{src="X-2-4-rates" #fig:rates}
+The left panel plots the [borrow rate]{.pink} and the [deposit rate]{.teal} of @eq:rates under DL1, with the equilibria for three levels of borrowing demand marked on the borrow rate. The right panel draws the equilibrium as a fixed point, where each curve gives the utilization that borrowing demand at $r_b(U)$ and deposits at $r_s(U)$ would produce and equilibrium lies where it crosses the dashed 45-degree line. The curves fall almost vertically just past the kink, so higher demand piles utilization up at about 90 percent and leaves funds available for withdrawals.
 :::
 
 ## Derivations and results {layer=B}
@@ -49,6 +59,18 @@ $$ H' > H = \frac{\mathrm{LT}\,V}{D} \iff V - (1 + \beta)\delta D > (1 - \delta)
 > Rearranging shows that a liquidation improves health only while the collateral still covers the debt plus the bonus.
 :::
 
+@fig:passage illustrates the first half of @prop:passage for a position opened at a loan-to-value of 0.6, which is liquidated once the price falls 27.7 percent. Six of forty simulated 30-day price paths reach that barrier, close to the probability of 15.4 percent that @eq:passage gives, and the probability climbs from 0.1 percent at a loan-to-value of 0.4 to 66.9 percent at 0.75.
+
+:::figure{src="X-2-4-passage" #fig:passage}
+Liquidation as a first passage under DL2, with volatility of 75 percent a year. The left panel shows forty simulated 30-day paths of the ETH price, with the [paths that reach the liquidation barrier]{.orange} stopped there; the right panel plots the 30-day liquidation probability from @eq:passage against the loan-to-value at opening. The probability is negligible for conservative loans and rises steeply as the loan-to-value approaches the [threshold]{.gold}, since the barrier then lies within a typical month's price move.
+:::
+
+The second half of the proposition turns on the map from the health factor before a liquidation to the health factor after it, drawn in @fig:partial. With a close factor of one half the map is $H' = 2H - \mathrm{LT}(1 + \beta)$, which crosses the 45-degree line at $\mathrm{LT}(1 + \beta) = 0.87$, so a position at 0.95 recovers after one liquidation while a position at 0.85 slides further with each round.
+
+:::figure{src="X-2-4-partial" #fig:partial}
+Health factor after a 50 percent [liquidation]{.orange} against the health factor before it, from the derivation of @prop:passage with $\mathrm{LT} = 0.83$ and $\beta = 5$ percent. Above the crossing at $\mathrm{LT}(1 + \beta) = 0.87$ the map lies above the dashed 45-degree line and liquidation raises health, as for the position at 0.95, which moves to 1.03. In the shaded region the map lies below it, and the staircase from 0.85 to 0.83 and 0.79 shows repeated liquidations driving the position down.
+:::
+
 ### Liquidation cascades
 
 :::proposition{#prop:cascade title="a price shock is amplified through forced sales"}
@@ -66,6 +88,18 @@ $$ Q(p) = \sum_i \mathbf 1\{p \le p_0/H_{i,0}\}\,\min\!\Big(c,\ \frac{(1 + \beta
 > A lower price liquidates more positions and requires more collateral units per unit of debt, so $Q$ rises as $p$ falls and the right side of @eq:cascade is increasing in $p$.
 $$ T(p) \equiv p_1\left(\frac{x_1}{x_1 + Q(p)}\right)^2: [0, p_1] \to [0, p_1], \qquad p_{k+1} = T(p_k),\ p_0 = p_1 $$
 > An increasing map of an interval into itself has a largest fixed point (Tarski's theorem), and the iteration from $p_1$ decreases monotonically to it, so the cascade stops at the first price at which forced sales no longer push the price lower.
+:::
+
+@fig:hdist shows which positions the cascade reaches when the price first falls 20 percent. The shock alone liquidates the 17 percent of positions whose initial health factor is below 1.25, and their sales push the price down until it has fallen 28.6 percent, which liquidates every position with a health factor below 1.40, 34 percent in all.
+
+:::figure{src="X-2-4-health-dist" #fig:hdist}
+Initial health factors of the positions in DL3, lognormal with median 1.5 and truncated at 1.05; a position is liquidated once the price falls below $p_0/H$. A 20 percent shock alone reaches the [dark region]{.orange}, and the forced sales it sets off lower the price far enough to reach the light region as well, doubling the share of positions liquidated from 17 to 34 percent.
+:::
+
+@fig:fixed draws the map $T$ of @eq:cascade for the same shock. Starting from the shocked price, each round of [forced sales]{.orange} lowers the price and triggers further sales until the iteration reaches the largest fixed point, at 71.4 percent of the initial price, whereas with a pool of 3 million ETH the map stays below the 45-degree line much longer and the cascade runs on to 51.6 percent, the discontinuous jump in amplification that the third exercise asks about.
+
+:::figure{src="X-2-4-fixed-point" #fig:fixed}
+The cascade map $T(p)$ of @eq:cascade for a 20 percent shock under DL3, with the base pool of 5 million ETH, heavy, and a pool of 3 million ETH, light; the dashed line is the 45-degree line, the staircase is the iteration from the shocked price, and the small steps in $T$ come from the 400 positions of the grid. With the deeper pool the iteration stops at the largest fixed point, a fall of 28.6 percent. With the shallower pool no fixed point exists until the price has fallen by almost half, so a modest loss of depth turns a moderate cascade into a collapse.
 :::
 
 :::keyresult
@@ -150,7 +184,11 @@ for depth in (3.0e6, 10.0e6):
     print(f'shock 0.2, pool depth {depth / 1e6:.1f} million ETH: final price fall and amplification:', round(1 - p / p0, 4), round((1 - p / p0) / 0.2, 3))   # shock 0.2, pool depth 10.0 million ETH: final price fall and amplification: 0.229 1.145
 ```
 
-As borrowing demand rises, utilization climbs from 67 to 84.5 percent with borrow rates of 3.0 and 3.8 percent, but a further increase moves utilization only to 90.3 percent because the borrow rate jumps to 6.1 percent once the kink is passed, which keeps funds available for withdrawals. A position opened at a loan-to-value of 0.6 is liquidated after a 27.7 percent price fall, which happens within 30 days with probability 15.4 percent (15.4 percent in simulation), against 0.1 percent at a loan-to-value of 0.4 and 66.9 percent at 0.75. A 50 percent liquidation lifts a health factor of 0.95 to 1.03 but lowers one of 0.85 to 0.83, below the threshold of 0.87. Shocks of 10, 20 and 30 percent become falls of 11.8, 28.6 and 44.5 percent, liquidating 6, 34 and 75 percent of positions and leaving bad debt of \$0, \$19.8 million and \$164.5 million. With 20,000 randomly drawn positions the 20 percent shock produces a 28.7 percent fall, and reducing the pool's depth to 3 million ETH turns the same shock into a 48.5 percent fall, while a depth of 10 million ETH limits it to 22.9 percent.
+As borrowing demand rises, utilization climbs from 67 to 84.5 percent with borrow rates of 3.0 and 3.8 percent, but a further increase moves utilization only to 90.3 percent because the borrow rate jumps to 6.1 percent once the kink is passed, which keeps funds available for withdrawals. A position opened at a loan-to-value of 0.6 is liquidated after a 27.7 percent price fall, which happens within 30 days with probability 15.4 percent (15.4 percent in simulation), against 0.1 percent at a loan-to-value of 0.4 and 66.9 percent at 0.75. A 50 percent liquidation lifts a health factor of 0.95 to 1.03 but lowers one of 0.85 to 0.83, below the threshold of 0.87. Shocks of 10, 20 and 30 percent become falls of 11.7, 28.6 and 44.5 percent, liquidating 6, 34 and 75 percent of positions and leaving bad debt of \$0, \$19.8 million and \$164.5 million. With 20,000 randomly drawn positions the 20 percent shock produces a 28.7 percent fall, and reducing the pool's depth to 3 million ETH turns the same shock into a 48.4 percent fall, while a depth of 10 million ETH limits it to 22.9 percent. @fig:amp splits each fall into the initial shock and the part added by forced sales.
+
+:::figure{src="X-2-4-amplification" #fig:amp}
+The fall in the ETH price after the cascade of @prop:cascade, split into the [initial shock]{.blue} and the part added by [forced sales]{.orange}, with the share of positions liquidated and the protocol's bad debt above each bar. The left panel varies the shock with the base pool of 5 million ETH, and the right panel varies the pool's depth for a 20 percent shock. Amplification grows with the size of the shock and with the shallowness of the pool, and bad debt grows faster still, from nothing after a 10 percent shock to 164.5 million dollars after a 30 percent shock.
+:::
 
 ## Evidence {layer=B}
 

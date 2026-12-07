@@ -8,7 +8,11 @@ Censorship resistance, the guarantee that no single party can block a valid tran
 
 ## Mechanism {layer=A}
 
-Each slot, one proposer chooses the block's contents, usually by selecting a block assembled by a builder. If the proposer or builder excludes a transaction, the transaction waits for the next slot, so with a fraction of censoring producers the waiting time is geometric and its mean rises steeply as the fraction approaches one. Producers who face regulatory risk exclude transactions unless the fees they offer compensate them, so censored users can buy faster inclusion by paying more, which makes censorship a tax on those users. Protocol changes such as inclusion lists, in which a committee of validators names transactions that the block must include, make exclusion require every committee member to censor, which greatly reduces the probability that a transaction is left out.
+Each slot, one proposer chooses the block's contents, usually by selecting a block assembled by a builder. If the proposer or builder excludes a transaction, the transaction waits for the next slot, so with a fraction of censoring producers the waiting time is geometric and its mean rises steeply as the fraction approaches one. In @fig:slots, where 59 percent of producers censor, three transactions pass every [censoring producer]{.orange} in their way and enter the block of the first [producer who does not censor]{.blue}, after 12, 24 and 60 seconds. Producers who face regulatory risk exclude transactions unless the fees they offer compensate them, so censored users can buy faster inclusion by paying more, which makes censorship a tax on those users. Protocol changes such as inclusion lists, in which a committee of validators names transactions that the block must include, make exclusion require every committee member to censor, which greatly reduces the probability that a transaction is left out.
+
+:::figure{src="X-2-3-slots" #fig:slots}
+Three simulated transactions when each slot's producer censors with probability 0.59 (CS1), the share that matches the delays measured in November 2022. Each transaction is skipped by every [censoring producer]{.orange} and included by the first [producer who does not censor]{.blue}, so censorship appears as waiting rather than exclusion; the dashed line marks the expected delay of 29 seconds from @eq:delay.
+:::
 
 ## Environment {layer=B}
 
@@ -40,6 +44,12 @@ $$ \E[D] = 12\sum_{n \ge 1}nc^{n-1}(1 - c) = \frac{12}{1 - c}, \qquad \Pr(D > 12
 > Summing the geometric series gives @eq:delay; a measured average delay $\bar D$ implies an effective censoring share $c = 1 - 12/\bar D$.
 :::
 
+@fig:dist draws the distribution behind @eq:delay for three censoring shares. As the share rises from 27 to 80 percent, probability moves from the first slot into a long right tail, so the mean delay climbs from 16 to 60 seconds and the chance of waiting more than a minute from 0.1 to 33 percent.
+
+:::figure{src="X-2-3-delay-dist" #fig:dist}
+Distribution of the delay until inclusion, $\Pr(D = 12n) = c^{n-1}(1 - c)$, for censoring shares of 27, 59 and 80 percent, with the means from @eq:delay dashed. Bars for waits of up to a minute are blue and those beyond it are orange, and this [tail]{.orange}, which has probability $c^5$, grows from 0.1 to 33 percent of transactions. Even at 80 percent the most likely outcome is inclusion in the first slot, yet one transaction in three waits more than a minute.
+:::
+
 ### Fees, regulation and inclusion lists
 
 :::proposition{#prop:censshare title="fees and inclusion lists"}
@@ -52,6 +62,18 @@ $$ \text{include} \iff f \ge \kappa_i \quad\Longrightarrow\quad c(f) = \Pr(\kapp
 > A producer includes the transaction when the fee covers its expected regulatory cost, so the censoring share falls with the fee along the upper tail of the cost distribution.
 $$ \Pr(\text{excluded in a slot}) = \Pr(\text{all } m \text{ censor}) = c^m $$
 > With an inclusion list, one non-censoring committee member suffices to force inclusion, so exclusion requires unanimity, which gives @eq:censshare.
+:::
+
+The first half of the proposition is drawn in @fig:costs. A producer censors when its regulatory cost exceeds the [fee]{.teal}, so the censoring share is the [upper tail]{.orange} of the cost distribution beyond the fee, and raising the fee from 0.01 to 0.2 ETH shrinks that tail from 95 to 8 percent of producers.
+
+:::figure{src="X-2-3-costs" #fig:costs}
+The lognormal distribution of producers' expected regulatory costs in CS2, with a median of 0.05 ETH and a log standard deviation of 1, cut at three fees. Producers whose cost lies below the [fee]{.teal} include the transaction ([blue]{.blue}) and the rest censor ([orange]{.orange}), so the censoring share is $1 - F(f)$, and each panel's title gives the expected delay from @eq:delay. Raising the fee from 0.01 to 0.2 ETH moves the cut through the body of the distribution and shortens the wait from 3.7 minutes to 13 seconds.
+:::
+
+Inclusion lists work through the exponent in @eq:censshare (@fig:committee). Since a single [committee member]{.gold} who does not censor forces inclusion, the per-slot exclusion probability falls geometrically with the committee's size, from 80 percent without a list to 41 percent with four members and under 3 percent with sixteen.
+
+:::figure{src="X-2-3-committee" #fig:committee}
+Inclusion lists under CS3. The left panel shows an illustrative committee of eight in which one member does not censor and so forces the transaction into the block. The right panel plots the per-slot exclusion probability $c^m$ on a log scale against the committee size $m$ for $c = 0.8$, heavy, and $c = 0.9$, light, with the expected delays from @eq:censshare at [committees]{.gold} of 4 and 16 members. Because exclusion requires unanimity, the probability falls exponentially, and with $c = 0.9$ a committee of 22 brings it below 10 percent.
 :::
 
 :::keyresult
@@ -92,11 +114,19 @@ for m in (1, 4, 16):
     print(f'inclusion-list committee of {m}, censoring share 0.8: probability a slot excludes the transaction and expected delay (seconds):', round(0.8 ** m, 6), round(slot / (1 - 0.8 ** m), 2))   # inclusion-list committee of 16, censoring share 0.8: probability a slot excludes the transaction and expected delay (seconds): 0.028147 12.35
 ```
 
-With censoring shares of 27, 59 and 80 percent the expected delay is 16, 29 and 60 seconds, and the probability of waiting more than a minute is 0.1, 7 and 33 percent; an average delay of 29.3 seconds implies an effective censoring share of 59 percent. With lognormal regulatory costs, a fee of 0.01 ETH leaves 95 percent of producers censoring and a delay of almost four minutes, a fee equal to the median cost of 0.05 ETH halves the share and gives 24 seconds, and a fee of 0.2 ETH cuts the share to 8 percent. An inclusion-list committee of 4 or 16 members reduces the delay at 80 percent censorship from 60 to 20 and 12 seconds.
+With censoring shares of 27, 59 and 80 percent the expected delay is 16, 29 and 60 seconds, and the probability of waiting more than a minute is 0.1, 7 and 33 percent; an average delay of 29.3 seconds implies an effective censoring share of 59 percent. With lognormal regulatory costs, a fee of 0.01 ETH leaves 95 percent of producers censoring and a delay of almost four minutes, a fee equal to the median cost of 0.05 ETH halves the share and gives 24 seconds, and a fee of 0.2 ETH cuts the share to 8 percent; @fig:fee traces the whole schedule of delays against the fee. An inclusion-list committee of 4 or 16 members reduces the delay at 80 percent censorship from 60 to 20 and 12 seconds.
+
+:::figure{src="X-2-3-fee-delay" #fig:fee}
+Expected delay against the [fee]{.teal} offered, from @eq:delay with the censoring share $c(f) = 1 - F(f)$ of @prop:censshare and the costs of CS2. The delay falls from almost four minutes at 0.01 ETH to 24 seconds at the median cost and 13 seconds at 0.2 ETH, approaching the dashed 12-second wait of an uncensored transaction. The shaded gap is the extra wait that censorship imposes at each fee, which a censored user can buy down only by paying more, so censorship acts as a tax.
+:::
 
 ## Evidence {layer=B}
 
-Censorship on Ethereum followed the sanctions on Tornado Cash in August 2022. After Ethereum's move to proof of stake in September 2022, most blocks were built through relays that connect validators to block builders, and the share of blocks built through relays that excluded sanctioned addresses peaked at about 79 percent in November 2022 before falling to 27 percent in May 2023, as validators adopted non-censoring relays. Wahrstätter and coauthors (2024) found that the average inclusion delay of Tornado Cash transactions rose from 15.8 seconds in August 2022 to 29.3 seconds in November 2022, that censored transactions faced substantially longer delays than comparable ones, and that the delays increased their exposure to sandwich attacks.
+Censorship on Ethereum followed the sanctions on Tornado Cash in August 2022. After Ethereum's move to proof of stake in September 2022, most blocks were built through relays that connect validators to block builders, and the share of blocks built through relays that excluded sanctioned addresses peaked at about 79 percent in November 2022 before falling to 27 percent in May 2023, as validators adopted non-censoring relays. Wahrstätter and coauthors (2024) found that the average inclusion delay of Tornado Cash transactions rose from 15.8 seconds in August 2022 to 29.3 seconds in November 2022, that censored transactions faced substantially longer delays than comparable ones, and that the delays increased their exposure to sandwich attacks. @fig:timeline places these measurements beside the legal events, and through @eq:delay the November delay of 29.3 seconds corresponds to an effective censoring share of 59 percent, below the 79 percent share of blocks built through censoring relays.
+
+:::figure{src="X-2-3-timeline" #fig:timeline}
+Events and measurements of censorship on Ethereum from the sanctions on Tornado Cash to their removal, using the figures reported in the text and by Wahrstätter and coauthors (2024). Average delays of Tornado Cash transactions rose from 15.8 to 29.3 seconds as the share of blocks built through censoring relays peaked at 79 percent, and that share fell to 27 percent by May 2023 as validators adopted non-censoring relays. Through @eq:delay, the November delay implies an effective censoring share of 59 percent.
+:::
 
 Courts and protocol designers have since responded. In November 2024 a US appeals court held that the immutable Tornado Cash smart contracts could not be sanctioned as property, and the Treasury removed them from the sanctions list in 2025. The Ethereum community has proposed inclusion lists, including fork-choice enforced inclusion lists, that would let committees of validators force the inclusion of transactions, as in @eq:censshare. Concentration in block building remains a concern, since a few builders produce most blocks ([[X.2.2]]).
 

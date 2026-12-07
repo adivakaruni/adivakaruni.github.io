@@ -1,5 +1,5 @@
 :::summary
-Structural models treat default as the outcome of the firm's asset value falling too low relative to its debt, so that equity is a call option on the assets and risky debt is riskless debt minus a put. In Merton's model default can occur only at maturity; Black and Cox let it occur whenever assets cross a barrier, and Leland derived that barrier from shareholders' decision to stop servicing the debt. These models link credit spreads to leverage and asset volatility and produce term structures of spreads that rise for safe firms, are humped for moderately levered ones and fall for distressed ones. A firm with assets of 100 and debt with face value 70 pays a five-year spread of 125 basis points in the Merton model, but almost nothing at six months, and Leland's optimal capital structure has 71 percent leverage with a spread of 132 basis points.
+Structural models treat default as the outcome of the firm's asset value falling too low relative to its debt, so that equity is a call option on the assets and risky debt is riskless debt minus a put. In Merton's model default can occur only at maturity; Black and Cox let it occur whenever assets cross a barrier, and Leland derived that barrier from shareholders' decision to stop servicing the debt. These models link credit spreads to leverage and asset volatility and produce term structures of spreads that rise for safe firms, are humped for moderately levered ones and fall for distressed ones. A firm with assets of 100 and debt with face value 70 pays a five-year spread of 125 basis points in the Merton model but only 25 at six months, and Leland's optimal capital structure has 71 percent leverage with a spread of 132 basis points.
 :::
 
 ## Motivation {layer=A}
@@ -123,8 +123,12 @@ def fp(B, T, mu=r):                                                           # 
     nu = mu - 0.5 * sig ** 2; a = np.log(B / V)
     return norm.cdf((a - nu * T) / (sig * np.sqrt(T))) + (B / V) ** (2 * nu / sig ** 2) * norm.cdf((a + nu * T) / (sig * np.sqrt(T)))
 F, B, R = 70.0, 55.0, 0.5                                                     # Black-Cox: covenant barrier at 55, recovery of 50% of face (paid at maturity)
-bc = lambda T: -np.log(1 - (1 - R) * fp(B, T)) / T
-print('Black-Cox spreads (bp), barrier 55, recovery 50%, maturities 0.5, 1, 2, 5, 10 years:', [round(float(bc(T)) * 1e4, 1) for T in Ts])   # Black-Cox spreads (bp), barrier 55, recovery 50%, maturities 0.5, 1, 2, 5, 10 years: [6.6, 77.5, 213.2, 280.3, 230.9]
+def band(x, T):                                                               # value of F - V_T on B < V_T < F, starting from assets x
+    d = lambda K, s: (np.log(x / K) + (r + s * 0.5 * sig ** 2) * T) / (sig * np.sqrt(T))
+    return F * np.exp(-r * T) * (norm.cdf(-d(F, -1)) - norm.cdf(-d(B, -1))) - x * (norm.cdf(-d(F, 1)) - norm.cdf(-d(B, 1)))
+dop = lambda T: band(V, T) - (B / V) ** (2 * r / sig ** 2 - 1) * band(B ** 2 / V, T)   # down-and-out put: default at maturity with V_T < F, barrier untouched
+bc = lambda T: -np.log(1 - (1 - R) * fp(B, T) - dop(T) * np.exp(r * T) / F) / T
+print('Black-Cox spreads (bp), barrier 55, recovery 50%, maturities 0.5, 1, 2, 5, 10 years:', [round(float(bc(T)) * 1e4, 1) for T in Ts])   # Black-Cox spreads (bp), barrier 55, recovery 50%, maturities 0.5, 1, 2, 5, 10 years: [29.1, 118.2, 240.9, 287.5, 232.7]
 rng = np.random.default_rng(5); M, n = 100000, 1250; dt = 5 / n; lnV = np.full(M, np.log(V)); hit = np.zeros(M, bool)
 for i in range(n):                                                            # Monte Carlo with a Brownian-bridge crossing correction
     new = lnV + (r - 0.5 * sig ** 2) * dt + sig * np.sqrt(dt) * rng.standard_normal(M)
@@ -142,7 +146,7 @@ VB, D, v = leland(Copt)
 print('Leland optimum: coupon, default boundary, leverage D/v, firm value and credit spread (bp):', round(float(Copt), 3), round(float(VB), 2), round(float(D / v), 3), round(float(v), 2), round(float((Copt / D - r) * 1e4), 1))   # Leland optimum: coupon, default boundary, leverage D/v, firm value and credit spread (bp): 4.655 42.46 0.712 122.87 132.4
 ```
 
-Spreads rise with maturity for the safe firm with face value 50 (@fig:term), are humped for the firm with face value 70, peaking at about 127 basis points near four years and still 125 at five, and fall with maturity for the distressed firm with face value 90, from 536 basis points at six months to 168 at ten years. With a barrier at 55, default can occur early and recovery is only half the face value, so the five-year spread is 280 basis points; the five-year default probability of 26.2 percent agrees with the Monte Carlo estimate to within a standard error. In Leland's model, the value-maximizing coupon is 4.66, default occurs when assets fall to 42.5, leverage is 71 percent, tax benefits raise firm value to 122.9, and the spread is 132 basis points.
+Spreads rise with maturity for the safe firm with face value 50 (@fig:term), are humped for the firm with face value 70, peaking at about 127 basis points near four years and still 125 at five, and fall with maturity for the distressed firm with face value 90, from 536 basis points at six months to 168 at ten years. With a barrier at 55, default can occur early and recovery is only half the face value, while a firm that ends between the barrier and the face value still defaults at maturity, so the five-year spread is 288 basis points; the five-year default probability of 26.2 percent agrees with the Monte Carlo estimate to within a standard error. In Leland's model, the value-maximizing coupon is 4.66, default occurs when assets fall to 42.5, leverage is 71 percent, tax benefits raise firm value to 122.9, and the spread is 132 basis points.
 
 ## Evidence {layer=B}
 

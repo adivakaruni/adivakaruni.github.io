@@ -8,7 +8,17 @@ Bitcoin and its successors promise a payment system and a ledger that need neith
 
 ## Mechanism {layer=A}
 
-Honest miners compete for block rewards by spending on computation until their costs equal the rewards, so the amount of computing power securing the chain is set by the payment per block. An attacker who rents as much computing power as the honest network for a few blocks can rewrite recent history and double-spend. The attack costs only the flow payment for those few blocks, while its benefit can be a large stock of value, so security requires the per-block payment to be large relative to the value at risk. Even an attacker with a minority of computing power succeeds with some probability, which falls quickly with the number of confirmations a recipient waits for, so users trade off speed against safety.
+Honest miners compete for block rewards by spending on computation until their costs equal the rewards, so the amount of computing power securing the chain is set by the payment per block. An attacker who rents as much computing power as the honest network for a few blocks can rewrite recent history and double-spend. The attack costs only the flow payment for those few blocks, while its benefit can be a large stock of value, so security requires the per-block payment to be large relative to the value at risk. @fig:flow draws the comparison for a network paying \$0.3 million per block, where the [cost of a six-block attack]{.blue} is a thin strip beside the [\$100 million at stake]{.orange}.
+
+:::figure{src="X-1-2-flow-vs-stock" #fig:flow}
+Budish's constraint as an area, with the payment of \$0.3 million per block of BC1 and an illustrative attack worth $V = 100$ million dollars that lasts $t = 6$ blocks. The attacker rents the honest network's computing power for six blocks, so the [attack cost]{.blue} is the thin strip of area $Pt$, \$1.8 million, while the [value of the attack]{.orange} is the dashed rectangle of area $V$. Deterrence requires a payment per block 56 times higher, $V/t$ or \$16.7 million, and the honest network must receive it every block, whether or not an attack takes place.
+:::
+
+Even an attacker with a minority of computing power succeeds with some probability, which falls quickly with the number of confirmations a recipient waits for, so users trade off speed against safety. @fig:share shows how fast the probability of a successful double spend falls with confirmations when the attacker holds a minority, and how confirmations lose their protection as the attacker's share approaches one half.
+
+:::figure{src="X-1-2-share-threshold" #fig:share}
+Probability that a double spend succeeds, from @eq:nakamoto, against the attacker's share of computing power $q$, for $z = 1$, 6 and 12 confirmations. More confirmations push the curve down sharply for small shares, so that an attacker with 10 percent succeeds with probability 0.20 after one confirmation and 0.0006 after six, but every curve rises to one as $q$ approaches one half, and a [majority attacker]{.orange} succeeds with certainty however long the merchant waits. Only the cost in @fig:flow deters a majority attack.
+:::
 
 ## Environment {layer=B}
 
@@ -18,12 +28,24 @@ Honest miners compete for block rewards by spending on computation until their c
 - **BC3 (Minority attack).** An attacker with share $q < 1/2$ of computing power secretly mines a competing chain while the merchant waits for $z$ confirmations; blocks arrive as independent Bernoulli trials won by the attacker with probability $q$.
 :::
 
+@fig:attack lays out the double spend of BC3, in which the attacker pays a merchant on the public chain while secretly mining a chain that sends the same coins back to itself.
+
+:::figure{src="X-1-2-double-spend" #fig:attack}
+The double spend of BC3, with time running left to right and blocks drawn as boxes. In step 1 the attacker pays the merchant in a block of the [public chain]{.blue}, and in step 2 the merchant ships the good after $z = 6$ confirmations; meanwhile, in step 3, the attacker mines a [secret chain]{.orange} that sends the same coins back to itself, and in step 4 releases it once it is longer, so that the network adopts it and the payment disappears. A majority attacker always wins this race, whereas a minority attacker wins with the probability in @eq:nakamoto.
+:::
+
 ## Equilibrium {layer=B}
 
 :::definition{#def:trust title="secure blockchain equilibrium"}
 A blockchain equilibrium is secure if honest computing power $N$ satisfies the zero-profit condition and makes a majority attack unprofitable,
 $$ Nc = P, \qquad Nct > V, $$ {#eq:zp}
 where the first condition determines how much computing power the payment buys and the second requires the cost of renting a majority for $t$ blocks to exceed the attack's value.
+:::
+
+Because the zero-profit condition fixes spending rather than computing power, cheaper hardware changes how much computing power the payment buys without changing what an attacker must spend to match it, as @fig:hardware shows.
+
+:::figure{src="X-1-2-hardware-neutral" #fig:hardware}
+The zero-profit condition @eq:zp for two hardware costs, with the payment of \$0.3 million per block; units of computing power are illustrative. Each [rectangle]{.blue} has width $N$ and height $c$, so its area is spending per block, and both corners lie on the curve $Nc = P$. Halving the cost of hardware doubles the computing power the payment buys, but an attacker who must match that power still pays $P$ per block, so the security constraint @eq:budish does not depend on $c$.
 :::
 
 ## Derivations and results {layer=B}
@@ -45,6 +67,12 @@ $$ \text{annual spending} = P \times 52{,}560 > \frac{V}{t} \times 52{,}560 $$
 > Because the payment recurs every block while the attack is a one-time gain, deterring large attacks requires enormous annual spending, unless the attacker also loses the stock value of specialized capital.
 :::
 
+@fig:spending converts @eq:budish into annual payments to miners and shows that they rise one-for-one with the value an attacker could take.
+
+:::figure{src="X-1-2-annual-spending" #fig:spending}
+Annual payments to miners needed to deter an attack of value $V$, from @eq:budish with 52,560 blocks a year, for an attack lasting [six blocks]{.blue}, about an hour, and one lasting [144 blocks]{.teal}, a day; both axes are logarithmic. Deterring a \$1 billion one-hour attack costs \$8.8 trillion a year. The dashed line marks the \$15.8 billion a year implied by \$0.3 million per block, which deters attacks worth at most \$1.8 million over an hour or \$43 million over a day.
+:::
+
 ### Minority attacks and confirmations
 
 :::proposition{#prop:nakamoto title="double-spend probability"}
@@ -60,6 +88,12 @@ $$ \Pr(\text{catch up from } z - k \text{ behind}) = \Big(\frac{q}{p}\Big)^{z - 
 > From then on, the attacker's lead is a random walk with up-probability $q$, and by the gambler's ruin formula it ever reaches zero deficit with probability $(q/p)$ raised to the deficit.
 $$ \Pr(\text{success}) = \sum_{k \ge z}\binom{k + z - 1}{k}p^zq^k + \sum_{k < z}\binom{k + z - 1}{k}p^zq^k\Big(\frac{q}{p}\Big)^{z - k} $$
 > Summing over the attacker's progress and simplifying gives @eq:nakamoto; Nakamoto (2008) used a Poisson approximation to the negative binomial.
+:::
+
+@fig:race draws the two stages of the derivation for an attacker with 30 percent of computing power facing a merchant who waits for six confirmations.
+
+:::figure{src="X-1-2-race" #fig:race}
+The race and the gambler's ruin for $q = 0.3$ and $z = 6$. Each bar is the negative binomial probability that the attacker finds $k$ blocks while the honest chain mines six; within it, the [attacker catches up]{.orange} with probability one when $k \ge 6$ and $(q/p)^{6-k}$ otherwise, and [the honest chain holds]{.blue} in the remaining cases. The orange area sums to 0.16, the exact probability from @eq:nakamoto, and most of it comes from races in which the attacker starts level, ahead, or only one or two blocks behind.
 :::
 
 :::keyresult

@@ -96,7 +96,7 @@ The equality of stock and investment returns is an identity under constant retur
 The panel plots the volatility of the investment return implied by @eq:ri as a function of the adjustment-cost parameter, for an investment rate with given volatility and persistence, together with the volatility of stock returns. As in Cochrane's argument, the investment return matches stock-return volatility, given the smooth investment observed in the data, only when adjustment costs are large, and the readout reports the parameter at which the two volatilities are equal.
 :::
 
-The code solves @eq:q by iteration on a grid for productivity, with the price of risk in F3 and Gauss–Hermite quadrature, choosing the productivity level $A$ for each adjustment cost so that net investment is zero at the mean state. It simulates 100,000 years and reports, for adjustment costs of 2, 5, 10 and 25, the level $A$, the mean and standard deviation of excess stock returns, which equal investment returns by Proposition @prop:eq, the standard deviation of the investment rate, and the slope and $R^2$ of a regression of next year's excess return on this year's investment rate.
+The code solves @eq:q by iteration on a grid for productivity, with the price of risk in F3 and Gauss–Hermite quadrature, choosing the productivity level $A$ for each adjustment cost so that net investment is zero at the mean state, which is possible only for adjustment costs above about 3.4, since with cheaper adjustment the value of the growth option makes $q$ explode before it reaches one at the mean state. It simulates 100,000 years and reports, for adjustment costs of 5, 10, 25 and 50, the level $A$, the mean and standard deviation of excess stock returns, which equal investment returns by Proposition @prop:eq, the standard deviation of the investment rate, and the slope and $R^2$ of a regression of next year's excess return on this year's investment rate.
 
 ```python
 import numpy as np
@@ -115,17 +115,18 @@ def q_of(A, ac):                                               # @eq:q by iterat
         Q = Qn
     return Qn
 def run(ac, T=100_000, seed=0):
-    A = brentq(lambda A: q_of(A, ac)[70] - 1.0, 0.12, 0.16, xtol=1e-7)   # q = 1 (zero net investment) at x = 0
-    Q = q_of(A, ac); e = np.random.default_rng(seed).standard_normal(T); x = np.zeros(T)
+    A = brentq(lambda A: (lambda Q: Q[70] - 1.0 if np.isfinite(Q).all() else 1e3)(q_of(A, ac)), 0.12, 0.16, xtol=1e-7)   # q = 1 (zero net investment) at x = 0
+    Q = q_of(A, ac); assert abs(Q[70] - 1) < 1e-4, ac          # fails for a below about 3.4, where q explodes before reaching one at x = 0
+    e = np.random.default_rng(seed).standard_normal(T); x = np.zeros(T)
     for t in range(T - 1): x[t + 1] = rho * x[t] + sx_ * e[t + 1]
     Qt = np.interp(x, xg, Q); i = dlt + (Qt - 1) / ac           # q = 1 + ac (i - delta)
     RI = (A * np.exp(x[1:]) - dlt + Qt[1:] + (Qt[1:] - 1)**2 / (2 * ac)) / Qt[:-1]   # @eq:ri, equal to the stock return
     ex = RI - np.exp(rf); b, r2 = np.polyfit(i[:-1], ex, 1)[0], np.corrcoef(i[:-1], ex)[0, 1]**2
     return [round(float(v), 4) for v in (A, ex.mean(), ex.std(), i.std())] + [round(float(b), 2), round(float(r2), 3)]
-print([(ac, run(ac)) for ac in (2.0, 5.0, 10.0, 25.0)])   # [(2.0, [0.1317, 0.0187, 0.0588, 0.0591, -0.08, 0.006]), (5.0, [0.1426, 0.0257, 0.0731, 0.032, -0.25, 0.012]), (10.0, [0.1454, 0.0277, 0.075, 0.0162, -0.62, 0.018]), (25.0, [0.1477, 0.0298, 0.0785, 0.0067, -1.75, 0.022])]
+print([(ac, run(ac)) for ac in (5.0, 10.0, 25.0, 50.0)])   # [(5.0, [0.1426, 0.0257, 0.0731, 0.032, -0.25, 0.012]), (10.0, [0.1454, 0.0277, 0.075, 0.0162, -0.62, 0.018]), (25.0, [0.1477, 0.0298, 0.0785, 0.0067, -1.75, 0.022]), (50.0, [0.1487, 0.0307, 0.0803, 0.0034, -3.64, 0.024])]
 ```
 
-As adjustment costs rise from 2 to 25, the standard deviation of the investment rate falls from 5.9 to 0.7 percentage points, while the volatility of stock returns rises from 5.9 to 7.9 percent and the premium from 1.9 to 3.0 percent, because shocks that quantities cannot absorb move prices instead. With an adjustment cost of 10, which gives an investment-rate volatility of 1.6 percentage points, the premium is 2.8 percent and return volatility 7.5 percent. Return volatility remains below the 15 to 20 percent of the stock market, which is the production-side version of the volatility puzzle, and @fig:tradeoff shows that the gap stays wide over the whole range of adjustment costs.
+As adjustment costs rise from 5 to 50, the standard deviation of the investment rate falls from 3.2 to 0.3 percentage points, while the volatility of stock returns rises from 7.3 to 8.0 percent and the premium from 2.6 to 3.1 percent, because shocks that quantities cannot absorb move prices instead. With an adjustment cost of 10, which gives an investment-rate volatility of 1.6 percentage points, the premium is 2.8 percent and return volatility 7.5 percent. Return volatility remains below the 15 to 20 percent of the stock market, which is the production-side version of the volatility puzzle, and @fig:tradeoff shows that the gap stays wide over the whole range of adjustment costs.
 
 :::figure{src="IV-4-1-tradeoff" #fig:tradeoff}
 Moments of the calibrated model from 100,000 simulated years for each adjustment cost between 5 and 30, with dots at $a = 10$. As $a$ rises, the [investment rate]{.blue} becomes smoother while [return volatility]{.orange} and the [premium]{.pink} creep up, since shocks that quantities cannot absorb move the price of capital. Even at $a = 30$ return volatility stays near 8 percent, about half the [15 to 20 percent of the stock market]{.gold}.

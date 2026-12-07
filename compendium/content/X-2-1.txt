@@ -4,11 +4,25 @@ Decentralized exchanges such as Uniswap replace dealers and order books with aut
 
 ## Motivation {layer=A}
 
-Automated market makers have become the dominant trading venue in decentralized finance, handling billions of dollars of daily volume without intermediaries, and they offer a natural laboratory for market microstructure, since their pricing rule and all trades are public. They raise classic questions in a new form, including who supplies liquidity, how prices incorporate information and how liquidity providers are compensated for trading with better-informed counterparties ([[VI.2.2]]). Their economics underlies the transaction-ordering problems of [[X.2.2]], the collateral liquidations of [[X.2.4]] and the secondary markets in which stablecoins trade ([[X.1.5]]).
+Automated market makers have become the dominant trading venue in decentralized finance, handling billions of dollars of daily volume without intermediaries, and they offer a natural laboratory for market microstructure, since their pricing rule and all trades are public. They raise classic questions in a new form, including who supplies liquidity, how prices incorporate information and how liquidity providers are compensated for trading with better-informed counterparties ([[VI.2.2]]). Their economics underlies the transaction-ordering problems of [[X.2.2]], the collateral liquidations of [[X.2.4]] and the secondary markets in which stablecoins trade ([[X.1.5]]). In @fig:flows, [liquidity providers]{.blue} deposit both tokens in a pool, uninformed traders swap against it and pay [fees]{.teal}, and arbitrageurs trade at stale pool prices, imposing an [arbitrage loss]{.orange} on the providers.
+
+:::figure{src="X-2-1-flows" #fig:flows}
+Participants around a constant-product pool, with the pool of AM1. [Liquidity providers]{.blue} deposit both tokens and receive the [fees]{.teal} that uninformed traders pay, less what arbitrageurs take by trading against stale pool prices and offsetting their positions at the market price on another exchange. This [arbitrage loss]{.orange}, $\sigma^2/8$ of pool value a year, is the adverse-selection cost that fees must cover.
+:::
 
 ## Mechanism {layer=A}
 
-A constant-product pool holds amounts $x$ and $y$ of two tokens and accepts any trade that keeps $xy$ constant, so the price of the risky token is $y/x$ and large trades move it along a convex curve, giving price impact that grows with trade size relative to the pool. When the market price of the token moves, the pool's price lags, and arbitrageurs buy the token from the pool when it is cheap and sell to it when it is dear. Because they always trade at prices worse for the pool than the market price, liquidity providers systematically lose relative to a portfolio that rebalances at market prices. Fees paid by traders compensate them, and liquidity providers enter until fee income per dollar equals the arbitrage loss plus the return they could earn elsewhere, so pools are shallower for more volatile tokens.
+A constant-product pool holds amounts $x$ and $y$ of two tokens and accepts any trade that keeps $xy$ constant, so the price of the risky token is $y/x$ and large trades move it along a convex curve, giving price impact that grows with trade size relative to the pool. In @fig:curve the pool price is the slope of the curve at the pool's current holdings, and the average price a seller receives is the slope of the chord to the holdings after the trade, which falls further below the pool price the larger the trade.
+
+:::figure{src="X-2-1-curve" #fig:curve}
+The constant-product curve $xy = k$ for the pool of AM1, with 1,000 tokens and 2 million dollars, ignoring the fee. The pool price of 2,000 is the slope of the dashed tangent, while a trader who sells tokens moves the pool down the [curve]{.blue} and receives the slope of the [chord]{.pink} as an average price, 1,818 for 100 tokens and 1,538 for 300 tokens. Because the curve bends away from the tangent, the [shortfall]{.pink} grows faster than the trade, and this shortfall is the price impact of the pool.
+:::
+
+When the market price of the token moves, the pool's price lags, and arbitrageurs buy the token from the pool when it is cheap and sell to it when it is dear. Because they always trade at prices worse for the pool than the market price, liquidity providers systematically lose relative to a portfolio that rebalances at market prices. @fig:arb measures this loss in the pool of AM1 after moves of 10 and 20 percent, and since doubling the move roughly quadruples it, the loss accumulates over time in proportion to the variance of the price. Fees paid by traders compensate them, and liquidity providers enter until fee income per dollar equals the arbitrage loss plus the return they could earn elsewhere, so pools are shallower for more volatile tokens.
+
+:::figure{src="X-2-1-arbitrage-area" #fig:arb}
+An arbitrageur trading against the pool of AM1 after the market price moves, with continuous arbitrage and no fee. The [pool price]{.blue} follows the curve as the arbitrageur buys (left) or sells (right) until it reaches the dashed market price, so every token changes hands at a price worse for the pool than the market price, and the shaded area is both the arbitrageur's profit and the providers' [loss]{.orange}. A 10 percent move costs the providers about 4,800 to 5,300 dollars and a 20 percent move about four times as much, so the loss grows with the square of the move.
+:::
 
 ## Environment {layer=B}
 
@@ -44,6 +58,12 @@ $$ \E[V_t] = V_0e^{-\sigma^2t/8} \quad\Longrightarrow\quad \E\int_0^T\frac{\sigm
 > Integrating the expected loss rate over time gives the expected cumulative loss, and comparing $V_T$ with the value of the initial holdings, $P_Tx_0 + y_0$, gives @eq:il.
 :::
 
+The concavity of the pool's value in the price drives both measures of loss. @fig:concave plots the [pool position]{.blue}, $V_T/V_0 = \sqrt{r}$, against the value of [holding the initial tokens]{.gold}, $(1 + r)/2$, which is the tangent to the pool's value at the initial price, so that the pool falls short of holding whichever way the price moves.
+
+:::figure{src="X-2-1-concave" #fig:concave}
+Value of a [pool position]{.blue} and of [holding the initial tokens]{.gold}, both relative to the deposit, against the ratio $r$ of the final to the initial price, from @eq:il. Holding is the tangent to the concave pool value at the starting price, so the shaded gap, the impermanent loss, opens in both directions, reaching 5.7 percent when the price halves or doubles and 20 percent when it quadruples.
+:::
+
 ### Equilibrium liquidity
 
 :::proposition{#prop:lpentry title="free entry of liquidity providers"}
@@ -59,12 +79,22 @@ $$ \frac{\phi N}{L^*} - \frac{\sigma^2}{8} = r \quad\Longrightarrow\quad L^* = \
 > Entry continues until the net return equals the opportunity cost, which gives @eq:lpentry; doubling volatility quadruples the arbitrage loss.
 :::
 
+@fig:entry draws the entry condition as the intersection of the [fee yield]{.teal} $\phi N/L$, which falls as more capital shares the same fees, with the cost of supplying a dollar of liquidity, the opportunity cost plus the [arbitrage loss]{.orange}. Raising volatility from 0.4 to 1.2 lifts that cost from 6 to 22 percent a year and moves the equilibrium up the fee curve, from a pool of 250 million dollars to one of 68 million.
+
+:::figure{src="X-2-1-entry" #fig:entry}
+The free-entry condition @eq:lpentry under AM3, with a 0.3 percent fee, 5 billion dollars of uninformed volume and an opportunity cost of 4 percent. The [fee yield]{.teal} per dollar falls as the pool grows, and each horizontal line is the cost per dollar for one volatility, the opportunity cost plus the [arbitrage loss]{.orange} $\sigma^2/8$. The pool grows until fee yield equals cost, at 250, 125 and 68 million dollars for volatilities of 40, 80 and 120 percent, so a token twice as volatile, at 80 rather than 40 percent, supports a pool half as deep.
+:::
+
 :::keyresult
 Automated market makers price trades along a fixed curve, so price impact grows with trade size relative to the pool, and arbitrageurs profit from stale pool prices at the expense of liquidity providers, who lose $\sigma^2/8$ of pool value per unit of time in a constant-product pool. Fees from uninformed traders must cover this loss, so free entry of liquidity providers makes pools shallower for more volatile tokens.
 :::
 
 :::confusion
-Impermanent loss, the comparison with holding the initial tokens, is not the right measure of liquidity providers' costs, since it mixes the arbitrage loss with the different market exposures of the two portfolios; loss-versus-rebalancing isolates the adverse-selection cost by comparing positions with the same exposure. The loss is also not "impermanent" in expectation, since it accrues continuously with volatility and is recovered only by fees. Finally, an automated market maker is not free of information asymmetry; arbitrageurs who see price changes first play the role of informed traders in the Glosten–Milgrom model.
+Impermanent loss, the comparison with holding the initial tokens, is not the right measure of liquidity providers' costs, since it mixes the arbitrage loss with the different market exposures of the two portfolios; loss-versus-rebalancing isolates the adverse-selection cost by comparing positions with the same exposure. The loss is also not "impermanent" in expectation, since it accrues continuously with volatility and is recovered only by fees. Along the simulated paths of @fig:paths, impermanent loss depends only on where the price stands and vanishes whenever it returns to its start, whereas loss-versus-rebalancing grows with every move, although the two have the same expected value. Finally, an automated market maker is not free of information asymmetry; arbitrageurs who see price changes first play the role of informed traders in the Glosten–Milgrom model.
+:::
+
+:::figure{src="X-2-1-paths" #fig:paths}
+Simulated loss of a liquidity position over one year, as a percentage of the initial deposit, with $\sigma = 0.8$, daily steps and continuous arbitrage without fees; 16 of 400 paths are drawn, and the heavy line follows one path whose price ends where it began. The loss relative to [holding the initial tokens]{.gold} depends only on the current price, so it swings with the price and vanishes on that path, whereas [loss-versus-rebalancing]{.orange} accrues at the rate $\sigma^2V_t/8$ and only rises. Measured against the deposit, both have the expected value $1 - e^{-\sigma^2t/8}$, dashed, which reaches 7.7 percent after a year.
 :::
 
 ## Computation {layer=B}
@@ -103,7 +133,11 @@ for sg in (0.4, 0.8, 1.2):
     print(f'volatility {sg}: equilibrium pool size with a 0.3 percent fee and 5 billion dollars of annual noise volume (millions):', round(L_star(0.003, 5e9, sg) / 1e6, 1))   # volatility 1.2: equilibrium pool size with a 0.3 percent fee and 5 billion dollars of annual noise volume (millions): 68.2
 ```
 
-Selling 1, 10 and 100 tokens into the pool of 1,000 tokens costs 0.40, 1.28 and 9.3 percent relative to the pool price, including the 0.3 percent fee, and a liquidity position loses 5.7 percent relative to holding when the price halves or doubles and 2.0 percent when it rises by half. With 80 percent volatility, liquidity providers lose 7.69 percent of their initial capital over a year to arbitrage, matching $1 - e^{-\sigma^2/8}$, and free entry makes the pool 250, 125 and 68 million dollars deep for volatilities of 40, 80 and 120 percent.
+Selling 1, 10 and 100 tokens into the pool of 1,000 tokens costs 0.40, 1.28 and 9.3 percent relative to the pool price, including the 0.3 percent fee, so the [fee]{.teal} accounts for most of the cost of small trades and [price impact]{.pink} for most of the cost of large ones (@fig:impact). A liquidity position loses 5.7 percent relative to holding when the price halves or doubles and 2.0 percent when it rises by half. With 80 percent volatility, liquidity providers lose 7.69 percent of their initial capital over a year to arbitrage, matching $1 - e^{-\sigma^2/8}$, and free entry makes the pool 250, 125 and 68 million dollars deep for volatilities of 40, 80 and 120 percent.
+
+:::figure{src="X-2-1-impact" #fig:impact}
+Shortfall of the average execution price below the pool price of 2,000 when selling into the pool of AM1, including the 0.3 percent fee, against the trade's size as a share of the pool's 1,000 tokens; the markers are the three trades in the code. The [fee]{.teal} is a constant floor, while [price impact]{.pink} rises roughly in proportion to the trade's share of the pool, so it is negligible for one token and dominates at 100.
+:::
 
 ## Evidence {layer=B}
 

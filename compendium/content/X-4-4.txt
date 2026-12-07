@@ -8,7 +8,11 @@ Reinforcement-learning algorithms, which learn trading strategies by trial and e
 
 ## Mechanism {layer=A}
 
-Speculators who know the same thing about an asset's value compete to exploit it. Because each one ignores how its own trades lower the others' profits, together they trade more than a single monopolist would, which pushes more information into prices and lowers price impact. If the speculators instead restrain their trading to the monopoly level, each earns more, but each is tempted to trade more on its own, so collusion requires a credible threat of reverting to competition after a deviation. Learning algorithms can discover such threats, punishing when prices suggest that someone traded too much, or can converge on restrained strategies because they stop exploring the alternatives. Either way, prices become less informative.
+Speculators who know the same thing about an asset's value compete to exploit it. Because each one ignores how its own trades lower the others' profits, together they trade more than a single monopolist would, which pushes more information into prices and lowers price impact. @fig:intensity traces this trade-off along the speculators' total trading intensity, with [collusion]{.orange} at the peak of combined profit and of price impact and [competition]{.blue} among more speculators further down both slopes, where more of the uncertainty about value is removed. If the speculators instead restrain their trading to the monopoly level, each earns more, but each is tempted to trade more on its own, so collusion requires a credible threat of reverting to competition after a deviation. Learning algorithms can discover such threats, punishing when prices suggest that someone traded too much, or can converge on restrained strategies because they stop exploring the alternatives. Either way, prices become less informative.
+
+:::figure{src="X-4-4-intensity" #fig:intensity}
+Combined speculator profit, price impact and the variance of value remaining after the price, as functions of the speculators' total trading intensity $B = \sum_i\beta_i$, with $\sigma_v = 1$, $\sigma_u = 2$ and the market maker's $\lambda$ set competitively for each $B$. [Collusion]{.orange} chooses $B = \sigma_u/\sigma_v = 2$, the top of the profit hill, while [competition]{.blue} among 2, 5 and 10 speculators trades more, so that combined profit falls to 0.94, 0.75 and 0.58 and the remaining variance falls from 0.5 to 0.33, 0.17 and 0.09. The restraint that maximizes profit also maximizes price impact, so collusion makes the market both less informative and less liquid.
+:::
 
 ## Environment {layer=B}
 
@@ -16,6 +20,12 @@ Speculators who know the same thing about an asset's value compete to exploit it
 - **AC1 (Market).** In each round, $N$ speculators observe the asset's value $v \sim \mathcal N(0, \sigma_v^2)$ with $\sigma_v = 1$ and submit orders $x_i = \beta_i v$; noise traders submit $u \sim \mathcal N(0, \sigma_u^2)$ with $\sigma_u = 2$; a competitive market maker sets the price $p = \lambda y$ with $y = \sum_i x_i + u$ and $\lambda$ consistent with the equilibrium strategies.
 - **AC2 (Repetition).** The round is repeated with discount factor $\delta$ per round; after each round the value is revealed, and speculators can infer total order flow from the price.
 - **AC3 (Strategies).** Collusion means trading the joint-monopoly intensity, split equally; punishment means reverting to the competitive equilibrium forever.
+:::
+
+Each round runs as in @fig:market, in which the market maker sees only total order flow and therefore cannot tell informed orders from noise, while the speculators learn the value afterwards and can use it to check one another's trading.
+
+:::figure{src="X-4-4-market" #fig:market}
+One round of the market in AC1 and AC2. The $N$ speculators all know the value $v$ and send orders proportional to it, noise traders send random orders, and the market maker, who sees only their sum, sets a price linear in total order flow. Once the round ends the value is revealed and the game repeats, which is what makes punishment, and monitoring for deviations, possible.
 :::
 
 ## Equilibrium {layer=B}
@@ -43,6 +53,12 @@ $$ \Pi_N = N\beta\sigma_v^2(1 - \lambda N\beta) = \frac{N\beta\sigma_v^2}{N+1}, 
 > Total profit and the conditional variance follow from $\lambda N\beta = N/(N+1)$ and $N^2\beta^2\sigma_v^2 = N\sigma_u^2$, which gives @eq:kyleN; collusion replicates the monopolist's trading, so its outcomes are those with $N = 1$.
 :::
 
+@fig:valueprice shows what the difference in informativeness means round by round, plotting simulated values against prices under collusion and under competition among five speculators.
+
+:::figure{src="X-4-4-value-price" #fig:valueprice}
+Simulated values against prices for 220 rounds with $\sigma_v = 1$ and $\sigma_u = 2$, under [collusion]{.orange} and under [competition among five speculators]{.blue}; the black line is $\mathbb E[v \mid p] = p$, which holds in both regimes because the market maker prices efficiently. By @eq:kyleN the price explains half of the variance of value under collusion and five sixths of it under competition. The wider cloud on the left is the uncertainty that collusion leaves to uninformed traders and to anyone relying on prices.
+:::
+
 ### Sustainability and detection of collusion
 
 :::proposition{#prop:dstar title="patience, monitoring and sustainable collusion"}
@@ -62,8 +78,20 @@ $$ y - N\beta_c v = (\beta_d - \beta_c)v + u, \qquad t = \frac{(\beta_d - \beta_
 > With values revealed, the colluders regress order flow in excess of the collusive level on value; the $t$-statistic after $T$ rounds grows with $\sqrt T$, and setting it to $z_{0.975} + z_{0.8}$ gives @eq:detect.
 :::
 
+@fig:temptation shows both sides of the incentive constraint for two speculators, the one-round gain from deviating and the stream of losses that the threat of competition imposes afterwards.
+
+:::figure{src="X-4-4-temptation" #fig:temptation}
+The incentive constraint of @prop:dstar for two speculators with $\sigma_v = 1$ and $\sigma_u = 2$. On the left, a speculator whose partner trades the agreed intensity faces the collusive price impact, and raising its intensity from the [agreed share]{.orange} of 1 to the [best deviation]{.pink} of 1.5 raises its profit in the round from 0.50 to 0.56. On the right, the deviator gains 0.06 once and then loses 0.03 in every later round of [competition]{.blue}, so collusion pays whenever $\delta \ge 0.69$, far below the 0.9999995 of one-minute rounds.
+:::
+
 :::keyresult
 Competition among informed speculators makes prices more informative and markets more liquid at the expense of their combined profits, so tacit collusion among trading algorithms harms price discovery and liquidity. For algorithms trading at high frequency the binding constraint is detection rather than patience, because a single deviation is hidden in noise-trader order flow and is revealed only after many rounds. Collusion through price triggers is therefore fragile, and learning biases that keep algorithms from exploring deviations can sustain it instead.
+:::
+
+The monitoring test behind @eq:detect is slow because a deviation adds only a small slope to a noisy cloud of order flow, as @fig:detection shows for two speculators.
+
+:::figure{src="X-4-4-detection" #fig:detection}
+Detecting a deviator among two colluding speculators, with $\sigma_v = 1$ and $\sigma_u = 2$ (simulated). On the left, one sample of 126 rounds of order flow above the agreed level against the revealed value, where the [deviator]{.pink} adds a slope of 0.5 that noise trading almost hides. On the right, the t-statistic of that slope as rounds accumulate, in eight simulated paths in gray and in expectation for two and for [ten speculators]{.blue}; detection with 80 percent power takes 126 and 39 rounds, as @eq:detect gives.
 :::
 
 :::confusion
@@ -131,7 +159,7 @@ With $\sigma_v = 1$ and $\sigma_u = 2$, competition among 2, 5 and 10 speculator
 
 ## Evidence {layer=B}
 
-Dou, Goldstein and Ji (2025) place reinforcement-learning speculators in a simulated market with informed trading and find that they reach supra-competitive profits without agreement, communication or intent. When noise trading risk and price efficiency are low, collusion arises through price-trigger strategies that punish when prices reveal aggressive trading, and in other conditions it arises through homogenized learning biases, which they call "artificial stupidity." In both cases price informativeness and liquidity fall, as @prop:kyleN predicts. Their finding that punishment strategies work only when noise is limited matches the monitoring problem of @prop:dstar.
+Dou, Goldstein and Ji (2025) place reinforcement-learning speculators in a simulated market with informed trading and find that they reach supra-competitive profits without agreement, communication or intent. When noise trading risk and price efficiency are low, collusion arises through price-trigger strategies that punish when prices reveal aggressive trading, and in other conditions it arises through homogenized learning biases, which they call "artificial stupidity." In both cases price informativeness and liquidity fall, as @prop:kyleN predicts. Their finding that punishment strategies work only when noise is limited does not follow from @prop:dstar, however. Since the best deviation grows in proportion to $\sigma_u$, the deviator's extra order flow relative to noise, $(N-1)/(2N)$, and with it the detection time $T^*$ do not depend on the amount of noise trading, and neither does $\delta^*$, because all three profits in @eq:dstar are proportional to $\sigma_u\sigma_v$; the role of noise in their simulations must therefore come from features of their learning environment that the model leaves out.
 
 Evidence from product markets shows that algorithmic collusion is not only a laboratory phenomenon. Calvano, Calzolari, Denicolò and Pastorello (2020) find that Q-learning pricing algorithms in repeated price competition learn to charge supra-competitive prices and to punish deviations. Assad, Clark, Ershov and Xu (2024) study the adoption of algorithmic pricing in German retail gasoline and find that margins rise in duopoly and triopoly markets only when all competing stations adopt, the pattern expected if algorithms soften competition with one another rather than simply improving pricing.
 

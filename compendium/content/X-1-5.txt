@@ -8,7 +8,11 @@ Stablecoins such as Tether and USD Coin have grown into a large market that inte
 
 ## Mechanism {layer=A}
 
-A holder who wants dollars can sell the stablecoin on an exchange, where arbitrageurs buy it and redeem it with the issuer at one dollar, so the price she receives depends on how efficient and competitive arbitrage is. If many holders sell at once, the issuer must liquidate reserves, possibly at fire-sale prices, and may fail to pay one dollar to those who wait, so each holder's incentive to sell rises with the number of others selling. Efficient arbitrage keeps the secondary price close to one dollar even when many sell, which is good for price stability, but it also makes selling more attractive relative to waiting during a panic, which widens the range of fundamentals for which a run occurs.
+A holder who wants dollars can sell the stablecoin on an exchange, where arbitrageurs buy it and redeem it with the issuer at one dollar, so the price she receives depends on how efficient and competitive arbitrage is. If many holders sell at once, the issuer must liquidate reserves, possibly at fire-sale prices, and may fail to pay one dollar to those who wait, so each holder's incentive to sell rises with the number of others selling. Efficient arbitrage keeps the secondary price close to one dollar even when many sell, which is good for price stability, but it also makes selling more attractive relative to waiting during a panic, which widens the range of fundamentals for which a run occurs. @fig:structure lays out who trades with whom.
+
+:::figure{src="X-1-5-structure" #fig:structure}
+The market structure of SC1–SC2. Holders who want dollars sell coins on the [secondary market]{.orange} at $p(L) = 1 - L/\kappa$, where [authorized arbitrageurs]{.teal} buy them and redeem them with the [issuer]{.blue} at par, and the issuer pays out of reserves, which it must sell, possibly at fire-sale prices, when many redeem at once. A holder who waits instead receives par plus the yield if the issuer survives and the recovery value $\rho = 0.9$ if it fails.
+:::
 
 ## Environment {layer=B}
 
@@ -23,6 +27,12 @@ A holder who wants dollars can sell the stablecoin on an exchange, where arbitra
 :::definition{#def:screq title="run equilibrium"}
 In the global game, holders sell when their signal falls below a threshold, and the issuer fails exactly when its buffer is below a critical value $\theta^*$ at which the fraction selling equals the buffer; in the limit of small noise the marginal holder believes the fraction selling is uniform on $[0, 1]$, so $\theta^*$ solves
 $$ \int_0^1p(L)\,dL = \int_0^{\theta^*}(1 + y)\,dL + \int_{\theta^*}^1\rho\,dL. $$ {#eq:sceq}
+:::
+
+@fig:gg solves the global game with finite noise for $\kappa = 10$, as in the code below, and locates the threshold at which the fraction selling equals the buffer.
+
+:::figure{src="X-1-5-global-game" #fig:gg}
+The finite-noise global game solved in the code for $\kappa = 10$, $\rho = 0.9$ and no yield, with signal noise of 0.05 and 0.01. Holders sell when their signals fall below a common cutoff, so the [fraction selling]{.orange} drops from one to zero as the buffer rises, more steeply with less noise. The issuer fails where sales exceed the buffer, in the [run region]{.pink} to the left of the crossing with the dashed line $L = \theta$, and both noise levels give $\theta^* = 0.5$, the value of the Laplacian formula @eq:runthr.
 :::
 
 ## Derivations and results {layer=B}
@@ -44,6 +54,12 @@ $$ 1 - \frac{1}{2\kappa} = \rho + \theta^*(1 + y - \rho) \quad\Longrightarrow\qu
 > Equating the two gives @eq:runthr; better arbitrage raises the value of selling and therefore the range of buffers for which a run occurs.
 :::
 
+Subtracting $\rho$ from both sides of @eq:sceq shows that, at the threshold, the [expected gain from waiting when the issuer survives]{.blue} equals the [expected gain from selling when it fails]{.orange}. @fig:areas draws the two gains as areas.
+
+:::figure{src="X-1-5-equal-areas" #fig:areas}
+The marginal holder's indifference @eq:sceq for three designs, with $\rho = 0.9$. Region A is the expected gain from [waiting]{.blue} rather than selling when the issuer survives, between par, plus any [yield]{.gold}, and the [secondary price]{.orange}; region B is the expected gain from selling when the issuer fails, between that price and the recovery value. The threshold $\theta^*$ is the buffer at which the two areas are equal. More efficient arbitrage raises the price line, which shrinks A and enlarges B at any given threshold, so $\theta^*$ moves right to 0.9, whereas a yield of 5 percent raises A and moves $\theta^*$ left to 0.33.
+:::
+
 ### The stability tradeoff
 
 :::proposition{#prop:tradeoff title="price stability versus run risk"}
@@ -52,11 +68,23 @@ $$ 1 - p(s) = \frac{s}{\kappa}, $$ {#eq:pricedev}
 so raising $\kappa$ improves price stability in normal times but, by @eq:runthr, raises the probability of a run, $\Pr(\theta < \theta^*)$; an issuer that values both chooses an interior arbitrage efficiency, and paying a yield to holders relaxes the tradeoff.
 :::
 
+With buffers distributed Beta(10, 1), the run probability is $(\theta^*)^{10}$, which @fig:runprob shades for three levels of arbitrage efficiency.
+
+:::figure{src="X-1-5-run-probability" #fig:runprob}
+The density of the issuer's buffer, Beta(10, 1) with mean 0.91, with the [run region]{.pink} $\theta < \theta^*$ shaded for three levels of arbitrage efficiency. Because most buffers are large, a threshold of 0.5 leaves a run probability of 0.1 percent, but raising arbitrage efficiency to 20 and 50 pushes the threshold into the bulk of the distribution, and the run probability rises to 5.6 and 35 percent.
+:::
+
 :::derivation{title="two effects of arbitrage capacity"}
 $$ \frac{\partial(1 - p)}{\partial\kappa} = -\frac{s}{\kappa^2} < 0, \qquad \frac{\partial\theta^*}{\partial\kappa} = \frac{1}{2\kappa^2(1 + y - \rho)} > 0 $$
 > Arbitrage capacity reduces price deviations in normal times and raises the run threshold, so it trades off price stability against financial stability.
 $$ \frac{\partial\theta^*}{\partial y} = -\frac{\theta^*}{1 + y - \rho} < 0 $$
 > A yield paid to holders who keep their coins raises the value of waiting and lowers the threshold, reducing run risk at any given arbitrage efficiency.
+:::
+
+@fig:tradeoff traces the two outcomes together as arbitrage efficiency varies, with and without a yield.
+
+:::figure{src="X-1-5-tradeoff" #fig:tradeoff}
+Normal-time price deviation @eq:pricedev, for a selling flow of 5 percent of supply, against the run probability with Beta(10, 1) buffers, as arbitrage efficiency $\kappa$ runs from 5 to 60. [Without a yield]{.blue}, each step toward a steadier price raises the run probability, from zero at $\kappa = 5$ to 35 percent at $\kappa = 50$. [Paying a yield of 5 percent]{.gold} shifts the frontier down, to a run probability of 0.6 percent at $\kappa = 50$, which relaxes the tradeoff the issuer faces.
 :::
 
 :::keyresult
@@ -105,7 +133,11 @@ With arbitrage efficiency 5 the issuer never suffers a run, but a normal-time se
 
 ## Evidence {layer=B}
 
-Stablecoin markets display the features of the model. Ma, Zeng and Zhang (2025) documented that secondary-market prices of major fiat-backed stablecoins commonly deviate from one dollar, and that only a concentrated set of authorized arbitrageurs redeem with the issuers. Calibrating their model with data on redemptions, trading and reserves, they found an economically significant run risk for Tether because of its liquidity transformation and sizable run risk for USD Coin because of its less concentrated arbitrage, which paying dividends to holders would reduce. During the failure of Silicon Valley Bank in March 2023, USD Coin traded well below one dollar after its issuer disclosed deposits at the bank, and redemptions surged, a run that ended when deposits were guaranteed.
+Stablecoin markets display the features of the model. Ma, Zeng and Zhang (2025) documented that secondary-market prices of major fiat-backed stablecoins commonly deviate from one dollar, and that only a concentrated set of authorized arbitrageurs redeem with the issuers. Calibrating their model with data on redemptions, trading and reserves, they found an economically significant run risk for Tether because of its liquidity transformation and sizable run risk for USD Coin because of its less concentrated arbitrage, which paying dividends to holders would reduce. During the failure of Silicon Valley Bank in March 2023, USD Coin traded well below one dollar after its issuer disclosed deposits at the bank, and redemptions surged, a run that ended when deposits were guaranteed. @fig:usdc reads that episode through the model.
+
+:::figure{src="X-1-5-usdc-episode" #fig:usdc}
+The run on USD Coin in March 2023, with each step read in the model's terms on the lower row. News that reserves were held at the failed bank put the issuer's buffer in doubt, holders whose signals fell below the threshold sold, and the secondary price fell well below one dollar while redemptions surged; the deposit guarantee restored the buffer and the recovery value, which removed the incentive to run. The diagram is a schematic of the events reported in the text and carries no data.
+:::
 
 Algorithmic stablecoins without dollar reserves are even more fragile, as the collapse of TerraUSD in May 2022, which relied on an exchange mechanism with a volatile companion token, wiped out tens of billions of dollars in days. Research on runs on money market funds, such as Schmidt, Timmermann and Wermers (2016), shows that institutional investors with better information run first, a pattern also studied in stablecoin redemptions.
 

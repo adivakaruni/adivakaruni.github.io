@@ -73,7 +73,7 @@ $$ \mu_P = Q'\mu \sim N\Big(0, \frac{\kappa^2}\tau Q'\Sigma^2Q\Big) = N\Big(0, \
 :::
 
 :::keyresult
-An economically motivated prior, that high Sharpe ratios are unlikely and especially unlikely on low-variance portfolios, implies a ridge estimator of the discount factor that shrinks loadings on low-variance principal components. The resulting discount factor is dense in characteristics but concentrated in a few principal components, so sparse characteristic-based factor models fit the cross-section less well than models built from principal components.
+An economically motivated prior, that high Sharpe ratios are unlikely and especially unlikely on low-variance portfolios, implies a ridge estimator of the discount factor that shrinks loadings on low-variance principal components. In the data of Kozak, Nagel and Santosh the resulting discount factor is dense in characteristics but concentrated in a few principal components, so sparse characteristic-based factor models fit the cross-section less well out of sample than models built from principal components; in the simulated economy of K3 this ranking comes from estimation error, since with known moments five characteristic portfolios do slightly better than five principal components.
 :::
 
 :::confusion
@@ -86,7 +86,7 @@ The finding that a few principal components summarize the discount factor does n
 The panel plots the shrinkage factor $d_j/(d_j + \gamma)$ applied to each principal component's loading, from @eq:kns, against the component's rank, for the chosen sample length and for one four times as long. A more skeptical prior (smaller expected Sharpe ratio) or a shorter sample raises $\gamma$ and shrinks more components toward zero.
 :::
 
-The code simulates K3 and reports the true maximum annualized Sharpe ratio and the out-of-sample Sharpe ratios of discount-factor portfolios estimated by unshrunk least squares, by the posterior mean @eq:kns, from the five largest principal components, and from the five portfolios with the largest sample $t$-statistics.
+The code simulates K3 and reports the true maximum annualized Sharpe ratio and the out-of-sample Sharpe ratios of discount-factor portfolios estimated by unshrunk least squares, by the posterior mean @eq:kns, from the five largest principal components, and from the five portfolios with the largest sample $t$-statistics, and, for comparison, the Sharpe ratios that the five largest principal components and the five portfolios with the largest true Sharpe ratios attain with known moments.
 
 ```python
 import numpy as np
@@ -106,12 +106,14 @@ def rep():
     top = np.argsort(-np.abs(m / np.sqrt(np.diag(S))))[:5]               # five portfolios with the largest t-statistics
     bc = np.zeros(H); bc[top] = np.linalg.solve(S[np.ix_(top, top)], m[top]); ests['char5'] = bc
     sr = lambda bb: (G @ bb).mean() / (G @ bb).std() * np.sqrt(12)       # out-of-sample Sharpe ratio of the SDF portfolio
-    return [np.sqrt(mu @ np.linalg.solve(Sig, mu) * 12)] + [sr(v) for v in ests.values()]
+    best = np.argsort(-np.abs(mu / np.sqrt(np.diag(Sig))))[:5]          # known moments: five portfolios with the largest true Sharpe ratios
+    known = [np.sum((Q.T @ mu)[:5]**2 / d[:5]), mu[best] @ np.linalg.solve(Sig[np.ix_(best, best)], mu[best])]   # squared Sharpe ratios of five components and five portfolios
+    return [np.sqrt(mu @ np.linalg.solve(Sig, mu) * 12)] + [sr(v) for v in ests.values()] + [np.sqrt(k * 12) for k in known]
 out = np.mean([rep() for _ in range(R)], 0)
-print([round(float(v), 2) for v in out])   # [0.83, 0.35, 0.57, 0.51, 0.48]
+print([round(float(v), 2) for v in out])   # [0.83, 0.35, 0.57, 0.51, 0.48, 0.62, 0.64]
 ```
 
-The true discount factor offers an annualized Sharpe ratio of 0.83 on average. Estimated without shrinkage from 20 years of data, it achieves only 0.35 out of sample, because its weights on low-variance components are dominated by noise. The posterior mean recovers 0.57, more than two-thirds of the attainable Sharpe ratio, while a discount factor built from the five largest principal components achieves 0.51 and one built from the five characteristic portfolios with the largest $t$-statistics 0.48. The ordering mirrors Kozak, Nagel and Santosh's finding that shrinkage dominates and that sparsity in principal components is preferable to sparsity in characteristics. The in-sample Sharpe ratios in @fig:sharpe show where the losses come from, since the unshrunk estimate promises 2.03 in sample and delivers 0.35 out of sample.
+The true discount factor offers an annualized Sharpe ratio of 0.83 on average. Estimated without shrinkage from 20 years of data, it achieves only 0.35 out of sample, because its weights on low-variance components are dominated by noise. The posterior mean recovers 0.57, more than two-thirds of the attainable Sharpe ratio, while a discount factor built from the five largest principal components achieves 0.51 and one built from the five characteristic portfolios with the largest $t$-statistics 0.48. The ordering mirrors Kozak, Nagel and Santosh's finding that shrinkage dominates and that sparsity in principal components is preferable to sparsity in characteristics. In K3, however, the edge of principal components over characteristics comes from estimation rather than from the true discount factor, since with known moments the five largest principal components attain 0.62 and the five characteristic portfolios with the highest Sharpe ratios 0.64; the weights on high-variance components are estimated precisely, whereas characteristics chosen by sample $t$-statistics are partly chosen on noise. The in-sample Sharpe ratios in @fig:sharpe show where the losses come from, since the unshrunk estimate promises 2.03 in sample and delivers 0.35 out of sample.
 
 :::figure{src="V-5-3-sharpe" #fig:sharpe}
 Average annualized Sharpe ratios of the discount-factor portfolios over the 200 simulated samples of K3, in the 240 training months (open circles) and in the 2,400 test months (filled circles), reproduced with the code above; the dashed line is the [true maximum]{.gold} of 0.83. Every estimate overfits, and [least squares]{.blue} overfits most, falling from 2.03 to 0.35. The [posterior mean]{.orange} ends highest, ahead of sparse models built from five [principal components]{.teal} or from five characteristic portfolios.
