@@ -1,0 +1,36 @@
+:::summary
+Proof of stake replaces the computing race with selection in proportion to deposited tokens. Longest-chain designs such as Ouroboros pick one leader per time slot; committee designs such as Algorand run a Byzantine agreement among randomly chosen stakeholders; Ethereum combines a fork-choice rule that keeps producing blocks with a voting layer that finalizes them. Because stake is recorded on chain, the protocol can identify validators and confiscate the deposits of those who misbehave.
+:::
+
+## Selecting by stake {layer=A}
+
+A proof-of-stake protocol must choose, at each step, who may propose a block and whose votes count, in proportion to stake and in a way that an adversary cannot predict or bias in advance. Ouroboros (Kiayias, Russell, David and Oliynykov 2017) divides time into slots and epochs; at the start of each epoch, stakeholders run a coin-tossing protocol whose output seeds a lottery that assigns each slot a leader with probability proportional to stake, and the leaders extend the longest chain much as Bitcoin's miners do. Its security proof requires an honest majority of stake and synchrony. Ouroboros Praos (David, Gaži, Kiayias and Russell 2018) lets each stakeholder privately check whether it leads a slot with a verifiable random function, so that leaders are revealed only when they publish and cannot be targeted beforehand; Cardano runs this protocol.
+
+Algorand (Gilad et al. 2017) takes the Byzantine fault-tolerant route [[II.1.3]]. At each step of its agreement protocol, every stakeholder privately evaluates a verifiable random function to learn whether it has been selected for that step's committee, and committee members reveal their selection only when they send their single message. Since each step uses a fresh committee, an adversary who can corrupt parties quickly learns whom to corrupt only after they have spoken, and blocks are final as soon as agreement completes.
+
+## Ethereum's Gasper {layer=A}
+
+Ethereum moved from proof of work to proof of stake on 15 September 2022, in the upgrade called the Merge. Validators deposit at least 32 ETH, and since the Pectra upgrade of May 2025 a single validator may hold up to 2,048 ETH of effective stake. Time is divided into slots of 12 seconds and epochs of 32 slots. In each slot a pseudo-randomly chosen validator proposes a block, and a committee of validators attests to the block it considers the head of the chain. The protocol, called Gasper (Buterin et al. 2020), has two layers.
+
+The first layer is a fork-choice rule, LMD-GHOST, a descendant of Sompolinsky and Zohar's GHOST [[II.2.2]], which picks the head of the chain by following, at each fork, the branch supported by the most recent attestations weighted by stake. It keeps the chain growing whatever the level of participation. The second layer is Casper FFG (Buterin and Griffith 2017), a finality gadget. The first block of each epoch is a checkpoint, and attestations also vote for a link from one checkpoint to a later one. A link supported by two-thirds of all stake makes its target justified, and a justified checkpoint whose direct successor becomes justified is finalized. Under normal conditions a block is finalized after two epochs, about 12.8 minutes.
+
+:::definition{#def:slash title="slashing conditions of Casper FFG"}
+A validator is slashed, losing part of its deposit and being ejected, if it signs two distinct votes for the same target epoch (a double vote) or a vote whose source and target surround those of another of its votes (a surround vote).
+:::
+
+The slashing conditions make finality accountable. Buterin and Griffith show that if two conflicting checkpoints are both finalized, at least one-third of all stake must have violated a slashing condition, and the violations are provable from the signed messages themselves. A reversal of finalized history therefore destroys at least a third of the staked tokens, which is the basis for claims about the economic security of proof of stake [[IV.1.3]].
+
+| | Ouroboros | Algorand | Ethereum Gasper |
+|---|---|---|---|
+| Leader or committee selection | Slot leaders by stake-weighted lottery | Committees by private sortition | Proposers and attestation committees, shuffled each epoch |
+| Finality | Probabilistic, as in Bitcoin | Immediate, after agreement | Available chain plus finalized checkpoints |
+| Fault tolerance | Honest majority of stake, synchrony | Over two-thirds honest stake | Over two-thirds honest stake for finality |
+| Sanctions | None in the base protocol | None in the base protocol | Slashing and inactivity penalties |
+
+## The inactivity leak {layer=B}
+
+If more than a third of validators go offline, Casper FFG cannot justify checkpoints and finality stops, while LMD-GHOST keeps the chain growing. After four epochs without finality, the protocol begins to reduce the deposits of validators that are not attesting, gradually, until the active validators again hold two-thirds of the remaining stake and finality resumes. The inactivity leak is the protocol's resolution of the conflict between liveness and safety described by the CAP theorem [[II.1.2]]: it accepts a period without finality and then restores it by changing the validator set. In a network partition, each side would eventually finalize its own chain after the other side's stake leaked away, so that the leak trades a guarantee of safety in extreme partitions for a guarantee that finality eventually resumes, a choice whose logic is examined in [[II.2.4]].
+
+:::keyresult
+Proof of stake chooses proposers and voters in proportion to deposited tokens, using randomness that an attacker cannot predict or bias. Ethereum layers a finality gadget on a fork-choice rule, so that blocks keep coming when validators are offline and are finalized when two-thirds vote, with slashing that makes any conflicting finalization cost at least a third of all stake.
+:::

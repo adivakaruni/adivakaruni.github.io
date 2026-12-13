@@ -1,0 +1,25 @@
+:::summary
+A single gas price charges computation, storage and data at fixed relative rates, so when one resource is scarce and another is not, transactions using the abundant one are rationed by the scarce one's price. Pricing each resource separately, with prices that adjust to each resource's own demand, uses capacity better; the prices are the dual variables of the network's allocation problem. Ethereum took this step in March 2024 by creating a separate market for the data that rollups post, with its own adjusting price.
+:::
+
+## One price for many resources {layer=A}
+
+A transaction consumes several resources: computation by every validating node, bandwidth to propagate it, storage to hold any state it creates, and, for rollups, space to publish data. Ethereum's gas schedule converts all of them into a single unit at fixed rates and caps total gas per block [[I.1.2]]. The binding constraint for the network, however, is resource by resource: the worst-case time to execute a block, the bandwidth to propagate it, the growth of state. If demand shifts toward one resource, a single price rises for everyone, and transactions that use other, slack resources are priced out, while the cap may be loose for the resource that actually matters.
+
+Diamandis, Evans, Chitra and Angeris (2023) formulate the designer's problem as choosing which transactions to include to maximize users' value subject to a separate capacity constraint for each resource. If $a_j$ is the vector of resources transaction $j$ uses and $b$ the vector of targets, the problem is to maximize $\sum_j v_j x_j$ subject to $\sum_j a_j x_j \le b$. The prices that decentralize the solution are the Lagrange multipliers $p$, one per resource, and a transaction is included when $v_j \ge p \cdot a_j$. Updating each price in proportion to the excess of that resource's use over its target,
+$$p_{t+1} = p_t + \eta\,\big(\textstyle\sum_j a_j x_j^{(t)} - b\big),$$ {#eq:dual}
+is a gradient step on the dual problem, and EIP-1559 [[V.1.3]] is the one-dimensional case in logarithms. Crapis, Moallemi and Wang (2023) study optimal fee rules under demand shocks and show conditions under which setting each resource's price from its own utilization, rather than jointly, loses little.
+
+## Blobs {layer=A}
+
+The Dencun upgrade of 13 March 2024 implemented EIP-4844, which introduced blobs, packets of data attached to blocks that the consensus layer stores for about eighteen days and that the execution layer cannot read, intended for rollups to publish their transaction data [[X.1.3]]. Blobs have their own base fee. With $E_t$ the cumulative excess of blob use over the target, updated as $E_{t+1} = \max(0, E_t + u_t - \text{target})$, the blob base fee is
+$$b^{\text{blob}}_t = m \cdot \exp\!\left(\frac{E_t}{\kappa}\right),$$ {#eq:blob}
+where $m$ is a minimum price and $\kappa$ sets the speed of adjustment. Like the logarithmic form of EIP-1559 in [[V.1.3]], this is an integral rule, but stated exactly in terms of cumulative excess. The initial target was three blobs per block with a maximum of six; the Pectra upgrade of May 2025 raised these to six and nine, and later upgrades have raised them further as data availability sampling let nodes check blobs without downloading all of them.
+
+## What happened {layer=B}
+
+The separate market worked as the theory predicts: rollup fees fell sharply once data no longer competed with computation, and since blob supply exceeded rollup demand for long periods, the blob base fee sat at its minimum, so that rollups paid almost nothing for data and the burn from rollups nearly vanished. This revealed a design question that one-dimensional pricing hides. A resource priced at its marginal cost of zero when slack contributes nothing to the protocol's revenue, and the Fusaka upgrade of December 2025 added a reserve price tying the blob fee to the execution base fee. Whether a blockchain should price slack resources above marginal cost to fund security [[III.1.3]], or keep them cheap to attract activity, is the same tension between capacity and revenue that Huberman, Leshno and Moallemi identified [[V.1.1]], now resource by resource.
+
+:::keyresult
+Pricing each resource separately, with each price adjusting to its own excess demand, is the dual solution to the network's allocation problem and generalizes EIP-1559. Ethereum's blob market shows the gains, much cheaper data for rollups, and the cost: an abundant resource priced at marginal cost yields little revenue for security.
+:::

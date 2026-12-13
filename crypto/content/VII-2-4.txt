@@ -1,0 +1,23 @@
+:::summary
+A blockchain can verify only what is recorded on it, so contracts that depend on prices, interest rates or events must rely on oracles that bring outside data on chain. Whoever controls an oracle's input controls every contract that uses it, which reintroduces the trusted party that blockchains were meant to remove. Oracle designs differ in whom they trust and in how much it costs to corrupt them, a cost that can be computed for prices read from exchange pools.
+:::
+
+## The oracle problem {layer=A}
+
+Consensus guarantees that every node agrees on the state of the ledger [[II.1.1]], but not that the state reflects the world. A lending protocol needs the price of its collateral, a derivative needs the price of its underlying asset, and an insurance contract needs to know whether the insured event occurred. None of these facts exists on the chain, so someone must report them, and Duley, Gambacorta, Garratt and Koo Wilkens (2023) argue that this oracle problem limits how decentralized finance can be: a contract is only as trustworthy as its least trustworthy input, and the parties who provide inputs are points of control and of failure.
+
+Eskandari, Salehi, Gu and Clark (2021) classify designs by where trust is placed. On-chain oracles read prices from exchange pools on the same chain [[VII.1.1]], trusting the depth of those pools and the arbitrage that keeps them aligned with outside markets. Committee oracles aggregate reports from a set of independent node operators, usually by taking a median, as Chainlink does. First-party oracles publish prices signed by the exchanges and trading firms that produce them, as Pyth does. Optimistic oracles accept any proposed answer unless someone disputes it by posting a bond, and settle disputes by a vote of token holders, which trusts that the vote reflects the truth.
+
+## The cost of manipulating a pool price {layer=A}
+
+For an oracle that reads the price of a constant-product pool, the cost of manipulation can be computed. With liquidity $L$, the pool holds $L/\sqrt{p}$ tokens at price $p$. To move the price from $p_0$ to $p_1 > p_0$, a manipulator buys $L\left(1/\sqrt{p_0} - 1/\sqrt{p_1}\right)$ tokens for $L(\sqrt{p_1} - \sqrt{p_0})$ of the numeraire. When arbitrageurs restore the price, the tokens are worth $p_0$ each, so the manipulator's loss is
+$$C(p_0, p_1) = L\left(\sqrt{p_1} - \sqrt{p_0}\right) - p_0 L\left(\frac{1}{\sqrt{p_0}} - \frac{1}{\sqrt{p_1}}\right) = \frac{L\left(\sqrt{p_1} - \sqrt{p_0}\right)^2}{\sqrt{p_1}}.$$ {#eq:manip}
+Writing the pool's value as $V_0 = 2L\sqrt{p_0}$ and the price move as $p_1 = (1 + \delta)p_0$, the loss is $\frac{V_0}{2}\,(\sqrt{1+\delta} - 1)^2/\sqrt{1+\delta}$. Doubling the price of a pool worth ten million dollars for one block costs about 0.6 million dollars, plus fees, so a protocol that lets a borrower take out more than that against the inflated price can be exploited at a profit, which is what happened in the attacks that Qin and coauthors (2021) analyze [[VII.2.3]].
+
+## Defenses {layer=B}
+
+The formula points to the defenses. Deeper pools raise the cost in proportion to $L$. Time-weighted average prices, which average the pool price over many blocks, require the manipulator to hold the price away from the market for the whole averaging window while arbitrageurs trade against it, which multiplies the cost by roughly the number of blocks, unless the manipulator controls the production of consecutive blocks and can exclude arbitrageurs, a possibility in proof of stake, where proposers know their slots in advance. Committee and first-party oracles are not exposed to on-chain manipulation but trust their reporters. In October 2022 a trader manipulated the price of the governance token of the Solana-based exchange Mango Markets on the venues its oracle used and borrowed about 110 million dollars against the inflated value, which shows that even an off-chain price feed is only as sound as the markets it reads.
+
+:::keyresult
+Smart contracts can act on outside facts only through oracles, which reintroduce trusted parties and become targets. For prices read from exchange pools, the cost of manipulation rises with pool depth and with the averaging window, and a protocol is safe only if what can be borrowed against a price is smaller than the cost of moving it.
+:::

@@ -1,0 +1,32 @@
+:::summary
+An automated market maker holds reserves of two tokens and trades along a curve that keeps a function of the reserves constant, so its price moves with every trade according to a formula. It needs no order book and no active market maker, which suits a blockchain on which every update costs a fee. Arbitrageurs trade against it whenever its price differs from the outside market by more than the fee, so its price tracks the market, and the same arbitrage is the main cost borne by those who supply its liquidity.
+:::
+
+## Trading along a curve {layer=A}
+
+A limit order book requires market makers to post and revise quotes continually, which on a blockchain would cost a fee for every revision. A constant function market maker replaces quotes with a rule. A pool holds reserves $x$ of a risky token and $y$ of a numeraire, and accepts any trade that keeps a trading function $\varphi(x, y)$ unchanged, apart from fees. Uniswap, launched in November 2018, uses the constant product
+$$x\, y = k,$$ {#eq:cpmm}
+so that a trader who adds $\Delta x$ tokens receives $\Delta y = y - k/(x + \Delta x)$ of the numeraire. The pool's marginal price is the slope of the curve, $p = y/x$ for the constant product, and in general $p = \varphi_x/\varphi_y$. Large trades move along the curve and receive worse average prices, so the curve's curvature sets the pool's price impact. Liquidity providers deposit both tokens in proportion to the reserves, receive a share of the pool and earn the fee, typically 0.05 to 1 percent, that every trade pays.
+
+Other trading functions suit other assets. A constant sum $x + y = k$ trades at a fixed price with no impact until one reserve runs out, which suits two tokens that should trade at par. Balancer's weighted geometric mean $\prod_i x_i^{w_i} = k$ generalizes the constant product to many tokens and unequal weights. Curve's StableSwap (Egorov 2019) blends the constant sum and the constant product, behaving like the first near the balanced point and like the second far from it, with a parameter $A$ governing the blend. @fig:curves draws the three for two tokens.
+
+:::figure{src="VII-1-1-curves" #fig:curves}
+Trading curves for a pool holding one unit of each of two tokens at the balanced point. The [constant product]{.blue} curves smoothly, so every trade moves the price; the [constant sum]{.orange} is a straight line with no price impact until a reserve is exhausted; [StableSwap]{.teal} with $A = 5$ stays close to the constant sum near the balanced point and bends toward the constant product as the pool becomes unbalanced.
+:::
+
+## Prices that track the market {layer=A}
+
+A pool's price changes only when someone trades, so after news moves the outside price, the pool quotes a stale price until an arbitrageur trades it back. With a proportional fee $f$, buying from the pool costs a factor $1/(1-f)$ more than its marginal price and selling yields a factor $1-f$ less, so arbitrage is unprofitable only when the pool's price lies within a band around the market price $m$:
+$$(1 - f)\, m \;\le\; p \;\le\; \frac{m}{1 - f}.$$ {#eq:band}
+Angeris and Chitra (2020) show that for any trading function satisfying mild convexity conditions, arbitrage keeps pool prices inside this band, so that CFMMs are reliable price oracles, and that finding the optimal arbitrage trade is a convex problem that any arbitrageur can solve. The interactive figure, shared with the entry on [automated market makers](/compendium/#X-2-1) in Financial Economics, which derives these results for the constant product, traces trades along the curve.
+
+:::widget{type="amm"}
+:::
+
+## Theory and equilibrium {layer=B}
+
+Two lines of theory explain why CFMMs take the forms they do. Schlegel, Kwaśnicki and Mamageishvili (2023) derive them from axioms on how a market maker should respond to trades and to additions of liquidity, and Frongillo, Papireddygari and Waggoner (2024) show that every CFMM is equivalent to a cost-function market maker of the kind Hanson (2003) designed for prediction markets, so that results on the logarithmic market scoring rule and its relatives carry over. Lehar and Parlour (2025) model the equilibrium of liquidity providers and traders on Uniswap. Liquidity providers earn fees from traders who value the pool's immediacy and lose to arbitrageurs who trade against stale prices; in equilibrium the depth of a pool rises with the volume of uninformed trading and falls with the volatility of the asset, a prediction that their data from Uniswap support, and decentralized exchanges coexist with centralized ones because they serve traders who value their availability and transparency.
+
+:::keyresult
+A constant function market maker quotes prices from its reserves through a fixed formula, so it trades continuously without market makers revising quotes. Arbitrage keeps its price within a fee band of the market, which makes it a usable price source, and the losses to that arbitrage are the main cost of providing its liquidity.
+:::

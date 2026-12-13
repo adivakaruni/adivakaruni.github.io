@@ -1,0 +1,23 @@
+:::summary
+A payment channel locks funds in a shared account on the blockchain, after which the two parties exchange signed updates of their balances off chain, settling on chain only when they close the channel. Penalties make it unprofitable to publish an outdated balance, so neither party needs to trust the other. Channels can be linked so that payments route through intermediaries, which turns them into a network, the Lightning Network for bitcoin, whose cost is the capital locked in channels.
+:::
+
+## Channels {layer=A}
+
+Two parties who expect to make many payments to each other can open a channel by sending funds to an output that requires both their signatures. They then exchange commitment transactions, each signed by both, that would split the funds according to the current balance if published. A payment is a new commitment transaction with an updated split; nothing is broadcast, so payments are instant and free of blockchain fees. Either party can close the channel at any time by publishing the latest commitment, and only the opening and closing transactions appear on the chain.
+
+The difficulty is that every earlier commitment is also validly signed, so a party could publish an old one in which it held more. Decker and Wattenhofer (2015) used time locks that make later states take effect earlier. Poon and Dryja (2016) used revocation: with each update, a party gives the other a secret that revokes its previous commitment, and if it ever publishes a revoked commitment, the counterparty can use the secret within a waiting period to claim all the funds in the channel. Cheating is then a gamble that loses everything if the counterparty, or a watchtower service acting for it, is watching, so honest closing is optimal.
+
+## Networks {layer=A}
+
+Channels become a network through hash time-locked contracts. To pay Carol through Bob, Alice offers Bob a payment conditional on revealing the preimage of a hash that only Carol knows, and Bob offers Carol the same conditional payment; when Carol reveals the preimage to claim Bob's payment, Bob learns it and claims Alice's. Each hop has a deadline, so funds are returned if the payment does not complete, and either every hop settles or none does. The Lightning Network, which launched on Bitcoin in 2018, connects channels this way.
+
+The economics are those of a liquidity-constrained routing network. A channel can carry payments in a direction only up to the balance on that side, so routing nodes must commit capital, which earns them fees but has an opportunity cost, and balances drift as payments flow mostly one way. Guasoni, Huberman and Shikhelman (2023) compare the cost of a channel, including the capital locked and the fees to open and close it, with the cost of paying on chain, and characterize when channels are worthwhile. Because a few well-capitalized nodes can route most payments, the network has developed a hub-and-spoke structure, which raises questions about its decentralization.
+
+## Effects on the base chain {layer=B}
+
+Divakaruni and Zimmerman (2023) find a significant association between Lightning adoption and reduced congestion on the Bitcoin blockchain, which suggests that the network has made bitcoin more efficient as a means of payment, and they show that the effect is not explained by changes in demand or by the adoption of Segregated Witness. They find mixed evidence on whether the network's increasing centralization has improved its efficiency. Channels relieve the capacity constraint of [[X.1.1]] for repeated payments between parties that keep channels open, but each channel still requires on-chain transactions to open and close, and users must be online or delegate monitoring, so channels complement rather than replace the base chain.
+
+:::keyresult
+Payment channels settle many payments with two on-chain transactions, using penalties for publishing outdated balances so that no trust is needed, and hash time-locked contracts link channels into a network. Their cost is capital locked in channels and the need to monitor them, and the resulting network tends toward hubs.
+:::

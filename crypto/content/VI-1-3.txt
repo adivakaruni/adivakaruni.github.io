@@ -1,0 +1,23 @@
+:::summary
+Three approaches attack the power to order transactions. Batch auctions clear all trades in a block at a single price, which removes the value of position within the block. Fair-ordering protocols ask validators to respect the order in which they received transactions, but such orders can be cyclic, so only weaker batch versions are achievable. Encryption hides transactions until their order is fixed, so that no one can exploit what they contain.
+:::
+
+## Batch auctions {layer=A}
+
+Budish, Cramton and Shim (2015) showed that continuous limit-order markets create a race: when a public signal moves the value of an asset, fast traders profit by sniping stale quotes before liquidity providers can cancel them, which leads to an arms race in speed and wider spreads. Their remedy is frequent batch auctions, in which orders are collected over short intervals and executed together at a uniform price, so that speed within the interval confers no advantage. A blockchain already batches transactions into blocks, but it executes them sequentially, so position within the block matters. Clearing all trades in a block at a single price, as the CoW Protocol does for orders submitted to it and as some newer chains do for all trades in a market, removes the value of ordering within the block, and with it sandwiching [[VI.1.1]].
+
+Batching does not remove the race across blocks. Arbitrage against prices on centralized exchanges, which move continuously, still rewards whoever trades first in each block, which is the loss-versus-rebalancing borne by liquidity providers [[VII.1.2]]; only the timing of blocks and the auction of the first trade in each block determine who captures it.
+
+## Fair ordering {layer=A}
+
+A different approach constrains the order directly. Kelkar, Zhang, Goldfeder and Juels (2020) define receive-order fairness: if a large enough fraction of validators received transaction A before transaction B, A should precede B. They show that this cannot be guaranteed in general, because the orders seen by different validators can form a Condorcet cycle, with most validators seeing A before B, most seeing B before C and most seeing C before A, so that no linear order respects all the majority preferences. They achieve a weaker property, batch-order fairness, in which transactions caught in such a cycle are placed in the same batch and ordered together. Fair ordering also relies on the timing of receipt, which a well-connected adversary can manipulate by positioning its nodes close to validators.
+
+Ferreira and Parkes (2023) take a mechanism design view. Rather than prescribe a unique order, they ask for a verifiable sequencing rule that a block producer must follow and that anyone can check. For trades against a single automated market maker, their greedy sequencing rule executes sells whenever the current price is above the price at the start of the block and buys whenever it is below. They show that under this rule every user either receives a price at least as good as if it had traded first in the block, or the producer cannot profit from the user's trade, which removes the risk-free profit from sandwiching.
+
+## Encryption {layer=B}
+
+The most general defense hides transactions until their order is committed. In an encrypted mempool, users encrypt transactions to a key held jointly by a committee, the block's order is fixed while the transactions are still encrypted, and the committee then releases the decryption key, so that no one can front-run what they cannot read. Threshold encryption of this kind runs on some chains and is on Ethereum's research roadmap. Its costs are latency, the need for an honest threshold of the committee, and metadata, since the size, sender and fee of an encrypted transaction can still reveal much about it. Heimbach and Wattenhofer (2022) classify defenses into these families, auctions for ordering rights, time-based fairness, content hiding and application-level designs such as batch auctions and tight slippage limits, and compare their assumptions.
+
+:::keyresult
+Batch auctions make position within a block irrelevant, fair-ordering rules limit what producers can do with it, and encryption hides what producers would exploit. Each removes some extraction, chiefly sandwiching, but none removes the race to trade first against prices that move between blocks.
+:::

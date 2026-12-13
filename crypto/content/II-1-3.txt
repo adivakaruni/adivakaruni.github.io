@@ -1,0 +1,31 @@
+:::summary
+Practical Byzantine fault-tolerant protocols run in rounds in which a leader proposes a block and validators vote, and a block is final once two rounds of votes from two-thirds of the validators confirm it. Any two such supermajorities share an honest validator, so conflicting blocks can never both be final. These protocols give immediate, deterministic finality but require a known set of validators and stop when more than a third of them are offline.
+:::
+
+## Votes and quorums {layer=A}
+
+Castro and Liskov (1999) showed that Byzantine agreement could be fast enough for real systems. Their protocol, PBFT, runs with $n = 3f + 1$ replicas. A leader assigns a sequence number to a client request and broadcasts it (pre-prepare). Each replica that accepts the assignment broadcasts a prepare message, and a replica that receives $2f + 1$ matching prepares knows that no conflicting request can gather the same support for that sequence number. It then broadcasts a commit message, and once it has $2f + 1$ commits it executes the request. If the leader is faulty or slow, replicas time out and run a view change that installs the next leader and carries forward any request that might have been committed.
+
+The safety argument is quorum intersection. Any two sets of $2f + 1$ replicas out of $3f + 1$ share at least
+$$2(2f + 1) - (3f + 1) = f + 1$$ {#eq:quorum}
+replicas, at least one of which is honest, and an honest replica never votes for two conflicting requests in the same position. A certificate of $2f + 1$ votes therefore rules out a conflicting certificate, whatever the network does. Liveness, in contrast, needs the network to be timely eventually and the leader to be honest, which is why these protocols are analyzed under partial synchrony [[II.1.2]].
+
+## Modern descendants {layer=A}
+
+Tendermint (Buchman, Kwon and Milosevic 2018) adapted the design to a blockchain with a rotating proposer and two voting rounds, prevote and precommit, and became the consensus engine of the Cosmos ecosystem. A block is final as soon as two-thirds of voting power precommits it, typically within seconds, and the chain halts rather than forks if more than a third of voting power is offline. HotStuff (Yin et al. 2019) reduced the communication needed when a leader is replaced from quadratic to linear in the number of validators by aggregating votes into threshold signatures, and pipelined its phases so that each round of votes advances several blocks; a version of it was adopted for Facebook's Libra project and later by the Aptos blockchain.
+
+| | Byzantine fault-tolerant voting | Longest chain [[II.2.2]] |
+|---|---|---|
+| Finality | Deterministic, after a round of votes | Probabilistic, growing with confirmations |
+| Fault tolerance | Fewer than one-third of validators | Fewer than one-half of resources, under synchrony |
+| Behavior when many nodes are offline | Halts | Continues, with lower security |
+| Participants | Known validator set | Anyone with resources |
+| Communication | Votes from many validators per block | One block per round |
+
+## What economists should take from it {layer=B}
+
+These protocols give a guarantee that matters for financial settlement: once a transaction is final it cannot be reversed unless more than a third of validators sign conflicting messages, and those signatures are themselves evidence of misbehavior [[II.2.4]]. The cost is that the validator set must be known, which in a permissionless system requires a way to select validators in proportion to a scarce resource. Proof of stake does exactly this, by making the validator set the set of accounts that have deposited the native token [[II.2.3]], and the economic security of the resulting systems rests on what those deposits can be made to lose [[IV.1.3]].
+
+:::keyresult
+Byzantine fault-tolerant protocols confirm blocks with votes from two-thirds of a known validator set, and quorum intersection guarantees that two conflicting blocks can never both be confirmed. They offer fast, deterministic finality but stop when more than a third of validators are offline, the consistency side of the CAP trade-off.
+:::

@@ -1,0 +1,27 @@
+:::summary
+A zero-knowledge proof convinces a verifier that a statement is true without revealing anything beyond its truth. Modern succinct proofs add a second property that matters even more for blockchains: checking the proof costs far less than redoing the computation it certifies. Verification, which every node of a blockchain must repeat, becomes cheap, while proving becomes expensive and is done once by specialists, which changes who bears the cost of scaling and privacy.
+:::
+
+## Proving without revealing {layer=A}
+
+Goldwasser, Micali and Rackoff (1989) defined an interactive proof as a conversation in which a prover tries to convince a verifier that a statement is true. The proof is complete if an honest prover convinces the verifier of a true statement, sound if no prover can convince the verifier of a false one except with negligible probability, and zero-knowledge if the verifier learns nothing except that the statement is true. The last property is defined by simulation: whatever the verifier sees could have been produced by the verifier alone, knowing only that the statement is true, so the conversation carries no further information.
+
+A standard example is proving knowledge of a private key. In Schnorr's identification protocol the prover sends a commitment to a random number, the verifier replies with a random challenge, and the prover answers with a number that combines the random number, the challenge and the private key; the verifier checks one equation involving the public key. A prover without the key could answer at most one challenge, and the transcript reveals nothing about the key because the random number masks it. Fiat and Shamir (1986) replaced the verifier's challenge with a hash of the commitment, turning the conversation into a single message that anyone can check, and a Schnorr signature is exactly this non-interactive proof applied to a message [[I.2.2]].
+
+## Succinct arguments {layer=A}
+
+The statements of interest on a blockchain are claims about computations: this batch of transactions, applied to this state, produces that state. A succinct non-interactive argument, usually called a SNARK, is a proof of such a claim whose size and verification time grow much more slowly than the computation, often polylogarithmically and in some systems not at all. Groth (2016) gave a construction whose proofs are three elements of an elliptic-curve group, a few hundred bytes, and whose verification takes a constant number of operations whatever the size of the computation, at the price of a trusted setup ceremony whose secret randomness must be destroyed. STARKs (Ben-Sasson, Bentov, Horesh and Riabzev 2018) rely only on hash functions, need no trusted setup and are believed to resist quantum computers, with proofs of tens or hundreds of kilobytes.
+
+The economics follow from the asymmetry between proving and verifying. If a computation costs $T$ steps, re-execution by $n$ nodes costs $nT$, while a succinct proof costs one prover $\kappa T$ steps, with an overhead $\kappa$ that remains large, from hundreds to many thousands depending on the system, though it has fallen by orders of magnitude, and costs each verifier roughly $\log T$ or a constant. The total cost
+$$\underbrace{nT}_{\text{re-execution}} \quad\text{versus}\quad \underbrace{\kappa T}_{\text{proving, once}} + \underbrace{n \cdot O(\log T)}_{\text{verification}}$$ {#eq:zkcost}
+favors proofs once $n$ exceeds roughly $\kappa$, which in a network with thousands of verifiers it does. Proving can be done by competitive specialists with dedicated hardware, while verification remains cheap enough for any node.
+
+## Applications {layer=B}
+
+Succinct proofs underlie three developments covered elsewhere. Validity rollups execute transactions off the main chain and post a proof that the new state is correct, so the main chain verifies a proof instead of re-executing the transactions [[X.1.3]]. Private payment systems, beginning with Zerocash (Ben-Sasson et al. 2014) and its implementation in Zcash, let a user prove that a transaction spends a coin that exists and has not been spent, without revealing which coin, and newer proposals let users additionally prove that their coins do not come from a list of illicit deposits [[IX.2.2]]. Light clients and bridges can verify a proof that a block was finalized under a chain's consensus rules instead of trusting a committee [[X.1.4]].
+
+For economists the main lesson concerns the cost of verification in the framework of Catalini and Gans [[I.1.3]]. Zero-knowledge proofs separate verifying that a rule was followed from seeing the data to which it was applied, so that privacy and verifiability, which a public ledger otherwise trades off, can coexist. They also relax the link between throughput and decentralization behind the scalability trilemma [[X.1.1]], since a node with modest hardware can verify a computation that it could never perform.
+
+:::keyresult
+Zero-knowledge proofs certify that a computation was carried out correctly while revealing nothing beyond the result, and succinct proofs make checking far cheaper than recomputing. They shift the cost of verification from every node to a single prover, which makes private transactions and scalable verification compatible with a public ledger.
+:::

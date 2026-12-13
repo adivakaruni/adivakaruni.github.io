@@ -1,0 +1,31 @@
+:::summary
+Whether consensus is possible depends on what is assumed about message delays. With a known bound on delays, signed messages allow an honest majority to agree. With no bound at all, no deterministic protocol can guarantee consensus even if a single party might crash. Between these, under partial synchrony, consensus is possible exactly when fewer than a third of the parties are faulty, and the CAP theorem says that during a network partition a system must give up either consistency or availability.
+:::
+
+## Three network models {layer=A}
+
+A network is synchronous if every message arrives within a known bound $\Delta$, asynchronous if messages arrive eventually but with no bound, and partially synchronous if, in the formulation of Dwork, Lynch and Stockmeyer (1988), there is an unknown global stabilization time after which every message arrives within $\Delta$. Synchrony is the most convenient assumption and the least robust, since a protocol that relies on $\Delta$ can fail when the internet is slow or an attacker delays messages. Asynchrony is the most robust and the most restrictive. Partial synchrony captures a network that behaves badly for a while but not forever, and it is the standard model for protocols that must never violate consistency.
+
+Fischer, Lynch and Paterson (1985) proved that in an asynchronous network no deterministic protocol solves consensus if even one party may crash. The argument shows that there is always an execution in which the protocol remains undecided forever, because a slow message cannot be distinguished from a crashed sender, and the protocol must wait for it or risk deciding inconsistently. The result does not say that consensus never happens in practice, only that it cannot be guaranteed; randomized protocols, beginning with Ben-Or (1983), terminate with probability one.
+
+## How many faults can be tolerated {layer=A}
+
+The table collects the classical thresholds for Byzantine faults, where $f$ is the number of faulty parties among $n$.
+
+| Network | Without signatures | With signatures |
+|---|---|---|
+| Synchronous | $f < n/3$ | Broadcast: any $f < n$. Agreement and state machine replication: $f < n/2$ |
+| Partially synchronous | $f < n/3$ | $f < n/3$ |
+| Asynchronous | No deterministic protocol; randomized protocols for $f < n/3$ | Same |
+
+The one-third bound under partial synchrony has a simple intuition. A protocol must be able to make progress without hearing from the $f$ parties that may never respond, so it must act on messages from $n - f$ parties. Among those, up to $f$ may be faulty and the rest are honest, and two such groups that confirm conflicting values must share an honest member to rule out a conflict, which requires $2(n - f) - n > f$, that is, $n > 3f$. The same quorum-intersection argument underlies every protocol of [[II.1.3]].
+
+## The CAP theorem {layer=B}
+
+Brewer conjectured in 2000, and Gilbert and Lynch (2002) proved, that a distributed system cannot simultaneously guarantee consistency, availability (every request receives a response) and tolerance of network partitions. When a partition separates the nodes into groups that cannot communicate, each group must either keep serving requests, at the risk that the groups diverge, or stop until the partition heals. Since partitions do occur, the practical choice is between consistency and availability during them.
+
+The economic meaning for blockchains is a choice between two failure modes. Protocols that favor consistency, such as the Byzantine fault-tolerant protocols of [[II.1.3]], stop confirming transactions when too many validators are unreachable, so that users face delay but never reversal. Protocols that favor availability, such as Nakamoto's longest-chain rule [[II.2.2]], keep producing blocks in every part of a partitioned network and resolve the conflict afterward by discarding one part's blocks, so that users face the risk that transactions they saw confirmed are reversed. Ethereum combines the two in a single design [[II.2.4]].
+
+:::keyresult
+The fraction of faulty parties a protocol tolerates depends on the network model: an honest majority suffices under synchrony with signatures, more than two-thirds is needed under partial synchrony, and deterministic consensus is impossible under asynchrony. The CAP theorem forces any protocol to choose, during network partitions, between halting and risking reversal.
+:::

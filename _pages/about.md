@@ -81,6 +81,16 @@ books:
       What economists know about stablecoins: why they hold their peg, when they run, and what
       they mean for banks, Treasury bills and the dollar. Each entry gives the theory, the
       evidence and the papers to read.
+  - id: crypto
+    tab: Crypto
+    title: Crypto and Blockchains
+    url: /crypto/
+    unit: Part
+    entries: 63
+    text: >-
+      Blockchains for economists, with the computer science they rest on: consensus and its
+      limits, mining and staking, fee markets and MEV, DeFi, tokens, market evidence and
+      regulation, with the papers to read.
 address:
   - Room 314, Institutt for Økonomi
   - University of Bergen

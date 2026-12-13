@@ -1,0 +1,27 @@
+:::summary
+Every node of a blockchain must receive and verify every block, so throughput is limited by what a modest node can handle and by how fast blocks cross the network. Bigger blocks raise the cost of running a node and so reduce the number of independent verifiers; faster blocks cause more forks and lower the share of resources an attacker needs. This trade-off among throughput, security and decentralization, often called the scalability trilemma, is why most scaling now happens in layers built on top of base chains.
+:::
+
+## Where the limit comes from {layer=A}
+
+A centralized payment network scales by adding servers. A blockchain cannot, because its security comes from many independent nodes each verifying everything [[I.1.2]]. Throughput is therefore bounded by the bandwidth, computation and storage of the nodes the system wants to keep participating, and by the time it takes a block to reach most of the network. Croman and coauthors (2016) measured Bitcoin's network and concluded that, for 90 percent of nodes to keep up, blocks should be no larger than about 4 megabytes at ten-minute intervals and intervals no shorter than about 12 seconds, which bounds throughput at a few dozen transactions per second without changes to the protocol's design.
+
+## Faster blocks lower security {layer=A}
+
+The security threshold of longest-chain protocols makes the trade-off precise. With honest block rate $\lambda_h$, adversarial rate $\lambda_a$ and network delay $\Delta$, the protocol is secure if and only if $\lambda_a < \lambda_h/(1 + \lambda_h\Delta)$ [[II.2.2]]. Let $h$ be the honest share of resources and $x = \lambda\Delta$ the number of blocks produced, in expectation, during one network delay, where $\lambda$ is the total block rate. The condition becomes $h/(1 + h x) > 1 - h$, and solving the resulting quadratic gives the largest adversarial share the protocol tolerates,
+$$\beta^*(x) = 1 - \frac{x - 2 + \sqrt{x^2 + 4}}{2x},$$ {#eq:tolerance}
+which equals one-half as $x \to 0$ and falls as blocks become frequent relative to delay. @fig:tolerance plots it: at one block per delay, an attacker needs only 38 percent of resources.
+
+:::figure{src="X-1-1-tolerance" #fig:tolerance}
+The largest share of resources an attacker can hold while a longest-chain protocol remains secure, from @eq:tolerance, against the expected number of blocks produced during one network delay. Bitcoin, with ten-minute blocks and delays of seconds, sits near the left edge where the [threshold]{.blue} is close to one-half; raising throughput by producing blocks faster moves the protocol to the right and lowers the share an attacker needs.
+:::
+
+Bigger blocks propagate more slowly, which raises $\Delta$, and cost more to verify, which raises the cost of running a node. Either way, more throughput on the base chain means fewer independent verifiers or less security. Abadi and Brunnermeier's (2018) trilemma among correctness, decentralization and cost efficiency [[I.1.3]] is the economic counterpart, and Hinzen, John and Saleh (2022) show the consequence for adoption [[VIII.1.3]]: a payment system with fixed throughput becomes congested as it grows.
+
+## How the dispute was resolved {layer=B}
+
+The question split the Bitcoin community between 2015 and 2017 in what became known as the block size war. One side wanted larger blocks to keep fees low; the other wanted to keep verification cheap so that ordinary users could run full nodes. Bitcoin adopted Segregated Witness in August 2017, which moved signature data out of the part of the block counted against the old limit and raised effective capacity modestly, and the faction favoring larger blocks forked the chain to create Bitcoin Cash on 1 August 2017 [[X.2.1]]. Since then the main approaches to scaling have left the base chain alone and added layers: payment channels [[X.1.2]], rollups that publish data to the base chain [[X.1.3]], and proofs that let nodes verify computations they do not perform [[I.2.3]].
+
+:::keyresult
+Throughput on a blockchain is limited by what every node must download and verify and by how fast blocks propagate. Larger blocks raise the cost of verification and faster blocks lower the share of resources an attacker needs, so scaling the base chain trades off security or decentralization, which is why scaling has moved to layers above it.
+:::

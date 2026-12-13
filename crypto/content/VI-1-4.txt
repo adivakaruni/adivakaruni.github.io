@@ -1,0 +1,26 @@
+:::summary
+Censorship resistance means that a transaction paying the going fee is included eventually, whoever objects to it. When block producers filter transactions, for instance to comply with sanctions, censorship on a chain with many producers usually means delay rather than exclusion, since the next producer who does not filter includes the transaction. Inclusion lists strengthen the guarantee by letting a committee of validators force transactions into the next block.
+:::
+
+## Weak and strong censorship {layer=A}
+
+Liveness [[II.1.1]] requires that valid transactions be included eventually. A single block producer can omit a transaction from its block, but if producers are chosen in turn and some of them do not censor, the transaction is included as soon as a non-censoring producer's turn comes. If a fraction $c$ of producers censors and each slot's producer is drawn independently, the number of slots until inclusion is geometric:
+$$\Pr(\text{delay} > n \text{ slots}) = c^{\,n}, \qquad E[\text{delay}] = \frac{1}{1 - c} \text{ slots}.$$ {#eq:censor}
+Even a large censoring share produces only delay: with $c = 0.8$ and 12-second slots, the expected wait is one minute. Strong censorship, which excludes a transaction indefinitely, requires a majority willing to reject blocks that include it, which would be a consensus attack.
+
+## Sanctions and the block-building market {layer=A}
+
+The question arose in practice in August 2022, when the U.S. Treasury's Office of Foreign Assets Control added the smart contracts of Tornado Cash, a mixing service [[IX.2.2]], to its list of sanctioned entities. After the Merge, several relays and builders [[VI.1.2]] filtered transactions interacting with the sanctioned addresses, and for a period at the end of 2022 most blocks passed through such filters. Wahrstätter and coauthors (2024) measured the consequences and found that the time to inclusion of transactions interacting with Tornado Cash roughly doubled, while they were still included within minutes, as @eq:censor predicts. In November 2024 the Fifth Circuit held that immutable smart contracts are not property of a foreign person that sanctions can block, and the Treasury removed Tornado Cash from the sanctions list in March 2025. The interactive figure, shared with the entry on [censorship](/compendium/#X-2-3) in Financial Economics, computes delays for any censoring share.
+
+:::widget{type="censorship"}
+:::
+
+## Auctions, bribes and inclusion lists {layer=B}
+
+Delay is harmless for some transactions and costly for others. Fox, Pai and Resnick (2023) study auctions run on a blockchain, in which a bidder can bribe producers to exclude rival bids until the auction closes. Excluding a bid for $k$ consecutive slots requires bribing each of the $k$ producers, so short auctions are cheap to censor and long ones expensive, and they derive how the duration and design of an auction should account for this. Liquidations, oracle updates and the challenges of optimistic rollups [[X.1.3]] are similarly time-sensitive.
+
+Inclusion lists move part of the choice of transactions from the producer to other validators. In FOCIL (EIP-7805), a committee of validators each publishes a list of pending transactions, and a block is valid only if it includes the listed transactions, space permitting; a censoring producer then needs every committee member to censor too. FOCIL is planned as the main feature of the upgrade that follows Glamsterdam. Inclusion lists complement proposer–builder separation: builders keep the right to order and extract value, while the protocol restores to a wider set of validators the power to insist that transactions be included.
+
+:::keyresult
+On a chain with many independent producers, filtering by some of them delays transactions rather than excluding them, with delays that rise steeply only as the censoring share approaches one. Inclusion lists strengthen the guarantee by requiring blocks to contain transactions named by a committee, so that censorship requires the cooperation of many validators rather than one builder.
+:::

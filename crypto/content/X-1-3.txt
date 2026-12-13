@@ -1,0 +1,23 @@
+:::summary
+A rollup executes transactions off the base chain, posts the transaction data and the resulting state to the base chain, and relies on the base chain to settle disputes about whether the state is correct. Optimistic rollups assume results are correct unless someone proves fraud within a challenge window; validity rollups post a succinct proof with every batch. Both need the data to be published so that anyone can check or reconstruct the state, and most still depend on a single operator to order transactions.
+:::
+
+## Execution off chain, data and settlement on chain {layer=A}
+
+A rollup moves execution off the base chain while keeping two things on it. Users send transactions to an operator, called the sequencer, that orders and executes them and periodically posts to the base chain a compressed batch of the transactions and a commitment to the resulting state. A contract on the base chain holds users' deposits and accepts withdrawals only against states it accepts as correct. Because the batch data are published on the base chain, anyone can recompute the state, and because the base chain decides which states are correct, users can withdraw their funds even if the operator disappears. Gudgeon and coauthors (2020) place rollups among layer-two designs, distinguishing them from channels [[X.1.2]] by the fact that they publish all data.
+
+Two designs differ in how the base chain learns that a state is correct. In an optimistic rollup, such as Arbitrum (Kalodner et al. 2018) and Optimism, a posted state is assumed correct unless someone challenges it within a window, typically seven days, in which case an interactive protocol narrows the dispute to a single step of computation that the base chain checks. Security requires only one honest party willing to challenge, but withdrawals wait for the window to close. In a validity rollup, each batch carries a succinct proof that the state transition is correct [[I.2.3]], so the base chain accepts it at once, at the cost of generating proofs.
+
+## Data availability {layer=A}
+
+Both designs fail if the batch data are withheld, since then no one can check the state or challenge it, and users cannot prove their balances. Publishing all data on the base chain guarantees availability but is the main cost of running a rollup. Al-Bassam, Sonnino and Buterin (2021) show how nodes can check that data are available without downloading all of it: if the data are extended with an erasure code, so that any half suffices to reconstruct them, then a node that samples a few random pieces and finds them all available can be confident that the whole is recoverable. Ethereum's blobs, introduced in March 2024 [[V.1.4]], give rollups cheap data space, and the Fusaka upgrade of December 2025 added sampling so that nodes no longer download every blob.
+
+## Sequencers and fragmentation {layer=B}
+
+Most rollups still use a single sequencer run by the team that built them. A single sequencer can reorder transactions and capture MEV [[VI.1.1]], censor users, or go offline. Users are protected by escape hatches that let them submit transactions or withdrawals directly through the base chain, but these are slow. Motepalli, Freitas and Livshits (2023) survey designs for decentralized sequencing, including sequencer committees, sequencing shared across rollups, and based rollups whose transactions are ordered by the base chain's own proposers. Industry trackers classify rollups by how many of their safety guarantees still depend on their developers, for example on the ability to upgrade contracts without delay.
+
+Rollups also fragment. Each rollup is a separate state, so assets and liquidity are split across them, and a transaction that touches two rollups loses the atomic composability that a single chain provides [[VII.2.3]], which bridges [[X.1.4]] and shared sequencing try to restore. The economics of a rollup are those of a platform: it earns fees from users, pays the base chain for data and settlement, and keeps the difference, a margin that depends on how scarce data space on the base chain is.
+
+:::keyresult
+Rollups execute transactions off the base chain and use it for data and dispute resolution, so users keep the ability to withdraw even if the operator fails. Optimistic rollups rely on one honest challenger and a delay, validity rollups on proofs; both depend on data being available, and most still rely on a single sequencer and fragment liquidity across chains.
+:::

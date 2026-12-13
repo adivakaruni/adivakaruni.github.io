@@ -1,0 +1,34 @@
+:::summary
+Since August 2021, every Ethereum block has a base fee per unit of gas that all transactions pay and that is burned, plus an optional tip to the block producer. The base fee rises when blocks are more than half full and falls when they are less, so it tracks demand like a thermostat. When the base fee is not too low, users simply pay it and producers have no reason to deviate, which makes bidding easy; in sudden demand spikes, the mechanism temporarily reverts to a first-price auction in tips.
+:::
+
+## The mechanism {layer=A}
+
+EIP-1559 (Buterin et al. 2019), activated in the London upgrade of 5 August 2021, replaced Ethereum's first-price auction. Each block has a target gas use $T$ equal to half its gas limit, so blocks can expand to twice the target when demand surges. Each block $t$ has a base fee $b_t$ per unit of gas, determined by the previous block's gas use $g_{t-1}$ through
+$$b_t = b_{t-1}\left(1 + \frac{1}{8}\,\frac{g_{t-1} - T}{T}\right),$$ {#eq:basefee}
+so that a full block raises the base fee by 12.5 percent and an empty one lowers it by 12.5 percent. A user specifies a maximum fee and a maximum tip per unit of gas, and an included transaction pays the base fee plus the smaller of its tip and the excess of its maximum fee over the base fee. The base fee is burned, removing ether from circulation, and only the tip goes to the producer.
+
+## Incentive properties {layer=A}
+
+Roughgarden (2020) analyzed the mechanism in the framework of [[V.1.2]]. When the base fee is high enough that demand at that price fits within the block, so that the base fee is not excessively low, EIP-1559 is a posted-price mechanism: a user who values the transaction above the base fee includes a small tip covering the producer's marginal cost and pays the posted price, which is incentive compatible. The producer gains nothing by inserting fake transactions, since the base fee it would pay is burned and it receives only tips, and side deals with users cannot recover the burned base fee, so the mechanism is also robust to off-chain agreements. When demand jumps faster than the base fee can adjust, demand at the current base fee exceeds the block's capacity, and users compete through tips as in a first-price auction until the base fee catches up, which @eq:basefee ensures within a few blocks.
+
+The burn is essential to these properties: a base fee paid to the producer would give it a reason to fill blocks with its own transactions to raise future base fees and would invite deals with users to evade the fee. The burn also changes Ethereum's monetary policy, since high activity can burn more ether than proof of stake issues, making supply fall [[III.2.1]]. After the Dencun upgrade of March 2024 moved rollup data to a separate and much cheaper market [[V.1.4]], burns fell and net supply resumed growing.
+
+## Dynamics {layer=B}
+
+@eq:basefee is a feedback rule. Taking logarithms and using $\log(1 + x) \approx x$,
+$$\log b_t \approx \log b_0 + \frac{1}{8}\sum_{s<t}\frac{g_s - T}{T},$$ {#eq:integral}
+so the log base fee is proportional to the cumulative excess of gas use over the target, an integral controller in the language of control theory. @fig:basefee simulates the response to a doubling of demand: blocks exceed the target while the base fee rises, and gas use returns to the target once the price has risen enough to ration the higher demand.
+
+:::figure{src="V-1-3-basefee" #fig:basefee}
+Simulated response of EIP-1559 to a doubling of demand at block 20, with a constant-elasticity demand for gas with elasticity 1.5. The first block after the shock fills to the gas limit, twice the target; as the [base fee]{.blue} climbs, [gas use]{.orange} falls back toward the target (dashed), which it reaches once the base fee is about 59 percent higher, the rise that rations the doubled demand.
+:::
+
+Leonardos and coauthors (2021) studied the stability of the rule and showed that for adjustment parameters well above the deployed value of one-eighth, the base fee can oscillate or behave chaotically, while at the deployed value it is stable in their model, although block sizes oscillate around the target. Ferreira, Moroz, Parkes and Stern (2021) analyze dynamic posted prices more generally and their incentive properties when producers can influence future prices. Liu and coauthors (2022) compare Ethereum before and after the change and find that EIP-1559 reduced waiting times and the dispersion of fees paid within a block, which made fees easier to estimate, while having little effect on the level of fees or on consensus security. The interactive figure lets you vary the size of the demand shock, the elasticity of demand and the adjustment speed.
+
+:::widget{type="cr-eip1559"}
+:::
+
+:::keyresult
+EIP-1559 posts a price for block space that adjusts with the cumulative excess of demand over a target and burns it. Except during sudden demand spikes, users pay the posted price and producers have no reason to deviate, which makes fees predictable and the mechanism robust to side deals; the burn is what makes these properties hold.
+:::

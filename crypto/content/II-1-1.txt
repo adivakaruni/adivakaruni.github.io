@@ -1,0 +1,33 @@
+:::summary
+The Byzantine generals problem asks how honest parties can agree on a value when some parties lie arbitrarily and can coordinate their lies. Lamport, Shostak and Pease showed that without signatures agreement requires more than two-thirds of the parties to be honest, while with signatures broadcast is possible whatever the number of liars. Blockchains inherit these results but add something the classical literature left out: participants who respond to incentives.
+:::
+
+## The problem {layer=A}
+
+Lamport, Shostak and Pease (1982) told the problem as a story. Several divisions of an army surround a city, each led by a general, and the generals communicate only by messenger. They must agree on a common plan, attack or retreat, but some generals are traitors who will send different messages to different colleagues in order to split the loyal ones. A Byzantine fault, named after the story, is a fault in which a component behaves arbitrarily, including maliciously and in coordination with other faulty components, which is the worst case a protocol designer can face.
+
+Two versions of the problem recur. In Byzantine broadcast, one designated party (the general) sends a value, and the protocol must ensure agreement (all honest parties output the same value), validity (if the general is honest, they output the general's value) and termination. In Byzantine agreement, every party starts with a value, and validity requires that if all honest parties start with the same value, they output it. State machine replication [[I.1.2]] repeats agreement indefinitely, and its two requirements have names that recur throughout Part II.
+
+:::definition{#def:smr title="consistency and liveness"}
+A state machine replication protocol is consistent (or safe) if any two honest nodes' logs of confirmed transactions are such that one is a prefix of the other. It is live if every transaction submitted to honest nodes is eventually confirmed in every honest node's log.
+:::
+
+Consistency says nothing bad happens, so that confirmed transactions are never reversed. Liveness says something good eventually happens, so that the ledger keeps growing and no one can be excluded forever. For a payment system, a violation of consistency is a double spend and a violation of liveness is a payment that never settles or a user who is censored [[VI.1.4]].
+
+## Classical results {layer=A}
+
+The answers depend on whether messages can be forged. If a traitor can relay a message and change it without detection, as with oral messages, agreement is possible if and only if the number of parties $n$ exceeds three times the number of traitors $f$:
+$$n \ge 3f + 1.$$ {#eq:third}
+The impossibility for $n = 3$ and $f = 1$ captures the logic. A loyal lieutenant who hears "attack" from the general and "the general told me to retreat" from the other lieutenant cannot tell whether the general or the other lieutenant is lying, and the scenarios that the two possibilities generate are indistinguishable to him. With unforgeable signatures, a lieutenant can prove what the general said, and Dolev and Strong (1983) gave a protocol for broadcast that tolerates any number of traitors in $f + 1$ rounds of communication, which is also the minimum number of rounds for any deterministic protocol. Agreement, as opposed to broadcast, still requires an honest majority even with signatures, since otherwise the faulty parties' inputs can outweigh the honest ones'.
+
+These results assume that the set of parties is fixed and known and that messages arrive within a known time. Part II.1.2 relaxes the timing assumption and Part II.2 the assumption that the parties are known, and each relaxation changes the fraction of faulty parties that can be tolerated.
+
+## Faulty versus rational {layer=B}
+
+The classical model divides parties into honest ones, who follow the protocol, and Byzantine ones, who do anything. An economist would ask why the honest parties follow the protocol and what the Byzantine ones want. Aiyer and coauthors (2005) introduced the BAR model, with Byzantine, altruistic and rational participants, in which rational participants deviate whenever it pays, so that the protocol must make following it a best response for them while still surviving the Byzantine ones. Abraham, Dolev, Gonen and Halpern (2006) defined $(k, t)$-robust equilibria, in which no coalition of up to $k$ rational players gains by deviating even when up to $t$ other players behave arbitrarily, and showed how robust mechanisms can be built with the tools of secure computation.
+
+Permissionless blockchains force the two traditions together, since their participants are anonymous, paid, and free to deviate. The guarantees of Part II say what an honest majority of resources can achieve; Part III asks whether rational participants will in fact behave honestly, and Part IV asks what it costs to make dishonesty unprofitable.
+
+:::keyresult
+Byzantine fault tolerance is the guarantee that honest parties agree whatever the faulty ones do. Without signatures it requires more than two-thirds honest parties; with signatures and synchronous communication, broadcast works with any number of faults and agreement with an honest majority. The classical model takes honesty as given, which blockchains, whose participants respond to incentives, cannot do.
+:::

@@ -1,0 +1,36 @@
+:::summary
+A transaction fee mechanism is an auction for block space whose auctioneer, the block producer, is itself a strategic party that can insert fake bids, ignore the rules or strike side deals with users. Roughgarden formalizes three desiderata: users should bid truthfully, the producer should prefer to follow the rules, and no coalition of producer and users should gain from an off-chain deal. First-price auctions fail the first and second-price auctions the second, and Chung and Shi show that requiring robustness to side contracts makes producer revenue essentially impossible.
+:::
+
+## The setting {layer=A}
+
+Each transaction has a size and a value to its sender, and the block has a capacity. A mechanism specifies, given the bids, which transactions are included (the allocation rule), what each included user pays, how much of the payment goes to the producer and how much is burned. In standard auction theory the auctioneer is trusted to run the mechanism; here the auctioneer is the block producer, who can add transactions of its own, censor others, and receive payments outside the protocol. Roughgarden (2024) defines three properties that a mechanism should have.
+
+:::definition{#def:tfm title="desiderata for transaction fee mechanisms"}
+A mechanism is user incentive compatible (UIC) if bidding one's true value is a dominant strategy for every user, given that the producer follows the mechanism. It is myopic miner incentive compatible (MMIC) if a producer maximizes its revenue from the current block by following the mechanism, rather than inserting fake transactions or deviating from the allocation rule. It is OCA-proof if no coalition of the producer and a set of users can gain jointly by an off-chain agreement relative to the outcome of the mechanism.
+:::
+
+The first property makes bidding simple for users, the second makes the mechanism self-enforcing, and the third prevents the protocol's rules from being circumvented by side payments that leave the burn or other users' payments behind.
+
+## Which mechanisms satisfy which properties {layer=A}
+
+The table summarizes Roughgarden's analysis of the main candidates.
+
+| Mechanism | UIC | MMIC | OCA-proof |
+|---|---|---|---|
+| First-price auction (Bitcoin; Ethereum before August 2021) | No | Yes | Yes |
+| Second-price or uniform-price auction | Yes, in large markets | No | No |
+| Posted price with the price burned (EIP-1559 when the base fee is not too low) | Yes | Yes | Yes |
+| Posted price paid to the producer | Yes | No | No |
+
+In a first-price auction users shade their bids below their values, which makes bidding a guessing game, but the producer has no reason to deviate, since it keeps exactly what it is paid. In a second-price or uniform-price auction, in which included users pay the highest excluded bid or the lowest included one, truthful bidding is nearly optimal for users in large markets, as Lavi, Sattath and Zohar (2022) show for their monopolistic price mechanism, but the producer gains by inserting fake bids that raise the price paid by others. A posted price that is burned rather than paid to the producer satisfies all three properties, because users simply pay the price, the producer cannot raise its revenue by manipulating a payment it does not receive, and side deals cannot recover the burned amount; this is the case for EIP-1559 [[V.1.3]].
+
+## Impossibility results {layer=B}
+
+Chung and Shi (2023) strengthen OCA-proofness to side-contract-proofness, which requires that no coalition of the producer and up to $k$ users can gain by any deviation, not only by a particular off-chain agreement. They prove that when blocks have finite capacity, no non-trivial mechanism is both incentive compatible for users and side-contract-proof even against coalitions of the producer and a single user, and that mechanisms satisfying both properties must leave the producer with essentially no revenue. The burn in EIP-1559 is therefore not an accident of design but close to a necessity, and the producer's revenue must come from somewhere else, such as issuance or tips in periods of excess demand.
+
+Two lines of work push against these limits. Bahrani, Garimidi and Roughgarden (2024) note that block producers are not passive: they earn value from the content and order of transactions [[VI.1.1]], and they show that this activeness breaks the guarantees of mechanisms designed for passive producers, a result that motivates separating the role of building blocks from that of proposing them [[VI.1.2]]. Shi, Chung and Wu (2023) show that if the mechanism is run jointly by several parties using secure multiparty computation, so that no single producer sees the bids before the outcome is fixed, some impossibility results can be circumvented, which links fee mechanism design to the encrypted mempools of [[VI.1.3]].
+
+:::keyresult
+Fee mechanisms must be robust to the auctioneer. A burned posted price is incentive compatible for users and producers and resists off-chain deals, but robustness to side contracts in general leaves producers with almost no revenue from the mechanism, and producers who profit from ordering transactions undermine guarantees designed for passive ones.
+:::

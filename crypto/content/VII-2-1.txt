@@ -1,0 +1,29 @@
+:::summary
+Lending protocols such as Aave and Compound pool deposits and lend them to anyone who posts collateral worth more than the loan. Since borrowers are anonymous and cannot be pursued for default, the collateral is the only protection, so loans are overcollateralized and positions that fall below a threshold are liquidated. Interest rates are set by a formula in the share of deposits that is borrowed, rising steeply as the pool approaches being fully lent out, so that depositors can always withdraw.
+:::
+
+## Pooled, overcollateralized lending {layer=A}
+
+A lending protocol is a smart contract that holds a pool of each supported token. Depositors add tokens and receive a claim that accrues interest, and borrowers take tokens out against collateral in other tokens. Borrowers are identified only by addresses, there is no credit history and no court to which a defaulting borrower can be taken, so the protocol lends only against collateral it holds and can sell. Each collateral asset has a maximum loan-to-value ratio for new borrowing and a higher liquidation threshold; a position's health factor
+$$H = \frac{\sum_k \mathrm{LT}_k\, p_k\, c_k}{D}$$ {#eq:health}
+compares the collateral $c_k$, valued at oracle prices $p_k$ [[VII.2.4]] and weighted by liquidation thresholds $\mathrm{LT}_k$, with the debt $D$, and the position can be liquidated when $H < 1$ [[VII.2.2]].
+
+Overcollateralization shapes what these markets do. A borrower who must post 150 dollars of collateral to borrow 100 is not financing consumption or investment out of future income, as in traditional credit, but transforming exposure: borrowing stablecoins against ether to buy more ether is leveraged ether, and borrowing a token to sell it is a short position. DeFi lending is therefore mostly a market for leverage and shorting, which Aramonte, Huang and Schrimpf (2021) argue makes it procyclical, since rising collateral prices allow more borrowing and falling ones force sales.
+
+## Interest rates by formula {layer=A}
+
+A pool has no auctioneer to clear the market, so the borrowing rate is a function of the utilization rate $U$, the share of deposits currently lent out. A typical rule is kinked at a target utilization $U^*$:
+$$r_b(U) = \begin{cases} r_0 + s_1 \dfrac{U}{U^*} & U \le U^*, \\[2mm] r_0 + s_1 + s_2 \dfrac{U - U^*}{1 - U^*} & U > U^*, \end{cases} \qquad r_d(U) = U\, r_b(U)\,(1 - \rho),$$ {#eq:kink}
+where the deposit rate $r_d$ passes borrowers' interest to depositors after a reserve factor $\rho$ retained by the protocol. The slope above the kink is steep, so that when the pool is nearly fully lent out, rates jump enough to attract deposits and push borrowers to repay; otherwise depositors could not withdraw. @fig:rates draws the two rates for illustrative parameters.
+
+:::figure{src="VII-2-1-rates" #fig:rates}
+A kinked interest rate rule, @eq:kink, with $r_0 = 0$, $s_1 = 4$ percent, $s_2 = 75$ percent, a target utilization of 80 percent and a reserve factor of 10 percent. The [borrowing rate]{.pink} rises gently up to the target and steeply beyond it, and the [deposit rate]{.teal} equals the borrowing rate times utilization, less the reserve factor, so it is lower and rises faster than linearly.
+:::
+
+## Efficiency {layer=B}
+
+Gudgeon, Werner, Perez and Knottenbelt (2020) compare the interest rate models of the main protocols and find that rates for the same token differ across protocols and that utilization often sits far from targets, evidence that the formulas do not clear markets as an auction would. Rivera, Saleh and Vandeweyer (2023) derive the equilibrium of a lending pool whose rates follow a utilization rule and show how the rule's parameters determine the amount deposited, the amount borrowed and the liquidity buffer that lets depositors withdraw, and how a rule chosen in advance trades off the two sides' welfare against the risk that withdrawals cannot be met. The formula is the protocol's commitment device: it replaces a lender's discretion with a rule that anyone can read, at the cost of responding to changes in demand only through utilization.
+
+:::keyresult
+On-chain lending replaces credit assessment with collateral and interest-rate setting with a formula in utilization. Overcollateralization makes it a market for leverage and short positions rather than for credit, and the steep rise in rates near full utilization keeps the pool liquid enough for depositors to withdraw.
+:::

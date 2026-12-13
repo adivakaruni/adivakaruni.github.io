@@ -1,0 +1,42 @@
+:::summary
+A blockchain is a replicated state machine: many computers hold copies of the same state, apply the same transactions in the same order and therefore reach the same new state. Consensus decides the order; the state machine decides what each transaction does. Bitcoin's state is a set of unspent coins and its programs are deliberately limited, while Ethereum's state is a set of accounts running general programs whose every step has a price in gas.
+:::
+
+## The state machine view {layer=A}
+
+Schneider (1990) described a general method for making a service survive the failure of individual computers: write the service as a deterministic state machine, run copies of it on many machines, and make sure that every copy receives the same inputs in the same order. Since a deterministic machine started from the same state and fed the same inputs ends in the same state, the copies agree without ever comparing their states. The hard part is agreeing on the order of inputs, which is the consensus problem of Part II.
+
+A blockchain applies this method to a ledger. Writing $\sigma_t$ for the state after block $t$ and $B_{t+1}$ for the ordered list of transactions in the next block, every node computes
+$$\sigma_{t+1} = \Upsilon(\sigma_t, B_{t+1}),$$ {#eq:stf}
+where $\Upsilon$ is the state transition function written into the protocol's software. @eq:stf separates two questions that are easily confused. Consensus determines $B_{t+1}$, the content and order of the next block. The transition function determines what those transactions do. A blockchain can therefore fail in two distinct ways, by disagreement about the order (a fork) or by a bug in $\Upsilon$ that all nodes faithfully execute.
+
+Blocks are linked by hashes. Each block header contains the hash of the previous header, a commitment to the block's transactions in the form of a Merkle root [[I.2.1]], and fields that the consensus protocol needs, such as a proof-of-work nonce and a timestamp in Bitcoin or the proposer's signature in Ethereum. Because the hash of a header depends on every earlier header, the latest header commits to the entire history.
+
+## Unspent outputs and accounts {layer=B}
+
+Bitcoin's state is the set of unspent transaction outputs. Each output is an amount together with a condition, usually that a signature with a given public key be supplied, and a transaction spends existing outputs as its inputs and creates new outputs. A transaction is valid if every input is currently unspent, every spending condition is satisfied and the outputs sum to no more than the inputs, and the difference between inputs and outputs is the fee paid to the miner. Ownership is thus a collection of discrete coins rather than a balance, which makes transactions easy to verify in parallel and makes double spending a well-defined event: two transactions that spend the same output.
+
+Ethereum's state is a mapping from addresses to accounts, each with a balance, a nonce that counts the transactions it has sent, and, for contract accounts, code and persistent storage. A transaction sent to a contract runs its code in the Ethereum Virtual Machine, which may read and write storage and call other contracts. The account model makes programs that hold and move assets natural to write, and it is the basis of the decentralized exchanges and lending protocols of Part VII.
+
+| | Bitcoin | Ethereum |
+|---|---|---|
+| State | Set of unspent outputs | Accounts with balances, code and storage |
+| Programs | Script, a limited stack language without loops | General programs in the Ethereum Virtual Machine |
+| Resource limit | Block weight of 4 million units | Gas limit per block, set by validators within protocol bounds |
+| Block interval | About 10 minutes on average | One slot every 12 seconds |
+| Consensus | Proof of work | Proof of stake since September 2022 |
+| Fee rule | Users bid; miner keeps fees | Base fee burned plus a tip to the proposer [[V.1.3]] |
+
+## Gas: pricing computation {layer=B}
+
+A general programming language raises a problem that a limited one avoids. No algorithm can decide in advance whether an arbitrary program will halt, so a node asked to execute a contract cannot know whether the execution will finish. Ethereum turns this computational problem into an economic one. Every operation of the virtual machine has a fixed cost in units of gas, every transaction states the most gas it will use and a price per unit, and execution stops with the fee still charged when the gas runs out. A program that loops forever simply exhausts the sender's budget.
+
+Gas is also the unit in which block space is rationed. Each block may use at most a fixed amount of gas, which bounds the work that every node must do to verify it and therefore the cost of running a node [[X.1.1]]. The fixed schedule of costs per operation is a set of relative prices for computation, storage and data that the protocol's developers set by hand and revise in upgrades, which is the starting point for multidimensional fee markets [[V.1.4]].
+
+:::practice
+Nodes that verify every transaction are called full nodes. Nakamoto's white paper also described simplified payment verification: a light client downloads only block headers and checks that a transaction is included in a block by means of a short Merkle proof. Light clients trust that the blocks whose headers they follow are valid, which is why proofs of validity [[I.2.3]] matter for scaling.
+:::
+
+:::keyresult
+A blockchain combines a consensus protocol that orders transactions with a deterministic transition function that applies them. Bitcoin chose a simple state and limited programs that are easy to verify; Ethereum chose general programs and made their execution a priced resource, which turns the halting problem into a budget constraint.
+:::

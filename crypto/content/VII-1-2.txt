@@ -1,0 +1,36 @@
+:::summary
+A liquidity provider in an automated market maker sells the risky token as its price rises and buys as it falls, always at the pool's stale price rather than the market's. Comparing the pool with a strategy that makes the same trades at market prices isolates the cost of trading at stale prices, called loss-versus-rebalancing. For the constant product it accrues at a rate of one-eighth of the variance per unit of time times the pool's value, about 8 percent a year at 80 percent volatility, and fees must exceed it for liquidity provision to pay.
+:::
+
+## Loss-versus-rebalancing {layer=A}
+
+A pool's holdings of the risky token are a function of its price, $x^*(p)$, which for the constant product is $x^*(p) = L/\sqrt{p}$ with $L = \sqrt{k}$, so the pool's value is $V(p) = p\,x^* + y^* = 2L\sqrt{p}$. Milionis, Moallemi, Roughgarden and Zhang (2024) compare the pool with a rebalancing strategy that holds the same quantity $x^*(p_t)$ of the risky token at every moment but trades at market prices. Shorting the rebalancing strategy hedges the pool's market risk exactly, and what remains is the difference between the two, loss-versus-rebalancing. Since the pool trades only with arbitrageurs who move its price to the market price, it always sells below and buys above the market, and if the market price follows a diffusion with volatility $\sigma$, the loss accrues at the instantaneous rate
+$$\frac{d\,\mathrm{LVR}_t}{dt} = \frac{\sigma^2 p_t^2}{2}\,\big|x^{*\prime}(p_t)\big|,$$ {#eq:lvr}
+which for the constant product equals
+$$\frac{d\,\mathrm{LVR}_t}{dt} = \frac{\sigma^2}{8}\, V(p_t).$$ {#eq:lvrcp}
+With an annual volatility of 80 percent, a constant-product pool loses $0.64/8 = 8$ percent of its value a year to arbitrageurs, and only fee income above this makes providing liquidity profitable.
+
+The authors call @eq:lvr a Black–Scholes formula for automated market makers, since it prices the pool's cost once market risk is hedged, and it has several readings: the profit of arbitrageurs trading against the pool, the cost of the pool's commitment to quote prices without knowing the market price, and the floating leg of a variance swap whose notional is the marginal liquidity $|x^{*\prime}|$. It is the market-microstructure cost familiar from Glosten and Milgrom (1985), here paid to traders who are informed only in the sense that they observe the outside price before the pool does.
+
+## Impermanent loss is something else {layer=A}
+
+Practitioners often measure a provider's cost as impermanent loss, the shortfall of the pool's value relative to simply holding the initial tokens. Impermanent loss depends only on the starting and ending prices and vanishes if the price returns to where it started, whereas loss-versus-rebalancing accumulates along the path and never reverses. @fig:paths shows three simulated price paths that end at their starting price: impermanent loss is zero for all three, while the loss to arbitrageurs differs across them and is positive for each.
+
+:::figure{src="VII-1-2-paths" #fig:paths}
+Cumulative loss-versus-rebalancing, in percent of the initial deposit, for a constant-product pool along three simulated one-year price paths with 80 percent volatility, arbitraged every hour, each constrained to end at its starting price. Impermanent loss is zero on all three, but along the [first]{.blue}, [second]{.orange} and [third]{.teal} paths the pool loses between 8.4 and 8.5 percent to arbitrageurs, close to the 8 percent per year that @eq:lvrcp predicts.
+:::
+
+The interactive figure compares fee income with loss-versus-rebalancing for a range of volatilities and shows the volatility above which providing liquidity loses money.
+
+:::widget{type="cr-lvr"}
+:::
+
+## Fees and block times {layer=B}
+
+The formula assumes that arbitrage is continuous and costless. With a fee $\gamma$ and blocks every $\Delta t$, an arbitrageur trades only when the price has moved outside the fee band of [[VII.1.1]], and pays the fee when it does. Milionis, Moallemi and Roughgarden (2024) show that arbitrage profits then equal loss-versus-rebalancing scaled by the probability that a block contains an arbitrage trade, approximately $1/\big(1 + \gamma/(\sigma\sqrt{\Delta t/2})\big)$, so that higher fees and shorter blocks reduce what arbitrageurs take, with the remainder of the loss going to the pool as fees. Capponi and Jia (2021) study the same adverse selection in an equilibrium model of adoption and show how volatility and fees determine whether liquidity providers supply a pool at all.
+
+The analysis points to remedies. Since loss-versus-rebalancing is captured by whoever trades first after the price moves, a pool could auction the right to make that trade and return the proceeds to its providers, and several designs, including auction-managed pools and Uniswap's version 4 hooks, try to recapture part of it. Shorter block times reduce it directly, which ties the economics of decentralized exchange to the consensus parameters of the chain it runs on [[II.2.2]] and to the MEV supply chain [[VI.1.2]].
+
+:::keyresult
+Once market risk is hedged, a liquidity provider in an automated market maker loses to arbitrageurs at a rate proportional to variance and to the pool's marginal liquidity, one-eighth of variance times value for the constant product. The loss accumulates along the price path, unlike impermanent loss, and fees, faster blocks or auctions of the first trade must offset it.
+:::
