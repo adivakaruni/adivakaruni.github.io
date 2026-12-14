@@ -2,6 +2,10 @@
 A reward rule that pays each participant in proportion to its resources gives no one a reason to split into many identities or to merge into a larger one, and axiomatic results show it is essentially the only such rule. In proof of stake, rewards are reinvested as stake, so shares evolve like draws from an urn; they are martingales, so the rich do not get richer in expectation, but the dispersion of outcomes depends on the size of rewards. Concentration does arise when some validators earn systematically more per unit of stake.
 :::
 
+## Motivation {layer=A}
+
+A common worry about proof of stake is that the rich get richer: validators earn rewards in proportion to their stake, the rewards become stake, and large holders could compound their way to control. Whether this happens depends on how rewards are divided and on luck, and both questions have precise answers. This entry shows that proportional rewards are the only rule that gives participants no reason to split into many identities or merge into one, a result from the axiomatic work of Chen, Papadimitriou and Roughgarden and of Leshno and Strack, and that under proportional rewards shares follow a Pólya urn, so concentration arises from luck rather than from any systematic advantage of size. The practical concentration of stake therefore has to be explained by other forces, chiefly delegation and economies of scale.
+
 ## Why proportional rewards {layer=A}
 
 In a permissionless system a participant can split its resources across many identities or merge with others, so a reward rule that favored either would change the structure of participation. Chen, Papadimitriou and Roughgarden (2019) ask which rules for dividing a block reward among miners with resources $h_1, \dots, h_n$ satisfy a set of natural properties: rewards are non-negative, the whole reward is paid out, identical miners are treated identically, no miner gains by splitting into several identities (Sybil-proofness), and no group gains by merging (collusion-proofness). They show that the unique rule with these properties pays each miner
@@ -69,6 +73,12 @@ $$\text{Var}(s_\infty) = \frac{s_0(1 - s_0)}{1 + S_0/w},$$ {#eq:urnvar}
 so the dispersion of outcomes rises with the size of each reward relative to the initial stake.
 :::
 
+@fig:variance puts magnitudes on the luck. Because each validator's share is a martingale, its expected value never changes, but its dispersion grows with the number of blocks at a rate set by the reward per block, so that large rewards per block spread shares quickly while small ones barely move them over any realistic horizon.
+
+:::figure{src="III-2-2-variance" #fig:variance}
+Standard deviation of a validator's share of stake, starting at 10 percent, against the number of blocks, both axes logarithmic, when each block pays its proposer [0.01]{.blue}, [0.05]{.teal} or [0.2 percent]{.orange} of total stake. With 0.2 percent per block the share after 5,000 blocks is 10 percent plus or minus 4.2 points, with 0.01 percent plus or minus 0.2 points. The variance approaches its eventual limit, at which shares end at zero or one, only after hundreds of thousands to tens of millions of blocks, and Ethereum pays far less per block than the smallest case shown, so luck alone does not concentrate its stake.
+:::
+
 With $s_0 = 0.1$ and rewards of 1 percent of the initial stake, the standard deviation of the limiting share is 3.0 percentage points; with rewards of 0.01 percent it is 0.3 points. This is why designs that pay many small rewards, rather than a few large ones, keep the distribution of stake close to its starting point.
 
 :::keyresult
@@ -91,6 +101,12 @@ for _ in range(n):
 print(f"variance of share after {n} blocks: simulated {np.var(stake / total):.6f}, limit {s0 * (1 - s0) / (1 + S0 / w):.6f}")
 ```
 
+:::widget{type="cr-urn"}
+The panel plots the standard deviation of a validator's share of stake against the number of blocks, when each block pays its proposer a chosen fraction of total stake, for a chosen initial share. The readout reports the standard deviation and an approximate 90 percent range of the share after a chosen number of blocks, and the number of blocks after which half of the eventual dispersion has occurred.
+:::
+
+The output confirms both propositions. A participant with 10 percent of resources earns exactly 10 percent of rewards however it splits them when rewards are proportional, but earns 3.4 percent with one identity and 26 percent with a hundred when rewards rise with the square root of resources, and the reverse when they rise with resources to the power 1.5. The simulated variance of the urn after 3,000 blocks, 0.000853, is close to its theoretical limit of 0.000891 in that setting, which confirms that shares diffuse around a constant mean rather than drifting toward the largest holders.
+
 ## Evidence {layer=B}
 
 The distribution of stake on large proof-of-stake chains has been shaped less by compounding than by delegation: on Ethereum, a liquid staking protocol, a few centralized exchanges and a handful of professional operators control most stake, a pattern that reflects economies of scale in operations and the convenience of delegation [[III.2.3]] rather than the urn dynamics of @fig:paths. On chains with explicit delegation, such as those built with Tendermint, stake concentrates in the top validators, and some protocols cap the voting power of any validator or cap the number of active validators.
@@ -98,6 +114,8 @@ The distribution of stake on large proof-of-stake chains has been shaped less by
 :::validation
 **Data needed:** stake by validator and by operator over time, rewards per validator, delegations. **Tests:** decompose changes in concentration into reward drift, reinvestment and new deposits; test whether operators with higher MEV revenue grow faster.
 :::
+
+The economics of validation rather than the dynamics of rewards explain the observed concentration. Operating validators involves fixed costs of hardware, monitoring and key management, and avoiding slashing requires operational expertise, so professional operators and exchanges serve many holders at lower cost, and on Ethereum a minimum deposit of 32 ETH per validator excluded small holders from solo staking until liquid staking pooled them [[III.2.3]]. These are forces of scale economies and delegation, which the axioms of @prop:axioms do not address because they concern the reward rule rather than the cost of participating.
 
 ## Role of the assumptions {layer=B}
 
@@ -112,6 +130,10 @@ The distribution of stake on large proof-of-stake chains has been shaped less by
 
 :::details{title="Equitability"}
 Fanti, Kogan, Oh, Ruan, Viswanath and Wang (2019) define the equitability of a reward scheme as the variance of a participant's final share relative to its initial share and show that, among schemes paying a given total, geometric rewards, which grow with total stake, are the most equitable. Their measure formalizes the intuition of @eq:urnvar that many small rewards keep outcomes close to initial shares.
+:::
+
+:::details{title="Reward variance and the case for pooling in proof of stake"}
+Proof-of-stake protocols that select proposers by lottery expose small validators to the same income risk that drives proof-of-work miners into pools [[III.1.4]], although Ethereum's design reduces it by paying most rewards for attestations, which every active validator earns each epoch, rather than for proposals. The remaining variance comes from proposal rewards and transaction-ordering value, which are lumpy, and smoothing them is one reason small holders use staking pools, so that variance reduction is a force toward delegation even when the reward rule is proportional.
 :::
 
 ## Exercises {layer=B}

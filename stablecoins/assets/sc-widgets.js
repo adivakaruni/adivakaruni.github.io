@@ -204,3 +204,48 @@
     tip: (p, x) => `ℓX = <b>${x.toFixed(1)}%</b><br>rate ${((1 - x / 100 - p.qx / 100) / (1 - p.ly / 100 - p.qy / 100)).toFixed(4)}`
   });
 }
+
+/* ---------- Widgets for the issuer entries (II.1) ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C5 = 'var(--series5)', INK2 = 'var(--ink2)';
+
+  /* II.1.2 Reserve composition, runs and custody. */
+  const beta = (phi, b, d, del) => phi <= b + d ? 1 : 1 - del / (1 - del) * (phi - b - d) / (1 - phi);
+  mk('sc-reserves', {
+    title: 'What a run does to a mixed reserve portfolio',
+    sub: 'Reserves per remaining coin after a share of coins is redeemed at par, paid first from bills, cash and deposits and then by selling commercial paper at a discount; the dashed line is backing if the bank holding the deposits fails.',
+    legend: [['Backing after a run', C1], ['Backing if the custodian bank fails', C5, '4 3']],
+    sliders: [{ key: 'b', label: 'Bills and cash (%)', min: 0, max: 100, step: 5, value: 25, fmt: v => v.toFixed(0) + '%' },
+              { key: 'd', label: 'Bank deposits (%)', min: 0, max: 100, step: 5, value: 25, fmt: v => v.toFixed(0) + '%' },
+              { key: 'del', label: 'Discount on paper sold early (%)', min: 0, max: 20, step: 0.5, value: 5, fmt: v => v.toFixed(1) + '%' },
+              { key: 'L', label: 'Loss on deposits if the bank fails (%)', min: 0, max: 100, step: 5, value: 30, fmt: v => v.toFixed(0) + '%' },
+              { key: 'phi', label: 'Run (share redeemed, marker, %)', min: 0, max: 90, step: 1, value: 60, fmt: v => v.toFixed(0) + '%' },
+              { key: 'M', label: 'Days between reserve reports', min: 1, max: 90, step: 1, value: 30, fmt: v => v.toFixed(0) }],
+    x: () => [0, 90], xl: 'Share of coins redeemed (%)', yl: 'Backing per coin (dollars)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(3),
+    series: p => { const b = Math.min(p.b, 100) / 100, d = Math.min(p.d, 100 - p.b) / 100; return [{ pts: [[0, 1 - d * p.L / 100], [90, 1 - d * p.L / 100]], color: C5, dash: '4 3', width: 1.4 }, { pts: lin(0, 90).map(x => [x, beta(x / 100, b, d, p.del / 100)]), color: C1, width: 2.5 }]; },
+    marks: p => { const b = Math.min(p.b, 100) / 100, d = Math.min(p.d, 100 - p.b) / 100; return [{ x: p.phi, y: beta(p.phi / 100, b, d, p.del / 100), color: C1 }]; },
+    readout: p => { const b = Math.min(p.b, 100) / 100, d = Math.min(p.d, 100 - p.b) / 100; return [['Commercial paper', pct(Math.max(0, 1 - b - d), 0), true], ['Backing after the run', '$' + beta(p.phi / 100, b, d, p.del / 100).toFixed(4)], ['Backing if the bank fails', '$' + (1 - d * p.L / 100).toFixed(4)], ['Average days a loss stays hidden', (p.M / 2).toFixed(1)]]; },
+    tip: (p, x) => { const b = Math.min(p.b, 100) / 100, d = Math.min(p.d, 100 - p.b) / 100; return `run <b>${x.toFixed(0)}%</b><br>backing $${beta(x / 100, b, d, p.del / 100).toFixed(4)}`; }
+  });
+
+  /* II.1.3 The issuer's commitment to defend the peg. */
+  mk('sc-commit', {
+    title: 'When does an issuer defend the peg?',
+    sub: 'Value of defending, s(Q − ΔQ)/ρ − ΔQ(1 − p), against the fall in demand ΔQ for an issuer with 100 coins, compared with the value of abandoning the peg. The issuer defends wherever the line is above the dashed one.',
+    legend: [['Value of defending', C1], ['Value of abandoning', C2, '4 3']],
+    sliders: [{ key: 's', label: 'Seigniorage per coin (cents a year)', min: 0.5, max: 8, step: 0.1, value: 5, fmt: v => v.toFixed(1) + '¢' },
+              { key: 'rho', label: 'Discount rate ρ (%)', min: 2, max: 40, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { key: 'p', label: 'Price without defence p', min: 0.5, max: 0.99, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+              { key: 'v', label: 'Value of abandoning', min: 0, max: 40, step: 1, value: 5, fmt: v => v.toFixed(0) },
+              { key: 'dq', label: 'Fall in demand (marker)', min: 0, max: 100, step: 1, value: 20, fmt: v => v.toFixed(0) + ' coins' }],
+    x: () => [0, 100], xl: 'Fall in demand ΔQ (coins of 100)', yl: 'Value to the issuer', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+    series: p => { const s = p.s / 100, r = p.rho / 100; return [{ pts: [[0, p.v], [100, p.v]], color: C2, dash: '4 3', width: 1.5 }, { pts: lin(0, 100).map(q => [q, s * (100 - q) / r - q * (1 - p.p)]), color: C1, width: 2.5 }]; },
+    marks: p => { const s = p.s / 100, r = p.rho / 100; return [{ x: p.dq, y: s * (100 - p.dq) / r - p.dq * (1 - p.p), color: C1 }]; },
+    readout: p => { const s = p.s / 100, r = p.rho / 100, th = (s * 100 / r - p.v) / (s / r + 1 - p.p), vd = s * (100 - p.dq) / r - p.dq * (1 - p.p); return [['Largest fall defended', th <= 0 ? 'none' : Math.min(th, 100).toFixed(1) + ' coins', true], ['Value of defending at the marker', vd.toFixed(1)], ['Decision at the marker', vd >= p.v ? 'defend' : 'abandon']]; },
+    tip: (p, x) => `ΔQ = <b>${x.toFixed(0)}</b><br>defending worth ${(p.s / 100 * (100 - x) / (p.rho / 100) - x * (1 - p.p)).toFixed(1)}`
+  });
+}

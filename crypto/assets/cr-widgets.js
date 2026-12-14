@@ -372,3 +372,43 @@
     tip: (p, x) => { const t = tul(x / 100, p.n); return `advantage <b>${x.toFixed(0)}%</b><br>shares ${pct(t.s1, 1)} vs ${pct(t.s, 1)}`; }
   });
 }
+
+/* ---------- Part III.2 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+
+  /* III.2.2 Pólya urn: dispersion of a validator's share. */
+  const urnSd = (p, c, n) => Math.sqrt(p * (1 - p) * (1 - Math.pow(1 - Math.pow(c / (1 + c), 2), n)));
+  mk('cr-urn', {
+    title: 'Does staking make the rich richer?',
+    sub: 'Standard deviation of a validator\'s share of stake when each block pays its proposer a fraction c of total stake and proposers are drawn in proportion to stake (a Pólya urn). The expected share never changes; only its dispersion grows. Both axes are logarithmic.',
+    legend: [['Standard deviation of the share', C1], ['Eventual limit (share ends at 0 or 1)', INK2, '4 3']],
+    sliders: [{ key: 'c', label: 'Reward per block (log10 share of stake)', min: -9, max: -2, step: 0.1, value: -3, fmt: v => (100 * Math.pow(10, v)).toPrecision(2) + '%' },
+              { key: 'p', label: 'Initial share', min: 0.01, max: 0.5, step: 0.01, value: 0.1, fmt: v => pct(v, 0) },
+              { key: 'n', label: 'Blocks (log10, marker)', min: 1, max: 9, step: 0.1, value: Math.log10(5000), fmt: v => pow10(v) }],
+    x: () => [1, 9], xl: 'Blocks', yl: 'Standard deviation (share)', xf: v => pow10(v), yf: v => pow10(v), ylim: () => [-6, 0],
+    series: p => { const c = Math.pow(10, p.c); return [{ pts: lin(1, 9, 160).map(l => [l, Math.log10(Math.max(urnSd(p.p, c, Math.pow(10, l)), 1e-7))]), color: C1, width: 2.5 }, { pts: [[1, Math.log10(Math.sqrt(p.p * (1 - p.p)))], [9, Math.log10(Math.sqrt(p.p * (1 - p.p)))]], color: INK2, dash: '4 3', width: 1.3 }]; },
+    marks: p => { const c = Math.pow(10, p.c); return [{ x: p.n, y: Math.log10(Math.max(urnSd(p.p, c, Math.pow(10, p.n)), 1e-7)), color: C1 }]; },
+    readout: p => { const c = Math.pow(10, p.c), n = Math.pow(10, p.n), sd = urnSd(p.p, c, n), a = Math.pow(c / (1 + c), 2), half = Math.log(2) / a; return [['Standard deviation after ' + pow10(p.n) + ' blocks', (100 * sd).toPrecision(3) + ' points', true], ['Approximate 90% range', pct(Math.max(0, p.p - 1.645 * sd), 1) + ' to ' + pct(Math.min(1, p.p + 1.645 * sd), 1)], ['Blocks to half the eventual dispersion', half > 1e15 ? 'more than 10^15' : num(half, 0)]]; },
+    tip: (p, x) => `<b>${pow10(x)}</b> blocks<br>sd ${(100 * urnSd(p.p, Math.pow(10, p.c), Math.pow(10, x))).toPrecision(3)} points`
+  });
+
+  /* III.2.3 Liquid staking discounts from the exit queue, and leveraged loops. */
+  mk('cr-lst', {
+    title: 'What the exit queue does to liquid staking tokens',
+    sub: 'Discount of a liquid staking token, 1 − exp(−(ρ − y)T), when an arbitrageur who requires ρ a year buys it, redeems it through a queue that takes T to clear and earns the staking yield y meanwhile.',
+    legend: [['Implied discount', C1]],
+    sliders: [{ key: 'e', label: 'Exit rate (thousand ETH a day)', min: 10, max: 300, step: 1, value: 57.6, fmt: v => v.toFixed(1) + 'k' },
+              { key: 'rho', label: 'Arbitrageur\'s required return ρ (%)', min: 3, max: 100, step: 1, value: 25, fmt: v => v.toFixed(0) + '%' },
+              { key: 'y', label: 'Staking yield y (%)', min: 0, max: 8, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { key: 'q', label: 'Queue (million ETH, marker)', min: 0, max: 10, step: 0.1, value: 2, fmt: v => v.toFixed(1) + 'M' },
+              { key: 'ltv', label: 'Loan-to-value of a staking loop (%)', min: 0, max: 95, step: 1, value: 90, fmt: v => v.toFixed(0) + '%' },
+              { key: 'b', label: 'Borrowing rate for ETH (%)', min: 0, max: 10, step: 0.1, value: 2.5, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 10], xl: 'Withdrawal queue (million ETH)', yl: 'Discount', xf: v => v.toFixed(0) + 'M', yf: v => pct(v, 1), zero: true,
+    series: p => [{ pts: lin(0, 10).map(q => [q, 1 - Math.exp(-(p.rho - p.y) / 100 * q * 1e6 / (p.e * 1e3) / 365)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.q, y: 1 - Math.exp(-(p.rho - p.y) / 100 * p.q * 1e6 / (p.e * 1e3) / 365), color: C1 }],
+    readout: p => { const days = p.q * 1e6 / (p.e * 1e3), d = 1 - Math.exp(-(p.rho - p.y) / 100 * days / 365), lev = 1 / (1 - p.ltv / 100); return [['Days to exit', days.toFixed(1), true], ['Implied discount', pct(d, 2)], ['Loop exposure', lev.toFixed(1) + '× capital'], ['Loop yield', pct((p.y * lev - p.b * (lev - 1)) / 100, 1)], ['Token fall that wipes out the loop', pct(1 / lev, 1)]]; },
+    tip: (p, x) => `queue <b>${x.toFixed(1)}M</b><br>discount ${pct(1 - Math.exp(-(p.rho - p.y) / 100 * x * 1e6 / (p.e * 1e3) / 365), 2)}`
+  });
+}

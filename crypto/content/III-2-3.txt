@@ -2,6 +2,10 @@
 Most stake is not run by its owners but delegated to professional operators, often through liquid staking protocols that issue a tradable token in exchange for staked ether. Liquid staking lowers the opportunity cost of staking but concentrates the choice of operators and creates a token that can trade below its redemption value. Restaking pledges the same stake as collateral for additional services, which raises returns at the price of exposing the stake to several sets of penalties at once.
 :::
 
+## Motivation {layer=A}
+
+Staking locks capital, and finance has always found ways to unlock locked capital by issuing claims against it. Liquid staking tokens are such claims: they represent staked ether and its rewards but can be traded and pledged, so a staker keeps the economic use of its tokens. Restaking goes further, pledging the same stake to secure additional services in exchange for additional rewards. Both innovations lower the opportunity cost of staking and so raise the equilibrium stake of [[III.2.1]], but both also create the classic risks of intermediation: concentration in a few providers, maturity mismatch between a liquid token and an illiquid claim, and leverage when the same collateral backs several obligations. This entry analyzes these risks with the tools of banking and with the robustness conditions for restaking networks of Durvasula and Roughgarden.
+
 ## Delegation and liquid staking {layer=A}
 
 Running a validator requires technical skill, continuous uptime and, on Ethereum, a minimum deposit of 32 ETH, so most holders delegate. Exchanges stake on behalf of customers, and liquid staking protocols accept deposits of any size, allocate them to a set of node operators and issue in return a token, such as Lido's stETH, that accrues staking rewards and can be traded or used as collateral. Liquid staking resolves the main cost in the staking equilibrium [[III.2.1]]: a holder who stakes no longer gives up the use of the asset, since the liquid token can serve as collateral in lending protocols [[VII.2.1]], so the opportunity cost $r$ falls and the amount staked rises.
@@ -20,6 +24,12 @@ Layers of claims on staked ether. [Ether]{.blue} is staked and [tokenized]{.teal
 Discount at which a liquid staking token trades if the marginal seller requires a return of [10]{.blue}, [25]{.gold} or [50 percent]{.orange} a year while waiting to redeem, net of a 3 percent staking yield, against the length of the exit queue at 57,600 ETH a day. A queue of two million ETH implies a wait of about 35 days and a discount of up to 4 percent for distressed sellers.
 :::
 
+@fig:queue shows why a liquid staking token can trade below the ether it represents. A holder who wants ether immediately must sell the token to someone willing to buy it, redeem it through the exit queue and wait, and the buyer's required return over the waiting time sets the discount, which grows with the length of the queue and with the scarcity of arbitrage capital.
+
+:::figure{src="III-2-3-queue" #fig:queue}
+Discount of a liquid staking token implied by the time needed to exit through the validator withdrawal queue, against the size of the queue, at an exit rate of 57,600 ETH a day, for arbitrageurs who require [10]{.blue}, [25]{.teal} or [50 percent]{.orange} a year and earn the 3 percent staking yield while they wait. A queue of 2 million ETH takes 35 days to clear and implies a discount of 2.1 percent at a 25 percent required return. Discounts in stress therefore measure the price of arbitrage capital as well as the length of the queue.
+:::
+
 ## Restaking {layer=A}
 
 Restaking protocols, of which EigenLayer, which began accepting deposits in 2023 and enabled slashing in 2025, is the largest, let validators pledge their staked ether as collateral for additional services, such as data availability layers, oracles and bridges, which define their own slashing conditions. The validator earns fees from each service, and each service obtains economic security without issuing its own staking token. The same collateral now backs several promises, as in the reuse of collateral in repo markets.
@@ -35,6 +45,12 @@ A small restaking network. [Validators]{.blue} restake on [services]{.teal} that
 ## The leverage analogy {layer=B}
 
 Liquid staking and restaking create layers of claims on the same underlying tokens: staked ether backs a liquid staking token, which may be restaked through a liquid restaking token, which may be posted as collateral to borrow ether that is staked again. Each layer raises returns in normal times and correlates losses in bad times, the mechanism of Geanakoplos's (2010) leverage cycle. A slashing event, a fall in the liquid token's price below its redemption value or a run on a lending protocol that accepts it as collateral can propagate through the layers [[VII.2.2]]. The economic security of proof of stake, which rests on the value of stake that misbehavior would destroy [[IV.1.3]], is weaker if the same stake is counted as security several times over.
+
+@fig:loop shows the loop through which liquid staking tokens create leverage. Because the token can serve as collateral for borrowing ether, which can be staked again, a holder can build exposure to the staking yield several times its own capital, and the positions are exposed to any fall in the token's price relative to ether, which triggers liquidations that sell more tokens.
+
+:::figure{src="III-2-3-loop" #fig:loop}
+The recursive staking loop. ① Ether is staked, ② the staker receives a liquid staking token, ③ the token is deposited as collateral in a lending protocol, ④ ether is borrowed against it and ⑤ staked again. With a loan-to-value limit of 90 percent, the loop builds exposure of up to ten times the initial capital; at a 3 percent staking yield and a 2.5 percent borrowing rate, the leveraged yield is 7.5 percent, but a fall of a few percent in the token's price relative to ether triggers liquidation, a fall of 10 percent wipes out the owner's capital, and the forced sales feed the market of @fig:queue.
+:::
 
 ## Environment {layer=B}
 
@@ -103,6 +119,12 @@ for queue in (1e6, 2e6):
     print(f"queue {queue / 1e6:.0f}M ETH = {T * 365:.1f} days: discount {1 - np.exp(-(0.25 - 0.03) * T):.2%} at a 25% required return")
 ```
 
+:::widget{type="cr-lst"}
+The panel plots the discount of a liquid staking token implied by the withdrawal queue against the size of the queue, for a chosen daily exit rate, staking yield and required return of arbitrageurs. The readout reports the days to exit, the implied discount and the yield on a leveraged staking loop at a chosen loan-to-value ratio and borrowing rate.
+:::
+
+The output illustrates both channels of fragility. In the restaking network, the attack condition holds with a slack of 1.25 before the shock, so every coalition that could corrupt a service would lose more stake than it gains, but after one validator loses two units of stake, validator v3 alone can attack service s3, gaining 2.4 against a cost of 2, so a shock to one participant makes a service attackable, the cascade of @prop:robust. The withdrawal queue converts directly into price: a queue of a million ETH takes 17.4 days to clear and implies a discount of 1.0 percent, and a queue of two million doubles both.
+
 ## Evidence {layer=B}
 
 Liquid staking tokens traded at a discount of several percent to ether in June 2022, before withdrawals were possible, when distressed lenders and funds sold them to raise cash, and the discount closed after withdrawals were enabled in 2023; later episodes of long exit queues have produced smaller discounts. Lido's share of staked ether approached a third in 2023 and has since declined as other providers have grown. Restaking attracted billions of dollars of deposits in 2024, largely in anticipation of rewards, before slashing was enabled.
@@ -110,6 +132,8 @@ Liquid staking tokens traded at a discount of several percent to ether in June 2
 :::validation
 **Data needed:** prices of liquid staking tokens, exit-queue lengths, holdings of liquid staking and restaking tokens as collateral. **Tests:** relate discounts to queue length and to selling by leveraged holders; map the overlap of validators across restaked services and compute the slack of the network.
 :::
+
+Leveraged staking loops are large in practice: lending markets that accept liquid staking tokens as collateral have at times held tens of billions of dollars of such positions, with loan-to-value limits above 90 percent for pairs of closely linked assets. In periods when the queue to exit staking grew to several million ETH, as in the summer of 2025, the discounts of the main liquid staking tokens widened and borrowing rates for ether rose, which made leveraged loops unprofitable and led to their unwinding, the dynamic @fig:loop describes.
 
 ## Role of the assumptions {layer=B}
 
@@ -124,6 +148,10 @@ Liquid staking tokens traded at a discount of several percent to ether in June 2
 
 :::details{title="Principal–agent problems in delegation"}
 Delegators bear slashing losses caused by operators they did not choose, and operators earn fees without bearing the full risk of their errors. Liquid staking protocols address this with operator bonds, insurance funds and governance that can remove operators, each of which introduces its own concentration of control.
+:::
+
+:::details{title="Liquid staking as narrow banking"}
+A liquid staking protocol resembles a narrow bank whose assets are illiquid deposits at the protocol, staked ether, and whose liabilities are tradable tokens with no right to immediate redemption. Its fragility therefore comes not from runs on a fixed claim, since the token floats, but from the price of the token in the secondary market, much as closed-end funds and exchange-traded funds trade at discounts when arbitrage is costly. The analogy suggests that stress in liquid staking resembles the discounts of [[IX.1.2]] more than bank runs, unless the tokens are used as collateral at fixed loan-to-value ratios.
 :::
 
 ## Exercises {layer=B}
