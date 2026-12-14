@@ -8,16 +8,126 @@ Two parties who expect to make many payments to each other can open a channel by
 
 The difficulty is that every earlier commitment is also validly signed, so a party could publish an old one in which it held more. Decker and Wattenhofer (2015) used time locks that make later states take effect earlier. Poon and Dryja (2016) used revocation: with each update, a party gives the other a secret that revokes its previous commitment, and if it ever publishes a revoked commitment, the counterparty can use the secret within a waiting period to claim all the funds in the channel. Cheating is then a gamble that loses everything if the counterparty, or a watchtower service acting for it, is watching, so honest closing is optimal.
 
+@fig:life shows the life of a channel, and @fig:cost why it pays: the two on-chain transactions that open and close it are spread over all the payments it carries, so the cost per payment falls toward the routing fee.
+
+:::figure{src="X-1-2-life" #fig:life}
+The life of a payment channel. Two parties [fund a shared output]{.blue}, [update balances off chain]{.gold}, and [close cooperatively]{.teal}; if one [publishes an old state]{.orange}, the other claims all the funds as a [penalty]{.pink}.
+:::
+
+:::figure{src="X-1-2-cost" #fig:cost}
+Cost per payment against the number of payments, with an on-chain fee of 2 dollars: a [channel]{.blue} pays two on-chain fees in total plus a small routing fee, while [on-chain payments]{.orange} each pay the fee. Logarithmic scales.
+:::
+
 ## Networks {layer=A}
 
 Channels become a network through hash time-locked contracts. To pay Carol through Bob, Alice offers Bob a payment conditional on revealing the preimage of a hash that only Carol knows, and Bob offers Carol the same conditional payment; when Carol reveals the preimage to claim Bob's payment, Bob learns it and claims Alice's. Each hop has a deadline, so funds are returned if the payment does not complete, and either every hop settles or none does. The Lightning Network, which launched on Bitcoin in 2018, connects channels this way.
 
 The economics are those of a liquidity-constrained routing network. A channel can carry payments in a direction only up to the balance on that side, so routing nodes must commit capital, which earns them fees but has an opportunity cost, and balances drift as payments flow mostly one way. Guasoni, Huberman and Shikhelman (2023) compare the cost of a channel, including the capital locked and the fees to open and close it, with the cost of paying on chain, and characterize when channels are worthwhile. Because a few well-capitalized nodes can route most payments, the network has developed a hub-and-spoke structure, which raises questions about its decentralization.
 
+@fig:route shows the liquidity problem of routing. If each channel's balance is equally likely to be anywhere between zero and its capacity, a payment of a given size succeeds on a path only if every channel has enough on the sending side, so success falls quickly with the payment's size and the number of hops.
+
+:::figure{src="X-1-2-route" #fig:route}
+Probability that a payment succeeds along a path of [1]{.blue}, [3]{.gold} or [5 hops]{.orange}, from @eq:route, against its size relative to each channel's capacity, when balances are uniformly distributed.
+:::
+
 ## Effects on the base chain {layer=B}
 
 Divakaruni and Zimmerman (2023) find a significant association between Lightning adoption and reduced congestion on the Bitcoin blockchain, which suggests that the network has made bitcoin more efficient as a means of payment, and they show that the effect is not explained by changes in demand or by the adoption of Segregated Witness. They find mixed evidence on whether the network's increasing centralization has improved its efficiency. Channels relieve the capacity constraint of [[X.1.1]] for repeated payments between parties that keep channels open, but each channel still requires on-chain transactions to open and close, and users must be online or delegate monitoring, so channels complement rather than replace the base chain.
 
+## Environment {layer=B}
+
+The economics of channels can be summarized with assumptions on fees, penalties and balances.
+
+:::assumptions
+- **PC1 (Fees).** Opening and closing a channel each cost an on-chain fee $\phi$; payments through it cost a routing fee $\rho$ per payment.
+- **PC2 (Penalty).** Publishing an outdated state lets the counterparty claim the whole channel balance within a dispute window, during which it must be online or delegate monitoring.
+- **PC3 (Balances).** On a multi-hop path, the balance on the sending side of each channel is independent and uniform on $[0, C]$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:channel title="amortization and routing"}
+Under PC1, a channel carrying $n$ payments costs $2\phi/n + \rho$ per payment, below the on-chain cost $\phi$ once $n > 2\phi/(\phi - \rho)$. Under PC3, a payment of size $a$ succeeds on a path of $k$ hops with probability
+$$\Big(1 - \frac{a}{C}\Big)^k.$$ {#eq:route}
+:::
+
+:::proposition{#prop:penalty title="honesty from penalties"}
+Under PC2, publishing an outdated state that would gain $g$ is unprofitable for a party whose counterparty or watchtower is online during the dispute window with probability $\pi$ whenever $\pi \times (\text{channel balance}) > (1 - \pi)g$, which holds for any monitoring probability close to one.
+:::
+
+:::derivation{title="three short calculations"}
+$$\frac{2\phi}{n} + \rho < \phi \iff n > \frac{2\phi}{\phi - \rho}$$
+> Opening and closing costs are shared across all payments.
+$$\Pr(\text{balance}_i \ge a) = 1 - \frac{a}{C} \;\Longrightarrow\; \Pr(\text{all } k) = \Big(1 - \frac{a}{C}\Big)^k$$
+> Independence across channels gives @eq:route.
+$$E[\text{cheat}] = (1 - \pi)g - \pi \times \text{balance} < 0$$
+> A cheater gains if unnoticed and loses everything if caught, which deters cheating when monitoring is likely.
+:::
+
 :::keyresult
 Payment channels settle many payments with two on-chain transactions, using penalties for publishing outdated balances so that no trust is needed, and hash time-locked contracts link channels into a network. Their cost is capital locked in channels and the need to monitor them, and the resulting network tends toward hubs.
 :::
+
+## Computation {layer=B}
+
+The code computes routing success probabilities and the break-even number of payments.
+
+```python
+phi, rho = 2.0, 0.001
+print(f"channel cheaper than on-chain after {2 * phi / (phi - rho):.1f} payments")
+for k in (1, 3, 5):
+    print(f"{k} hops: success for payments of 10%, 30%, 50% of capacity = " + ", ".join(f"{(1 - a)**k:.3f}" for a in (0.1, 0.3, 0.5)))
+```
+
+## Evidence {layer=B}
+
+The Lightning Network's public capacity has been a few thousand bitcoin, small relative to on-chain activity, and studies find that routing is concentrated in a few large nodes, which improves payment success at the cost of centralization of the network's topology. Divakaruni and Zimmerman (2023) find that growth in Lightning adoption is associated with reduced congestion on the Bitcoin blockchain, consistent with channels taking small payments off chain.
+
+:::validation
+**Data needed:** public channel graph and capacities, payment success data from wallets, on-chain fees. **Tests:** estimate routing success by payment size and path length; relate channel openings to on-chain fees.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Many payments per channel | Low cost per payment | One-off payments need on-chain settlement | @prop:channel |
+| Online monitoring | Penalty deters cheating | Watchtowers or eltoo-style updates | Decker and Wattenhofer (2015) |
+| Uniform independent balances | Closed-form routing | Balances skewed by flows | Pickhardt and coauthors |
+| Low on-chain fees for closing | Disputes settle | Congestion delays penalty transactions | [[V.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Liquidity as a routing market"}
+Routing nodes lock capital in channels and earn fees, so they face the inventory problem of market makers: payments in one direction deplete balances, which must be rebalanced at a cost. Analyses model routing fees as prices for liquidity and show that the network tends toward a hub-and-spoke structure, since large hubs can route more payments with less capital.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Break-even"}
+With an on-chain fee of 5 dollars and a routing fee of 1 cent, after how many payments is a channel cheaper?
+
+:::solution
+$2 \times 5/(5 - 0.01) = 2.0$, so from the third payment.
+:::
+::::
+
+::::exercise{level=2 title="Routing"}
+What is the probability of routing a payment of 20 percent of channel capacity over four hops?
+
+:::solution
+$0.8^4 = 41$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Hubs"}
+Why does the uniform-balance model favor routing through a few well-funded hubs?
+
+:::solution
+Success falls with the number of hops and with payment size relative to capacity, so short paths through high-capacity channels succeed far more often; nodes therefore open channels to large hubs, which concentrates routing.
+:::
+::::
+
+## History {layer=A}
+
+Decker and Wattenhofer (2015) and Poon and Dryja (2016) proposed payment channel networks, the Lightning Network launched on Bitcoin's main network in 2018, and Divakaruni and Zimmerman (2023) studied its effects on congestion.

@@ -20,12 +20,130 @@ Classical Byzantine fault tolerance gives no guarantee once more than a third of
 
 Accountability converts a cryptographic guarantee into an economic one. If a reversal of finalized history requires signatures from validators holding a third of all stake, and those signatures trigger the destruction of that stake, then reversing finality costs at least a third of the staked value, a cost that does not depend on the price of electricity or the market for hash power. Proof of work cannot offer this, since the protocol cannot identify or penalize those who produced the conflicting blocks. Whether accountability makes attacks expensive in all circumstances, including those in which the attack destroys the value of the stake itself, is the question of [[IV.1.3]].
 
+@fig:accountable draws the argument. Two conflicting checkpoints can both be finalized only if two groups of validators, each holding two-thirds of stake, voted for them, and two such groups overlap in at least a third of stake, every member of which signed conflicting votes.
+
+:::figure{src="II-2-4-accountable" #fig:accountable}
+Accountable safety in Casper FFG. The validators who [finalized checkpoint A]{.blue} and those who [finalized a conflicting checkpoint B]{.orange} each hold at least two-thirds of stake, so their [overlap]{.pink} holds at least a third, and each validator in it signed votes that violate a slashing condition.
+:::
+
+@fig:cost puts a number on the accountability guarantee and its limit. With 34 million ETH staked at 3,000 dollars, reversing finality destroys at least 34 billion dollars of stake if the price holds, but nothing if the attack makes the token worthless, which is the problem of [[IV.1.3]].
+
+:::figure{src="II-2-4-cost" #fig:cost}
+The minimum value of stake slashed in a reversal of finality, one-third of 34 million ETH at an illustrative price of 3,000 dollars, against the fall in the token's price that the attack causes. The [cost]{.blue} falls to zero as the price collapses, so slashing deters attackers who care about the token's value but not those who profit from destroying it.
+:::
+
 ## Long-range attacks {layer=B}
 
 Slashing works only while the misbehaving validators still have stake to lose. A validator that has withdrawn its deposit can still sign messages with its old keys at no cost, and a coalition that held a majority of stake at some point in the past can use those keys to build an alternative history from that point. A new node that joins the network sees two chains, both with valid signatures, and has no physical cost of production to tell them apart, unlike in proof of work. Lewis-Pye and Roughgarden (2024) show that in the quasi-permissionless setting this vulnerability is unavoidable for any protocol that relies only on standard cryptographic tools [[II.2.1]], and Gaži, Kiayias and Russell (2018) describe a related attack in which a minority slowly accumulates relative stake on a private chain.
 
 The defenses step outside the protocol. Ethereum relies on weak subjectivity: a node that joins or returns after a long absence must obtain a recent finalized checkpoint from a source it trusts, such as a friend, an exchange or a block explorer, and the protocol's withdrawal delays are set so that old keys cannot rewrite history newer than that checkpoint. Key-evolving signatures, in which validators delete old signing keys, make old keys useless if validators comply. Tas and coauthors (2023) show how timestamping proof-of-stake checkpoints on Bitcoin can anchor a proof-of-stake chain to an external record that is costly to rewrite, and they characterize what such anchoring can and cannot achieve.
 
+@fig:longrange sketches the attack and the defense.
+
+:::figure{src="II-2-4-longrange" #fig:longrange}
+A long-range attack. Validators who once held a majority of stake, but have since withdrawn it, use their old keys to sign an [alternative history]{.orange} branching from an old block of the [honest chain]{.blue}; a new node cannot tell the branches apart by their signatures, so it must start from a [recent checkpoint]{.teal} obtained from a source it trusts.
+:::
+
+## Environment {layer=B}
+
+Accountable safety is a quorum argument with stake weights. The assumptions below state it for Casper FFG.
+
+:::assumptions
+- **AC1 (Votes).** Each validator signs votes for links between checkpoints, and a link supported by two-thirds of stake justifies its target; finalization requires a justified checkpoint whose direct successor is justified.
+- **AC2 (Slashing).** A validator is slashed for signing two votes with the same target epoch or a vote whose span surrounds another of its votes.
+- **AC3 (Stake).** The validator set and stakes are fixed over the period considered.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:accountable title="accountable safety"}
+Under AC1–AC3, if two conflicting checkpoints are finalized, validators holding at least one-third of stake have violated a slashing condition, and the violations can be proved from their signed votes.
+:::
+
+:::derivation{title="overlapping supermajorities"}
+$$w(V_A) \ge \tfrac23, \quad w(V_B) \ge \tfrac23 \;\Longrightarrow\; w(V_A \cap V_B) \ge \tfrac23 + \tfrac23 - 1 = \tfrac13$$
+> The stake-weighted overlap of two supermajorities is at least a third.
+$$\text{if both targets share an epoch: double vote}$$
+> A validator in the overlap who voted for two checkpoints at the same height signed two votes with the same target.
+$$\text{otherwise: a surround vote}$$
+> If the finalized checkpoints are at different heights, Buterin and Griffith show that some link supporting the later one must surround a link that finalized the earlier one, so validators in the overlap signed a surrounding pair.
+:::
+
+The proposition converts consensus security into an economic quantity: a reversal of finality costs at least a third of the stake, valued at whatever price the token retains after the attack.
+
 :::keyresult
 A blockchain cannot stay live when participants disappear and also guarantee that confirmed transactions are never reversed under partial synchrony. Ebb-and-flow protocols offer both ledgers and let users choose, accountability lets proof-of-stake protocols destroy the stake of validators who break safety, and long-range attacks with old keys need an anchor outside the protocol.
 :::
+
+## Computation {layer=B}
+
+The code computes the overlap of two stake-weighted supermajorities by brute force over random stake distributions and the value slashed under several price responses.
+
+```python
+import numpy as np
+rng = np.random.default_rng(2)
+worst = 1.0
+for _ in range(20000):
+    w = rng.dirichlet(np.ones(12))                     # stakes of 12 validators
+    order = rng.permutation(12)
+    A = order[:np.searchsorted(np.cumsum(w[order]), 2 / 3) + 1]          # smallest prefix with >= 2/3
+    order2 = rng.permutation(12); B = order2[:np.searchsorted(np.cumsum(w[order2]), 2 / 3) + 1]
+    worst = min(worst, w[np.intersect1d(A, B)].sum())
+print(f"smallest overlap of two 2/3 quorums in 20,000 random draws: {worst:.3f} (bound 1/3)")
+staked, price = 34e6, 3000
+for fall in (0, 0.5, 0.9, 1.0):
+    print(f"price falls {fall:.0%}: slashed value at least ${staked / 3 * price * (1 - fall) / 1e9:,.1f} billion")
+```
+
+## Evidence {layer=B}
+
+Slashing on Ethereum has so far punished operators who ran the same keys on two machines by mistake, signing duplicate votes, rather than attackers; hundreds of validators have been slashed this way, including a few dozen at once when one operator's setup failed. No finalized checkpoint has been reverted. Defenses against long-range attacks have also not been tested by a real attack, which is consistent with the attack requiring the cooperation of holders of old keys who no longer have stake at risk but who also gain little from rewriting history that no node will accept.
+
+:::validation
+**Data needed:** slashing events and their causes, finality delays, client diversity. **Tests:** classify slashings as accidental or adversarial; relate the risk of correlated slashing to operators' shares of stake.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Fixed validator set | Overlap argument | Validator churn requires bounds on exits and entries | [[II.2.3]] |
+| Stake still deposited | Slashing has bite | Long-range attacks with withdrawn keys | @fig:longrange |
+| Token retains value | Slashing is costly | Collapse makes slashed stake worthless | [[IV.1.3]] |
+| Partial synchrony | Finality safe whatever the delays | Available ledger may reorganize | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Forensics for other protocols"}
+Sheng and coauthors show that the forensic support of a protocol, how many culprits it can identify after a safety violation, depends on details such as whether votes are broadcast or aggregated. Protocols can be designed to maximize forensic support, which matters for any chain that relies on slashing as its deterrent.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Overlap"}
+Two quorums each hold 70 percent of stake. What is the minimum overlap?
+
+:::solution
+$0.7 + 0.7 - 1 = 40$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Slashed value"}
+With 30 million tokens staked and a token price of 2,000 dollars that falls by 60 percent after an attack, what is the minimum slashed value?
+
+:::solution
+$10$ million tokens times 800 dollars, 8 billion dollars.
+:::
+::::
+
+::::exercise{level=3 title="Why weak subjectivity"}
+Why can a proof-of-stake node that has been offline for a year not determine the correct chain from signatures alone?
+
+:::solution
+Validators who held a majority a year ago may have withdrawn and can sign an alternative history at no cost, so both histories carry valid signatures; unlike proof of work, the alternative costs nothing to produce, and only a recent checkpoint from a trusted source distinguishes them.
+:::
+::::
+
+## History {layer=A}
+
+Buterin described long-range attacks and weak subjectivity in 2014. Buterin and Griffith (2017) formalized accountable safety in Casper FFG, Neu, Tas and Tse (2021) named the availability–finality dilemma and ebb-and-flow protocols, Sheng and coauthors (2021) developed protocol forensics, and Tas and coauthors (2023) showed how Bitcoin timestamps can anchor proof of stake.

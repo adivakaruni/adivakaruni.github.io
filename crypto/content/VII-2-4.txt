@@ -14,10 +14,118 @@ For an oracle that reads the price of a constant-product pool, the cost of manip
 $$C(p_0, p_1) = L\left(\sqrt{p_1} - \sqrt{p_0}\right) - p_0 L\left(\frac{1}{\sqrt{p_0}} - \frac{1}{\sqrt{p_1}}\right) = \frac{L\left(\sqrt{p_1} - \sqrt{p_0}\right)^2}{\sqrt{p_1}}.$$ {#eq:manip}
 Writing the pool's value as $V_0 = 2L\sqrt{p_0}$ and the price move as $p_1 = (1 + \delta)p_0$, the loss is $\frac{V_0}{2}\,(\sqrt{1+\delta} - 1)^2/\sqrt{1+\delta}$. Doubling the price of a pool worth ten million dollars for one block costs about 0.6 million dollars, plus fees, so a protocol that lets a borrower take out more than that against the inflated price can be exploited at a profit, which is what happened in the attacks that Qin and coauthors (2021) analyze [[VII.2.3]].
 
+@fig:cost plots @eq:manip for pools of different sizes. Raising the price of a pool worth a million dollars by 50 percent for one block costs about 21,000 dollars, a cost that rises in proportion to the pool's depth.
+
+:::figure{src="VII-2-4-cost" #fig:cost}
+Cost of moving a constant-product pool's price for one block, from @eq:manip, against the size of the move, for pools worth [1]{.orange}, [10]{.blue} and [100 million dollars]{.teal}. Logarithmic scale.
+:::
+
 ## Defenses {layer=B}
 
 The formula points to the defenses. Deeper pools raise the cost in proportion to $L$. Time-weighted average prices, which average the pool price over many blocks, require the manipulator to hold the price away from the market for the whole averaging window while arbitrageurs trade against it, which multiplies the cost by roughly the number of blocks, unless the manipulator controls the production of consecutive blocks and can exclude arbitrageurs, a possibility in proof of stake, where proposers know their slots in advance. Committee and first-party oracles are not exposed to on-chain manipulation but trust their reporters. In October 2022 a trader manipulated the price of the governance token of the Solana-based exchange Mango Markets on the venues its oracle used and borrowed about 110 million dollars against the inflated value, which shows that even an off-chain price feed is only as sound as the markets it reads.
 
+@fig:attack computes the attacker's profit in the classic oracle attack. An attacker deposits collateral worth a million dollars, inflates its oracle price and borrows 75 percent of the inflated value, keeping the loan; the attack pays only if the price can be raised by more than a third, and a time-weighted average over ten blocks multiplies the manipulation cost enough to make it unprofitable.
+
+:::figure{src="VII-2-4-attack" #fig:attack}
+Profit from depositing collateral worth one million dollars, inflating its oracle price and borrowing 75 percent of the inflated value: the gain before manipulation costs, and the net profit when the oracle reads the [spot price of a 5-million-dollar pool]{.orange} or its [average over ten blocks]{.blue}, approximated as ten times the one-block cost.
+:::
+
+## Environment {layer=B}
+
+The profitability of an oracle attack follows from the cost of manipulation and the design of the protocol that uses the price.
+
+:::assumptions
+- **OR1 (Oracle).** A lending protocol values collateral at the price of a constant-product pool with value $V_0$, read either at the current block or as an average over $N$ blocks.
+- **OR2 (Arbitrage).** Arbitrageurs restore the pool price in the block after any manipulation, so holding a manipulated price for $N$ blocks costs about $N$ times the one-block cost.
+- **OR3 (Attack).** The attacker posts collateral worth $C$, raises the oracle price by $\delta$, borrows the maximum $\ell C(1 + \delta)$ and abandons the collateral.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:oracle title="when an oracle attack pays"}
+Under OR1–OR3, the attacker's profit is
+$$\Pi(\delta) = C\,[\ell(1 + \delta) - 1] - N\,\frac{V_0}{2}\,\frac{(\sqrt{1 + \delta} - 1)^2}{\sqrt{1 + \delta}},$$ {#eq:oracle}
+which is negative for all $\delta < (1 - \ell)/\ell$ and, for larger moves, positive only if the collateral the attacker can post is large relative to $N V_0$.
+:::
+
+:::derivation{title="gain from borrowing, cost from manipulation"}
+$$\text{gain} = \ell C(1 + \delta) - C$$
+> The attacker borrows against the inflated value and loses the collateral, which is worth $C$ at true prices.
+$$\text{gain} > 0 \iff \delta > \frac{1 - \ell}{\ell}$$
+> Overcollateralization means the price must be inflated by at least $(1 - \ell)/\ell$, a third when $\ell = 0.75$.
+$$\Pi = \text{gain} - N\,C_{\text{manip}}(\delta)$$
+> Subtracting $N$ times the one-block cost of @eq:manip gives @eq:oracle.
+:::
+
+The proposition gives a rule for risk management. A protocol should limit how much can be borrowed against a token relative to the depth of the markets its oracle reads, and should use averages long enough that holding a manipulated price costs more than the loans it would unlock.
+
 :::keyresult
 Smart contracts can act on outside facts only through oracles, which reintroduce trusted parties and become targets. For prices read from exchange pools, the cost of manipulation rises with pool depth and with the averaging window, and a protocol is safe only if what can be borrowed against a price is smaller than the cost of moving it.
 :::
+
+## Computation {layer=B}
+
+The code computes the attacker's profit under @eq:oracle for spot and averaged oracles.
+
+```python
+import numpy as np
+C, ell, V0 = 1e6, 0.75, 5e6
+cost = lambda d: V0 / 2 * (np.sqrt(1 + d) - 1)**2 / np.sqrt(1 + d)
+for N in (1, 10):
+    d = np.linspace(0, 3, 3001); profit = C * (ell * (1 + d) - 1) - N * cost(d); i = profit.argmax()
+    print(f"{N}-block oracle: best move {d[i]:.0%}, maximum profit ${profit[i]:,.0f}")
+print(f"one-block cost of raising a $1M pool by 50%: ${1e6 / 2 * (np.sqrt(1.5) - 1)**2 / np.sqrt(1.5):,.0f}")
+```
+
+## Evidence {layer=B}
+
+Oracle manipulation has been one of the most common causes of losses in decentralized finance, from the bZx attacks of 2020 to the manipulation of the Mango Markets oracle in October 2022, in which a trader raised the price of a thinly traded token and borrowed against the inflated position. Protocols have responded by moving to committee oracles that aggregate prices from many exchanges, by using time-weighted averages, and by capping borrowing against illiquid tokens.
+
+:::validation
+**Data needed:** oracle updates, pool depths, borrowing caps and exploit transactions. **Tests:** compute, for each collateral asset, the ratio of borrowing capacity to the cost of manipulating its oracle; test whether exploits occur where this ratio is high.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Oracle reads one pool | Manipulation cost from one pool | Aggregated prices across venues | Eskandari et al. (2021) |
+| Arbitrage restores prices each block | Cost scales with $N$ | A producer controlling consecutive blocks pays less | [[VI.1.2]] |
+| Attacker abandons collateral | Profit from the loan | Liquidation after the price reverts | [[VII.2.2]] |
+| No borrowing caps | Large loans possible | Caps limit the gain | @prop:oracle |
+
+## Extensions {layer=C}
+
+:::details{title="Committee oracles and their incentives"}
+Committee oracles such as Chainlink aggregate reports from independent node operators, staking or reputation giving them incentives to report honestly. Their security depends on the independence of the operators and their data sources, and on the cost of bribing a majority relative to the value of contracts that rely on them, a problem with the same structure as Budish's constraint [[IV.1.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Threshold"}
+With a maximum loan-to-value of 80 percent, by how much must an attacker inflate the oracle price before borrowing pays?
+
+:::solution
+$(1 - 0.8)/0.8 = 25$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Manipulation cost"}
+What does it cost to raise the price of a pool worth 10 million dollars by 50 percent for one block?
+
+:::solution
+$5 \times 10^6 \times (\sqrt{1.5} - 1)^2/\sqrt{1.5} = 206{,}000$ dollars.
+:::
+::::
+
+::::exercise{level=3 title="Averaging"}
+Why can a block producer who controls several consecutive blocks manipulate an averaged oracle more cheaply?
+
+:::solution
+Arbitrageurs restore the price only when their transactions are included; a producer who controls consecutive blocks can exclude their trades and hold the manipulated price without paying the cost of moving it again each block.
+:::
+::::
+
+## History {layer=A}
+
+The bZx attacks of February 2020 brought oracle manipulation to attention, Uniswap version 2 introduced time-weighted average prices in 2020, and Eskandari, Salehi, Gu and Clark (2021) surveyed oracle designs.

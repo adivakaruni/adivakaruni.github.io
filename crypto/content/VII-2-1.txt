@@ -10,6 +10,18 @@ compares the collateral $c_k$, valued at oracle prices $p_k$ [[VII.2.4]] and wei
 
 Overcollateralization shapes what these markets do. A borrower who must post 150 dollars of collateral to borrow 100 is not financing consumption or investment out of future income, as in traditional credit, but transforming exposure: borrowing stablecoins against ether to buy more ether is leveraged ether, and borrowing a token to sell it is a short position. DeFi lending is therefore mostly a market for leverage and shorting, which Aramonte, Huang and Schrimpf (2021) argue makes it procyclical, since rising collateral prices allow more borrowing and falling ones force sales.
 
+@fig:liq shows how far the price must fall to trigger liquidation. With a liquidation threshold of 82.5 percent, a loan taken at 50 percent of the collateral's value survives a 39 percent fall, but one taken at 75 percent survives only a 9 percent fall.
+
+:::figure{src="VII-2-1-liq" #fig:liq}
+Price fall that triggers liquidation against the loan-to-value at origination, for liquidation thresholds of [82.5]{.blue} and [90 percent]{.orange}, from @eq:liqdrop.
+:::
+
+@fig:loop shows the leverage that overcollateralized lending permits. A borrower who repeatedly buys more collateral with borrowed funds and deposits it reaches an exposure of $1/(1 - \ell)$ times its own capital, five times with a maximum loan-to-value of 80 percent.
+
+:::figure{src="VII-2-1-loop" #fig:loop}
+Exposure per unit of own capital from looping, borrowing against collateral to buy more collateral, against the maximum loan-to-value: after [one round]{.gold}, [two rounds]{.teal}, and in the [limit]{.blue} of @eq:loop.
+:::
+
 ## Interest rates by formula {layer=A}
 
 A pool has no auctioneer to clear the market, so the borrowing rate is a function of the utilization rate $U$, the share of deposits currently lent out. A typical rule is kinked at a target utilization $U^*$:
@@ -20,10 +32,116 @@ where the deposit rate $r_d$ passes borrowers' interest to depositors after a re
 A kinked interest rate rule, @eq:kink, with $r_0 = 0$, $s_1 = 4$ percent, $s_2 = 75$ percent, a target utilization of 80 percent and a reserve factor of 10 percent. The [borrowing rate]{.pink} rises gently up to the target and steeply beyond it, and the [deposit rate]{.teal} equals the borrowing rate times utilization, less the reserve factor, so it is lower and rises faster than linearly.
 :::
 
+@fig:eq locates the pool's equilibrium. Depositors supply funds until the deposit rate equals what they can earn elsewhere, so with an outside rate of 3 percent and the rule of @fig:rates, the pool settles at the utilization where the deposit rate reaches 3 percent, just above the kink.
+
+:::figure{src="VII-2-1-eq" #fig:eq}
+[Borrowing]{.pink} and [deposit rates]{.teal} under the kinked rule of @fig:rates, with an outside deposit rate of 3 percent. Depositors enter or leave until the deposit rate equals the outside rate, which pins down utilization.
+:::
+
 ## Efficiency {layer=B}
 
 Gudgeon, Werner, Perez and Knottenbelt (2020) compare the interest rate models of the main protocols and find that rates for the same token differ across protocols and that utilization often sits far from targets, evidence that the formulas do not clear markets as an auction would. Rivera, Saleh and Vandeweyer (2023) derive the equilibrium of a lending pool whose rates follow a utilization rule and show how the rule's parameters determine the amount deposited, the amount borrowed and the liquidity buffer that lets depositors withdraw, and how a rule chosen in advance trades off the two sides' welfare against the risk that withdrawals cannot be met. The formula is the protocol's commitment device: it replaces a lender's discretion with a rule that anyone can read, at the cost of responding to changes in demand only through utilization.
 
+## Environment {layer=B}
+
+The leverage and liquidation properties of lending protocols follow from a few assumptions.
+
+:::assumptions
+- **LP1 (Collateral).** A borrower posts collateral worth $C$ and borrows $D \le \ell C$, where $\ell$ is the maximum loan-to-value; liquidation is possible when $D > \mathrm{LT}\cdot C$, with $\mathrm{LT} > \ell$.
+- **LP2 (Looping).** The borrower can use borrowed funds to buy more collateral and deposit it, repeatedly.
+- **LP3 (Depositors).** Depositors supply funds until the deposit rate equals an outside rate $r^o$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:loop title="leverage and the liquidation price"}
+Under LP1–LP2, looping yields an exposure of
+$$\frac{1}{1 - \ell}$$ {#eq:loop}
+per unit of own capital, and a position with initial loan-to-value $\lambda$ is liquidated after a price fall of
+$$1 - \frac{\lambda}{\mathrm{LT}}.$$ {#eq:liqdrop}
+:::
+
+:::derivation{title="a geometric series and a threshold"}
+$$1 + \ell + \ell^2 + \dots = \frac{1}{1 - \ell}$$
+> Each unit of collateral supports $\ell$ of borrowing, which buys $\ell$ more collateral, and so on.
+$$\frac{D}{C(1 - d)} = \mathrm{LT} \iff d = 1 - \frac{D/C}{\mathrm{LT}}$$
+> The position becomes liquidatable when the debt reaches the threshold share of the fallen collateral value, which gives @eq:liqdrop.
+:::
+
+:::proposition{#prop:util title="equilibrium utilization"}
+Under LP3 with the rule @eq:kink, utilization in equilibrium solves $U\,r_b(U)(1 - \rho) = r^o$, and the steep slope above the kink keeps utilization close to the target for a wide range of outside rates.
+:::
+
 :::keyresult
 On-chain lending replaces credit assessment with collateral and interest-rate setting with a formula in utilization. Overcollateralization makes it a market for leverage and short positions rather than for credit, and the steep rise in rates near full utilization keeps the pool liquid enough for depositors to withdraw.
 :::
+
+## Computation {layer=B}
+
+The code computes leverage from looping, liquidation distances and equilibrium utilization.
+
+```python
+import numpy as np
+from scipy.optimize import brentq
+for ltv in (0.5, 0.75, 0.8):
+    print(f"max LTV {ltv:.0%}: looped exposure {1 / (1 - ltv):.1f}x")
+for lam in (0.3, 0.5, 0.75):
+    print(f"initial LTV {lam:.0%}, threshold 82.5%: liquidated after a {1 - lam / 0.825:.1%} fall")
+rb = lambda U: 0.04 * U / 0.8 if U <= 0.8 else 0.04 + 0.75 * (U - 0.8) / 0.2
+for r_out in (0.02, 0.03, 0.05):
+    U = brentq(lambda U: U * rb(U) * 0.9 - r_out, 1e-6, 0.9999)
+    print(f"outside rate {r_out:.0%}: equilibrium utilization {U:.1%}, borrowing rate {rb(U):.1%}")
+```
+
+## Evidence {layer=B}
+
+Lending protocols are among the largest applications on Ethereum, with Aave the largest, and a large share of borrowing takes the form of loops in which users borrow ether against liquid staking tokens to earn the spread between staking yields and borrowing rates [[III.2.3]]. Utilization tends to sit near the kink for the most borrowed assets, and borrowing rates on stablecoins move with demand for leverage in crypto markets, rising in booms. Gudgeon and coauthors find that rates for the same asset differ across protocols, which suggests frictions in moving funds between them.
+
+:::validation
+**Data needed:** positions, collateral, debt and health factors by account; rates and utilization by pool. **Tests:** measure the share of looped positions; estimate depositors' elasticity to the spread between protocol and outside rates; test whether utilization clusters at kinks.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Accurate oracle prices | Correct health factors | Manipulated prices trigger or prevent liquidations | [[VII.2.4]] |
+| Timely liquidation | Lenders protected | Congestion leaves bad debt | [[VII.2.2]] |
+| Collateral is liquid | Liquidators can sell | Thin markets raise losses | [[VII.2.2]] |
+| Rates set by formula | No auction | Fixed-rate and order-book lending protocols | Rivera, Saleh and Vandeweyer (2023) |
+
+## Extensions {layer=C}
+
+:::details{title="Equilibrium rates and the design of rate curves"}
+Rivera, Saleh and Vandeweyer (2023) model rate-setting by formula as a market with a supply curve and show that the kinked rules used in practice can be understood as approximations to an optimal rule that balances the risk that depositors cannot withdraw against the cost of idle funds.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Looping"}
+With a maximum loan-to-value of 70 percent, what exposure can looping achieve?
+
+:::solution
+$1/(1 - 0.7) = 3.3$ times own capital.
+:::
+::::
+
+::::exercise{level=2 title="Liquidation distance"}
+A loan at 60 percent loan-to-value has a liquidation threshold of 80 percent. What price fall triggers liquidation?
+
+:::solution
+$1 - 0.6/0.8 = 25$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Equilibrium utilization"}
+With the rule of @fig:rates and an outside rate of 2 percent, does the pool settle above or below the kink?
+
+:::solution
+At the kink, the deposit rate is $0.8 \times 0.04 \times 0.9 = 2.9$ percent, above 2 percent, so the pool settles below the kink, at the utilization where $0.9 \times 0.05 U^2 = 0.02$, about 67 percent.
+:::
+::::
+
+## History {layer=A}
+
+MakerDAO launched collateralized stablecoin loans in 2017, Compound pooled lending in 2018 and Aave in 2020. Gudgeon and coauthors (2020) compared rate models, and Rivera, Saleh and Vandeweyer (2023) analyzed rate-setting rules.

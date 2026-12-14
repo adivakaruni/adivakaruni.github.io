@@ -10,16 +10,123 @@ Kareken and Wallace (1981) showed the second point in an overlapping-generations
 $$\frac{M_1}{p_{1}} + \frac{M_2}{p_{2}} = q \quad\Longleftrightarrow\quad p_1 = \frac{M_1 + e\, M_2}{q}.$$ {#eq:kw}
 Any constant $e > 0$ satisfies these conditions, and so does $e = 0$, in which money 2 is worthless. Nothing in the model selects one exchange rate.
 
+@fig:set draws the equilibrium set of @eq:kw in terms of real balances. Any division of desired balances between the two monies is an equilibrium, including the two endpoints in which one money is worthless, so the model pins down the total real value of money but not its composition.
+
+:::figure{src="VIII-1-1-set" #fig:set}
+Equilibria of the Kareken–Wallace economy with two outside monies. Every point on the [line]{.blue}, where real balances in the two monies sum to desired balances, is an equilibrium, including the [endpoints]{.orange} at which one money has no value.
+:::
+
 ## Cryptocurrencies as competing outside monies {layer=A}
 
 Garratt and Wallace (2018) apply the argument to cryptocurrencies with fixed supply rules, which they call Bitcoin 1, Bitcoin 2 and so on. Since the coins differ only in name and are equally good at their monetary role, their relative price is indeterminate, so it can move with beliefs alone, and an equilibrium in which any one of them loses all value always exists. The prediction fits two features of crypto markets: the large volatility of exchange rates among coins with similar technology, and the ease with which a new coin, or a fork of an existing one [[X.2.1]], can command a positive price. A fixed supply does not stabilize value; it only prevents changes in value from coming through issuance.
 
 Fernández-Villaverde and Sanches (2019) ask whether competition among profit-maximizing private issuers, as Hayek (1976) proposed, can provide good money. In a model in which entrepreneurs issue currencies at a cost and maximize seigniorage, they find that competition can deliver an equilibrium with stable prices, but that it does not in general deliver the efficient quantity of money, and that equilibria in which private monies lose their value also exist. Cryptocurrencies with algorithmic supply rules avoid the issuer's temptation to over-issue but give up the ability to adjust supply to demand, so their price absorbs every change in demand.
 
+@fig:sunspot simulates what indeterminacy implies for prices. With fundamentals constant, the exchange rate can follow any path that agents expect, and a shift in beliefs can make one money nearly worthless in a single period, while the price level in the other money moves with it.
+
+:::figure{src="VIII-1-1-sunspot" #fig:sunspot}
+A simulated equilibrium path in which the [exchange rate]{.orange} between two outside monies follows beliefs alone, with a collapse in period 220, and the resulting [price level]{.blue} in money 1, from @eq:kw with $M_1 = M_2 = q = 1$. Logarithmic scale.
+:::
+
 ## The impossible trinity becomes a duality {layer=B}
 
 Benigno, Schilling and Uhlig (2022) study a two-country world with a global cryptocurrency that residents of both countries can use alongside their national currencies. If the global currency is held in both countries, the nominal interest rate on each national currency must equal the expected return on the cryptocurrency, adjusted for risk, so that national interest rates are forced into line. The classic trilemma says that a country cannot have free capital flows, a fixed exchange rate and independent monetary policy all at once; with a widely used global currency, the choice narrows to a duality between free capital flows and monetary independence. The same logic applies to dollar stablecoins used abroad, which the [Stablecoins](/stablecoins/#VII-1-2) material discusses as digital dollarization.
 
+## Environment {layer=B}
+
+The indeterminacy result and its fragility can be stated in the overlapping-generations economy of Kareken and Wallace.
+
+:::assumptions
+- **CM1 (Demand).** Each young generation wants to carry real balances $q$ into old age and has no other store of value.
+- **CM2 (Supply).** Two monies have fixed nominal stocks $M_1$ and $M_2$ and are perfect substitutes in their monetary role.
+- **CM3 (Holding costs).** In the extension, holding money 2 costs a fraction $\tau \ge 0$ of its value per period, for instance through fees or risk.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:kw title="indeterminacy and its fragility"}
+Under CM1–CM2, any constant exchange rate $e \in [0, \infty)$ supports a stationary equilibrium with $p_1 = (M_1 + e M_2)/q$. Under CM3 with $\tau > 0$, no equilibrium in which both monies are held exists: money 2 must be worthless.
+:::
+
+:::derivation{title="equal returns"}
+$$R_i = \frac{p_{i,t}}{p_{i,t+1}}$$
+> The gross real return on money $i$ is the inverse of its inflation.
+$$R_1 = R_2 \iff e_{t+1} = e_t$$
+> If both monies are held, they must earn the same return, which requires a constant exchange rate; with fixed stocks, any constant rate satisfies the market-clearing condition @eq:kw.
+$$R_2(1 - \tau) < R_1 \text{ at any constant } e > 0$$
+> With a holding cost, money 2 is dominated unless its value is expected to rise, which a stationary equilibrium rules out, so only $e = 0$ survives.
+:::
+
+The proposition explains why currency competition is either indeterminate or winner-take-all. If coins are perfect substitutes, beliefs alone set their relative values, and if one is slightly worse, it should have no value at all. Neither outcome resembles the coexistence of many coins with positive and volatile prices, which suggests that coins are valued for features that differ across them, such as their networks and applications [[VIII.2.1]], rather than as interchangeable monies.
+
 :::keyresult
 Cryptocurrencies are outside monies whose value rests on expectations of acceptance. When several serve the same purpose their exchange rates are indeterminate, so prices can move with beliefs alone and any one coin can lose all value; a widely used global cryptocurrency would also force national interest rates into line.
 :::
+
+## Computation {layer=B}
+
+The code checks that a range of exchange rates clears the money market and simulates a belief-driven path.
+
+```python
+import numpy as np
+M1, M2, q = 1.0, 1.0, 1.0
+for e in (0.0, 0.5, 1.0, 2.0):
+    p1 = (M1 + e * M2) / q; p2 = p1 / e if e > 0 else np.inf
+    print(f"e={e}: p1={p1:.2f}, real balances {M1 / p1:.2f} + {M2 / p2 if e > 0 else 0:.2f} = {M1 / p1 + (M2 / p2 if e > 0 else 0):.2f}")
+rng = np.random.default_rng(7); e = 1.0
+for t in range(300): e = max(1e-3, e * np.exp(rng.normal(0, 0.05)) * (0.02 if t == 220 else 1))
+print(f"exchange rate after 300 periods: {e:.4f}; price level in money 1: {M1 + e * M2:.3f}")
+```
+
+## Evidence {layer=B}
+
+Thousands of cryptocurrencies have been created, and most have lost almost all their value, while a few have kept large valuations, a pattern consistent with winner-take-most competition among coins that differ in networks and liquidity. Forks that created near-identical coins, such as Bitcoin Cash, have traded at persistent and fluctuating discounts to the original, illustrating that the market selects among coins through beliefs and network effects rather than through differences in their monetary properties.
+
+:::validation
+**Data needed:** prices and market values of coins over time, forks and their pre-fork holders. **Tests:** measure the survival of coins and the concentration of market value; compare exchange rates between forked coins with differences in their networks and usage.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Perfect substitutes | Indeterminacy | Coins with distinct uses have fundamentals | [[VIII.2.1]] |
+| Fixed supplies | No issuer response | Profit-maximizing issuers | Fernández-Villaverde and Sanches (2019) |
+| No holding costs | Coexistence possible | Any cost makes a money worthless | @prop:kw |
+| Single country | No exchange-rate policy | Global coin constrains national policy | Benigno, Schilling and Uhlig (2022) |
+
+## Extensions {layer=C}
+
+:::details{title="Private issuers and price stability"}
+Fernández-Villaverde and Sanches (2019) show that profit-maximizing issuers of competing currencies can deliver price stability only under conditions on their cost functions, and that with cheap issuance the competitive equilibrium can involve inflation or the collapse of private money. Their analysis applies to algorithmic stablecoins as well as to cryptocurrencies with flexible supply.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Price level"}
+With $M_1 = 2$, $M_2 = 1$, $q = 1$ and $e = 3$, what is the price level in money 1?
+
+:::solution
+$p_1 = (2 + 3)/1 = 5$.
+:::
+::::
+
+::::exercise{level=2 title="Holding cost"}
+Why does a fee of 0.1 percent per period on holding money 2 eliminate equilibria in which both monies are valued?
+
+:::solution
+In a stationary equilibrium both monies have the same gross return before costs, so money 2 earns 0.1 percent less after costs, and no one holds a dominated asset; its value must fall to zero.
+:::
+::::
+
+::::exercise{level=3 title="Coexistence"}
+What features of real cryptocurrencies break the indeterminacy result?
+
+:::solution
+Coins differ in their networks, applications, security and liquidity, so they are not perfect substitutes; their values then reflect demand for these distinct services, as in models of platform tokens, rather than beliefs alone.
+:::
+::::
+
+## History {layer=A}
+
+Kareken and Wallace (1981) proved the indeterminacy of exchange rates between fiat monies, Hayek (1976) proposed private competing currencies, Garratt and Wallace (2018) applied the argument to cryptocurrencies, and Benigno, Schilling and Uhlig (2022) studied a global cryptocurrency alongside national ones.

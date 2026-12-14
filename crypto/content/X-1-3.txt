@@ -8,9 +8,27 @@ A rollup moves execution off the base chain while keeping two things on it. User
 
 Two designs differ in how the base chain learns that a state is correct. In an optimistic rollup, such as Arbitrum (Kalodner et al. 2018) and Optimism, a posted state is assumed correct unless someone challenges it within a window, typically seven days, in which case an interactive protocol narrows the dispute to a single step of computation that the base chain checks. Security requires only one honest party willing to challenge, but withdrawals wait for the window to close. In a validity rollup, each batch carries a succinct proof that the state transition is correct [[I.2.3]], so the base chain accepts it at once, at the cost of generating proofs.
 
+@fig:timeline compares the two designs' paths to finality for withdrawals. An optimistic rollup must wait out the challenge window, while a validity rollup is final once its proof is verified, at the cost of generating proofs [[I.2.3]].
+
+:::figure{src="X-1-3-timeline" #fig:timeline}
+Time to finality of a withdrawal to the base chain. An [optimistic rollup]{.orange} waits for a challenge window; a [validity rollup]{.blue} becomes final once a proof is verified.
+:::
+
+@fig:verifiers shows the security assumption of optimistic rollups: a single honest party who checks the state and challenges a false one suffices, so security rises quickly with the number of independent watchers.
+
+:::figure{src="X-1-3-verifiers" #fig:verifiers}
+Probability that at least one of $N$ independent verifiers is honest and challenges a false state, from @eq:oneofn, when each is honest with probability [10]{.blue}, [3]{.gold} or [1 percent]{.orange}.
+:::
+
 ## Data availability {layer=A}
 
 Both designs fail if the batch data are withheld, since then no one can check the state or challenge it, and users cannot prove their balances. Publishing all data on the base chain guarantees availability but is the main cost of running a rollup. Al-Bassam, Sonnino and Buterin (2021) show how nodes can check that data are available without downloading all of it: if the data are extended with an erasure code, so that any half suffices to reconstruct them, then a node that samples a few random pieces and finds them all available can be confident that the whole is recoverable. Ethereum's blobs, introduced in March 2024 [[V.1.4]], give rollups cheap data space, and the Fusaka upgrade of December 2025 added sampling so that nodes no longer download every blob.
+
+@fig:das shows why sampling works. With erasure coding, data can be withheld only by withholding a large fraction of the coded chunks, so a light client that checks a few dozen random chunks detects withholding with near certainty.
+
+:::figure{src="X-1-3-das" #fig:das}
+Probability that a light client fails to detect withheld data after checking random chunks, from @eq:das, when withholding requires hiding at least [half]{.blue} of the chunks under one-dimensional coding or [a quarter]{.orange} under two-dimensional coding. Logarithmic scale.
+:::
 
 ## Sequencers and fragmentation {layer=B}
 
@@ -18,6 +36,104 @@ Most rollups still use a single sequencer run by the team that built them. A sin
 
 Rollups also fragment. Each rollup is a separate state, so assets and liquidity are split across them, and a transaction that touches two rollups loses the atomic composability that a single chain provides [[VII.2.3]], which bridges [[X.1.4]] and shared sequencing try to restore. The economics of a rollup are those of a platform: it earns fees from users, pays the base chain for data and settlement, and keeps the difference, a margin that depends on how scarce data space on the base chain is.
 
+## Environment {layer=B}
+
+The security of rollups rests on two probabilistic arguments, one about challengers and one about data.
+
+:::assumptions
+- **RU1 (Challengers).** $N$ independent parties can verify a posted state, each honest and online with probability $1 - q$, and one valid challenge within the window suffices to reject a false state.
+- **RU2 (Erasure coding).** Batch data are encoded so that any half of the chunks reconstructs them, and light clients sample chunks uniformly at random.
+- **RU3 (Base chain).** The base chain includes challenges and proofs within the window, without censorship.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:oneofn title="one honest challenger"}
+Under RU1 and RU3, a false state is rejected with probability
+$$1 - q^N,$$ {#eq:oneofn}
+so even if each verifier is honest with probability 3 percent, 100 independent verifiers give a 95 percent chance of a challenge.
+:::
+
+:::proposition{#prop:das title="data availability sampling"}
+Under RU2, data that cannot be reconstructed must have more than half of their chunks withheld, so a client that checks $s$ random chunks fails to detect withholding with probability at most
+$$2^{-s},$$ {#eq:das}
+below one in a million after 20 samples.
+:::
+
+:::derivation{title="independence and coding"}
+$$\Pr(\text{no honest challenger}) = q^N$$
+> All $N$ verifiers must fail independently for a false state to stand.
+$$\text{withheld} > \tfrac12 \;\Longrightarrow\; \Pr(\text{sample is available}) < \tfrac12$$
+> If half the coded chunks were available, the data could be reconstructed, so unrecoverable data imply that each sample hits a missing chunk with probability above one-half.
+$$\Pr(\text{all } s \text{ samples available}) < 2^{-s}$$
+> Independent samples multiply, which gives @eq:das.
+:::
+
 :::keyresult
 Rollups execute transactions off the base chain and use it for data and dispute resolution, so users keep the ability to withdraw even if the operator fails. Optimistic rollups rely on one honest challenger and a delay, validity rollups on proofs; both depend on data being available, and most still rely on a single sequencer and fragment liquidity across chains.
 :::
+
+## Computation {layer=B}
+
+The code computes the probability of a challenge and of detecting withheld data.
+
+```python
+for q in (0.9, 0.97):
+    for N in (10, 100):
+        print(f"verifier dishonest/offline with prob {q}, N={N}: Pr(challenge) = {1 - q**N:.3f}")
+for s in (10, 20, 30):
+    print(f"{s} samples: Pr(withholding undetected) <= {0.5**s:.2e}")
+```
+
+## Evidence {layer=B}
+
+Rollups now process far more transactions than Ethereum's base chain, and their costs fell sharply after blobs were introduced in March 2024 [[V.1.4]]. Most rollups still rely on a single sequencer and on councils that can upgrade their contracts, and public trackers classify few of them as having fully functioning, permissionless fraud or validity proofs, so their security in practice falls short of the design's guarantees. Ethereum's Fusaka upgrade of December 2025 introduced data availability sampling by validators, which lets the network raise the number of blobs without every node downloading all of them.
+
+:::validation
+**Data needed:** rollup state commitments, challenges and proofs, sequencer behavior, blob usage. **Tests:** measure the number of independent verifiers for each rollup; compare downtime and censorship of centralized and shared sequencers.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Independent verifiers | One honest suffices | Common software bugs | [[IV.1.4]] |
+| Uncensored base chain | Challenges included | Censorship of challenges | [[VI.1.4]] |
+| Erasure-coded data | Sampling detects withholding | Full download needed | @prop:das |
+| No upgrade keys | Code governs | Councils can change rules | [[X.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Shared sequencing and based rollups"}
+Shared sequencers order transactions for several rollups, restoring some atomic composability across them; based rollups let the base chain's proposers sequence rollup transactions, inheriting its decentralization and censorship resistance at the cost of slower confirmations. Both aim to remove the single sequencer, the main centralization in current rollups.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Sampling"}
+How many samples reduce the probability of undetected withholding below one in a billion?
+
+:::solution
+$2^{-30} = 9.3 \times 10^{-10}$, so 30 samples.
+:::
+::::
+
+::::exercise{level=2 title="Challengers"}
+With 20 verifiers each honest with probability 10 percent, what is the probability of a challenge?
+
+:::solution
+$1 - 0.9^{20} = 88$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Why data matter"}
+Why can a validity rollup with correct proofs still trap users' funds if data are withheld?
+
+:::solution
+A proof shows that the new state follows from the old one, but users need the data to know their balances and to construct the proofs needed to withdraw; without data, no one can reconstruct the state, so funds cannot be withdrawn even though the state is valid.
+:::
+::::
+
+## History {layer=A}
+
+Plasma (2017) and Kalodner and coauthors' Arbitrum (2018) proposed off-chain execution with on-chain disputes, Al-Bassam, Sonnino and Buterin (2018, 2021) data availability sampling, and Ethereum adopted a rollup-centric roadmap in 2020.

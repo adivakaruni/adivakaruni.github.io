@@ -16,12 +16,127 @@ Since Bitcoin mining moved to application-specific integrated circuits in 2013, 
 
 Geography follows electricity. After China's government ordered an end to mining in May and June 2021, a large share of global hash power moved within months to the United States, Kazakhstan and Russia, and the United States became the largest location. Miners seek stranded or curtailed electricity, and in some markets they sell back their flexibility by switching off at times of peak demand.
 
+@fig:tullock computes the contest equilibrium derived below for ten miners, one of which has lower costs. A cost advantage of 20 percent raises that miner's share of hash power from 10 to 27 percent and its share of total profits from 10 to 54 percent, which is the force behind Arnosti and Weinberg's natural oligopoly.
+
+:::figure{src="III-1-5-tullock" #fig:tullock}
+Equilibrium of a mining contest among ten miners when one has lower costs: the low-cost miner's [share of hash power]{.blue} and [share of profits]{.orange}, and the share of each rival, against the cost advantage. Small advantages translate into large shares of profits.
+:::
+
+@fig:asic shows why costs differ so much across miners. Each generation of mining machines has used a quarter to a third less energy per hash than the last, so a miner running older machines faces much higher costs per unit of hash power and is the first to switch off when revenue falls.
+
+:::figure{src="III-1-5-asic" #fig:asic}
+[Energy efficiency]{.blue} of successive generations of one manufacturer's Bitcoin mining machines, in joules per terahash, from the manufacturer's specifications. Efficiency improved about sevenfold between 2016 and 2024.
+:::
+
 ## Energy {layer=B}
 
 Estimates of Bitcoin's electricity use combine hash power with assumptions about the efficiency of the machines in use. Stoll, Klaaßen and Gallersdörfer (2019) estimated annual consumption of about 46 terawatt-hours and emissions of 22 to 23 million tonnes of carbon dioxide as of late 2018, using the locations of miners to infer their power sources, and the Cambridge Bitcoin Electricity Consumption Index has tracked the same quantity since. The cost is a direct implication of @eq:zeroprofit: electricity spending scales with the dollar value of the reward, not with the number of transactions, so energy per transaction is a misleading measure and energy per dollar of security is the relevant one. Ethereum's move to proof of stake in September 2022 cut its electricity use by more than 99.9 percent by the Ethereum Foundation's estimate, replacing the cost of electricity with the opportunity cost of staked capital [[III.2.1]].
 
 The local effects can be large. Benetton, Compiani and Morse (2023) study towns in upstate New York where cryptominers bought large amounts of cheap hydroelectric power and find that the miners' demand raised electricity bills for local households and small businesses, a cost that falls on those outside the industry.
 
+@fig:energy gives the arithmetic behind the estimates. Electricity use equals hash rate times the average energy per hash of the machines in use, so uncertainty about the mix of machines translates directly into uncertainty about consumption.
+
+:::figure{src="III-1-5-energy" #fig:energy}
+Annual electricity consumption implied by a hash rate of [600]{.teal}, [800]{.blue} or [1,000 exahashes per second]{.orange} for a given average efficiency of the machines in use. At 800 exahashes per second and 25 joules per terahash, the network draws 20 gigawatts, 175 terawatt-hours a year.
+:::
+
+## Environment {layer=B}
+
+The market structure of mining follows from the contest that the protocol runs, which the following assumptions describe.
+
+:::assumptions
+- **MI1 (Contest).** Miners $i = 1, \dots, n$ choose hash power $h_i$, and miner $i$ wins a share $h_i/H$ of the reward $R$ per unit of time, where $H = \sum_j h_j$.
+- **MI2 (Costs).** Miner $i$ pays a constant cost $c_i$ per unit of hash power per unit of time.
+- **MI3 (Energy).** Electricity use equals hash power times the average energy per hash of the machines in use.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:tullock title="the mining contest"}
+Under MI1–MI2, in the Nash equilibrium among active miners,
+$$H = \frac{(n - 1)\,R}{\sum_j c_j}, \qquad s_i = \frac{h_i}{H} = 1 - \frac{(n - 1)\,c_i}{\sum_j c_j}, \qquad \pi_i = s_i^2 R,$$ {#eq:tullock}
+where a miner is active only if $c_i < \sum_j c_j/(n - 1)$. With identical costs, spending equals $(n - 1)/n$ of the reward, which approaches @eq:zeroprofit as $n$ grows.
+:::
+
+:::derivation{title="first-order conditions of a Tullock contest"}
+$$\frac{\partial}{\partial h_i}\Big[R\frac{h_i}{H} - c_i h_i\Big] = R\,\frac{H - h_i}{H^2} - c_i = 0$$
+> Each miner's marginal gain from hash power falls as its share rises.
+$$h_i = H - \frac{c_i H^2}{R} \;\Longrightarrow\; H = nH - \frac{H^2}{R}\sum_j c_j \;\Longrightarrow\; H = \frac{(n - 1)R}{\sum_j c_j}$$
+> Summing the first-order conditions over active miners gives total hash power and, dividing $h_i$ by $H$, the shares.
+$$\pi_i = R s_i - c_i h_i = R s_i - R s_i(1 - s_i) = R s_i^2$$
+> Since $c_i h_i = R s_i(1 - s_i)$ from the first-order condition, profit is proportional to the square of the share, so differences in shares are amplified in profits.
+:::
+
+The square in @eq:tullock is why cost differences matter so much. A miner with twice the share of a rival earns four times its profit, which finances faster investment in new machines and access to cheaper electricity, reinforcing the advantage.
+
 :::keyresult
 Free entry makes mining spending equal to the value of the block reward, so hash power and energy use track the coin's price and not its use. Cost advantages concentrate the industry, and the specialized hardware and electricity it consumes are the price of proof-of-work security, paid whether or not anyone attacks.
 :::
+
+## Computation {layer=B}
+
+The code computes the contest equilibrium for several cost advantages and the electricity implied by hash rate and efficiency.
+
+```python
+import numpy as np
+n = 10
+for adv in (0.0, 0.1, 0.2, 0.3):
+    c = np.array([1 - adv] + [1.0] * (n - 1)); s = 1 - (n - 1) * c / c.sum()
+    print(f"cost advantage {adv:.0%}: shares {s[0]:.3f} vs {s[1]:.3f}, low-cost miner's share of profits {s[0]**2 / (s**2).sum():.3f}, reward dissipated {1 - (s**2).sum():.3f}")
+for H, e in ((600, 25), (800, 25), (1000, 20)):
+    gw = H * 1e6 * e / 1e9                                        # EH/s -> TH/s times J/TH = W
+    print(f"{H} EH/s at {e} J/TH: {gw:.1f} GW, {gw * 8.766:.0f} TWh a year")
+```
+
+## Evidence {layer=B}
+
+The industry has consolidated into large firms, many of them publicly listed in the United States and Canada, that operate data centers near cheap power and hedge electricity costs, and their revenue per unit of hash power, the hash price, falls with each halving and with every increase in total hash rate. The Cambridge Bitcoin Electricity Consumption Index, the most widely cited estimate, has put consumption in the range of 100 to 200 terawatt-hours a year in recent years, in line with the arithmetic of @fig:energy. Miners' flexibility has become part of their business: in Texas, several large operations are paid to curtail consumption at times of peak demand.
+
+:::validation
+**Data needed:** hash rate, machine shipments and efficiencies, electricity prices by location, filings of listed miners. **Tests:** estimate the response of hash rate to the hash price and its lag; relate miners' shares to their electricity costs as @eq:tullock predicts.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Constant marginal costs | Closed-form contest | Capacity constraints and irreversible investment | Prat and Walter (2021) |
+| Fixed reward | Spending tracks the reward | Reward in coins whose price moves | [[IV.1.1]] |
+| Simultaneous choices | Nash equilibrium | Dynamic investment races | Arnosti and Weinberg (2022) |
+| Known efficiency | Energy arithmetic | Uncertain machine mix | @fig:energy |
+
+## Extensions {layer=C}
+
+:::details{title="Proof of useful work"}
+Because the computation in proof of work has no use beyond security, many have proposed puzzles whose solutions are useful, such as protein folding or machine learning. The difficulty is that useful work must still be hard to produce, easy to verify and impossible to precompute, and a puzzle with outside value lowers its net cost, which by @eq:zeroprofit raises the amount of work but not necessarily security.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Dissipation"}
+With five identical miners, what fraction of the reward is spent on hash power?
+
+:::solution
+$(n - 1)/n = 80$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Cost advantage"}
+Among ten miners, one has costs 20 percent below the other nine. What is its share of hash power?
+
+:::solution
+$s_1 = 1 - 9 \times 0.8/9.8 = 26.5$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Electricity"}
+How much electricity does a network of 800 exahashes per second use if the average machine uses 25 joules per terahash?
+
+:::solution
+$800 \times 10^6$ TH/s $\times$ 25 J/TH $= 2 \times 10^{10}$ W, or 20 gigawatts, about 175 terawatt-hours a year.
+:::
+::::
+
+## History {layer=A}
+
+Mining moved from CPUs to GPUs in 2010, to FPGAs and then to ASICs in 2013. Tullock (1980) introduced the contest model used above, de Vries (2018) and Stoll, Klaaßen and Gallersdörfer (2019) estimated energy use, Prat and Walter (2021) modeled investment, and Arnosti and Weinberg (2022) proved the oligopoly result.

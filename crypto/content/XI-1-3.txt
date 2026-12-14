@@ -12,10 +12,119 @@ Three economic changes follow. Settlement can be atomic, with the asset and the 
 
 Atomic settlement requires that both legs be available at the moment of the trade, so each payment must be prefunded. Current systems net obligations: a bank that pays and receives many payments in a day settles only its net position, and central counterparties net trades across members. Gross, atomic settlement gives up netting and so needs more liquidity, which is costly when liquidity is scarce. Whether tokenization saves or consumes liquidity therefore depends on whether netting can be built into the ledger, for instance by batching trades within each block as batch auctions do [[VI.1.3]], and on whether central bank money is available on the ledger to settle the cash leg.
 
+@fig:netting simulates the liquidity that netting saves. With 20 banks making random payments to each other, multilateral netting at the end of a cycle requires a few percent of the gross value of payments when each bank makes hundreds of payments, while atomic settlement requires the full value to be prefunded at the moment of each trade.
+
+:::figure{src="XI-1-3-netting" #fig:netting}
+Liquidity needed to settle random payments among 20 banks, as a percentage of their gross value, under [multilateral netting]{.blue} and under [gross, prefunded settlement]{.orange}, against the number of payments per bank in a cycle. Logarithmic scales.
+:::
+
+@fig:risk shows what atomic settlement buys in exchange. The longer the lag between trade and settlement, the more a counterparty's default can cost the surviving party, which must replace the trade at a changed price; atomic settlement removes this replacement cost.
+
+:::figure{src="XI-1-3-risk" #fig:risk}
+Replacement cost at the 99th percentile, $2.33\,\sigma\sqrt{\text{lag}}$, against the settlement lag, for assets with annual volatility of [15]{.blue} and [80 percent]{.orange}.
+:::
+
 ## A unified ledger {layer=B}
 
 The BIS (2023) proposes a unified ledger on which tokenized central bank reserves, tokenized commercial bank deposits and tokenized assets coexist, so that transactions combining them can settle atomically in central bank money. The design keeps what blockchains contribute to finance, programmability and composability, and discards what permissionless consensus requires, since the ledger would be operated by central banks and regulated institutions. A group of central banks and private banks began testing elements of the design in 2024 under the name Project Agorá. Auer, Monnet and Shin (2025) analyze the governance of such a ledger, in which a set of validators must be given incentives to follow the rules, and show how the design of their rewards and number shapes the cost of keeping it honest. The arrangement would also preserve the singleness of money, the guarantee that a dollar is a dollar whichever institution issues it, which the [Stablecoins](/stablecoins/#I-2-3) material discusses as the main monetary concern about private tokens.
 
+## Environment {layer=B}
+
+The trade-off between atomic settlement and netting can be stated with assumptions about payments and price risk.
+
+:::assumptions
+- **TK1 (Payments).** $n$ banks make many payments to each other within a cycle, each of random size and direction.
+- **TK2 (Settlement).** Under gross atomic settlement, each payment must be funded when made; under deferred net settlement, banks pay only their net positions at the end of the cycle.
+- **TK3 (Price risk).** The asset traded has volatility $\sigma$, and a counterparty may default between trade and settlement.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:netting title="liquidity versus settlement risk"}
+Under TK1–TK2, the liquidity needed under netting is the sum of net debit positions, which grows with the square root of the number of payments while gross value grows linearly, so its share of gross value falls roughly as $1/\sqrt{k}$ for $k$ payments per bank. Under TK3, settlement with a lag $L$ exposes each party to a replacement cost of about $2.33\,\sigma\sqrt{L}$ at the 99th percentile, which atomic settlement removes.
+:::
+
+:::derivation{title="random walks of net positions"}
+$$\text{gross} = \sum \text{payments} \propto k$$
+> Gross value is proportional to the number of payments.
+$$\text{net position}_i = \sum (\text{received} - \text{paid}) \sim \sqrt{k}$$
+> Each bank's net position is a sum of many random terms of both signs, so it grows like the square root of their number.
+$$\frac{\text{net}}{\text{gross}} \sim \frac{1}{\sqrt{k}}, \qquad \text{replacement cost} = z_{0.99}\,\sigma\sqrt{L}$$
+> The share of liquidity saved rises with activity, and the cost of delay rises with the square root of the lag.
+:::
+
+The proposition is the core of the BIS's argument for a unified ledger: tokenized central bank money on the same ledger as tokenized assets gives atomic settlement where it is valuable, while retaining the ability to net and to provide intraday central bank credit where liquidity is scarce.
+
 :::keyresult
 Tokenization makes settlement atomic, fast and programmable, at the cost of the liquidity that netting saves. Central banks' proposals for a unified ledger with tokenized central bank money would keep the programmability of blockchains inside regulated finance while dropping permissionless consensus.
 :::
+
+## Computation {layer=B}
+
+The code simulates payments among banks and compares the liquidity needed under netting with the gross value.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+for k in (30, 300):
+    n = 20; P = np.zeros((n, n))
+    for _ in range(k * n):
+        i, j = rng.integers(0, n, 2)
+        if i != j: P[i, j] += rng.exponential(1)
+    net = np.maximum(P.sum(1) - P.sum(0), 0).sum()
+    print(f"{k} payments per bank: netting needs {net / P.sum():.1%} of gross value")
+print(f"replacement cost, 2-day lag, 80% volatility: {2.33 * 0.8 * np.sqrt(2 / 365):.1%}")
+```
+
+## Evidence {layer=B}
+
+Tokenized funds holding U.S. Treasury bills grew from almost nothing in 2023 to several billion dollars by 2025, used largely as collateral and cash management within crypto markets, and several large asset managers and banks have issued tokenized bonds and deposits on private and public ledgers. Central banks and the BIS have run experiments in wholesale settlement with tokenized central bank money, including Project Agorá, launched in 2024 with several central banks and private financial institutions.
+
+:::validation
+**Data needed:** issuance and holdings of tokenized assets, settlement times and failures, intraday liquidity usage. **Tests:** compare settlement fails and liquidity needs for tokenized and conventional versions of the same assets; measure the use of tokenized assets as collateral.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Random, offsetting payments | Netting saves liquidity | One-directional flows save little | @prop:netting |
+| Default risk during lag | Atomicity valuable | Creditworthy counterparties | [[VII.2.3]] |
+| Central bank money on ledger | Settlement asset available | Stablecoins or deposits as settlement assets | Stablecoins material |
+| Interoperable ledgers | Atomic across assets | Fragmented ledgers need bridges | [[X.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Programmability and its limits"}
+Programmable money and assets allow conditional payments, automatic collateral management and compliance checks built into transfers. The same features raise questions about who writes and audits the programs, and about the singleness of money if tokens issued by different institutions trade at different values, which the unified-ledger proposal addresses by keeping central bank money as the settlement asset.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Replacement cost"}
+What is the 99th-percentile replacement cost for a one-day settlement lag on an asset with 15 percent volatility?
+
+:::solution
+$2.33 \times 0.15 \times \sqrt{1/365} = 1.8$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Netting"}
+If netting requires 4 percent of gross value with 300 payments per bank, roughly what does it require with 30?
+
+:::solution
+About $\sqrt{10} \times 4 = 13$ percent, since the share scales as $1/\sqrt{k}$, close to the 13.5 percent in the simulation.
+:::
+::::
+
+::::exercise{level=3 title="When atomicity pays"}
+For which transactions does atomic settlement offer the largest benefit relative to its liquidity cost?
+
+:::solution
+For large, infrequent trades in volatile assets between counterparties of uncertain credit, where replacement cost is high and netting saves little; for frequent small payments among creditworthy banks, netting's liquidity savings dominate.
+:::
+::::
+
+## History {layer=A}
+
+Real-time gross settlement spread among central banks in the 1990s to reduce settlement risk. The BIS proposed a unified ledger in its Annual Economic Report of 2023, and Aldasoro, Doerr, Gambacorta, Garratt and Koo Wilkens (2023) analyzed tokenization.

@@ -8,11 +8,23 @@ Catalini and Gans (2020) organize the economics of blockchains around two costs.
 
 The framework explains where blockchains have found use. Payments and trading of crypto assets themselves require both low-cost verification and no single operator, and they are the dominant uses. Supply-chain and land-registry projects, which require verifying facts about the physical world, have achieved much less, because the ledger can only verify what is recorded on it and someone must still attest that the recorded fact is true, which is the oracle problem [[VII.2.4]].
 
+@fig:decision turns the comparison into a sequence of questions. Only when several mutually distrustful parties must write to shared state, with no trusted party available, is a blockchain warranted, and only when the writers cannot be identified must it be permissionless.
+
+:::figure{src="I-1-3-decision" #fig:decision}
+When a blockchain is warranted, after Wüst and Gervais (2018). Most applications exit to an [ordinary database]{.blue}; a [permissioned ledger]{.teal} suffices when the writers are known; only unknown, mutually distrustful writers without a trusted party call for a [permissionless blockchain]{.pink}.
+:::
+
 ## The trilemma of ledgers {layer=A}
 
 Abadi and Brunnermeier (2018) model the choice between ledger designs. A ledger is correct if it records only true transactions, decentralized if no single keeper controls it, and cost-efficient if it does not waste resources. A centralized keeper can be correct and cheap, since it is disciplined by the franchise value it would lose by lying, but that franchise value is a rent paid by users. A decentralized ledger with free entry competes the rents away, but without franchise value to lose, correctness must be bought with costly proof of work, which wastes resources. Their conclusion is a trilemma: any ledger gives up at least one of the three properties.
 
 The model has a second implication. Because blockchain data and code are public, a competitor can copy the ledger and start a fork [[X.2.1]], and the threat of forking limits the rents that the operators of a decentralized ledger can charge. Portability thus disciplines market power in the way that contestability does in industrial organization, which is the formal counterpart of the networking cost in Catalini and Gans.
+
+@fig:trilemma draws the trilemma. Each edge is a feasible design: a bank sustained by franchise value is correct and cheap but centralized, a proof-of-work chain is correct and decentralized but costly, and a decentralized ledger without costly proofs is cheap but cannot sustain honesty.
+
+:::figure{src="I-1-3-trilemma" #fig:trilemma}
+The trilemma of Abadi and Brunnermeier (2018). A ledger can be [correct]{.blue}, [decentralized]{.teal} and [cost-efficient]{.gold} only two at a time: franchise value makes a centralized keeper honest at the cost of rents, and proof of work makes a decentralized one honest at the cost of resources.
+:::
 
 ## When to use one {layer=B}
 
@@ -22,6 +34,104 @@ The comparison can be stated as a cost inequality. Let a trusted intermediary ch
 $$\mu \;>\; \frac{n c}{v} + s,$$ {#eq:compare}
 where $v$ is the average transaction value. The left side is large when intermediaries have market power or when trust in them is low, as with cross-border payments in some corridors; the right side is large when many nodes must verify everything and when security must be paid continually rather than once. Budish (2025) shows that for permissionless blockchains $s$ is not a small number but must be large relative to the value of attacking the system [[IV.1.1]], which is the sense in which decentralized trust is expensive. Auer, Monnet and Shin (2025) study the permissioned alternative, in which a known set of validators must be paid enough to follow the rules, and show how the design of their rewards and number shapes the cost of trust.
 
+## Environment {layer=B}
+
+The comparison between a trusted keeper and a blockchain can be made precise in a two-part model: the keeper's honesty must be paid for with rents, and the blockchain's with replication and security spending.
+
+:::assumptions
+- **VC1 (Keeper).** A centralized ledger keeper earns rent $R$ per period while honest, discounts at rate $r$, and can earn a one-time gain $G$ by falsifying the ledger, after which it loses its franchise.
+- **VC2 (Blockchain).** A blockchain is verified by $n$ nodes at cost $c$ per transaction each and spends $s$ per dollar transferred on security; transactions have average value $v$.
+- **VC3 (Users).** Users choose the arrangement with the lower cost per dollar transferred.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:rent title="the price of a trusted keeper"}
+Under VC1, the keeper stays honest if and only if $R \ge rG$: users must pay a rent at least equal to the interest on the gain from cheating. Under VC2–VC3, the blockchain is cheaper than a keeper charging markup $\mu$ per dollar when
+$$v > v^* = \frac{nc}{\mu - s}, \qquad \mu > s,$$ {#eq:vstar}
+so blockchains win only for transactions large enough to spread the replication cost and only when security costs less per dollar than the keeper's rent.
+:::
+
+:::derivation{title="honesty as a repeated game"}
+$$\frac{R}{r} \;\ge\; G + 0$$
+> Honesty yields the perpetuity $R/r$; cheating yields $G$ once and nothing afterward, which gives $R \ge rG$.
+$$\mu \;>\; \frac{nc}{v} + s \quad\Longleftrightarrow\quad v > \frac{nc}{\mu - s}$$
+> Rearranging the cost comparison of @eq:compare for $v$ gives @eq:vstar when $\mu > s$; if $s \ge \mu$ the blockchain never wins.
+:::
+
+@fig:compare plots the comparison for illustrative numbers: 10,000 verifying nodes each spending two thousandths of a cent per transaction, security spending of 0.2 percent and a keeper's markup of 1 percent. The blockchain is cheaper only for transactions above about 25 dollars. Budish's argument [[IV.1.1]] implies that $s$ is not fixed but rises with the value an attacker could steal, which can push it above $\mu$ for exactly the large transactions where the blockchain otherwise wins.
+
+:::figure{src="I-1-3-compare" #fig:compare}
+Cost per dollar transferred for a [blockchain]{.blue}, $nc/v + s$, and for an [intermediary]{.orange} charging a markup $\mu$, against transaction value, both axes logarithmic, with $n = 10{,}000$, $c = 0.002$ cents, $s = 0.2$ percent and $\mu = 1$ percent. The crossover $v^*$ from @eq:vstar is about 25 dollars.
+:::
+
 :::keyresult
 Blockchains lower the cost of verifying records and of running markets without a rent-extracting operator, but they pay for this with replicated computation and continual security spending. They are worth it when trust in any single record keeper is costly or absent, and a permissioned ledger is usually cheaper whenever the participants are known.
 :::
+
+## Computation {layer=B}
+
+The code computes the keeper's minimum rent and the crossover transaction value for the illustrative parameters, and shows how the crossover moves with the number of nodes and with security spending.
+
+```python
+G, r = 50e6, 0.05                      # gain from falsifying the ledger, discount rate
+print("minimum annual rent for an honest keeper:", r * G)
+mu, s, c = 0.01, 0.002, 2e-5           # keeper markup, security spending per $, cost per node per tx
+for n in (1_000, 10_000, 100_000):
+    print(f"n={n:>7,}: crossover value v* = ${n * c / (mu - s):,.0f}")
+for s_ in (0.002, 0.008, 0.012):
+    print(f"security spending {s_:.1%}:", "never cheaper" if s_ >= mu else f"v* = ${10_000 * c / (mu - s_):,.0f}")
+```
+
+## Evidence {layer=B}
+
+The applications that have succeeded fit the framework. Trading and payments in crypto assets, where no single operator is trusted across borders and the assets themselves live on the chain, account for most activity, while projects to record physical goods or land have struggled because the costly step, attesting that the record matches the world, is not one that a blockchain lowers [[VII.2.4]]. Many enterprise projects that began as blockchains ended as shared databases among known parties, which is the outcome @fig:decision predicts when the writers are known and a trusted operator is available.
+
+:::validation
+**Data needed:** fees and markups of incumbent intermediaries by market, costs of operating validators and nodes, and adoption of blockchain alternatives across markets. **Tests:** relate adoption to the incumbents' markups and to the degree of distrust among participants, such as cross-border corridors or markets with concentrated intermediaries.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Keeper loses its franchise after cheating | Rents buy honesty | Regulation and courts add penalties | [[XI.1.2]] |
+| Fixed security spending per dollar | Simple crossover | Security cost rises with value at risk | [[IV.1.1]] |
+| Every node verifies every transaction | Replication cost $nc$ | Succinct proofs cut verification cost | [[I.2.3]] |
+| On-chain facts only | Verification is cheap | Off-chain facts need oracles | [[VII.2.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Contestability and forking"}
+Abadi and Brunnermeier note that because a blockchain's code and data are public, anyone can copy them and start a competing ledger, so the operators of a decentralized ledger face the discipline of contestable markets. The threat of a fork limits fees and rents in the same way that potential entry limits the prices of an incumbent, which is one reason forks recur [[X.2.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Rent"}
+A keeper could steal 200 million dollars once by falsifying records. With a discount rate of 4 percent, what annual rent keeps it honest?
+
+:::solution
+$R \ge rG = 0.04 \times 200 = 8$ million dollars a year.
+:::
+::::
+
+::::exercise{level=2 title="Crossover"}
+With the parameters of @fig:compare, how does the crossover move if the number of nodes rises to 100,000?
+
+:::solution
+$v^* = 100{,}000 \times 0.00002/(0.01 - 0.002) = 250$ dollars, ten times higher, since replication cost scales with the number of nodes.
+:::
+::::
+
+::::exercise{level=3 title="When the blockchain never wins"}
+Using Budish's constraint, explain why a blockchain securing large transfers may have $s > \mu$.
+
+:::solution
+Budish shows that security spending per block must exceed the value of an attack divided by its duration [[IV.1.1]]. If the chain carries large transfers, the value of an attack rises with them, so security spending per dollar transferred need not fall as volume grows and can exceed the markup of a regulated intermediary, whose deterrence is largely a fixed cost.
+:::
+::::
+
+## History {layer=A}
+
+Catalini and Gans circulated their framework in 2016 and published it in 2020. Abadi and Brunnermeier's trilemma appeared in 2018, as did Halaburda's critique and Wüst and Gervais's decision rule, at the height of corporate interest in blockchains. Auer, Monnet and Shin (2025) extended the analysis to permissioned ledgers for payments.

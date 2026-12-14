@@ -8,6 +8,12 @@ Public-key cryptography, introduced by Diffie and Hellman (1976), gives each use
 
 On a blockchain a transaction is valid only if it carries a signature from the key that controls the coins or account being spent [[I.1.2]]. Ownership is therefore not a legal record maintained by a registrar but knowledge of a number. This has three economic consequences. First, transfers need no permission and cannot be reversed by anyone, since nothing but the key is checked. Second, the asset is a bearer instrument, so loss of the key is loss of the asset, with no institution able to restore it. Third, whoever learns the key can take the asset, and since transactions are final, theft cannot be undone.
 
+@fig:keys shows the one-way chain on which ownership rests. The public key and the address can be computed from the private key, but not the reverse, so publishing an address reveals nothing that lets anyone spend from it, and every node can check a signature without learning the key.
+
+:::figure{src="I-2-2-keys" #fig:keys}
+Keys, addresses and signatures. A [private key]{.pink} determines a [public key]{.blue}, whose hash is the [address]{.teal} that coins are sent to; only the holder of the private key can [sign]{.gold} a transaction, and anyone can verify the signature with the public key. Each arrow is easy to compute forward and infeasible to reverse.
+:::
+
 ## Custody {layer=B}
 
 These consequences make custody a central economic choice. Self-custody gives the owner full control and no counterparty risk but places on the owner the risks of loss, of theft from an internet-connected device and of coercion. Custody by an exchange or a specialized custodian transfers those risks to a firm and adds convenience and recovery, at the cost of counterparty risk: customers of the exchanges Mt. Gox, which failed in 2014, and FTX, which failed in November 2022, held claims on the firm rather than coins on the chain, and the coins turned out to be missing. The distinction between holding an asset and holding a claim on an intermediary that holds it is the same as in traditional finance, but crypto assets make it sharper because the on-chain asset itself carries no recourse.
@@ -18,10 +24,113 @@ Cryptography offers intermediate arrangements. A multisignature output requires,
 A public key, or the address derived from it by hashing, is not an identity. Anyone can create any number of key pairs at no cost, which is why a blockchain cannot count its users and must instead weight influence by a costly resource [[II.2.1]]. It is also why on-chain activity is pseudonymous rather than anonymous: addresses carry no names, but their transactions are public and can often be linked [[IX.2.2]].
 :::
 
+@fig:multisig makes the trade-off of multisignature arrangements concrete. If each key is lost independently with probability $\ell$, a $k$-of-$n$ arrangement loses the funds only if more than $n - k$ keys are lost, so a 2-of-3 arrangement with keys that are each lost 5 percent of the time loses the funds with probability 0.7 percent instead of 5 percent.
+
+:::figure{src="I-2-2-multisig" #fig:multisig}
+Probability that funds become unrecoverable against the probability that any one key is lost, for a [single key]{.orange} and for [2-of-3]{.blue} and [3-of-5]{.teal} multisignature arrangements, on a logarithmic scale. Redundancy reduces the risk of loss by orders of magnitude when keys are rarely lost.
+:::
+
 ## Longer-run risks {layer=B}
 
 The security of elliptic-curve signatures depends on the hardness of the discrete logarithm problem, which a sufficiently large quantum computer could solve with Shor's algorithm. Coins whose public keys are already visible on the chain, including those in early Bitcoin outputs and in any reused address, would then be exposed, while coins protected only by the hash of a public key would remain safe until spent. No such computer exists, but migrating a blockchain to new signature schemes requires coordinated rule changes and the cooperation of every holder, including holders of lost keys who cannot cooperate, which makes the question one of governance as much as of cryptography [[X.2.1]].
 
+## Environment {layer=B}
+
+Custody can be analyzed as a choice of signing threshold that trades two risks, losing access and being robbed.
+
+:::assumptions
+- **KC1 (Keys).** Funds are controlled by $n$ keys, held separately, and spending requires signatures from any $k$ of them.
+- **KC2 (Loss).** Each key is lost independently with probability $\ell$ over the horizon considered.
+- **KC3 (Theft).** Each key is compromised independently with probability $t$; a thief who obtains $k$ keys takes the funds.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:multisig title="the custody frontier"}
+Under KC1–KC3, the probabilities of losing the funds and of having them stolen are
+$$\Pr(\text{loss}) = \Pr\big(\text{Bin}(n, \ell) \ge n - k + 1\big), \qquad \Pr(\text{theft}) = \Pr\big(\text{Bin}(n, t) \ge k\big).$$ {#eq:custody}
+Raising $k$ for given $n$ lowers the risk of theft and raises the risk of loss, while raising $n$ for given $k$ does the reverse; schemes with intermediate thresholds such as 2-of-3 reduce both risks relative to a single key when $\ell$ and $t$ are small.
+:::
+
+:::derivation{title="counting the keys that must fail"}
+$$\text{loss} \iff \#\{\text{keys lost}\} > n - k$$
+> The funds are unrecoverable once fewer than $k$ keys remain.
+$$\text{theft} \iff \#\{\text{keys compromised}\} \ge k$$
+> A thief needs as many keys as a legitimate spender.
+$$\Pr(\text{loss}_{2\text{ of }3}) = 3\ell^2(1 - \ell) + \ell^3, \qquad \Pr(\text{theft}_{2\text{ of }3}) = 3t^2(1 - t) + t^3$$
+> For 2-of-3 both events need two independent failures, so both probabilities are of second order in small $\ell$ and $t$.
+:::
+
+@fig:frontier plots every threshold scheme with up to five keys when each key is lost with probability 5 percent and stolen with probability 2 percent. [Single keys and 1-of-n schemes]{.teal} are cheap to lose but easy to steal from, [n-of-n schemes]{.orange} the reverse, and [intermediate thresholds]{.blue} dominate both. Institutional custodians implement such thresholds with threshold signatures, which also hide the policy from the chain.
+
+:::figure{src="I-2-2-frontier" #fig:frontier}
+Probability of theft against probability of loss, both on logarithmic scales, for every $k$-of-$n$ scheme with $n \le 5$, from @eq:custody with a 5 percent chance of losing and a 2 percent chance of compromising each key. [1-of-n]{.teal} schemes lie at the top left of theft risk, [n-of-n]{.orange} schemes at the top of loss risk, and [intermediate thresholds]{.blue} reduce both.
+:::
+
 :::keyresult
 On a blockchain, ownership is the ability to sign. This makes transfers permissionless and final and makes crypto assets bearer instruments, so the economic risks shift from the counterparty to the key holder, and custody becomes a trade-off between the risk of losing keys and the risk of trusting a custodian.
 :::
+
+## Computation {layer=B}
+
+The code computes the loss and theft probabilities of @eq:custody for common arrangements.
+
+```python
+from math import comb
+def tail(n, p, k): return sum(comb(n, j) * p**j * (1 - p)**(n - j) for j in range(k, n + 1))
+lost, stolen = 0.05, 0.02
+for k, n in [(1, 1), (1, 2), (2, 2), (2, 3), (3, 5), (5, 5)]:
+    print(f"{k}-of-{n}: loss {tail(n, lost, n - k + 1):.4%}, theft {tail(n, stolen, k):.4%}")
+```
+
+## Evidence {layer=B}
+
+The failures of custodians show the other side of the trade-off. The exchange Mt. Gox lost about 850,000 bitcoins by the time it failed in 2014, and the exchange Bybit lost about 1.5 billion dollars of ether in February 2025 when attackers compromised the process by which its signers approved transactions, an attack on the signing workflow rather than on the cryptography [[IX.2.2]]. On the side of self-custody, estimates by blockchain analysts suggest that several million bitcoins have not moved for many years and may be permanently lost, which reduces the effective supply [[VIII.1.2]].
+
+:::validation
+**Data needed:** dormant coins by age, thefts by mechanism, custodians' disclosed key-management arrangements. **Tests:** compare theft rates across custody arrangements; estimate the share of supply that is effectively lost from the age distribution of unspent outputs.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Independent key failures | Binomial risks | Common causes (one office, one software bug) correlate failures | [[IX.2.2]] |
+| Unforgeable signatures | Ownership is knowledge of a key | Quantum computers or flawed randomness break keys | [[I.2.1]] |
+| No recourse on chain | Theft is final | Custodians and courts add recourse | [[XI.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Smart-contract wallets and recovery"}
+A wallet implemented as a contract can impose spending limits, delays on large transfers and recovery by designated guardians, so that a stolen key can be revoked before the thief empties the account. Such rules reintroduce, in code, some of the recourse that banks provide, at the cost of complexity and the risk of bugs in the wallet contract itself.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Single key"}
+With a 5 percent chance of losing a key, what is the chance of losing funds held with a single key, and with 2-of-3?
+
+:::solution
+5 percent with a single key; with 2-of-3, $3(0.05)^2(0.95) + 0.05^3 = 0.725$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Theft"}
+With a 2 percent chance of compromise per key, compare the theft risk of 1-of-2 and 2-of-2.
+
+:::solution
+1-of-2 is stolen if either key is compromised: $1 - 0.98^2 = 3.96$ percent. 2-of-2 requires both: $0.02^2 = 0.04$ percent, but loses the funds if either key is lost.
+:::
+::::
+
+::::exercise{level=3 title="Correlated failures"}
+Why might a 2-of-3 arrangement with all keys stored in the same building be little better than a single key?
+
+:::solution
+A fire or burglary in that building affects all keys at once, so failures are perfectly correlated and the arrangement loses or exposes all keys together; the benefit of thresholds comes entirely from independence.
+:::
+::::
+
+## History {layer=A}
+
+Diffie and Hellman (1976) introduced public-key cryptography and Rivest, Shamir and Adleman (1978) the first practical signatures. Koblitz (1987) and Miller (1985) proposed elliptic-curve cryptography, Schnorr (1991) his signature scheme, and Bitcoin adopted ECDSA over secp256k1 in 2009 and Schnorr signatures in 2021. Multisignature outputs became standard in Bitcoin in 2012, and threshold ECDSA (Gennaro and Goldfeder 2018) underlies most institutional custody.

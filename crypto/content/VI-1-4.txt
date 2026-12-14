@@ -8,11 +8,21 @@ Liveness [[II.1.1]] requires that valid transactions be included eventually. A s
 $$\Pr(\text{delay} > n \text{ slots}) = c^{\,n}, \qquad E[\text{delay}] = \frac{1}{1 - c} \text{ slots}.$$ {#eq:censor}
 Even a large censoring share produces only delay: with $c = 0.8$ and 12-second slots, the expected wait is one minute. Strong censorship, which excludes a transaction indefinitely, requires a majority willing to reject blocks that include it, which would be a consensus attack.
 
+@fig:delay plots the tail of the delay distribution in @eq:censor. With half of producers censoring, a delay of more than two minutes is a one-in-a-thousand event; with 95 percent censoring, a transaction still waits more than ten minutes with probability 0.08.
+
+:::figure{src="VI-1-4-delay" #fig:delay}
+Probability that a censored transaction waits longer than a given time, from @eq:censor, when [50]{.blue}, [80]{.gold} or [95 percent]{.orange} of producers censor, on a logarithmic scale.
+:::
+
 ## Sanctions and the block-building market {layer=A}
 
 The question arose in practice in August 2022, when the U.S. Treasury's Office of Foreign Assets Control added the smart contracts of Tornado Cash, a mixing service [[IX.2.2]], to its list of sanctioned entities. After the Merge, several relays and builders [[VI.1.2]] filtered transactions interacting with the sanctioned addresses, and for a period at the end of 2022 most blocks passed through such filters. Wahrstätter and coauthors (2024) measured the consequences and found that the time to inclusion of transactions interacting with Tornado Cash roughly doubled, while they were still included within minutes, as @eq:censor predicts. In November 2024 the Fifth Circuit held that immutable smart contracts are not property of a foreign person that sanctions can block, and the Treasury removed Tornado Cash from the sanctions list in March 2025. The interactive figure, shared with the entry on [censorship](/compendium/#X-2-3) in Financial Economics, computes delays for any censoring share.
 
 :::widget{type="censorship"}
+:::
+
+:::validation
+**Data needed:** pending transactions touching sanctioned addresses, their inclusion delays, relays and builders used for each block. **Tests:** estimate the censoring share from inclusion delays using @eq:censor; compare delays before and after changes in relay policies.
 :::
 
 ## Auctions, bribes and inclusion lists {layer=B}
@@ -21,6 +31,103 @@ Delay is harmless for some transactions and costly for others. Fox, Pai and Resn
 
 Inclusion lists move part of the choice of transactions from the producer to other validators. In FOCIL (EIP-7805), a committee of validators each publishes a list of pending transactions, and a block is valid only if it includes the listed transactions, space permitting; a censoring producer then needs every committee member to censor too. FOCIL is planned as the main feature of the upgrade that follows Glamsterdam. Inclusion lists complement proposer–builder separation: builders keep the right to order and extract value, while the protocol restores to a wider set of validators the power to insist that transactions be included.
 
+@fig:focil shows the effect of inclusion lists on the probability of inclusion in the next slot. With a committee of 16 validators, each of which lists the transaction unless it censors, inclusion in the next block requires only one non-censoring member, so even 80 percent censorship leaves a 97 percent chance of inclusion.
+
+:::figure{src="VI-1-4-focil" #fig:focil}
+Probability that a transaction is included in the next block when a share of validators censor: [without inclusion lists]{.orange}, only a non-censoring proposer includes it; with an inclusion-list committee of [4]{.gold} or [16]{.blue} members, any non-censoring member's list forces inclusion, given space in the block.
+:::
+
+## Environment {layer=B}
+
+The delay and inclusion-list results follow from independent selection of producers and committee members.
+
+:::assumptions
+- **CR1 (Producers).** Each slot's producer is drawn independently, and censors with probability $c$.
+- **CR2 (Inclusion lists).** Each slot has a committee of $m$ validators drawn independently; each non-censoring member lists every valid pending transaction it sees, and a block is valid only if it includes all listed transactions for which it has space.
+- **CR3 (Space).** Blocks have room for listed transactions unless they are full.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:delay title="delay under censorship"}
+Under CR1, the delay of a censored transaction is geometric, as in @eq:censor, with median $\ln 2/\ln(1/c)$ slots. Under CR1–CR3, the probability of inclusion in the next slot rises from $1 - c$ to $1 - c^{m+1}$, counting the proposer and the committee.
+:::
+
+:::derivation{title="independent draws"}
+$$\Pr(\text{delay} > n) = \Pr(\text{first } n \text{ producers censor}) = c^n$$
+> Independence across slots makes the delay geometric.
+$$\Pr(\text{not included next slot}) = c \cdot c^m$$
+> The transaction is excluded only if the proposer and every committee member censor.
+$$\Pr(\text{included}) = 1 - c^{m+1} \approx 1 - c^m$$
+> With 16 committee members, even 80 percent censorship leaves a probability of exclusion of about 0.03.
+:::
+
+The result shows that inclusion lists convert censorship from a majority problem into a unanimity problem: to exclude a transaction, a censor must control not just the proposer but every member of the committee, which with random selection requires a share of stake close to one.
+
 :::keyresult
 On a chain with many independent producers, filtering by some of them delays transactions rather than excluding them, with delays that rise steeply only as the censoring share approaches one. Inclusion lists strengthen the guarantee by requiring blocks to contain transactions named by a committee, so that censorship requires the cooperation of many validators rather than one builder.
 :::
+
+## Computation {layer=B}
+
+The code computes delay statistics and inclusion probabilities with and without inclusion lists.
+
+```python
+import numpy as np
+for c in (0.5, 0.8, 0.95):
+    print(f"censoring share {c:.0%}: mean delay {1 / (1 - c):.0f} slots ({12 / (1 - c) / 60:.1f} min), median {np.log(2) / np.log(1 / c):.1f} slots, "
+          f"next-slot inclusion {1 - c:.2f} without lists, {1 - c**17:.3f} with a 16-member committee")
+```
+
+## Evidence {layer=B}
+
+At the peak in late 2022, around three-quarters of Ethereum blocks were built through relays that filtered transactions involving sanctioned addresses, and inclusion of such transactions was delayed accordingly, but not prevented; the share fell over the following years as non-filtering relays and builders gained market share. Studies of inclusion delays, such as Wahrstätter and coauthors (2024), find delays consistent with @eq:censor. FOCIL, EIP-7805, is planned for the Hegotá upgrade that follows Glamsterdam.
+
+:::validation
+**Data needed:** inclusion times of transactions touching sanctioned addresses, builders and relays per block. **Tests:** compare delays of sanctioned and other transactions with similar fees; estimate $c$ by maximum likelihood from the delay distribution.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Independent producers | Geometric delay | Consecutive slots controlled by one operator | [[IV.1.4]] |
+| Non-censoring committee members | Inclusion forced | Coordinated censorship by stake | [[II.2.3]] |
+| Space in blocks | Lists can be honored | Full blocks let producers omit listed transactions | [[V.1.3]] |
+| No majority censorship | Delay, not exclusion | Rejecting blocks with listed transactions | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Censorship and auctions on chain"}
+Fox, Pai and Resnick (2023) show that auctions with short deadlines are vulnerable to bribes that pay producers to exclude rival bids, since excluding a bid for a few slots is cheap when only a few producers must be paid. Inclusion lists raise the cost by requiring the briber to pay every committee member as well as the producer.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Expected delay"}
+With 90 percent of producers censoring, what is the expected delay in minutes with 12-second slots?
+
+:::solution
+$1/(1 - 0.9) = 10$ slots, two minutes.
+:::
+::::
+
+::::exercise{level=2 title="Inclusion lists"}
+With 90 percent censoring and a committee of 16 plus the proposer, what is the probability of exclusion from the next block?
+
+:::solution
+$0.9^{17} = 0.17$.
+:::
+::::
+
+::::exercise{level=3 title="Strong censorship"}
+Why does strong censorship require a majority of stake?
+
+:::solution
+To exclude a transaction indefinitely, censors must prevent any block that includes it from becoming canonical, which requires enough votes to reject such blocks in the fork choice, a majority of attesting stake, rather than merely declining to include the transaction in their own blocks.
+:::
+::::
+
+## History {layer=A}
+
+The Tornado Cash sanctions of August 2022 and the Merge a month later made censorship a practical concern, Wahrstätter and coauthors (2024) measured it, Fox, Pai and Resnick (2023) analyzed censorship in auctions, and EIP-7805 specified FOCIL.

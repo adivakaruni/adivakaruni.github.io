@@ -8,6 +8,12 @@ A proof-of-stake protocol must choose, at each step, who may propose a block and
 
 Algorand (Gilad et al. 2017) takes the Byzantine fault-tolerant route [[II.1.3]]. At each step of its agreement protocol, every stakeholder privately evaluates a verifiable random function to learn whether it has been selected for that step's committee, and committee members reveal their selection only when they send their single message. Since each step uses a fresh committee, an adversary who can corrupt parties quickly learns whom to corrupt only after they have spoken, and blocks are final as soon as agreement completes.
 
+@fig:sortition shows why committees can be much smaller than the validator set. If committee members are drawn by private sortition, the number of adversarial members is approximately Poisson, and the probability that the adversary wins a third of the seats falls exponentially in the committee's expected size.
+
+:::figure{src="II-2-3-sortition" #fig:sortition}
+Probability that an adversary holding [20]{.blue}, [25]{.gold} or [30 percent]{.orange} of stake obtains at least a third of the seats on a committee selected by sortition, against the committee's expected size, on a logarithmic scale. With a 20 percent adversary, a committee of about a thousand makes the event less likely than one in $10^{17}$.
+:::
+
 ## Ethereum's Gasper {layer=A}
 
 Ethereum moved from proof of work to proof of stake on 15 September 2022, in the upgrade called the Merge. Validators deposit at least 32 ETH, and since the Pectra upgrade of May 2025 a single validator may hold up to 2,048 ETH of effective stake. Time is divided into slots of 12 seconds and epochs of 32 slots. In each slot a pseudo-randomly chosen validator proposes a block, and a committee of validators attests to the block it considers the head of the chain. The protocol, called Gasper (Buterin et al. 2020), has two layers.
@@ -27,10 +33,121 @@ The slashing conditions make finality accountable. Buterin and Griffith show tha
 | Fault tolerance | Honest majority of stake, synchrony | Over two-thirds honest stake | Over two-thirds honest stake for finality |
 | Sanctions | None in the base protocol | None in the base protocol | Slashing and inactivity penalties |
 
+@fig:epochs lays out the timing. Checkpoints sit at the start of each epoch, and finalization requires two consecutive checkpoints to be justified by two-thirds of stake.
+
+:::figure{src="II-2-3-epochs" #fig:epochs}
+Slots, epochs and checkpoints in Gasper. Each epoch has 32 slots of 12 seconds; votes for the link from one checkpoint to the next justify the later one, and a [justified checkpoint]{.teal} becomes [finalized]{.gold} when its successor is [justified]{.orange} too, normally about two epochs, or 12.8 minutes, after a block is proposed.
+:::
+
 ## The inactivity leak {layer=B}
 
 If more than a third of validators go offline, Casper FFG cannot justify checkpoints and finality stops, while LMD-GHOST keeps the chain growing. After four epochs without finality, the protocol begins to reduce the deposits of validators that are not attesting, gradually, until the active validators again hold two-thirds of the remaining stake and finality resumes. The inactivity leak is the protocol's resolution of the conflict between liveness and safety described by the CAP theorem [[II.1.2]]: it accepts a period without finality and then restores it by changing the validator set. In a network partition, each side would eventually finalize its own chain after the other side's stake leaked away, so that the leak trades a guarantee of safety in extreme partitions for a guarantee that finality eventually resumes, a choice whose logic is examined in [[II.2.4]].
 
+@fig:leak computes how long the leak takes. Under Ethereum's parameters an offline validator's inactivity score rises each epoch and its balance falls at a rate proportional to the score, so offline stake decays like $e^{-t^2/2^{25}}$ in epochs, slowly at first and then quickly.
+
+:::figure{src="II-2-3-leak" #fig:leak}
+Share of stake held by active validators during an inactivity leak, when [40]{.blue} or [50 percent]{.orange} of validators go offline at once, using the decay $e^{-t^2/2^{25}}$ of offline balances implied by Ethereum's inactivity parameters and ignoring the four-epoch grace period and ejections. Finality resumes when the active share reaches two-thirds, after about 14 days with 40 percent offline and 21 days with half.
+:::
+
+## Environment {layer=B}
+
+Two quantities govern proof-of-stake designs in practice: how large committees must be, and how long the protocol takes to recover finality when validators disappear.
+
+:::assumptions
+- **PS1 (Sortition).** Each unit of stake joins a committee independently with small probability, so the expected committee size is $\tau$ and the number of adversarial members is Poisson with mean $\beta\tau$, where $\beta$ is the adversary's share of stake.
+- **PS2 (Inactivity scores).** During a leak, an offline validator's score rises by 4 each epoch, and its balance falls each epoch by the fraction score$/(4 \times 2^{24})$.
+- **PS3 (Outage).** A share $o$ of stake goes offline at once and stays offline.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:committee title="committee failure is exponentially unlikely"}
+Under PS1, the probability that adversarial members reach a third of the expected committee size is $\Pr(\text{Poisson}(\beta\tau) \ge \tau/3)$, which for $\beta < 1/3$ falls exponentially in $\tau$ at a rate given by the Chernoff bound, $\exp\{-\tau\,[\tfrac13\ln\tfrac{1}{3\beta} - \tfrac13 + \beta]\}$.
+:::
+
+:::proposition{#prop:leak title="how long the leak lasts"}
+Under PS2–PS3, after $t$ epochs offline balances are $e^{-t^2/2^{25}}$ of their starting value, and finality resumes after
+$$t^* = \sqrt{2^{25}\ln\frac{2o}{1 - o}} \text{ epochs},$$ {#eq:leak}
+about 3,100 epochs, or 14 days, when 40 percent of stake is offline.
+:::
+
+:::derivation{title="from scores to balances"}
+$$\text{score}_t = 4t, \qquad \frac{B_{t+1} - B_t}{B_t} = -\frac{4t}{4 \times 2^{24}} = -\frac{t}{2^{24}}$$
+> The penalty fraction grows linearly with the time spent offline.
+$$\ln B_t \approx -\sum_{s < t}\frac{s}{2^{24}} \approx -\frac{t^2}{2^{25}}$$
+> Summing the per-epoch losses gives a quadratic exponent, so the leak accelerates.
+$$\frac{1 - o}{(1 - o) + o\,B_t} = \frac23 \iff B_t = \frac{1 - o}{2o}$$
+> Finality returns when active validators hold two-thirds, which with $B_t = e^{-t^2/2^{25}}$ gives @eq:leak.
+:::
+
 :::keyresult
 Proof of stake chooses proposers and voters in proportion to deposited tokens, using randomness that an attacker cannot predict or bias. Ethereum layers a finality gadget on a fork-choice rule, so that blocks keep coming when validators are offline and are finalized when two-thirds vote, with slashing that makes any conflicting finalization cost at least a third of all stake.
 :::
+
+## Computation {layer=B}
+
+The code computes committee failure probabilities and the duration of the inactivity leak for several outages.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+for beta in (0.2, 0.25):
+    for tau in (200, 1000, 2000):
+        print(f"adversary {beta:.0%}, committee {tau}: Pr(>= 1/3 of seats) = {poisson.sf(np.ceil(tau / 3) - 1, beta * tau):.2e}")
+for o in (0.34, 0.4, 0.5):
+    t = np.sqrt(2**25 * np.log(2 * o / (1 - o)))
+    print(f"{o:.0%} offline: finality resumes after {t:,.0f} epochs = {t * 6.4 / 60 / 24:.1f} days")
+```
+
+## Evidence {layer=B}
+
+Ethereum's finality stopped twice in May 2023 for about 25 minutes and an hour when a bug in consensus clients took many validators offline, and recovered without a leak long enough to cut balances materially, since the outages were short compared with @eq:leak. Cardano has run Ouroboros Praos since 2020 and Algorand its committee protocol since 2019 without consensus failures attributed to their designs.
+
+:::validation
+**Data needed:** validator participation per epoch, finality delays, balances of inactive validators during leaks. **Tests:** compare observed balance losses during outages with the quadratic leak; relate committee sizes to the stake distribution and estimated adversarial shares.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Unpredictable selection | Adversary cannot target leaders in advance | Bribery or denial of service on known leaders | [[VI.1.4]] |
+| Honest supermajority of stake | Finality | Accountable violations and slashing | [[II.2.4]] |
+| Independent outages | Leak restores two-thirds | Correlated client bugs take down large shares | [[IV.1.4]] |
+| Stake recorded on chain | Penalties and slashing possible | Long-range attacks with old keys | [[II.2.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Single-slot finality and smaller validator sets"}
+Ethereum's research agenda aims to finalize blocks within a single slot rather than two epochs, which requires aggregating votes from many validators quickly; the increase in the maximum effective balance in 2025 lets large operators consolidate validators, reducing the number of signatures per slot. Other chains reach fast finality by limiting the active validator set, trading openness for speed.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Finality time"}
+How long are two epochs on Ethereum?
+
+:::solution
+$2 \times 32 \times 12 = 768$ seconds, 12.8 minutes.
+:::
+::::
+
+::::exercise{level=2 title="Leak duration"}
+Use @eq:leak to find how long finality takes to resume when 45 percent of stake is offline.
+
+:::solution
+$t^* = \sqrt{2^{25}\ln(0.9/0.55)} = \sqrt{33{,}554{,}432 \times 0.4925} \approx 4{,}065$ epochs, about 18 days.
+:::
+::::
+
+::::exercise{level=3 title="Committee size"}
+Why can a committee of a thousand validators secure a chain with hundreds of thousands of validators?
+
+:::solution
+Under sortition the committee is a random sample, and the probability that a minority adversary is overrepresented enough to reach a third of the seats falls exponentially in the committee's size, so a sample of a thousand is enough to make capture vanishingly unlikely.
+:::
+::::
+
+## History {layer=A}
+
+Proof of stake was proposed in 2011 and implemented in Peercoin in 2012. Kiayias, Russell, David and Oliynykov's Ouroboros (2017) gave the first proof of security, and Algorand (2017) introduced cryptographic sortition. Buterin and Griffith proposed Casper FFG in 2017, Gasper combined it with LMD-GHOST in 2020, the beacon chain launched in December 2020, and the Merge moved Ethereum's execution onto it in September 2022.

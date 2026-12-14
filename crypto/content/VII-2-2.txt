@@ -6,6 +6,12 @@ When a position's collateral falls below its threshold, anyone can repay part of
 
 Once a position's health factor falls below one [[VII.2.1]], the protocol lets any account repay up to a fixed fraction of the debt, the close factor, and receive collateral worth the repaid amount plus a liquidation bonus, typically 5 to 10 percent. Liquidators compete to be first, which makes liquidations a source of MEV [[VI.1.1]]. Perez, Werner, Xu and Livshits (2021) study liquidations on Compound and show that the bonus and close factor impose large costs on borrowers, who lose the bonus on every liquidation and often more collateral than needed to restore their health, and that protocols are highly sensitive to the prices of their main collateral assets, so that small declines put many positions at risk.
 
+@fig:liquidator shows why small positions may go unliquidated. A liquidator earns the bonus on the repaid debt but pays gas and the price impact of selling the collateral, so positions too small to cover the gas cost are not worth liquidating, and very large ones lose to price impact.
+
+:::figure{src="VII-2-2-liquidator" #fig:liquidator}
+Stylized liquidator profit as a percentage of the position's debt, with a 5 percent bonus, a close factor of one-half and price impact in a market with 4 million dollars of depth, for gas costs of [30]{.blue} and [300 dollars]{.orange}.
+:::
+
 ## Spirals {layer=A}
 
 Liquidators who receive ether usually sell it, often on decentralized exchanges. If many positions hold ether as collateral, a decline in its price triggers liquidations, which add selling pressure, which lowers the price further and triggers more liquidations. Lehar and Parlour (2022) document this feedback between lending platforms and decentralized exchanges: liquidations are followed by price pressure in the exchange pools where collateral is sold, so that lending protocols transmit shocks to the markets that their oracles then read. Chiu, Ozdenoren, Yuan and Zhang (2023) show that overcollateralization does not prevent fragility, since collateral constraints that depend on prices create strategic complementarities among borrowers and can generate self-fulfilling crashes, the same mechanism as the liquidity spirals of Brunnermeier and Pedersen (2009). The interactive figure, shared with the entry on [DeFi lending](/compendium/#X-2-4) in Financial Economics, simulates a cascade of forced sales after a price shock.
@@ -13,10 +19,101 @@ Liquidators who receive ether usually sell it, often on decentralized exchanges.
 :::widget{type="defi-cascade"}
 :::
 
+@fig:cascade simulates a stylized cascade. Positions have liquidation prices spread below the current price, and liquidated collateral is sold into a market whose depth sets the price impact; a small initial fall triggers some liquidations, whose sales push the price down further, and when the market is thin the feedback can turn a 10 percent fall into a much larger one.
+
+:::figure{src="VII-2-2-cascade" #fig:cascade}
+Final price fall against the initial fall in a stylized model of liquidation cascades, from @eq:cascade, for a [deep]{.blue}, [medium]{.gold} and [thin]{.orange} market, with liquidation prices spread uniformly over falls of 0 to 50 percent. The dashed line is the fall with no feedback.
+:::
+
 ## Episodes {layer=B}
 
 On 12 March 2020, when the price of ether fell by more than 40 percent in a day, congestion on Ethereum kept many of MakerDAO's liquidation auctions from attracting competitive bids, and some were won with bids of zero, leaving the system with several million dollars of undercollateralized debt that it covered by issuing new governance tokens. On 26 November 2020, a brief spike in the price of the stablecoin DAI on one centralized exchange, used as an input by Compound's oracle, triggered liquidations of about 89 million dollars of positions that would not have been liquidated at market prices elsewhere. Each episode shows a different weak point: liquidation mechanisms that depend on the network being responsive under stress, and liquidation triggers that depend on the integrity of a single price source [[VII.2.4]].
 
+## Environment {layer=B}
+
+Cascades can be analyzed as a fixed point between prices and forced sales.
+
+:::assumptions
+- **LQ1 (Positions).** Positions have liquidation thresholds spread below the current price; $S(d)$ is the share of collateral liquidated when the price has fallen by $d$.
+- **LQ2 (Sales).** Liquidators sell the collateral they receive at once, and sales of a share $s$ of the collateral lower the price by $s/\Lambda$, where $\Lambda$ measures market depth.
+- **LQ3 (Shock).** An outside shock lowers the price by $d_0$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:cascade title="the liquidation multiplier"}
+Under LQ1–LQ3, the final price fall solves
+$$d = d_0 + \frac{S(d)}{\Lambda},$$ {#eq:cascade}
+and if liquidation thresholds are spread uniformly with density $\eta$ over the relevant range, so that $S(d) = \eta d$, the fall is $d = d_0/(1 - \eta/\Lambda)$, which explodes as $\eta/\Lambda$ approaches one.
+:::
+
+:::derivation{title="a fixed point"}
+$$d_{k+1} = d_0 + \frac{S(d_k)}{\Lambda}$$
+> Each round of liquidations lowers the price, which triggers the next round.
+$$S(d) = \eta d \;\Longrightarrow\; d = d_0 + \frac{\eta}{\Lambda}d = \frac{d_0}{1 - \eta/\Lambda}$$
+> With linear liquidations, the fixed point is the initial fall times a multiplier, as in a fire-sale model.
+:::
+
+The multiplier depends on the ratio of the density of liquidations near the current price to market depth, which is why the same fall can be harmless in calm, deep markets and dangerous when leverage is high and liquidity has thinned.
+
 :::keyresult
 Liquidations let anyone close an undercollateralized loan for a reward, which protects lenders without discretion or courts. Because liquidators sell the collateral, liquidations can feed back on prices and set off spirals, and their reliability depends on prices, oracles and the network itself behaving well in a crisis.
 :::
+
+## Computation {layer=B}
+
+The code iterates @eq:cascade with liquidation thresholds spread uniformly and compares the result with the closed-form multiplier.
+
+```python
+import numpy as np
+eta = 2.0                      # share of collateral liquidated per unit of price fall (uniform over 0-50% falls)
+for depth in (8.0, 4.0, 3.0):
+    d0 = 0.05; d = d0
+    for _ in range(500): d = d0 + min(eta * d, 1.0) / depth
+    print(f"depth {depth}: final fall {d:.3f}, closed form {d0 / (1 - eta / depth):.3f}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Immediate sales | Feedback within the shock | Liquidators who hold collateral dampen spirals | Lehar and Parlour (2022) |
+| Common collateral | Correlated liquidations | Diversified collateral | [[VII.2.3]] |
+| Timely liquidation | No bad debt | Congestion delays liquidations | [[V.1.1]] |
+| Oracle tracks market | Thresholds hit at true prices | Lagged or manipulated oracles | [[VII.2.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Auctions versus fixed bonuses"}
+MakerDAO uses auctions to sell collateral, while Aave and Compound pay a fixed bonus to whoever liquidates first. Auctions can recover more value but are slow and failed during the congestion of March 2020; fixed bonuses are fast but leave value to liquidators and to block producers who order liquidations [[VI.1.1]]. Recent designs use Dutch auctions that lower the price over time.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Multiplier"}
+With $\eta/\Lambda = 0.5$, what final fall does an initial 10 percent fall produce?
+
+:::solution
+$0.10/(1 - 0.5) = 20$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Bonus"}
+A liquidator repays 50,000 dollars of debt with a 5 percent bonus and pays 300 dollars of gas. What is its profit before price impact?
+
+:::solution
+$0.05 \times 50{,}000 - 300 = 2{,}200$ dollars.
+:::
+::::
+
+::::exercise{level=3 title="Stability"}
+Why might a protocol lower liquidation bonuses during calm markets and raise them during stress?
+
+:::solution
+In calm markets, competition among liquidators is strong and a small bonus suffices, so a high bonus transfers value from borrowers. During stress, gas prices and price impact rise, and a higher bonus keeps liquidations profitable and timely, which protects lenders against bad debt.
+:::
+::::
+
+## History {layer=A}
+
+MakerDAO's auctions of March 2020, the deleveraging of May 2021, and the collapses of Terra and FTX in 2022 tested liquidation mechanisms. Perez and coauthors (2021) analyzed liquidations, Lehar and Parlour (2022) spirals, and Chiu, Ozdenoren, Yuan and Zhang (2023) fragility in decentralized lending.

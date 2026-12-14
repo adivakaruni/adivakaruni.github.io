@@ -8,9 +8,21 @@ The attack cost in Budish's constraint [[IV.1.1]] is $A N c t$: the cost of matc
 
 Rental is the practical route against chains that share a hashing algorithm with a larger one. If a small chain's total hash power is a fraction of what is available for rent, an attacker can rent a majority for hours. Ethereum Classic suffered several such attacks in 2019 and 2020, and Bitcoin Gold in 2018 and 2020, with attackers reorganizing many blocks and double-spending deposits at exchanges. Bitcoin itself is protected by the sheer size of its hash power relative to the rental market and by the specialization of its hardware, which cannot be rented away from other uses.
 
+@fig:duration simulates how long a rented attack takes against a chain whose merchants wait for six confirmations. An attacker with one and a half times the honest network's hash power succeeds in a little over an hour on average, and one with three times in about an hour, so a few hours of rented power suffice.
+
+:::figure{src="IV-1-2-duration" #fig:duration}
+Simulated duration of a double-spend attack against six confirmations, measured in hours of ten-minute honest blocks, when the attacker rents [1.5 times]{.orange} or [3 times]{.blue} the honest network's computing power and mines privately until its chain is longer.
+:::
+
 ## Zero-cost attacks {layer=A}
 
 Gans and Halaburda (2023) observe that the cost of an attack is not simply the cost of computation. An attacker who mines its own branch earns the block rewards on that branch if the attack succeeds, since its blocks become the accepted chain. For a miner who already controls hash power, the cost of attacking is the reward it would have earned on the honest chain, minus the reward it earns on the attacking chain if it wins, so that a successful attack can cost almost nothing beyond the risk of failure. An attacker who can persuade enough miners to switch to its branch by promising them the rewards there faces a similar calculation. The deterrent therefore rests less on the cost of computation than on what the attack does to the value of the coin and of the attacker's other holdings.
+
+@fig:breakeven states Gans and Halaburda's point in the terms of the proposition below. With rental at cost and no effect on the coin's price, the attacker recovers its rental payments through the block rewards on its own branch, so any positive double spend is profitable; only a rental premium or a fall in the price makes the attack costly.
+
+:::figure{src="IV-1-2-breakeven" #fig:breakeven}
+The double spend $V$ needed for a majority attack to break even, per block of rewards the attacker mines on its branch, against the fall in the coin's price that the attack causes, for a rental premium of [zero]{.blue}, [25]{.gold} or [50 percent]{.orange}. With no premium and no price effect, the break-even value is zero.
+:::
 
 ## Retaliation and destruction {layer=B}
 
@@ -18,6 +30,120 @@ Moroz, Aronoff, Narula and Parkes (2020) show that rentable hash power cuts both
 
 Kroll, Davey and Felten (2013) described the opposite case, an attacker whose payoff comes from destroying the system rather than from double spending, such as a government or a competitor. For this Goldfinger attacker the value of the coin is not a deterrent, and the cost of acquiring a majority for long enough is the only barrier. The two cases bracket the security question: deterring profit-seeking attackers depends on the gain from attacking relative to its cost, while deterring destructive ones depends only on the cost, which in proof of work is the price of computing power and in proof of stake is the price of the stake [[IV.1.3]].
 
+@fig:war sketches the dynamic that Moroz and coauthors analyze.
+
+:::figure{src="IV-1-2-war" #fig:war}
+Counterattacks in a rental market. An [attacker]{.orange} rents hash power and reorganizes the chain to [reverse a payment]{.gold}; the [victim]{.blue} can rent hash power to rebuild the original chain, and the two enter a [war of attrition]{.pink} whose expected outcome deters attacks when the victim has as much at stake as the attacker.
+:::
+
+## Environment {layer=B}
+
+The economics of rented attacks follow from a few assumptions about the rental market and the attacker's rewards.
+
+:::assumptions
+- **RA1 (Rental).** Computing power can be rented at $A$ times its expected mining revenue, so that renting the power that earns $R$ per block costs $A R$ per block.
+- **RA2 (Majority).** The attacker rents more power than the honest network and mines privately until its branch is longer, so the attack succeeds with probability one.
+- **RA3 (Rewards).** The attacker's branch contains $B$ of its own blocks, each paying $R$ in coins whose price falls by a fraction $\delta$ as a result of the attack.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:zerocost title="the net cost of a rented majority attack"}
+Under RA1–RA3, the attacker's profit from a double spend worth $V$ is
+$$\Pi = V + (1 - \delta)R B - A R B = V - (A - 1 + \delta) R B,$$ {#eq:netcost}
+so with rental at cost ($A = 1$) and no effect on price ($\delta = 0$), the attack is profitable for any $V > 0$.
+:::
+
+:::derivation{title="rewards offset rental"}
+$$\text{rental cost} = A R \times (\text{blocks the rented power mines}) = A R B$$
+> Renting at $A$ times expected revenue means paying $A R$ for each block the rented power is expected to find.
+$$\text{rewards} = (1 - \delta) R B$$
+> When the attacker's branch wins, all its blocks are on the chain and pay rewards, which lose value if the attack lowers the price.
+$$\Pi = V - (A - 1 + \delta)RB$$
+> Adding the double spend gives @eq:netcost; the attack is deterred only by the premium on rental and by the price effect.
+:::
+
+The proposition explains why attacks concentrate on small chains whose algorithm is shared with a larger one. For such chains, rentable power is abundant, so $A$ is close to one, and an attack on a minor coin may barely move its price, so $\delta$ is small. For Bitcoin, no rental market could supply a majority, so $A$ is in effect very large, and a successful attack would likely move the price a great deal [[IV.1.1]].
+
 :::keyresult
 Majority control can be rented or bought by bribing miners, and rented attacks have repeatedly reversed transactions on small proof-of-work chains. An attacker who collects the block rewards on its own branch may attack at little net cost, so security rests on the attack's effect on the coin's value and on the depth of the market for computing power.
 :::
+
+## Computation {layer=B}
+
+The code simulates rented attacks and computes the attacker's profit under @eq:netcost.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+def attack(x, z=6, n=10_000):
+    durations, blocks = [], []
+    for _ in range(n):
+        h = a = 0; t = 0.0
+        while True:
+            t += rng.exponential(1 / (1 + x))
+            if rng.random() < x / (1 + x): a += 1
+            else: h += 1
+            if h >= z and a > h: break
+        durations.append(t); blocks.append(a)
+    return np.mean(durations), np.mean(blocks)
+for x in (1.5, 2.0, 3.0):
+    T, B = attack(x)
+    print(f"attacker {x}x honest: mean duration {T:.1f} honest block intervals, attacker blocks on its branch {B:.1f}")
+V, R, B = 50.0, 1.0, 12.0
+for A, delta in ((1.0, 0.0), (1.25, 0.0), (1.0, 0.3), (1.25, 0.3)):
+    print(f"A={A}, price fall {delta:.0%}: profit {V - (A - 1 + delta) * R * B:.1f} (in block rewards)")
+```
+
+## Evidence {layer=B}
+
+Rented and redirected attacks have reorganized several proof-of-work chains with small hash rates. Ethereum Classic suffered a double spend through a deep reorganization in January 2019 and three further attacks in August 2020, one of which rewrote thousands of blocks; Bitcoin Gold lost about 18 million dollars to double spends in May 2018 and was attacked again in 2020. The common features are those of @prop:zerocost: an algorithm shared with larger chains or available for rent, low hash power relative to the rentable supply, and exchanges that credited deposits after few confirmations. After the 2020 attacks, Ethereum Classic adopted, for a time, a modified fork-choice rule that penalized deep reorganizations, and exchanges sharply raised their confirmation requirements for the coin.
+
+:::validation
+**Data needed:** chains' hash rates and algorithms, rental prices and capacity, reorganization events, exchange confirmation requirements. **Tests:** estimate the probability of attack as a function of the ratio of rentable power to a chain's hash rate; measure price reactions to attacks to estimate $\delta$.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Deep rental market | $A$ close to one | Owned hardware, stock condition | [[IV.1.1]] |
+| Attacker keeps block rewards | Rewards offset rental | Checkpoints or reorganization penalties | [[II.2.4]] |
+| Small price effect | Attack not self-defeating | Collapse destroys the gain | [[IV.1.3]] |
+| No retaliation | One-sided attack | War of attrition with victims | @fig:war |
+
+## Extensions {layer=C}
+
+:::details{title="Bribery through fees and smart contracts"}
+Bribes can be paid in band, by attaching large fees to transactions that appear only on the attacker's branch, or through smart contracts that pay miners for producing blocks with specified contents, possibly on another chain. Such contracts make collusion enforceable among anonymous parties, and analyses of them show that bribing a majority can cost far less than its share of rewards when each miner believes that its own refusal will not change the outcome.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Zero cost"}
+A majority attacker rents power at cost, mines 12 blocks on its branch, and the price does not move. What is its profit from a double spend of 50 block rewards?
+
+:::solution
+$\Pi = 50 - 0 = 50$ block rewards: the rental is fully recovered through rewards.
+:::
+::::
+
+::::exercise{level=2 title="Price effect"}
+With the same numbers but a 30 percent fall in the price, what is the profit?
+
+:::solution
+$50 - 0.3 \times 12 = 46.4$ block rewards; the price effect must be large relative to the double spend to deter the attack.
+:::
+::::
+
+::::exercise{level=3 title="Penalizing reorganizations"}
+How does a rule that makes nodes reject deep reorganizations change @eq:netcost, and what does it cost?
+
+:::solution
+It makes success uncertain for attacks deeper than the limit, lowering the expected value of $V$ and of the rewards on the attacker's branch. The cost is a weaker guarantee of consistency, since nodes that disagree about when a reorganization began can end on different chains, which the protocol cannot then reconcile automatically.
+:::
+::::
+
+## History {layer=A}
+
+Bonneau (2016) analyzed rental and bribery attacks, Budish (2018) the flow constraint, Moroz, Aronoff, Narula and Parkes (2020) counterattacks, and Gans and Halaburda (2023) zero-cost attacks. Ethereum Classic introduced its reorganization penalty in 2020.

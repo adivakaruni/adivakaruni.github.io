@@ -12,10 +12,114 @@ Many protocols return revenue to token holders. Ethereum burns the base fee of e
 $$P_t S_t = E_t\left[\sum_{s \ge 1} \frac{R_{t+s} - I_{t+s}}{(1 + r)^s}\right],$$ {#eq:payout}
 where $I$ is the value of new issuance used to pay for operations. Whether revenue is paid out, burned or used for buybacks matters only through taxes, signaling and frictions, while issuance net of burns is what dilutes. A token designed this way is closer to equity than to a medium of exchange, which matters for its legal classification [[XI.1.1]].
 
+@fig:dilution shows what anticipated issuance does to the price. With revenue per token growing with the platform and a discount rate of 10 percent, a token whose supply is expected to grow 5 percent a year is worth a third less than one with fixed supply, and a net burn has the opposite effect.
+
+:::figure{src="VIII-2-3-dilution" #fig:dilution}
+Token price implied by @eq:dilution, in multiples of current revenue per token, against anticipated net issuance, for discount rates of [10]{.blue} and [5 percent]{.orange}. Negative issuance is a net burn.
+:::
+
 ## Vesting and vote-locking {layer=B}
 
 Vesting schedules release insiders' and investors' tokens gradually over several years, which commits them to the project's horizon, as vesting of equity does for employees, and creates predictable dates on which supply available for trading rises. Vote-escrow designs, introduced by the exchange Curve in 2020, let holders lock tokens for up to four years in exchange for voting power and a share of fees that rise with the lock's length. Voting power then belongs to those with long horizons, a form of the loyalty shares discussed in corporate governance, but it also created a market for votes: protocols that wanted Curve's rewards directed to their pools accumulated locked tokens or paid holders for their votes through bribe markets, a contest known as the Curve wars. Malinova and Park (2023) treat the design of such rights as an incentive problem and show how tokens can be structured to align holders' and developers' interests in ways that equity cannot always replicate.
 
+@fig:vesting shows a typical schedule. Insiders' tokens are locked for a year, a quarter unlocks at the cliff and the rest monthly over three years, so circulating supply rises by steps on predictable dates.
+
+:::figure{src="VIII-2-3-vesting" #fig:vesting}
+An illustrative token supply schedule: 20 percent circulating at launch, 40 percent held by insiders with a one-year cliff and three years of monthly vesting, and 40 percent released to users and the community over four years. The [circulating supply]{.blue} and the [insider tokens unlocked]{.orange}.
+:::
+
+## Environment {layer=B}
+
+Token supply policy can be analyzed with the valuation formula @eq:payout and an assumption about issuance.
+
+:::assumptions
+- **SP1 (Revenue).** The platform's revenue available to token holders is $R$ per year, constant in the simplest case.
+- **SP2 (Issuance).** Token supply grows at a net rate $g$ per year, issuance minus burns, and new tokens are paid to parties outside the current holders.
+- **SP3 (Valuation).** Holders discount at rate $r > -g$ and value tokens by their share of future revenue.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:dilution title="the price of dilution"}
+Under SP1–SP3, a token's price is approximately
+$$P_0 \approx \frac{R}{S_0\,(r + g)},$$ {#eq:dilution}
+so net issuance acts like an increase in the discount rate, and burns or buybacks that reduce supply act like a reduction; how revenue reaches holders, as dividends, burns or buybacks, does not affect the price apart from taxes and frictions.
+:::
+
+:::derivation{title="a share of a shrinking pie"}
+$$P_0 = \sum_{s \ge 1}\frac{R}{(1 + r)^s S_s}, \qquad S_s = S_0(1 + g)^s$$
+> Each token's claim on revenue in year $s$ is diluted by the growth of supply.
+$$P_0 = \frac{R}{S_0}\sum_{s \ge 1}\frac{1}{[(1 + r)(1 + g)]^s} = \frac{R}{S_0}\cdot\frac{1}{(1 + r)(1 + g) - 1} \approx \frac{R}{S_0(r + g)}$$
+> The geometric series gives @eq:dilution, with the approximation dropping the product $rg$.
+:::
+
+The proposition is the token analogue of Miller and Modigliani's payout irrelevance: a burn is a buyback that pays holders by shrinking supply, and it raises the price only if it is financed by revenue that would otherwise go elsewhere. What matters for holders is issuance net of burns, the dilution of their claim, which is why Cong, Li and Wang (2022) emphasize rules that commit the platform not to over-issue.
+
 :::keyresult
 A platform that issues its own token is tempted to over-issue, and supply rules written into contracts serve as commitment devices. Burns and buybacks distribute revenue much as repurchases do, so issuance net of burns is what matters for value, while vesting and vote-locking tie control to long horizons, at the cost of creating markets for votes.
 :::
+
+## Computation {layer=B}
+
+The code computes token prices under different anticipated issuance rates, exactly and with the approximation.
+
+```python
+R, S0 = 1.0, 1.0
+for r in (0.10, 0.05):
+    for g in (-0.02, 0.0, 0.05, 0.10):
+        exact = R / S0 / ((1 + r) * (1 + g) - 1); approx = R / S0 / (r + g)
+        print(f"r={r:.0%}, net issuance {g:+.0%}: price {exact:.2f} (approximation {approx:.2f})")
+```
+
+## Evidence {layer=B}
+
+Token unlock dates, when vested insider tokens become transferable, are anticipated in advance, and studies find negative abnormal returns around large unlocks, consistent with either selling pressure or dilution that the market did not fully discount. Ethereum's net issuance has moved between negative and positive with the burn [[V.1.3]], and many protocols have introduced fee switches or buybacks to return revenue to token holders, which in the framework of @prop:dilution is a choice of payout method rather than a source of value.
+
+:::validation
+**Data needed:** supply schedules, unlock dates, burns and buybacks, token prices. **Tests:** estimate price reactions to unlocks and to announcements of buybacks or burns; relate valuations to anticipated net issuance.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Constant revenue | Closed form | Revenue growth adds to the denominator | @eq:payout |
+| Issuance to outsiders | Dilution | Issuance to stakers is a transfer among holders | [[III.2.1]] |
+| Credible supply rule | Anticipated $g$ | Discretionary over-issuance | Cong, Li and Wang (2022) |
+| Frictionless markets | Payout irrelevance | Taxes and signaling make payout method matter | @prop:dilution |
+
+## Extensions {layer=C}
+
+:::details{title="Vote-escrowed tokens"}
+Some protocols let holders lock tokens for up to several years in exchange for voting power and a share of fees that rises with the lock's length. Locking reduces circulating supply and aligns voters with the long run, but it also creates markets in which other protocols bribe locked holders to direct rewards, a form of vote buying [[X.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Dilution"}
+Revenue per token is 1 dollar, the discount rate is 10 percent and supply is expected to grow 5 percent a year. What is the price, approximately?
+
+:::solution
+$1/(0.10 + 0.05) = 6.67$ dollars, against 10 with fixed supply.
+:::
+::::
+
+::::exercise{level=2 title="Burn"}
+With the same numbers but a net burn of 2 percent a year, what is the price?
+
+:::solution
+$1/(0.10 - 0.02) = 12.5$ dollars.
+:::
+::::
+
+::::exercise{level=3 title="Buyback or dividend"}
+Why is a buyback financed by revenue equivalent to a dividend in this framework?
+
+:::solution
+A dividend pays holders cash and leaves supply unchanged; a buyback uses the same cash to retire tokens, raising each remaining token's share of future revenue by the same value. In frictionless markets, holders who want cash can sell tokens, so the two are equivalent apart from taxes and signaling.
+:::
+::::
+
+## History {layer=A}
+
+Bitcoin's fixed supply schedule and Ethereum's burn of 2021 are the best-known supply rules. Cong, Li and Wang (2022) analyzed commitment in token issuance, and Malinova and Park (2023) token design.

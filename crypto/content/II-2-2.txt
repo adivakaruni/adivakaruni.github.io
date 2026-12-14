@@ -17,6 +17,18 @@ Probability that a double spend succeeds against the number of confirmations $z$
 
 @fig:doublespend shows that confirmations give strong protection against small attackers and little against large ones. Six confirmations, the common convention, reduce the success probability of an attacker with 10 percent of computing power to 0.06 percent, but leave an attacker with 40 percent close to an even chance. The interactive figure in the entry on [the flow cost of trust](#IV-1-1) adds what such an attack costs [[IV.1.1]].
 
+@fig:fork shows a fork and its resolution. Forks are not attacks but a normal consequence of propagation delay, and the rule that miners switch to the longer branch resolves them within a block or two.
+
+:::figure{src="II-2-2-fork" #fig:fork}
+A temporary fork. Two miners find [blocks at height 104]{.blue} and [104′]{.orange} before hearing of each other's; miners split between them until block 105 extends one branch, after which everyone follows it and block 104′ is orphaned.
+:::
+
+@fig:race decomposes the double-spending probability of @eq:rosenfeld for an attacker with 30 percent of computing power. Each bar is the probability that the attacker has found $k$ blocks while the merchant waits for six, and the darker part is the probability of eventually overtaking from that position.
+
+:::figure{src="II-2-2-race" #fig:race}
+The attacker's race with $q = 0.3$ and $z = 6$. Light bars give the negative binomial probability that the attacker has mined $k$ blocks by the time the honest chain has six; the [darker part]{.orange} of each bar is the probability of success from there, which is one if $k \ge 6$ and $(q/p)^{6-k}$ otherwise. The darker parts sum to 15.6 percent.
+:::
+
 ## Formal security {layer=B}
 
 Garay, Kiayias and Leonardos (2015) gave the first rigorous analysis in a synchronous model, identifying three properties of the chains held by honest miners. Common prefix says that any two honest chains agree except possibly for their last $k$ blocks, with a probability of failure that falls exponentially in $k$; chain quality says that any long enough segment of an honest chain contains a minimum fraction of honest blocks; chain growth says that honest chains grow at a minimum rate. Together these imply the consistency and liveness of the ledger [[II.1.1]]. Pass, Seeman and shelat (2017) extended the analysis to networks in which messages can be delayed by up to $\Delta$ and showed that delay erodes the honest majority, since honest blocks found within $\Delta$ of each other may fork rather than extend each other.
@@ -29,6 +41,113 @@ The denominator discounts honest work for the forks that delay creates. If block
 "Fifty-one percent" is the threshold above which an attacker can reverse any transaction with certainty, not the threshold below which the chain is safe. An attacker with less than half the computing power succeeds with positive probability, rising steeply as its share grows (@fig:doublespend), and network delay lowers the threshold below one-half (@eq:delay).
 :::
 
+@fig:orphan shows the cost of fast blocks in terms of forks. If a block takes $\Delta$ seconds to reach most of the network, the probability that another block is found in that window, and one of the two is orphaned, is about $1 - e^{-\Delta/T}$ for an average interval $T$.
+
+:::figure{src="II-2-2-orphan" #fig:orphan}
+Orphan rate, $1 - e^{-\Delta/T}$, against the average block interval for propagation delays of [2]{.blue}, [6]{.teal} and [12 seconds]{.orange}, both axes logarithmic. With ten-minute blocks and a delay of a few seconds, fewer than 1 percent of blocks are orphaned; with twelve-second blocks and similar delays, a longest-chain protocol would orphan a large share, which is why fast chains use other designs [[II.2.3]].
+:::
+
+## Environment {layer=B}
+
+The security results combine the race of @fig:race with the cost of delay, under the following assumptions.
+
+:::assumptions
+- **NC1 (Mining).** Honest miners find blocks at rate $\lambda_h$ and the adversary at rate $\lambda_a$, as independent Poisson processes [[I.2.1]].
+- **NC2 (Network).** Every honest block reaches every honest miner within $\Delta$; the adversary's messages are delivered as it chooses within that bound.
+- **NC3 (Confirmation).** A merchant treats a transaction as final once $z$ blocks are built on top of it, and the adversary mines privately from the moment the payment is made.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:rosen title="double-spending probability"}
+Under NC1 and NC3 with $\Delta = 0$, writing $q = \lambda_a/(\lambda_a + \lambda_h)$ and $p = 1 - q$, the probability that the adversary's private chain eventually overtakes the public one is @eq:rosenfeld, which falls geometrically in $z$ at the rate $4pq$ for large $z$ when $q < 1/2$ and equals one when $q \ge 1/2$.
+:::
+
+:::derivation{title="race, then ruin"}
+$$\Pr(k \mid z) = \binom{k + z - 1}{k} p^z q^k$$
+> While the honest chain grows by $z$ blocks, the number of adversarial blocks is negative binomial, since each new block is adversarial with probability $q$.
+$$\Pr(\text{overtake} \mid k) = \begin{cases} 1 & k \ge z \\ (q/p)^{z - k} & k < z \end{cases}$$
+> From $z - k$ behind, the adversary's deficit is a random walk, and @eq:ruin gives the probability of ever closing it.
+$$P(q, z) = \sum_{k \ge 0} \Pr(k \mid z)\,\Pr(\text{overtake} \mid k)$$
+> Summing over $k$ and simplifying gives @eq:rosenfeld.
+:::
+
+:::proposition{#prop:delaybound title="the cost of delay"}
+Under NC1–NC2, the longest-chain protocol is secure, in the sense that common prefix and chain quality hold with probability approaching one, if and only if @eq:delay holds; with orphan rate $1 - e^{-\lambda_h\Delta}$, honest work lost to forks lowers the adversarial share the protocol tolerates below one-half.
+:::
+
 :::keyresult
 The longest-chain rule achieves agreement among anonymous miners by making them race to extend the heaviest chain. Confirmations protect transactions with a probability that rises geometrically in their number if the attacker holds less than half the computing power, and the guarantee requires block intervals long relative to network delay.
 :::
+
+## Computation {layer=B}
+
+The code computes the exact double-spending probability, checks it by simulating the race, and computes orphan rates for several block intervals.
+
+```python
+from math import comb
+import numpy as np
+def P(q, z):
+    p = 1 - q
+    return 1 - sum(comb(k + z - 1, k) * (p**z * q**k - q**z * p**k) for k in range(z + 1))
+rng = np.random.default_rng(1)
+for q in (0.1, 0.3):
+    k = rng.negative_binomial(6, 1 - q, 400_000)              # attacker blocks while honest chain mines 6
+    sim = np.mean(np.where(k >= 6, 1.0, (q / (1 - q)) ** (6 - k)))
+    print(f"q={q}: exact {P(q, 6):.4f}, simulated {sim:.4f}")
+for T in (600, 60, 12):
+    print(f"interval {T:3d}s, delay 6s: orphan rate {1 - np.exp(-6 / T):.2%}")
+```
+
+## Evidence {layer=B}
+
+Bitcoin's orphan rate fell over time as block propagation improved through compact block relay and dedicated relay networks, and stale blocks have become rare, consistent with a small $\lambda\Delta$. Ethereum's proof-of-work chain, with blocks every 13 seconds or so, had uncle rates of several percent and adopted a GHOST-like rule that rewarded orphaned blocks, which is the regime where @eq:delay binds [[X.1.1]].
+
+:::validation
+**Data needed:** timestamps of block arrivals at many nodes, stale and orphaned blocks, hash rates by pool. **Tests:** estimate propagation delay and relate the orphan rate to $\Delta/T$; check that reorganization depths match the race model given pool sizes.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Adversary below one-half | Probability falls with confirmations | Certain success above one-half | [[IV.1.2]] |
+| Bounded delay | Common prefix | Partitions break consistency | [[II.1.2]] |
+| Honest miners follow the rule | Majority is honest in behavior | Selfish mining | [[III.1.2]] |
+| Constant hash rates | Stationary race | Rented bursts of power | [[IV.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Fork-choice rules beyond the longest chain"}
+GHOST counts the work in the subtree below each block, so blocks orphaned by delay still contribute to the security of their ancestors. Later designs organize blocks into directed acyclic graphs and order them afterward, raising throughput without the security loss of @eq:delay, at the price of more complex ordering rules.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Orphans"}
+What is the orphan rate with ten-minute blocks and a ten-second propagation delay?
+
+:::solution
+$1 - e^{-10/600} = 1.65$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Delay threshold"}
+With one block produced per network delay on average, what adversarial share does @eq:delay tolerate?
+
+:::solution
+Setting $\lambda_h\Delta = h\,x$ with $x = 1$ and solving $h/(1 + h) > 1 - h$ gives $h > 0.618$, so the adversary must stay below 38 percent [[X.1.1]].
+:::
+::::
+
+::::exercise{level=3 title="Rate of decay"}
+Why does the double-spending probability fall at the rate $4pq$ rather than $q/p$?
+
+:::solution
+The attacker gains from both the private mining during the wait and the later catch-up. Optimizing over the number of private blocks, the dominant contribution comes from paths on which the attacker keeps pace during the wait, and the probability of such paths decays like $(4pq)^z$, which is larger than $(q/p)^z$ for $q < 1/2$.
+:::
+::::
+
+## History {layer=A}
+
+Nakamoto (2008) computed the double-spending probability with a Poisson approximation, Rosenfeld (2014) gave the exact formula, and Grunspan and Pérez-Marco (2018) its asymptotics. Garay, Kiayias and Leonardos (2015) proved the first security theorem, Pass, Seeman and shelat (2017) added network delay, and Dembo and coauthors (2020) and Gaži, Kiayias and Russell (2020) found the tight threshold. Sompolinsky and Zohar proposed GHOST in 2013, published in 2015.

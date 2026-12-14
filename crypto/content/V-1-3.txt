@@ -14,6 +14,18 @@ Roughgarden (2020) analyzed the mechanism in the framework of [[V.1.2]]. When th
 
 The burn is essential to these properties: a base fee paid to the producer would give it a reason to fill blocks with its own transactions to raise future base fees and would invite deals with users to evade the fee. The burn also changes Ethereum's monetary policy, since high activity can burn more ether than proof of stake issues, making supply fall [[III.2.1]]. After the Dencun upgrade of March 2024 moved rollup data to a separate and much cheaper market [[V.1.4]], burns fell and net supply resumed growing.
 
+@fig:regimes simulates the two regimes under random demand. Most of the time, blocks are below the gas limit, the base fee clears the market and users need only a small tip; during a sudden surge, blocks hit the limit before the base fee catches up, and for those blocks the mechanism reverts to a first-price auction on tips.
+
+:::figure{src="V-1-3-regimes" #fig:regimes}
+Simulated [base fee]{.blue} and [gas use]{.orange} relative to the target under persistent random demand with a threefold surge between blocks 150 and 170. [Shaded blocks]{.gold} are full, the excessively low base fee regime in which users compete through tips.
+:::
+
+@fig:burn computes the monetary effect of the burn. With issuance of about 0.97 million ETH a year, the supply shrinks when the average base fee exceeds about 25 gwei at 15 million gas per block, or 12 gwei at 30 million.
+
+:::figure{src="V-1-3-burn" #fig:burn}
+Net annual growth of ether supply, issuance of 0.97 million ETH minus the burn, against the average base fee, for average gas use of [15 million]{.blue} or [30 million]{.orange} per block and 2.6 million blocks a year. Dashed vertical lines mark the break-even base fees.
+:::
+
 ## Dynamics {layer=B}
 
 @eq:basefee is a feedback rule. Taking logarithms and using $\log(1 + x) \approx x$,
@@ -29,6 +41,114 @@ Leonardos and coauthors (2021) studied the stability of the rule and showed that
 :::widget{type="cr-eip1559"}
 :::
 
+@fig:converge isolates the speed of adjustment. After a small overshoot, when blocks stay within the limit, the deviation of the log base fee shrinks by a factor of roughly $1 - \varepsilon/8$ per block, so with an elasticity of demand of 1.5 it halves in about three blocks.
+
+:::figure{src="V-1-3-converge" #fig:converge}
+Remaining deviation of the log base fee from its steady state after a 30 percent overshoot, on a logarithmic scale, for demand elasticities of [1]{.blue}, [1.5]{.gold} and [3]{.orange}, with the dashed line showing the linear approximation for elasticity 1.5. Higher elasticity means faster convergence.
+:::
+
+## Environment {layer=B}
+
+The incentive and dynamic properties of EIP-1559 follow from a few assumptions about demand and the producer.
+
+:::assumptions
+- **EI1 (Demand).** Users' demand for gas at price $b$ is $D(b) = T(b/b^*)^{-\varepsilon}$, where $b^*$ is the base fee at which demand equals the target $T$.
+- **EI2 (Users).** Each user's transaction has a value per unit of gas, and users set a maximum fee and a tip.
+- **EI3 (Producer).** The producer includes transactions to maximize tips from the current block and bears a small cost per transaction included, covered by a small tip.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:posted title="posted-price regime"}
+Under EI2–EI3, if demand at the base fee fits in the block, a user whose value exceeds the base fee does best by setting its maximum fee to its value and a minimal tip, and the producer does best by including all such transactions; users with lower values are excluded. The mechanism is then UIC, MMIC and OCA-proof.
+:::
+
+:::proposition{#prop:converge title="convergence of the base fee"}
+Under EI1, as long as blocks stay below the gas limit, the log deviation $x_t = \log(b_t/b^*)$ satisfies, to first order,
+$$x_{t+1} \approx \Big(1 - \frac{\varepsilon}{8}\Big)x_t,$$ {#eq:converge}
+so the base fee converges monotonically to $b^*$ if $\varepsilon < 8$, with a half-life of $\ln 2/[-\ln(1 - \varepsilon/8)]$ blocks, 3.3 blocks for $\varepsilon = 1.5$.
+:::
+
+:::derivation{title="linearizing the update rule"}
+$$\frac{g_t}{T} = e^{-\varepsilon x_t} \approx 1 - \varepsilon x_t$$
+> Gas use responds to the base fee through the demand curve, and near the steady state the response is linear.
+$$x_{t+1} = x_t + \log\Big(1 + \frac18\,\frac{g_t - T}{T}\Big) \approx x_t - \frac{\varepsilon}{8}\,x_t$$
+> Substituting into the logarithm of @eq:basefee and using $\log(1 + y) \approx y$ gives @eq:converge.
+$$|x_t| \approx (1 - \varepsilon/8)^t\,|x_0|$$
+> The deviation decays geometrically; for large shocks, blocks hit the limit of twice the target and the adjustment is capped at 12.5 percent per block until demand falls within the limit.
+:::
+
+The posted-price regime fails exactly when @eq:converge does not yet apply: during a surge, demand at the current base fee exceeds the gas limit, blocks are full and users compete on tips. Roughgarden calls this the excessively low base fee regime, and it is the source of the residual auction behavior that EIP-1559 does not remove.
+
 :::keyresult
 EIP-1559 posts a price for block space that adjusts with the cumulative excess of demand over a target and burns it. Except during sudden demand spikes, users pay the posted price and producers have no reason to deviate, which makes fees predictable and the mechanism robust to side deals; the burn is what makes these properties hold.
 :::
+
+## Computation {layer=B}
+
+The code simulates convergence after a small overshoot, compares it with @eq:converge, and computes the base fee at which the burn offsets issuance.
+
+```python
+import numpy as np
+for eps in (1.0, 1.5, 3.0):
+    x = np.log(1.1); path = [x]
+    for _ in range(10):
+        g = np.exp(-eps * x); x = x + np.log(1 + (g - 1) / 8); path.append(x)
+    print(f"elasticity {eps}: deviation after 5 blocks {path[5] / path[0]:.3f}, linear approximation {(1 - eps / 8)**5:.3f}, half-life {np.log(2) / -np.log(1 - eps / 8):.1f} blocks")
+issuance, blocks_per_year = 0.97e6, 2.628e6
+for gas in (15e6, 30e6):
+    print(f"{gas / 1e6:.0f}M gas per block: burn offsets issuance at a base fee of {issuance / (gas * blocks_per_year) * 1e9:.1f} gwei")
+```
+
+## Evidence {layer=B}
+
+Empirical studies of EIP-1559, such as Liu and coauthors (2022), find that it made fees more predictable, reduced the dispersion of fees within blocks and shortened waiting times for users who do not overpay, without lowering the average level of fees, which is set by demand and capacity. The burn removed millions of ether from circulation in the years after London, and ether's supply fell during periods of heavy on-chain activity in 2022 and 2023; after activity shifted to rollups and blob data became cheap [[V.1.4]], the burn fell and net supply rose again, as @fig:burn predicts.
+
+:::validation
+**Data needed:** base fees, tips, gas use and inclusion times per transaction, before and after London. **Tests:** measure the share of blocks at the gas limit and the tips paid in those blocks; estimate the elasticity of gas demand from base-fee changes; compare the dispersion of effective fees within blocks across regimes.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Demand fits in the block | Posted-price regime | Full blocks and tip auctions | @fig:regimes |
+| Myopic producer | MMIC | Producers who stuff blocks to raise future base fees | Roughgarden (2020) |
+| Burned base fee | OCA-proofness | Side deals to avoid the fee | [[V.1.2]] |
+| Stable elasticity | Monotone convergence | Very elastic demand produces oscillation | Leonardos et al. (2021) |
+
+## Extensions {layer=C}
+
+:::details{title="Manipulating the base fee"}
+A producer who controls many consecutive blocks could keep blocks empty to lower the base fee and then fill later blocks with high-tip transactions. Analyses of such strategies show that they are costly for producers with small shares of blocks, since the benefit of a lower base fee is shared with everyone, but they matter more as producers consolidate [[VI.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Base fee change"}
+A block uses 75 percent of the gas limit. By how much does the base fee change?
+
+:::solution
+Gas use is 1.5 times the target, so the base fee rises by $(1/8) \times 0.5 = 6.25$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Half-life"}
+With a demand elasticity of 1, how many blocks does a small deviation of the base fee take to halve?
+
+:::solution
+$\ln 2/[-\ln(7/8)] = 5.2$ blocks.
+:::
+::::
+
+::::exercise{level=3 title="Burn"}
+If average gas use is 20 million per block, what base fee makes ether's supply constant with issuance of 0.97 million a year?
+
+:::solution
+$0.97 \times 10^6/(20 \times 10^6 \times 2.628 \times 10^6) = 1.85 \times 10^{-8}$ ETH per gas, or 18.5 gwei.
+:::
+::::
+
+## History {layer=A}
+
+Buterin proposed the design in 2018, and it was specified as EIP-1559 in 2019 and activated in the London upgrade of August 2021. Roughgarden (2020) analyzed it for the Ethereum Foundation, Leonardos and coauthors (2021) studied its stability, and Liu and coauthors (2022) its empirical effects.

@@ -14,6 +14,18 @@ Other trading functions suit other assets. A constant sum $x + y = k$ trades at 
 Trading curves for a pool holding one unit of each of two tokens at the balanced point. The [constant product]{.blue} curves smoothly, so every trade moves the price; the [constant sum]{.orange} is a straight line with no price impact until a reserve is exhausted; [StableSwap]{.teal} with $A = 5$ stays close to the constant sum near the balanced point and bends toward the constant product as the pool becomes unbalanced.
 :::
 
+@fig:impact compares price impact across trading functions. A trade that buys 10 percent of the reserve pays 11 percent above the marginal price in a constant-product pool, but less than 0.1 percent in a StableSwap pool with a high amplification parameter, which is why stablecoins trade in such pools.
+
+:::figure{src="VII-1-1-impact" #fig:impact}
+Average execution price above the marginal price against trade size, on logarithmic scales, for a [constant-product]{.blue} pool, from @eq:impact, and for StableSwap pools with amplification [10]{.gold} and [100]{.teal}, starting from balanced reserves.
+:::
+
+@fig:weights shows what a weighted pool holds as the price moves. A pool whose weights are $w$ and $1 - w$ keeps a fraction $w$ of its value in the risky token at every price, so it is a constantly rebalanced portfolio, and its holdings of the risky token fall as the price rises at a rate set by the weight.
+
+:::figure{src="VII-1-1-weights" #fig:weights}
+Units of the risky token held by a weighted geometric-mean pool against the price, on logarithmic scales, for weights of [0.5]{.blue}, the constant product, [0.8]{.orange} and [0.2]{.teal}, normalized to one unit at the start.
+:::
+
 ## Prices that track the market {layer=A}
 
 A pool's price changes only when someone trades, so after news moves the outside price, the pool quotes a stale price until an arbitrageur trades it back. With a proportional fee $f$, buying from the pool costs a factor $1/(1-f)$ more than its marginal price and selling yields a factor $1-f$ less, so arbitrage is unprofitable only when the pool's price lies within a band around the market price $m$:
@@ -23,10 +35,131 @@ Angeris and Chitra (2020) show that for any trading function satisfying mild con
 :::widget{type="amm"}
 :::
 
+@fig:band simulates the no-arbitrage band. The pool's price moves only when the market price leaves the band around it, so it follows the market with a lag whose size is set by the fee.
+
+:::figure{src="VII-1-1-band" #fig:band}
+Simulated market price and [pool price]{.blue} with a 0.3 percent fee, when an arbitrageur trades in every block in which the market price leaves the [fee band]{.gold} of @eq:band, moving the pool to the band's edge.
+:::
+
 ## Theory and equilibrium {layer=B}
 
 Two lines of theory explain why CFMMs take the forms they do. Schlegel, Kwaśnicki and Mamageishvili (2023) derive them from axioms on how a market maker should respond to trades and to additions of liquidity, and Frongillo, Papireddygari and Waggoner (2024) show that every CFMM is equivalent to a cost-function market maker of the kind Hanson (2003) designed for prediction markets, so that results on the logarithmic market scoring rule and its relatives carry over. Lehar and Parlour (2025) model the equilibrium of liquidity providers and traders on Uniswap. Liquidity providers earn fees from traders who value the pool's immediacy and lose to arbitrageurs who trade against stale prices; in equilibrium the depth of a pool rises with the volume of uninformed trading and falls with the volatility of the asset, a prediction that their data from Uniswap support, and decentralized exchanges coexist with centralized ones because they serve traders who value their availability and transparency.
 
+## Environment {layer=B}
+
+The pricing properties of CFMMs follow from the trading function and from the behavior of arbitrageurs.
+
+:::assumptions
+- **AM1 (Pool).** A pool holds reserves $(x, y)$ and accepts any trade that keeps $\varphi(x, y)$ constant, after a proportional fee $f$ on the input.
+- **AM2 (Market).** An outside market trades the token at price $m$ with no impact.
+- **AM3 (Arbitrage).** Arbitrageurs trade with the pool whenever doing so is profitable after fees.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:impact title="price impact of the constant product"}
+Under AM1 with $\varphi = xy$ and $f = 0$, a trader who buys a fraction $\theta$ of the token reserve pays an average price
+$$\bar p = \frac{p}{1 - \theta},$$ {#eq:impact}
+so the impact is $\theta/(1 - \theta)$, about $\theta$ for small trades and unbounded as the trade approaches the whole reserve.
+:::
+
+:::derivation{title="from the invariant to the average price"}
+$$\Delta y = \frac{xy}{x - \theta x} - y = y\,\frac{\theta}{1 - \theta}$$
+> Removing $\theta x$ tokens requires adding enough numeraire to keep the product constant.
+$$\bar p = \frac{\Delta y}{\theta x} = \frac{y}{x}\cdot\frac{1}{1 - \theta} = \frac{p}{1 - \theta}$$
+> Dividing by the tokens received gives @eq:impact.
+:::
+
+:::proposition{#prop:band title="the no-arbitrage band"}
+Under AM1–AM3, the pool's marginal price stays in @eq:band after every arbitrage, and a weighted pool $\varphi = x^w y^{1-w}$ keeps the value share of the risky token at $w$: $p x/(p x + y) = w$.
+:::
+
+:::derivation{title="buying and selling across venues"}
+$$\text{buy from pool, sell outside: profitable iff } \frac{p}{1 - f} < m$$
+> Buying a marginal unit from the pool costs $p/(1 - f)$ after the fee, so the trade pays while the market price exceeds it, and arbitrage moves $p$ up until equality.
+$$\text{sell to pool, buy outside: profitable iff } (1 - f)p > m$$
+> Symmetrically, arbitrage pushes $p$ down to $m/(1 - f)$, which gives the band.
+$$p = \frac{\partial\varphi/\partial x}{\partial\varphi/\partial y} = \frac{w}{1 - w}\cdot\frac{y}{x} \;\Longrightarrow\; \frac{px}{px + y} = w$$
+> For the weighted pool, the marginal price fixes the ratio of the values of the two reserves.
+:::
+
 :::keyresult
 A constant function market maker quotes prices from its reserves through a fixed formula, so it trades continuously without market makers revising quotes. Arbitrage keeps its price within a fee band of the market, which makes it a usable price source, and the losses to that arbitrage are the main cost of providing its liquidity.
 :::
+
+## Computation {layer=B}
+
+The code computes price impact for the constant product and for StableSwap and simulates the arbitrage band.
+
+```python
+import numpy as np
+from scipy.optimize import brentq
+def stableswap_D(x, y, A):
+    S, D = x + y, x + y
+    for _ in range(200): Dp = D**3 / (4 * x * y); D = (4 * A * S + 2 * Dp) * D / ((4 * A - 1) * D + 3 * Dp)
+    return D
+def stableswap_impact(theta, A, x=1.0, y=1.0):
+    D = stableswap_D(x, y, A); xn = x - theta
+    yn = brentq(lambda yy: 4 * A * (xn + yy) + D - 4 * A * D - D**3 / (4 * xn * yy), 1e-9, 1e3)
+    return (yn - y) / theta - 1
+for theta in (0.01, 0.1, 0.5):
+    print(f"buy {theta:.0%} of reserve: constant product impact {theta / (1 - theta):.4f}, StableSwap (A=100) {stableswap_impact(theta, 100):.5f}")
+rng = np.random.default_rng(3); f = 0.003; m = np.exp(np.cumsum(rng.normal(0, 0.0015, 600))); p = 1.0; trades = 0
+for mi in m[1:]:
+    if p < (1 - f) * mi: p, trades = (1 - f) * mi, trades + 1
+    elif p > mi / (1 - f): p, trades = mi / (1 - f), trades + 1
+print(f"arbitrage in {trades} of 599 blocks; final gap {np.log(p / m[-1]):+.4f} (band ±{-np.log(1 - f):.4f})")
+```
+
+## Evidence {layer=B}
+
+Automated market makers have become the main venue for trading tokens on chain, with Uniswap the largest, and decentralized exchanges account for a substantial share of spot crypto trading. Pool prices track centralized exchange prices closely for liquid pairs, within the fee band most of the time, consistent with @prop:band, while for illiquid tokens pools are often the only market, so their prices are set by the pool rather than tracked against an outside price. StableSwap pools dominate trading among stablecoins and between liquid staking tokens and ether.
+
+:::validation
+**Data needed:** pool reserves, trades and fees by block; prices on centralized exchanges at high frequency. **Tests:** measure the distribution of deviations between pool and market prices relative to the fee band; estimate price impact by trade size and compare with @eq:impact.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Fixed trading function | Prices by formula | Dynamic curves and oracle-anchored pools | [[VII.1.3]] |
+| Frictionless outside market | Clean arbitrage band | Gas costs widen the band | [[V.1.1]] |
+| Competitive arbitrage | Pool price tracks market | Arbitrage profits go to producers | [[VI.1.1]] |
+| Full-range liquidity | Closed forms | Concentrated ranges | [[VII.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="CFMMs as scoring rules and portfolios"}
+Every CFMM corresponds to a market scoring rule of the kind used in prediction markets, and to a portfolio that rebalances in a way set by the curvature of its trading function. Angeris, Evans and Chitra show that any concave payoff can be replicated by some CFMM, so a pool can be designed to give liquidity providers a chosen exposure to price movements.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Impact"}
+What premium over the marginal price does a trader pay to buy 5 percent of a constant-product pool's token reserve?
+
+:::solution
+$0.05/0.95 = 5.3$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Band"}
+With a 1 percent fee and a market price of 100, within what range does the pool's price stay?
+
+:::solution
+Between $0.99 \times 100 = 99$ and $100/0.99 = 101.01$.
+:::
+::::
+
+::::exercise{level=3 title="Weighted pool"}
+A pool holds 80 percent of its value in ether and 20 percent in dollars. If the price of ether doubles, what happens to the number of ether it holds?
+
+:::solution
+Its holdings scale as $p^{-(1 - w)} = 2^{-0.2} = 0.87$, so it sells 13 percent of its ether to keep 80 percent of its value in ether.
+:::
+::::
+
+## History {layer=A}
+
+Hanson's logarithmic market scoring rule (2003) anticipated automated market makers. Bancor (2017) and Uniswap (2018) brought them to Ethereum, Curve introduced StableSwap in 2020, and Angeris and Chitra (2020) developed their theory.

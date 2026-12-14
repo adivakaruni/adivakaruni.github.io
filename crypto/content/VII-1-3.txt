@@ -14,14 +14,130 @@ Real reserves of a [full-range position]{.blue} and of a [concentrated position]
 
 For a symmetric range from $p_0/\kappa$ to $\kappa p_0$, the concentrated position needs a fraction $1 - 1/\sqrt{\kappa}$ of the capital of a full-range position with the same depth at $p_0$, so a range of plus or minus about 10 percent deepens the market roughly twentyfold for the same capital. The price is that the position's exposure to loss-versus-rebalancing [[VII.1.2]] rises in the same proportion, since its marginal liquidity is higher, and that a position whose range the price leaves earns nothing until it is moved, so that concentrated liquidity turns passive providers into active market makers. Some providers add liquidity just before a large trade and remove it just after, capturing most of its fee, a practice called just-in-time liquidity.
 
+@fig:efficiency plots the capital efficiency of a concentrated range, and @fig:payoff shows its cost: inside the range, the position sells the token as the price rises and buys as it falls, so its value is concave in the final price, like a short option, and it underperforms holding the initial tokens at both ends.
+
+:::figure{src="VII-1-3-efficiency" #fig:efficiency}
+Depth near the current price per unit of capital of a [concentrated position]{.blue}, relative to a full-range position, against the width of a symmetric range $[p_0/\kappa, \kappa p_0]$, from @eq:efficiency. Logarithmic scale.
+:::
+
+:::figure{src="VII-1-3-payoff" #fig:payoff}
+Value of a [concentrated position]{.orange} in the range from 0.8 to 1.25, against the final price, compared with holding the initial tokens, both before fees. Below the range the position holds only the risky token; above it only the numeraire.
+:::
+
 ## Fees, liquidity and volume {layer=A}
 
 In a limit-order market, raising the exchange fee raises the cost of trading. In an automated market maker it need not. Hasbrouck, Rivera and Saleh (2025) model a pool whose liquidity providers enter until fee income covers their costs, including the adverse selection of [[VII.1.2]]. A higher fee raises income per unit of volume, which attracts more liquidity, which lowers the price impact of every trade, and for trades large enough the fall in price impact outweighs the higher fee, so that the total cost of trading falls and volume rises. Lehar, Parlour and Zoican (2023) add the fixed cost of a blockchain transaction: since adding or adjusting a position costs gas whatever its size, large providers favor low-fee pools with high volume, while small providers concentrate in high-fee pools, which fragments liquidity for the same pair across fee tiers.
+
+@fig:fee illustrates the mechanism in a stylized version of the model, derived below. When providers enter until fee income covers their costs, a higher fee attracts more liquidity and lowers price impact, so up to a point the total cost of trading falls as the fee rises.
+
+:::figure{src="VII-1-3-fee" #fig:fee}
+Stylized cost of a 10,000-dollar trade against the pool fee, when liquidity providers enter until fee income covers loss-versus-rebalancing and capital costs of 13 percent a year and annual volume is 365 million dollars: the [fee]{.gold}, the [price impact]{.orange} and their [sum]{.blue}, which is minimized at about 27 basis points.
+:::
 
 ## Competition with centralized exchanges {layer=B}
 
 Barbon and Ranaldo (2025) compare trading costs and price efficiency on decentralized and centralized exchanges and find that centralized venues generally offer lower costs and more efficient prices, with the gap driven largely by gas fees and price impact on decentralized venues, and narrower for large trades. Capponi, Jia and Yu (2023) study price discovery on decentralized exchanges and the role of priority fees paid by informed traders who want their trades executed first, which makes the fees themselves informative. Decentralized exchanges compete less on cost than on features that centralized venues cannot offer: they never hold users' assets, they are open to anyone and to any token, and their state is public, which lets other programs build on them [[VII.2.3]].
 
+## Environment {layer=B}
+
+The results on concentrated liquidity and on fees rest on the following assumptions.
+
+:::assumptions
+- **CL1 (Range).** A provider supplies liquidity $L$ in the range $[p_0/\kappa, \kappa p_0]$, following @eq:v3.
+- **CL2 (Free entry).** Providers supply capital $W$ until fee income $fQ$ equals their cost $cW$, where $c$ covers loss-versus-rebalancing and the opportunity cost of capital.
+- **CL3 (Traders).** Annual volume $Q$ is fixed, and a trade of size $q$ pays the fee plus price impact of about $2q/W$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:efficiency title="capital efficiency"}
+Under CL1, a concentrated position needs a fraction $1 - 1/\sqrt{\kappa}$ of the capital of a full-range position with the same depth at $p_0$, so its depth per unit of capital is
+$$\frac{1}{1 - 1/\sqrt{\kappa}},$$ {#eq:efficiency}
+about 9.5 for a range of plus or minus 25 percent and 21 for plus or minus 10 percent.
+:::
+
+:::derivation{title="real reserves in the range"}
+$$x = L\Big(\frac{1}{\sqrt{p_0}} - \frac{1}{\sqrt{\kappa p_0}}\Big), \qquad y = L\big(\sqrt{p_0} - \sqrt{p_0/\kappa}\big)$$
+> At the current price, the position holds only the tokens needed to cover trades up to the edges of its range.
+$$p_0 x + y = 2L\sqrt{p_0}\Big(1 - \frac{1}{\sqrt{\kappa}}\Big)$$
+> Compared with the full-range value $2L\sqrt{p_0}$, the capital needed is smaller by the factor $1 - 1/\sqrt{\kappa}$, which gives @eq:efficiency.
+:::
+
+:::proposition{#prop:fee title="higher fees can lower trading costs (stylized)"}
+Under CL2–CL3, liquidity is $W = fQ/c$, and the cost of a trade of size $q$ is
+$$C(f) = f + \frac{2qc}{fQ},$$ {#eq:costf}
+minimized at $f^* = \sqrt{2qc/Q}$; for fees below $f^*$, raising the fee lowers the total cost of trading.
+:::
+
+The proposition is a simplified version of Hasbrouck, Rivera and Saleh's argument, whose model also lets volume respond to costs. It explains why pools with higher fees can attract more volume than pools with lower fees on the same pair, an observation that is puzzling if one thinks of fees as the price of trading.
+
 :::keyresult
 Concentrated liquidity deepens markets near the current price many times over for the same capital, at the cost of turning providers into active market makers exposed to more adverse selection. Because price impact falls as liquidity rises, higher fees can lower trading costs, and fixed gas costs fragment liquidity across pools.
 :::
+
+## Computation {layer=B}
+
+The code computes capital efficiency for several ranges and the stylized cost-minimizing fee.
+
+```python
+import numpy as np
+for kappa in (1.1, 1.25, 2.0):
+    print(f"range x/÷ {kappa}: depth per unit of capital {1 / (1 - 1 / np.sqrt(kappa)):.1f}x full range")
+c, q, Q = 0.13, 1e4, 365e6
+for f in (0.0005, 0.003, 0.01):
+    print(f"fee {f * 1e4:.0f} bp: liquidity ${f * Q / c / 1e6:.1f}M, total cost {1e4 * (f + 2 * q * c / (f * Q)):.0f} bp")
+print(f"cost-minimizing fee {1e4 * np.sqrt(2 * q * c / Q):.1f} bp")
+```
+
+## Evidence {layer=B}
+
+Concentrated liquidity has made decentralized exchanges competitive with centralized ones for major pairs, and most liquidity in Uniswap's concentrated pools sits in narrow ranges around the current price. Studies of providers find that many lose money once loss-versus-rebalancing is counted, and that sophisticated providers who adjust their ranges actively earn most of the fees. Hasbrouck, Rivera and Saleh document that pools with higher fees on the same pair can attract more liquidity and volume, as @prop:fee predicts.
+
+:::validation
+**Data needed:** positions by range and provider, fees earned, trades by pool and fee tier. **Tests:** compare liquidity and volume across fee tiers for the same pair; estimate providers' returns net of loss-versus-rebalancing by provider type.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Price stays in range | Full efficiency | Position becomes one-sided and earns nothing | @fig:payoff |
+| Free entry of providers | Liquidity responds to fees | Fixed liquidity, fees are only a cost | @prop:fee |
+| Fixed volume | Closed form | Volume responds to costs and to rival venues | Hasbrouck, Rivera and Saleh (2025) |
+| Uninformed traders | Loss only from arbitrage | Informed flow raises providers' costs | [[VII.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Just-in-time liquidity"}
+Some providers add liquidity in a narrow range immediately before a large trade and remove it immediately after, earning most of the fee on that trade. Just-in-time liquidity lowers the trader's impact but reduces fees for passive providers, and it is possible only for parties who see pending trades and control ordering [[VI.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Efficiency"}
+How much deeper per unit of capital is a position in the range from 0.5 to 2 times the current price than a full-range position?
+
+:::solution
+$1/(1 - 1/\sqrt{2}) = 3.4$ times.
+:::
+::::
+
+::::exercise{level=2 title="Cost-minimizing fee"}
+Under @eq:costf with $q = 10{,}000$, $c = 0.13$ and $Q = 365$ million dollars, what is the cost-minimizing fee?
+
+:::solution
+$\sqrt{2 \times 10^4 \times 0.13/3.65 \times 10^8} = 0.0027$, about 27 basis points.
+:::
+::::
+
+::::exercise{level=3 title="Out of range"}
+Why does a concentrated position earn no fees once the price leaves its range?
+
+:::solution
+Outside the range the position holds only one token and quotes no prices, so trades are executed against other positions; the provider bears the full price exposure of the token it holds without earning fees until the price returns or it moves its range.
+:::
+::::
+
+## History {layer=A}
+
+Uniswap version 3 (Adams et al. 2021) introduced concentrated liquidity in May 2021, version 4 added hooks in 2025, and Hasbrouck, Rivera and Saleh (2025), Barbon and Ranaldo (2025) and Lehar, Parlour and Zoican (2023) studied fees, efficiency and liquidity provision.

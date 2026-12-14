@@ -25,12 +25,139 @@ The table summarizes Roughgarden's analysis of the main candidates.
 
 In a first-price auction users shade their bids below their values, which makes bidding a guessing game, but the producer has no reason to deviate, since it keeps exactly what it is paid. In a second-price or uniform-price auction, in which included users pay the highest excluded bid or the lowest included one, truthful bidding is nearly optimal for users in large markets, as Lavi, Sattath and Zohar (2022) show for their monopolistic price mechanism, but the producer gains by inserting fake bids that raise the price paid by others. A posted price that is burned rather than paid to the producer satisfies all three properties, because users simply pay the price, the producer cannot raise its revenue by manipulating a payment it does not receive, and side deals cannot recover the burned amount; this is the case for EIP-1559 [[V.1.3]].
 
+@fig:shading shows the guessing game of a first-price auction. With ten bidders competing for a block that fits one, five or nine of their transactions, each bids its expectation of the highest competing bid it must beat, and the more room there is in the block, the further bids fall below values.
+
+:::figure{src="V-1-2-shading" #fig:shading}
+Equilibrium bids in a first-price auction for block space with ten users whose values are uniform, when the block fits [one]{.blue}, [five]{.gold} or [nine]{.orange} transactions; the dashed line is truthful bidding. Bids equal the expected value of the $k$-th highest competing value, given that it is below one's own.
+:::
+
+@fig:shill shows why second-price rules fail MMIC. A producer that inserts a fake bid acts as a seller who sets a reserve price, which raises its revenue, by 25 percent with two bidders, while the gain vanishes as the number of bidders grows, which is the sense in which such auctions are incentive compatible only in large markets.
+
+:::figure{src="V-1-2-shill" #fig:shill}
+Revenue gain to a producer who inserts a [fake bid of one-half]{.orange} in a second-price auction for one slot, relative to following the rules, against the number of bidders with values uniform on $[0, 1]$, from simulation. The fake bid works like Myerson's optimal reserve price.
+:::
+
 ## Impossibility results {layer=B}
 
 Chung and Shi (2023) strengthen OCA-proofness to side-contract-proofness, which requires that no coalition of the producer and up to $k$ users can gain by any deviation, not only by a particular off-chain agreement. They prove that when blocks have finite capacity, no non-trivial mechanism is both incentive compatible for users and side-contract-proof even against coalitions of the producer and a single user, and that mechanisms satisfying both properties must leave the producer with essentially no revenue. The burn in EIP-1559 is therefore not an accident of design but close to a necessity, and the producer's revenue must come from somewhere else, such as issuance or tips in periods of excess demand.
 
 Two lines of work push against these limits. Bahrani, Garimidi and Roughgarden (2024) note that block producers are not passive: they earn value from the content and order of transactions [[VI.1.1]], and they show that this activeness breaks the guarantees of mechanisms designed for passive producers, a result that motivates separating the role of building blocks from that of proposing them [[VI.1.2]]. Shi, Chung and Wu (2023) show that if the mechanism is run jointly by several parties using secure multiparty computation, so that no single producer sees the bids before the outcome is fixed, some impossibility results can be circumvented, which links fee mechanism design to the encrypted mempools of [[VI.1.3]].
 
+@fig:flows shows why burning helps against off-chain agreements. If part of the payment is burned, a user and a producer can both gain by moving payment off chain only if the producer can include the transaction without the burn, which a burned posted price prevents by charging the base fee to every included transaction.
+
+:::figure{src="V-1-2-flows" #fig:flows}
+Where a user's payment goes under EIP-1559: the [base fee]{.pink} is burned and the [tip]{.gold} goes to the producer on chain, while a [side payment]{.blue} to the producer would be off chain. Because the base fee must be paid on chain by every included transaction, a side deal cannot avoid it.
+:::
+
+## Environment {layer=B}
+
+The incentive properties of fee mechanisms can be stated in a simple auction model.
+
+:::assumptions
+- **TF1 (Users).** Each of $n$ users has one transaction of unit size, with a private value drawn independently from a distribution $F$, and the block fits $k < n$ transactions.
+- **TF2 (Producer).** The producer chooses which transactions to include, can add fake transactions of its own at no cost, and maximizes its revenue from the current block.
+- **TF3 (Side contracts).** The producer and users can make binding agreements off chain.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:fpa title="bid shading in first-price auctions"}
+Under TF1 with the producer following the rules, the symmetric equilibrium of a pay-as-bid auction for $k$ slots is
+$$b(v) = E[\,Y_k \mid Y_k < v\,],$$ {#eq:shade}
+where $Y_k$ is the $k$-th highest value among the other $n - 1$ users. With a single slot and uniform values, $b(v) = v(n - 1)/n$.
+:::
+
+:::derivation{title="the highest competing bid"}
+$$\max_{b}\; (v - b)\Pr\big(\beta(Y_k) < b\big)$$
+> A user wins a slot if its bid exceeds the $k$-th highest bid among the others, who bid according to an increasing function $\beta$.
+$$\beta(v) = \frac{\int_0^v y\, dG_k(y)}{G_k(v)} = E[Y_k \mid Y_k < v]$$
+> The first-order condition at $b = \beta(v)$ is the standard first-price equation with $G_k$, the distribution of $Y_k$, in place of the distribution of the highest competing value.
+$$k = 1,\; F \text{ uniform}: \quad \beta(v) = v\,\frac{n - 1}{n}$$
+> The maximum of $n - 1$ uniform values, conditional on being below $v$, has mean $v(n - 1)/n$.
+:::
+
+:::proposition{#prop:mmic title="fake bids in second-price auctions"}
+Under TF1–TF2, in a second-price auction for one slot the producer gains by inserting a fake bid at the reserve price $r^*$ that solves $r^* = [1 - F(r^*)]/f(r^*)$, which is $1/2$ for uniform values, so second-price auctions are not MMIC; the gain is $1/4$ of honest revenue with two users and vanishes as $n$ grows.
+:::
+
+:::proposition{#prop:scp title="side-contract-proofness"}
+Under TF1–TF3, Chung and Shi (2023) prove that when the block has finite capacity, no non-trivial mechanism is both user incentive compatible and proof against side contracts between the producer and a single user.
+:::
+
+The second proposition is Myerson's optimal auction in disguise: a producer who can bid in its own auction acts like a seller choosing a reserve price, which is profitable whenever bidders are few. The third shows why practical designs settle for weaker properties, such as OCA-proofness for a burned posted price.
+
 :::keyresult
 Fee mechanisms must be robust to the auctioneer. A burned posted price is incentive compatible for users and producers and resists off-chain deals, but robustness to side contracts in general leaves producers with almost no revenue from the mechanism, and producers who profit from ordering transactions undermine guarantees designed for passive ones.
 :::
+
+## Computation {layer=B}
+
+The code checks @eq:shade by testing deviations from the equilibrium bid and measures the revenue from a fake bid in a second-price auction.
+
+```python
+import numpy as np
+rng = np.random.default_rng(1); n = 10
+def payoff(v, b, draws=400_000):
+    others = rng.random((draws, n - 1)).max(axis=1) * (n - 1) / n     # rivals bid (n-1)/n of their values
+    return np.mean((v - b) * (others < b))
+v = 0.8
+for b in (0.6, 0.7, v * (n - 1) / n, 0.76):
+    print(f"value {v}, bid {b:.3f}: expected payoff {payoff(v, b):.4f}")
+for k in (2, 5, 10):
+    vals = np.sort(rng.random((400_000, k)), axis=1)
+    honest = vals[:, -2].mean(); shill = np.where(vals[:, -1] > 0.5, np.maximum(vals[:, -2], 0.5), 0).mean()
+    print(f"{k} bidders: honest revenue {honest:.4f}, with fake bid at 1/2 {shill:.4f}")
+```
+
+## Evidence {layer=B}
+
+Before EIP-1559, Ethereum users bid in a first-price auction and relied on fee-estimation services that predicted the bid needed for inclusion; studies documented substantial overpayment and variation in fees within blocks, as users with uncertain estimates bid high to avoid delay. Bitcoin still uses a first-price auction, and its wallets estimate fees from recent blocks and let users raise fees on stuck transactions. Off-chain payments to producers for inclusion and ordering, outside the protocol's fee mechanism, are common on Ethereum through the block-building market [[VI.1.2]], which is the kind of side contract that the third proposition says cannot be ruled out.
+
+:::validation
+**Data needed:** bids, inclusion times and the fee distribution within blocks; direct payments to producers. **Tests:** measure overpayment relative to the lowest included bid; compare the dispersion of fees within blocks before and after a change of mechanism.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Myopic producer | Current block only | Producers who manipulate future base fees | [[V.1.3]] |
+| Passive producer | Revenue only from fees | MEV from ordering | [[VI.1.1]] |
+| Finite capacity | Impossibility of SCP | Unlimited blocks make posted prices trivial | @prop:scp |
+| Independent private values | Standard auction analysis | Common values of arbitrage opportunities | [[VI.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Cryptographic and Bayesian relaxations"}
+Shi, Chung and Wu (2023) show that if users' bids are hidden until inclusion, using cryptography, or if guarantees are required only in expectation over users' values, mechanisms with better properties exist. Bayesian versions trade the robustness of dominant strategies for revenue, and cryptographic versions rely on encrypted mempools [[VI.1.3]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Shading"}
+With five users competing for one slot and values uniform, what does a user with value 1 bid in a first-price auction?
+
+:::solution
+$v(n - 1)/n = 0.8$.
+:::
+::::
+
+::::exercise{level=2 title="Fake bid"}
+With two users with uniform values, what is the producer's expected revenue from following a second-price rule, and from inserting a fake bid at one-half?
+
+:::solution
+Honest revenue is $E[\min] = 1/3$. With the fake bid, revenue is $5/12$, a gain of 25 percent.
+:::
+::::
+
+::::exercise{level=3 title="Why burn"}
+Explain why a posted price paid to the producer is not OCA-proof.
+
+:::solution
+A user with a value just above the price and the producer can agree that the user pays a smaller amount off chain while the producer includes the transaction without charging the price on chain, since the producer would receive the price itself and can waive it. Both gain at no cost to anyone in the coalition. When the price is burned, waiving it is not the producer's to give.
+:::
+::::
+
+## History {layer=A}
+
+Lavi, Sattath and Zohar (2019, 2022) proposed monopolistic auctions for block space, Roughgarden (2020, 2024) formalized the desiderata and analyzed EIP-1559, Chung and Shi (2023) proved the impossibility of side-contract-proofness, and Bahrani, Garimidi and Roughgarden (2024) analyzed active producers.

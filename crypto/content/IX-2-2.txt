@@ -6,6 +6,12 @@ Blockchain transactions are pseudonymous, not anonymous: addresses carry no name
 
 A bitcoin address is a hash of a public key [[I.2.2]] and reveals nothing about its owner, but the entire history of transactions is public. Meiklejohn and coauthors (2013) showed that simple heuristics link addresses into clusters controlled by one entity: addresses used together as inputs to one transaction usually share an owner, and the change returned to the payer can often be recognized. Once a cluster interacts with an exchange that knows its customers, the cluster acquires a name. Blockchain analysis firms have industrialized these methods, and law enforcement has used them to trace ransom payments, thefts and the proceeds of darknet markets.
 
+@fig:cluster simulates the common-input heuristic on a random transaction graph. Each transaction with several inputs links its addresses to one owner, and as more such transactions are observed, clusters merge rapidly, so that a large share of addresses ends up in one cluster, a phase transition familiar from random graphs.
+
+:::figure{src="IX-2-2-cluster" #fig:cluster}
+Simulated clustering of 20,000 addresses by the common-input heuristic, as transactions with two or three random inputs are observed: the [largest cluster's share]{.orange} of addresses and the [number of clusters]{.blue} as a share of addresses.
+:::
+
 ## How much illicit use {layer=A}
 
 Foley, Karlsen and Putniņš (2019) estimated illegal activity in bitcoin's early years by starting from users identified with darknet markets and seizures and applying network clustering and detection models to the rest. They estimated that about a quarter of bitcoin users and close to half of bitcoin transactions were associated with illegal activity, amounting to roughly 76 billion dollars a year by 2017, and that the illegal share fell as the darknet markets moved to more private coins and as legitimate and speculative use grew. Industry estimates for recent years put the illicit share of on-chain transaction volume far lower, but they depend on what is identified and are disputed. The composition has shifted toward ransomware, scams, sanctioned entities and thefts by state-linked groups, including the theft of about 1.5 billion dollars from the exchange Bybit in February 2025, which the FBI attributed to North Korea.
@@ -16,6 +22,112 @@ Privacy technologies break the links that tracing relies on. Mixers pool many us
 
 Buterin, Illum, Nadler, Schär and Soleimani (2024) propose a way out. In a privacy pool, a user withdrawing funds proves in zero knowledge that the deposit it is withdrawing belongs to an association set, a list of deposits that excludes those linked to known illicit sources, without revealing which deposit is its own. Honest users can then separate themselves from criminals, a separating equilibrium in the language of signaling games, while the set of excluded deposits is chosen by whoever curates the association sets. The design moves compliance from identifying users to certifying the provenance of funds, a shift that anti-money-laundering rules, built around identification of customers by intermediaries [[XI.1.2]], have yet to accommodate.
 
+@fig:anon shows the arithmetic of privacy pools. A withdrawal from a pool with $k$ indistinguishable depositors can be linked to its depositor with probability $1/k$; an association set that excludes known illicit deposits shrinks the set, raising the probability modestly while letting honest users prove they are not linked to excluded funds.
+
+:::figure{src="IX-2-2-anon" #fig:anon}
+Probability of identifying a depositor from a withdrawal, with [all depositors equally likely]{.blue} and with an [association set]{.orange} that excludes half of them, against the number of depositors. Logarithmic scales.
+:::
+
+## Environment {layer=B}
+
+Tracing and privacy can be analyzed with a graph model of transactions.
+
+:::assumptions
+- **TR1 (Graph).** Addresses are nodes; a transaction with several inputs reveals that its inputs are controlled by one entity, unless coins are mixed.
+- **TR2 (Identification).** Exchanges know the identities of addresses that deposit with them, so any cluster containing an exchange deposit address can be linked to a person.
+- **TR3 (Pools).** A privacy pool accepts deposits and lets withdrawals prove membership in a set of deposits without revealing which one.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:cluster title="clustering"}
+Under TR1–TR2, the common-input heuristic partitions addresses into clusters by the union of all multi-input transactions, which can be computed with a union-find algorithm in nearly linear time; one identified address in a cluster identifies all of it.
+:::
+
+:::proposition{#prop:anon title="anonymity sets"}
+Under TR3, if a withdrawal is equally likely to come from any of $k$ deposits in its association set, the probability of linking it to its depositor is $1/k$, and the set can be chosen to exclude deposits from known illicit sources at the cost of a smaller $k$.
+:::
+
+:::derivation{title="union-find and uniform priors"}
+$$\text{for each transaction: } \mathrm{union}(a_1, a_2, \dots)$$
+> Merging the sets containing each transaction's inputs builds the clusters incrementally, and path compression keeps each operation nearly constant in time.
+$$\Pr(\text{depositor} = j \mid \text{withdrawal}) = \frac{1}{k} \text{ for } j \in \text{set}$$
+> A zero-knowledge proof reveals only membership, so with no other information every deposit in the set is equally likely.
+:::
+
+The two propositions describe the contest between tracing and privacy. Clustering works because ordinary use creates links, and privacy tools work by breaking links and making many users indistinguishable; Buterin and coauthors' privacy pools aim to let honest users keep large anonymity sets while separating themselves from illicit funds.
+
 :::keyresult
 Public blockchains are pseudonymous, and clustering heuristics combined with exchanges' knowledge of their customers make most flows traceable. Illicit use was a large share of early bitcoin activity and a much smaller share of today's, and zero-knowledge designs such as privacy pools let honest users prove the clean provenance of their funds without giving up privacy.
 :::
+
+## Computation {layer=B}
+
+The code clusters a random transaction graph with union-find and reports how clusters grow.
+
+```python
+import numpy as np
+rng = np.random.default_rng(4); N = 20_000; parent = np.arange(N)
+def find(a):
+    while parent[a] != a: parent[a] = parent[parent[a]]; a = parent[a]
+    return a
+for step in range(1, 12_001):
+    addrs = rng.integers(0, N, rng.integers(2, 4)); root = find(addrs[0])
+    for a in addrs[1:]: parent[find(a)] = root
+    if step in (4_000, 8_000, 12_000):
+        counts = np.bincount([find(a) for a in range(N)])
+        print(f"{step:,} transactions: largest cluster {counts.max() / N:.1%} of addresses, {np.count_nonzero(counts):,} clusters")
+```
+
+## Evidence {layer=B}
+
+Foley, Karlsen and Putniņš (2019) estimated that about a quarter of bitcoin users and close to half of transactions were associated with illegal activity in its early years, a share that fell as legitimate use grew. Industry estimates, which count only addresses identified as illicit and are therefore lower bounds, have put the illicit share at well under 1 percent of on-chain transaction volume in recent years, with stablecoins increasingly used in illicit flows. Law enforcement has repeatedly traced and seized funds, including in the 2016 Bitfinex hack, whose proceeds were recovered in 2022, while the sanctions imposed on the Tornado Cash mixer in 2022 were removed in March 2025, after a federal appeals court ruled in 2024 that its immutable smart contracts were not property that could be sanctioned.
+
+:::validation
+**Data needed:** transaction graphs, labeled addresses from exchanges and seizures, mixer deposits and withdrawals. **Tests:** measure the share of flows linked to illicit labels over time; evaluate how often withdrawals from mixers can be linked by timing and amount.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Inputs share an owner | Clustering valid | CoinJoin transactions mix owners | [[I.2.2]] |
+| Exchanges identify customers | Clusters linked to people | Non-compliant exchanges | [[XI.1.2]] |
+| Uniform prior in pools | $1/k$ linkability | Timing and amounts leak information | Möser et al. (2018) |
+| Public ledger | Tracing possible | Privacy chains hide amounts and parties | [[I.2.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Regulation of privacy"}
+The Financial Action Task Force's travel rule requires virtual asset service providers to share information about senders and recipients, extending bank rules to crypto transfers between regulated firms. Privacy-preserving compliance, using zero-knowledge proofs to show that funds are not from sanctioned sources without revealing their history, is an active area of design and of regulatory debate.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Linkability"}
+A withdrawal comes from a pool with 400 depositors, all equally likely. What is the probability of linking it to the right depositor?
+
+:::solution
+$1/400 = 0.25$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Association set"}
+If an association set excludes 100 of the 400 deposits, what is the new probability?
+
+:::solution
+$1/300 = 0.33$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Why heuristics work"}
+Why does ordinary use of bitcoin make clustering effective?
+
+:::solution
+Wallets combine several addresses to pay amounts larger than any one holds and send change to new addresses, so each payment reveals links among the payer's addresses; over many payments, these links merge most of a user's addresses into one cluster.
+:::
+::::
+
+## History {layer=A}
+
+Meiklejohn and coauthors (2013) developed clustering heuristics, Foley, Karlsen and Putniņš (2019) estimated illegal use, and Buterin, Illum, Nadler, Schär and Soleimani (2024) proposed privacy pools.

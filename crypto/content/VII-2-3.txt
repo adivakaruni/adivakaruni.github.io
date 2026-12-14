@@ -12,12 +12,115 @@ Atomicity makes possible a loan with no credit risk. A flash loan lets a user bo
 
 The economic consequence is the removal of a classic friction. Shleifer and Vishny (1997) argued that arbitrage is limited because arbitrageurs need capital and may lose it before prices converge. When an arbitrage can be completed within one transaction, a flash loan supplies the capital and the atomicity removes the risk of non-convergence, so that any such opportunity can be captured by anyone who finds it. Flash loans are also used to refinance or close positions in one step, for instance swapping a position's collateral without first repaying the debt.
 
+@fig:flow shows a flash-loan arbitrage, and @fig:capital the capital constraint it removes. Closing a 10 percent gap between two pools with a million units of liquidity each requires about 24,000 dollars; an arbitrageur with less capital earns less, while one with a flash loan earns the full profit with no capital at all.
+
+:::figure{src="VII-2-3-flow" #fig:flow}
+A flash-loan arbitrage. The arbitrageur [borrows]{.blue}, [buys and sells]{.teal} across two pools and repays within one transaction; if the loan cannot be repaid, the whole transaction reverts.
+:::
+
+:::figure{src="VII-2-3-capital" #fig:capital}
+Profit from arbitraging two constant-product pools with liquidity $L = 10^6$ and a price gap of [10]{.blue} or [2 percent]{.orange}, against the capital available, before fees, from @eq:twopool. Profit stops rising once capital reaches the amount needed to close the gap (dashed lines); a flash loan supplies that amount.
+:::
+
 ## Attacks and composability risk {layer=B}
 
 The same property gives attackers temporary wealth. Qin, Zhou, Livshits and Gervais (2021) analyze two attacks on the lending protocol bZx in February 2020, in which attackers used flash loans to move prices on thinly traded exchanges that the protocol used as price sources, borrowed against the inflated prices and repaid the flash loans, keeping the difference. They show that the attackers' strategies can be found by optimization and that flash loans turn price manipulation, which would otherwise require large capital, into a matter of finding a vulnerable price source [[VII.2.4]]. Babel, Daian, Kelkar and Juels (2023) develop tools that search automatically for the value that can be extracted from a set of interacting contracts, and find that combinations of individually safe protocols can be exploited jointly.
 
 Composability also links protocols' risks. A token accepted as collateral by many protocols, such as a liquid staking token [[III.2.3]] or a stablecoin, transmits a shock to its value to all of them at once, and a failure in one protocol can propagate along the calls that others make to it. Atomic composability holds only within one chain: transactions that span rollups or blockchains lose it, which is one cost of the fragmentation that scaling creates [[X.1.3]].
 
+## Environment {layer=B}
+
+The economics of flash loans can be computed for arbitrage between two constant-product pools.
+
+:::assumptions
+- **FL1 (Pools).** Two constant-product pools with the same liquidity $L$ quote prices $p_A < p_B$ for the same token, with no fees.
+- **FL2 (Atomicity).** All steps of a transaction execute or none do.
+- **FL3 (Flash loans).** A lending pool lends any amount within a transaction for a small fee, repayable before the transaction ends.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:twopool title="the two-pool arbitrage"}
+Under FL1, the profit-maximizing arbitrage buys on A and sells on B until both pools quote $p^*$ with $1/\sqrt{p^*} = \tfrac12(1/\sqrt{p_A} + 1/\sqrt{p_B})$, and earns
+$$\Pi = L\big(\sqrt{p_A} + \sqrt{p_B} - 2\sqrt{p^*}\big),$$ {#eq:twopool}
+using capital $L(\sqrt{p^*} - \sqrt{p_A})$ for the purchase. Under FL2–FL3, the arbitrageur needs no capital of its own.
+:::
+
+:::derivation{title="equal token flows"}
+$$L\Big(\frac{1}{\sqrt{p_A}} - \frac{1}{\sqrt{p^*}}\Big) = L\Big(\frac{1}{\sqrt{p^*}} - \frac{1}{\sqrt{p_B}}\Big)$$
+> The tokens bought from A, which raise its price to $p^*$, equal those sold to B, which lower its price to $p^*$.
+$$\Pi = \underbrace{L\big(\sqrt{p_B} - \sqrt{p^*}\big)}_{\text{received from B}} - \underbrace{L\big(\sqrt{p^*} - \sqrt{p_A}\big)}_{\text{paid to A}}$$
+> The numeraire reserves of a constant-product pool are $L\sqrt{p}$, which gives @eq:twopool.
+:::
+
+The proposition shows what flash loans change. Shleifer and Vishny's limits to arbitrage arise because arbitrageurs must commit capital before prices converge; when the whole trade closes within one transaction, there is no interval of risk and no need for capital, so the constraint disappears for arbitrage that can be completed atomically.
+
 :::keyresult
 Atomic execution lets protocols call each other within one all-or-nothing transaction, which removes settlement risk across steps and permits flash loans, uncollateralized loans repaid within the transaction. Flash loans dissolve capital constraints on arbitrage and give attackers the same temporary wealth, so composability raises both the efficiency and the interconnectedness of on-chain finance.
 :::
+
+## Computation {layer=B}
+
+The code computes the two-pool arbitrage for two price gaps.
+
+```python
+import numpy as np
+L = 1e6
+for pa, pb in ((1.0, 1.02), (1.0, 1.1)):
+    p_star = (2 / (1 / np.sqrt(pa) + 1 / np.sqrt(pb)))**2
+    profit = L * (np.sqrt(pa) + np.sqrt(pb) - 2 * np.sqrt(p_star)); capital = L * (np.sqrt(p_star) - np.sqrt(pa))
+    print(f"gap {pb / pa - 1:.0%}: common price {p_star:.4f}, profit ${profit:,.0f}, capital needed ${capital:,.0f}")
+```
+
+## Evidence {layer=B}
+
+Flash loans are used routinely for arbitrage, liquidations and refinancing, such as moving a collateralized loan from one protocol to another in a single transaction, and the largest lending protocols have supplied billions of dollars of flash loans. They also appear in many of the largest exploits of decentralized protocols, typically to manipulate prices that a protocol relies on [[VII.2.4]] or to borrow governance tokens and vote within a single transaction [[X.2.2]].
+
+:::validation
+**Data needed:** flash-loan transactions and their call traces. **Tests:** classify flash-loan uses into arbitrage, liquidation, refinancing and attacks; measure whether mispricings between pools close faster when flash liquidity is available.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Atomic execution | No capital at risk | Cross-chain arbitrage is not atomic | [[X.1.4]] |
+| Deep lending pools | Unlimited flash liquidity | Flash loans capped by pool size | [[VII.2.1]] |
+| Prices on one chain | Arbitrage within a transaction | Arbitrage against off-chain prices needs capital | [[VII.1.2]] |
+| Robust protocols | Composability is safe | Manipulable dependencies | [[VII.2.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Composability and systemic risk"}
+Because protocols call each other freely, a token's failure propagates to every protocol that accepts it, and the network of dependencies resembles an interbank network. Measures of interconnectedness built from call graphs and collateral holdings have been proposed to monitor this risk, which regulators discuss under the heading of decentralized finance's financial-stability implications [[XI.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Profit"}
+Two pools with $L = 10^6$ quote 1.00 and 1.02. What is the arbitrage profit before fees?
+
+:::solution
+About 49 dollars, using about 4,950 dollars of capital for the purchase.
+:::
+::::
+
+::::exercise{level=2 title="Common price"}
+What is the common price after arbitrage between pools quoting 1.0 and 1.1?
+
+:::solution
+$p^* = [2/(1 + 1/\sqrt{1.1})]^2 = 1.048$.
+:::
+::::
+
+::::exercise{level=3 title="Limits to arbitrage"}
+Why do flash loans not remove limits to arbitrage between a decentralized exchange and a centralized one?
+
+:::solution
+The centralized leg is not part of the blockchain transaction, so the arbitrageur must hold inventory or capital on the centralized exchange and bear the risk that prices move before both legs settle; atomicity applies only to steps on the same chain.
+:::
+::::
+
+## History {layer=A}
+
+Marble introduced flash loans in 2018 and Aave popularized them in 2020. Qin, Zhou, Livshits and Gervais (2021) analyzed flash-loan attacks, and Babel and coauthors (2023) studied composability risks.

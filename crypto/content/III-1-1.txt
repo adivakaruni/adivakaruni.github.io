@@ -10,16 +10,142 @@ and the symmetric expression on branch B. When every other miner is on A, a smal
 
 Kroll, Davey and Felten (2013) drew the lesson that Bitcoin needs consensus not only on the history of transactions but on the rules and on the value of the currency, and that each kind of consensus is a self-sustaining convention, a Schelling point, rather than a consequence of the protocol. They also described the Goldfinger attack, by an outsider whose payoff comes from destroying the currency rather than from mining rewards, for whom the incentives that keep miners honest have no force [[IV.1.2]].
 
+@fig:payoff draws the payoffs when a branch wins once it leads by two blocks, a rule derived below. A small miner's reward from mining on A rises with the share of others on A, and the best response is to join whichever branch has more than half of the others, so there are three equilibria: everyone on A, everyone on B, and an even split that the slightest imbalance upsets.
+
+:::figure{src="III-1-1-payoff" #fig:payoff}
+Expected reward of a small miner, as a share of the block reward, from mining on [branch A]{.blue} or [branch B]{.orange}, against the share of other miners on A, when a branch wins once it leads by two blocks. The [two corners]{.teal} are stable equilibria; the [even split]{.pink} is an equilibrium from which any deviation grows.
+:::
+
 ## The folk theorem {layer=A}
 
 Biais, Bisière, Bouvard and Casamatta (2019) model mining as a stochastic game in which, at each moment, miners choose which branch to extend, and the value of coins on a branch depends on whether that branch prevails. They show that mining on the longest chain is a Markov perfect equilibrium, which justifies Nakamoto's assumption, but that equilibria with persistent forks also exist, since once part of the network commits to a branch, others may find it optimal to follow. Forks can arise from information delays, from software upgrades that split miners, and from vested interests, such as miners who hold coins whose value depends on one branch winning. The title refers to the folk theorem of repeated games: like cooperation in a repeated game, honest mining is one equilibrium among many.
 
 Their model also shows why orphaned blocks are costly. Mining on a branch that later loses wastes the computation, and in equilibria with forks the waste can be large, which links the frequency of forks to the efficiency of the system and to the delay assumptions of [[II.2.2]].
 
+@fig:dynamics simulates the adjustment when miners gradually move toward the branch that pays more. Starting points on either side of one-half converge to opposite corners, so which equilibrium prevails is decided by where the miners start, which in practice means by the focal rule that the software implements.
+
+:::figure{src="III-1-1-dynamics" #fig:dynamics}
+Logit best-response dynamics from six starting shares. Miners revise toward the branch with the higher expected reward, and shares that start [below one-half]{.orange} converge to everyone on B while those that start [above]{.blue} converge to everyone on A.
+:::
+
 ## When small is not small {layer=B}
 
 The argument that following the protocol is optimal relies on each miner being small. Kiayias, Koutsoupias, Kyropoulou and Tselekounis (2016) analyze miners who choose which block to extend with full information about the chain, and show that frontier mining, always extending the latest block, is an equilibrium when every miner's share of hash power is small, but that miners with larger shares can gain by forking or withholding blocks. Selfish mining [[III.1.2]] is the best-known such deviation, and the transition from block rewards to fees creates others [[III.1.3]]. The equilibrium view therefore makes the security of Nakamoto consensus depend on the market structure of mining [[III.1.4]], which the honest-majority assumption of Part II leaves out.
 
+## Environment {layer=B}
+
+The coordination game of @eq:coord leaves open what determines $\Pr(A \text{ wins} \mid s)$. A simple rule for resolving forks gives it a closed form and makes the equilibrium structure explicit.
+
+:::assumptions
+- **CG1 (Small miners).** Each miner's hash share is negligible, so its choice does not affect which branch wins.
+- **CG2 (Rewards).** A block reward has value only if its block ends on the winning branch.
+- **CG3 (Fork resolution).** Blocks arrive one at a time; each is on A with probability $s$, the share of hash power there, and a branch wins once it leads by $d$ blocks.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:race title="the probability that a branch wins"}
+Under CG3, starting from a tie, branch A wins with probability
+$$P_d(s) = \frac{s^d}{s^d + (1 - s)^d}.$$ {#eq:race}
+Under CG1–CG2, everyone mining on A and everyone mining on B are strict Nash equilibria for any $d \ge 1$, and the even split $s = 1/2$ is an equilibrium that is unstable under any dynamics in which miners move toward the branch that pays more.
+:::
+
+:::derivation{title="a gambler's ruin"}
+$$\Pr(\text{A wins} \mid \text{lead } k) = \frac{1 - (q/p)^{k + d}}{1 - (q/p)^{2d}}, \qquad p = s,\; q = 1 - s$$
+> A's lead is a random walk on $\{-d, \dots, d\}$ that moves up with probability $s$, and the gambler's ruin formula gives the probability of reaching $+d$ before $-d$.
+$$P_d(s) = \frac{1 - (q/p)^d}{1 - (q/p)^{2d}} = \frac{1}{1 + (q/p)^d} = \frac{p^d}{p^d + q^d}$$
+> Setting $k = 0$ and factoring the difference of squares gives @eq:race.
+$$\pi_i(A) - \pi_i(B) = \alpha_i R\,[2P_d(s) - 1] > 0 \iff s > \tfrac12$$
+> A small miner prefers A exactly when more than half of the others are on A, which yields the two corner equilibria and the knife-edge split.
+:::
+
+The larger is $d$, the steeper is $P_d$, and the stronger is the pull toward the majority branch: with $s = 0.6$, A wins with probability 0.69 when $d = 2$ and 0.77 when $d = 3$. The proposition explains why forks caused by delay resolve quickly, but it also shows that nothing in the protocol prefers the branch with the correct rules. A branch with different rules that attracts a majority wins by the same logic, which is what happens in a contentious hard fork [[X.2.1]].
+
+:::confusion
+**"Following the protocol is the equilibrium."** It is one equilibrium. The proposition establishes that following the longest chain is self-enforcing once everyone expects everyone else to follow it, not that rational miners must arrive there; the same reasoning sustains coordination on any other rule or branch that miners expect others to follow.
+:::
+
+@fig:consensus summarizes Kroll, Davey and Felten's point that the protocol rests on three interlocking conventions. Agreement on the rules determines which blocks are valid, agreement on the history determines who owns which coins, and agreement that the coins are worth something pays for the mining that secures the history.
+
+:::figure{src="III-1-1-consensus" #fig:consensus}
+The three kinds of consensus in Kroll, Davey and Felten (2013). Each is a self-sustaining convention: [the rules]{.teal} define valid blocks, [the history]{.blue} defines which coins exist, and [the coins' value]{.gold} pays the miners who maintain the history, so a collapse of any one undermines the others.
+:::
+
 :::keyresult
 Following the longest chain is an equilibrium of the mining game because a block off the agreed chain earns nothing, but the same coordination logic supports forks and alternative rules. The protocol works by selecting a focal equilibrium, and the selection holds only if no miner is large enough to gain from deviating.
 :::
+
+## Computation {layer=B}
+
+The code checks @eq:race by simulating fork races and runs the best-response dynamics from several starting points.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+def race(s, d, n=100_000):
+    lead = np.zeros(n, int); done = np.zeros(n, bool); win = np.zeros(n, bool)
+    while not done.all():
+        step = np.where(rng.random(n) < s, 1, -1); lead = np.where(done, lead, lead + step)
+        newly = (~done) & (np.abs(lead) == d); win |= newly & (lead == d); done |= newly
+    return win.mean()
+for s, d in ((0.6, 2), (0.6, 3), (0.55, 2)):
+    print(f"s={s}, d={d}: simulated {race(s, d):.4f}, formula {s**d / (s**d + (1 - s)**d):.4f}")
+P = lambda s: s**2 / (s**2 + (1 - s)**2)
+for s0 in (0.45, 0.55):
+    s = s0
+    for _ in range(600): s += 0.01 * (1 / (1 + np.exp(-10 * (2 * P(s) - 1))) - s)
+    print(f"start {s0}: share on A converges to {s:.4f}")
+```
+
+## Evidence {layer=B}
+
+Bitcoin's history contains episodes in which miners chose between branches. In March 2013, a block produced by a new version of the software was rejected by older versions, and the network split into two chains; large pools deliberately moved back to the chain accepted by older software, which then overtook the other within hours, an instance of coordination on a focal branch rather than of the protocol resolving the fork automatically. Contentious forks, such as the split of Ethereum and Ethereum Classic in 2016 and of Bitcoin and Bitcoin Cash in 2017, produced persistent separate chains, the multiple equilibria of @fig:payoff realized as separate currencies [[X.2.1]].
+
+:::validation
+**Data needed:** fork events, timestamps of blocks on each branch, pools' announced choices. **Tests:** measure how quickly hash power concentrates on one branch after an accidental fork; relate the speed to communication among large pools and to the size of the initial imbalance.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Small miners | No one affects which branch wins | Large miners gain from deviations | [[III.1.2]] |
+| Rewards only on the winning branch | Payoffs depend on coordination | A miner with outside payoffs may attack | [[IV.1.2]] |
+| Constant block rewards | Every block equally valuable | Fee variation invites forking | [[III.1.3]] |
+| Common knowledge of the rule | Focal equilibrium | Contentious upgrades split the chain | [[X.2.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Markov perfect equilibria with forks"}
+Biais, Bisière, Bouvard and Casamatta (2019) show that when coin values differ across branches, for instance because some miners hold more coins on one branch, equilibria with persistent forks arise naturally, and that the possibility of forks reduces coin values even when it is not realized. Their analysis relates the incentive to fork to the private benefits of an upgrade, which is the economic content of governance disputes [[X.2.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Winning the race"}
+With 60 percent of hash power on branch A and a lead of two blocks needed to win, what is the probability that A wins?
+
+:::solution
+$0.36/(0.36 + 0.16) = 0.692$.
+:::
+::::
+
+::::exercise{level=2 title="Instability of the split"}
+Show that the even split is unstable.
+
+:::solution
+At $s = 1/2 + \epsilon$, $P_d(s) > 1/2$, so a miner on B gains by switching to A, which raises $s$ further; the same argument applies below one-half, so any perturbation grows.
+:::
+::::
+
+::::exercise{level=3 title="Goldfinger"}
+Why does the coordination argument offer no protection against an attacker who holds a large short position in the coin?
+
+:::solution
+The argument assumes that a miner's payoff comes from block rewards on the winning branch. An attacker whose payoff comes from the coin's collapse gains by disrupting coordination itself, so its incentives are not those of the game, and only the cost of acquiring enough hash power stops it [[IV.1.1]].
+:::
+::::
+
+## History {layer=A}
+
+Kroll, Davey and Felten (2013) framed Bitcoin as a set of conventions and named the Goldfinger attack. Kiayias, Koutsoupias, Kyropoulou and Tselekounis (2016) and Carlsten and coauthors (2016) gave game-theoretic analyses of mining, and Biais, Bisière, Bouvard and Casamatta (2019) proved that the longest-chain rule is a Markov perfect equilibrium alongside equilibria with forks.

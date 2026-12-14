@@ -17,6 +17,12 @@ so that the amount staked rises with fees and issuance and falls with the yields
 :::widget{type="cr-staking"}
 :::
 
+@fig:supply traces the equilibrium of @eq:stakeeq as the opportunity cost varies. With an opportunity cost of 3 percent and no fees, 31 million ETH would be staked, and fees and MEV of a quarter of a million ETH a year raise that to 46 million, so the amount staked is sensitive both to the yields available elsewhere and to the revenue from transactions.
+
+:::figure{src="III-2-1-supply" #fig:supply}
+Equilibrium stake on Ethereum, solving @eq:stakeeq with issuance $166.3\sqrt{S}$ ETH a year, against the opportunity cost of staking, for fees and MEV paid to stakers of [zero]{.orange}, [0.25]{.blue} and [0.5 million ETH a year]{.teal}.
+:::
+
 ## Who pays {layer=B}
 
 Issuance is paid by dilution. If supply grows at rate $I/M$, a holder who does not stake sees its share of the supply fall at that rate, while a staker gains $y - I/M$ in shares. John, Rivera and Saleh (2022) draw out the implication: block rewards are a transfer from holders who do not stake, typically those who need liquid tokens for trading or payments, to those who stake, typically long-term holders. Raising rewards does not necessarily raise the equilibrium value staked, because the higher dilution reduces the value of the token to short-horizon holders and hence the token's price, and they show that the effect of block rewards on the staking level can go either way.
@@ -25,6 +31,115 @@ The opportunity cost $r$ is itself endogenous. Liquid staking tokens let stakers
 
 For security, the relevant quantity is the value of stake that an attacker must acquire or corrupt, which is proportional to $S^*$ times the token price. Proposals in the Ethereum community to reduce issuance as the staked share rose toward a third of supply reflect the trade-off in @eq:stakeeq: lower issuance reduces dilution and the cost of security, at the price of a smaller amount staked.
 
+@fig:dilution shows the transfer. A holder who does not stake loses a share of the supply equal to the issuance rate each year, while a staker's share grows by its yield minus that rate; the transfer is small relative to supply but large relative to the value of the services stakers provide.
+
+:::figure{src="III-2-1-dilution" #fig:dilution}
+Returns measured in shares of total supply, against the share of supply staked, with issuance $166.3\sqrt{S}$ and fees of 0.25 million ETH a year. A [non-staker]{.orange} is diluted at the issuance rate; a [staker's real return]{.blue} is its nominal yield minus that rate.
+:::
+
+## Environment {layer=B}
+
+The staking equilibrium has the structure of a supply curve for a service whose price is set by protocol rules, which the following assumptions describe.
+
+:::assumptions
+- **ST1 (Issuance).** The protocol issues $I(S) = k\sqrt{S}$ tokens per year to stakers, with $k = 166.3$ on Ethereum.
+- **ST2 (Transaction revenue).** Stakers receive fees and value from ordering transactions of $F$ tokens per year, independent of $S$.
+- **ST3 (Opportunity cost).** Holders can earn $r$ per year elsewhere, net of the costs and risks of staking, and stake until the yield equals $r$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:stakeq title="equilibrium stake"}
+Under ST1–ST3, the yield $y(S) = k/\sqrt{S} + F/S$ is strictly decreasing, so @eq:stakeeq has a unique solution $S^*$, which falls with $r$ and rises with $F$ and $k$. With $F = 0$,
+$$S^* = \Big(\frac{k}{r}\Big)^2,$$ {#eq:sstar}
+so halving the opportunity cost quadruples the stake.
+:::
+
+:::derivation{title="solving the equilibrium condition"}
+$$y'(S) = -\frac{k}{2S^{3/2}} - \frac{F}{S^2} < 0$$
+> Both components of the yield fall as more tokens share them, which gives uniqueness.
+$$\frac{k}{\sqrt{S^*}} = r \;\Longrightarrow\; S^* = \frac{k^2}{r^2}$$
+> With $F = 0$ and $k = 166.3$, an opportunity cost of 3 percent gives $S^* = 30.7$ million ETH.
+$$\frac{\partial S^*}{\partial r} = \frac{1}{y'(S^*)} < 0, \qquad \frac{\partial S^*}{\partial F} = -\frac{1/S^*}{y'(S^*)} > 0$$
+> The implicit function theorem gives the comparative statics.
+:::
+
+:::proposition{#prop:dilution title="issuance is a transfer"}
+With total supply $M$, a holder who does not stake loses a share $I(S)/M$ of its claim on supply each year, and a staker gains $y(S) - I(S)/M$. With $S = 34$ million and $M = 120.7$ million ETH, issuance is 0.97 million ETH a year, 0.80 percent of supply.
+:::
+
+The proposition reframes the issuance debate. Higher issuance raises nominal yields and the amount staked but does not create value; it moves claims from non-stakers to stakers, and the economic cost of security is the opportunity cost $r S^*$ of the capital locked in staking plus the risks borne by stakers.
+
 :::keyresult
 The amount staked equates the staking yield from issuance, fees and ordering value to holders' opportunity cost. Issuance finances security by diluting those who do not stake, so the cost of proof-of-stake security is borne by liquid holders and by the capital locked away, rather than by electricity.
 :::
+
+## Computation {layer=B}
+
+The code solves for the equilibrium stake under several opportunity costs and transaction revenues and computes the dilution of non-stakers.
+
+```python
+import numpy as np
+from scipy.optimize import brentq
+k, M = 166.3, 120.7e6
+y = lambda S, F: k / np.sqrt(S) + F / S
+for F in (0.0, 0.25e6):
+    for r in (0.025, 0.03, 0.035):
+        S = brentq(lambda S: y(S, F) - r, 1e5, M)
+        print(f"F={F / 1e6:.2f}M, r={r:.1%}: S* = {S / 1e6:.1f}M ETH ({S / M:.0%} of supply)")
+S = 34e6; I = k * np.sqrt(S)
+print(f"at 34M staked: issuance {I / 1e6:.2f}M ETH a year ({I / M:.2%} of supply), issuance yield {k / np.sqrt(S):.2%}")
+```
+
+## Evidence {layer=B}
+
+The amount of ether staked rose steadily after withdrawals were enabled in April 2023 removed the risk of locking tokens indefinitely, to close to 30 percent of supply by 2025, while the staking yield fell toward 3 percent as @eq:yield predicts. Staking yields have become a benchmark rate in crypto markets, and the spread between them and the yields on dollar stablecoins moves flows between the two. The Pectra upgrade of May 2025 raised the maximum effective balance of a validator from 32 to 2,048 ETH, which lets large operators consolidate validators without changing the economics of the yield.
+
+:::validation
+**Data needed:** staked amounts, issuance, fees and MEV paid to validators, yields on alternative assets. **Tests:** estimate the elasticity of stake to the staking yield; check that changes in the outside option, such as lending rates, move the amount staked in the direction @prop:stakeq predicts.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Square-root issuance | Closed-form equilibrium | Other schedules shift the supply curve | @eq:sstar |
+| Exogenous transaction revenue | Separate from stake | MEV depends on validator sophistication | [[VI.1.2]] |
+| Common opportunity cost | Single equilibrium | Heterogeneous holders, upward-sloping supply | [[III.2.3]] |
+| Price independent of staking | Token terms | Staking affects liquidity and the price | Cong, He and Tang (2022) |
+
+## Extensions {layer=C}
+
+:::details{title="Minimum viable issuance"}
+Proposals in the Ethereum community would lower issuance as the staked share rises, so that the protocol pays only what is needed for a target level of security. The trade-off is that lower issuance reduces dilution but may lower stake below what makes attacks expensive [[IV.1.3]] and shifts stakers toward liquid staking, whose concentration is itself a risk [[III.2.3]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Issuance yield"}
+What is the issuance yield on Ethereum with 25 million ETH staked?
+
+:::solution
+$166.3/\sqrt{25 \times 10^6} = 166.3/5{,}000 = 3.3$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Equilibrium stake"}
+With no fees and an opportunity cost of 3.5 percent, how much ether is staked?
+
+:::solution
+$S^* = (166.3/0.035)^2 = 22.6$ million ETH.
+:::
+::::
+
+::::exercise{level=3 title="Who bears the cost"}
+Suppose the protocol doubles $k$. What happens to the amount staked and to the welfare of non-stakers?
+
+:::solution
+With $F = 0$, $S^*$ quadruples, from @eq:sstar, and issuance $k\sqrt{S^*} = k^2/r$ also quadruples, so non-stakers are diluted four times as fast. The staking yield is still $r$ in the new equilibrium, so stakers are paid only their opportunity cost: the extra issuance pays for more capital locked in staking, and non-stakers bear it.
+:::
+::::
+
+## History {layer=A}
+
+Peercoin (2012) introduced staking rewards, Ethereum's beacon chain (2020) the square-root issuance curve, and the Shapella upgrade (2023) withdrawals. Saleh (2021) analyzed the nothing-at-stake problem, and John, Rivera and Saleh (2022) and Cong, He and Tang (2022) the equilibrium of staking and its costs.

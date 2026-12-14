@@ -6,9 +6,21 @@ A blockchain's rules are its software, and changing them requires that nodes, mi
 
 Nodes accept blocks that follow the rules in their software, so changing the rules means changing the software that participants run. A soft fork makes the rules stricter: blocks valid under the new rules are also valid under the old ones, so nodes that do not upgrade keep following the chain, and the change succeeds if a majority of block producers enforce the new rules. A hard fork relaxes or changes the rules, so blocks valid under the new rules are rejected by old nodes, and any participant who does not upgrade remains on a separate chain. The choice between the two is partly technical and partly political, since a soft fork can be imposed by block producers, while a hard fork requires every node to opt in.
 
+@fig:forks draws the distinction as sets of valid blocks.
+
+:::figure{src="X-2-1-forks" #fig:forks}
+Soft and hard forks as sets of valid blocks. In a [soft fork]{.blue}, the [new rules]{.teal} are a subset of the old, so upgraded blocks remain valid to old nodes; in a [hard fork]{.orange}, the new rules accept blocks the old rules reject, so old and new nodes can follow different chains.
+:::
+
 ## Who decides {layer=A}
 
 No one has formal authority over a permissionless blockchain. Proposals are written by developers, but they take effect only if node operators install them, block producers enforce them and exchanges and wallets recognize the resulting chain under the coin's name. Biais, Bisière, Bouvard and Casamatta (2019) show that the mining game has equilibria in which the chain forks persistently [[III.1.1]], and Barrera and Hurder (2018) model upgrades as coordination games in which participants with different preferences over the rules must also coordinate on a single chain to preserve network effects. Exchanges play a decisive role in practice, since their choice of which chain to list under the original ticker shapes where liquidity and users go.
+
+@fig:activation shows how signaling thresholds behave. Bitcoin's soft forks have been activated when a supermajority of blocks in a 2,016-block period signal readiness, and because each period is a large sample, the threshold is reached almost surely if true support exceeds it by a point or two and almost never if it falls short by as much.
+
+:::figure{src="X-2-1-activation" #fig:activation}
+Probability that a 2,016-block signaling period reaches the activation threshold, from @eq:activation, against the true share of hash power signaling, for thresholds of [90]{.blue} and [95 percent]{.orange}.
+:::
 
 ## Episodes {layer=B}
 
@@ -16,6 +28,96 @@ Two episodes defined the practice. In June 2016, an attacker drained a third of 
 
 Forks give dissenters the option that Hirschman (1970) called exit. Holders of the original coin receive the same balance on both chains, so a fork splits the community and its network effects rather than expropriating anyone, and the market prices of the two coins then measure support for each set of rules. The threat of exit disciplines governance, and the cost of splitting network effects disciplines dissenters, which is why most disputes end with one dominant chain.
 
+:::validation
+**Data needed:** signaling by block, node software versions, exchange listings of forked coins and their prices. **Tests:** measure how quickly upgrades are adopted by nodes and miners; relate the value of forked coins to the support they attracted.
+:::
+
+## Environment {layer=B}
+
+Rule changes can be analyzed as coordination among participants whose software choices determine which blocks are valid.
+
+:::assumptions
+- **GV1 (Validity).** Each node accepts blocks that satisfy the rules of the software it runs.
+- **GV2 (Signaling).** Miners signal readiness for a soft fork in the blocks they produce, and the fork activates if at least $\tau$ of the 2,016 blocks in a period signal.
+- **GV3 (Support).** Each block signals independently with probability $p$, the true share of hash power that supports the fork.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:softfork title="compatibility"}
+Under GV1, a soft fork, whose valid blocks are a subset of the old valid blocks, keeps one chain as long as a majority of hash power enforces the new rules, since old nodes accept the new blocks; a hard fork, whose valid blocks include some the old rules reject, splits the chain unless every participant upgrades.
+:::
+
+:::proposition{#prop:activation title="activation thresholds"}
+Under GV2–GV3, a period activates the fork with probability
+$$\Pr\big(\text{Bin}(2016, p) \ge \tau\big),$$ {#eq:activation}
+which, because the standard deviation of the signaling share is about $\sqrt{p(1 - p)/2016} \approx 0.7$ percentage points, rises from near zero to near one as $p$ crosses $\tau$ within a few points.
+:::
+
+:::derivation{title="a binomial with many trials"}
+$$\text{signaling blocks} \sim \text{Bin}(2016, p)$$
+> Independent blocks give a binomial count.
+$$\text{sd of share} = \sqrt{p(1 - p)/2016} = 0.0067 \text{ at } p = 0.9$$
+> With 2,016 trials, the share of signaling blocks is tightly concentrated around $p$, so the threshold acts almost like a deterministic cutoff.
+:::
+
+The threshold mechanism shows where governance power lies. Miners can block a soft fork by not signaling, but they cannot impose one that users reject, since users' nodes define which coins exchanges accept, as the user-activated soft fork movement of 2017 demonstrated.
+
 :::keyresult
 Blockchains change their rules only when participants adopt new software together, so governance is a coordination game among developers, block producers, exchanges and users. Hard forks let dissenters exit with a copy of the ledger, which disciplines governance but splits network effects, so most disputes end with one dominant chain.
 :::
+
+## Computation {layer=B}
+
+The code computes activation probabilities for thresholds of 90 and 95 percent.
+
+```python
+from scipy.stats import binom
+for p in (0.88, 0.90, 0.91, 0.92):
+    print(f"true support {p:.0%}: Pr(90% threshold) = {binom.sf(1814, 2016, p):.3f}, Pr(95% threshold) = {binom.sf(1915, 2016, p):.3f}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Nodes enforce their own rules | Software defines validity | Light clients trust miners | [[I.1.2]] |
+| Independent signaling | Binomial thresholds | Pools signal for all members | [[III.1.4]] |
+| Majority enforces soft fork | Single chain | Minority soft fork splits chain | @prop:softfork |
+| Value follows users | Users decide | Exchanges and custodians decide which chain is listed | [[XI.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Forks and the value of exit"}
+Barrera and Hurder (2018) and Biais and coauthors (2019) analyze forks as exits that let dissenting groups keep their preferred rules. The option to fork disciplines developers, since a change that alienates a large group can be met with a competing chain, but it also lowers the value of the coin, since holders face the risk that the community and its network effects will split.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Threshold"}
+How many of 2,016 blocks must signal for a 95 percent threshold?
+
+:::solution
+$\lceil 0.95 \times 2016 \rceil = 1{,}916$ under exact rounding; Bitcoin's 95 percent threshold was set at 1,916 blocks.
+:::
+::::
+
+::::exercise{level=2 title="Activation"}
+If true support is exactly 90 percent and the threshold is 90 percent, what is the probability of activation in a period?
+
+:::solution
+About one-half, since the signaling count is centered on the threshold.
+:::
+::::
+
+::::exercise{level=3 title="Soft or hard"}
+Why do developers prefer soft forks for upgrades?
+
+:::solution
+A soft fork keeps old nodes on the same chain, since they accept the new, stricter blocks, so the network does not split even if some participants do not upgrade; a hard fork requires everyone to upgrade, and any group that refuses ends up on a separate chain.
+:::
+::::
+
+## History {layer=A}
+
+Bitcoin's BIP 9 (2015) introduced version-bit signaling, SegWit activated in 2017 after the user-activated soft fork campaign, Ethereum Classic split from Ethereum in 2016, Bitcoin Cash split from Bitcoin in 2017, and Taproot activated in 2021 with a 90 percent threshold.

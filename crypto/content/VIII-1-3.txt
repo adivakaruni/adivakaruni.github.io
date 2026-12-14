@@ -6,16 +6,128 @@ Bitcoin was designed as electronic cash but is used mostly as an investment. Its
 
 A payment system becomes more useful as more people use it, so one might expect bitcoin's adoption for payments to snowball. Hinzen, John and Saleh (2022) explain why it does not. To remain secure under Nakamoto consensus, the network must keep its throughput low relative to propagation delays [[II.2.2]], so capacity is fixed. As adoption rises, the queue for block space lengthens and fees and delays rise [[V.1.1]], which drives away the users with the lowest values for transacting, so that adoption stops at a level well below the whole market. Raising capacity would admit more users but would require larger or faster blocks, which reduce security or the number of participants who can verify the chain [[X.1.1]]. In their model the limit is a consequence of the consensus protocol itself, and protocols that do not need to keep throughput low, such as permissioned ones, do not face it.
 
+@fig:adoption illustrates the logic in a stylized form. The marginal user's benefit rises with the number of other users, but so does congestion, and with fixed capacity the delay cost eventually dominates, so adoption stops well short of the whole market; doubling capacity raises the adoption that congestion allows.
+
+:::figure{src="VIII-1-3-adoption" #fig:adoption}
+Stylized net benefit of the marginal user, a network benefit proportional to adoption minus a delay cost that rises with utilization, for [fixed capacity]{.blue} and [doubled capacity]{.teal}. Adoption stops where the net benefit falls to zero.
+:::
+
 ## Volatility and the preference to hold {layer=A}
 
 A means of payment that loses or gains a tenth of its value in a week is a poor unit of account, since prices quoted in it must be revised constantly, and merchants who accept it usually convert it to local currency at once. Volatility also changes which money people spend. Schilling and Uhlig (2019) show that when bitcoin is expected to appreciate, holders prefer to spend dollars and keep their bitcoin, a version of Gresham's law, and tax rules that treat each payment in bitcoin as a sale of an investment, as in the United States, add a cost to every purchase.
 
 El Salvador provided a test. In September 2021 it made bitcoin legal tender, required businesses to accept it and offered every citizen 30 dollars of bitcoin through a government wallet. Alvarez, Argente and Van Patten (2023) surveyed households and firms and found that most people who downloaded the wallet stopped using it after spending the bonus, that few businesses received bitcoin payments, and that the barriers were lack of trust, preference for cash and the cost of learning a new technology. In early 2025, as part of an agreement with the International Monetary Fund, El Salvador made acceptance of bitcoin voluntary.
 
+@fig:loss quantifies the merchant's problem. With 60 percent annual volatility, a merchant who holds a week's receipts in bitcoin has a 27 percent chance of losing at least 5 percent of their value, which is why merchants who accept bitcoin convert it at once.
+
+:::figure{src="VIII-1-3-loss" #fig:loss}
+Probability that receipts held in a volatile asset lose at least 5 percent of their value, against the holding period, for annual volatilities of [80]{.orange}, [60]{.gold} and [20 percent]{.blue}, assuming normally distributed returns with no drift.
+:::
+
 ## Workarounds {layer=B}
 
 Payment channels take small payments off the chain and settle them on it in batches [[X.1.2]]. Divakaruni and Zimmerman (2023) find that the growth of the Lightning Network is associated with reduced congestion on the Bitcoin blockchain, an effect not explained by changes in demand or by the adoption of SegWit, which suggests that Lightning has made bitcoin somewhat more efficient as a means of payment, with mixed evidence on whether the network's increasing centralization has helped. Stablecoins, which inherit the blockchain's transfer technology but are pegged to the dollar, avoid the volatility problem altogether, and they now account for most payment-like use of public blockchains, as the [Stablecoins](/stablecoins/) material documents.
 
+## Environment {layer=B}
+
+Two separate mechanisms limit payment use: congestion and the incentive to hold an appreciating asset.
+
+:::assumptions
+- **PY1 (Congestion).** Users join the network while the benefit $aN$ from transacting with a share $N$ of potential users exceeds the expected delay cost $c/(\mu - N)$, where capacity $\mu$ is fixed by the protocol.
+- **PY2 (Two monies).** Consumers hold bitcoin and dollars, merchants accept both at the same prices, and bitcoin's expected return in dollars is $g$.
+- **PY3 (Merchants).** A merchant who holds receipts in bitcoin bears its volatility $\sigma$ until it converts them.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:adopt title="congestion limits adoption"}
+Under PY1, adoption stops at the largest $N^*$ with $aN^* = c/(\mu - N^*)$; $N^*$ rises with capacity, so a protocol that limits capacity to preserve decentralization [[X.1.1]] limits adoption for payments.
+:::
+
+:::proposition{#prop:gresham title="spending the worse money"}
+Under PY2, if $g > 0$, a consumer who must make a payment prefers to spend dollars and hold bitcoin, so bitcoin circulates in payments only if its expected return is not positive or if paying in it carries a separate benefit.
+:::
+
+:::derivation{title="two short arguments"}
+$$aN - \frac{c}{\mu - N} = 0$$
+> The marginal user is indifferent; the left side falls as $N$ approaches $\mu$, so the largest root is the adoption limit, and raising $\mu$ moves it outward.
+$$\text{spend bitcoin: forgo } g \cdot \text{payment}, \qquad \text{spend dollars: forgo } 0$$
+> Paying with the asset expected to appreciate gives up its expected gain, which is Gresham's law in reverse: the money expected to lose value is the one that circulates.
+:::
+
+:::proposition{#prop:merchant title="merchant risk"}
+Under PY3 with normal returns and no drift, the probability that receipts held for $d$ days lose at least a fraction $x$ is $\Phi(-x/(\sigma\sqrt{d/365}))$.
+:::
+
 :::keyresult
 Bitcoin's adoption for payments is limited by its own design: fixed capacity makes congestion rise with use, and a volatile, appreciating price makes holders prefer to spend other money. Payment channels ease the capacity constraint, but the payment role has largely passed to stablecoins.
 :::
+
+## Computation {layer=B}
+
+The code finds the adoption limit for two capacities and computes merchants' loss probabilities.
+
+```python
+import numpy as np
+from scipy.stats import norm
+from scipy.optimize import brentq
+a, c = 1.0, 0.05
+for mu in (1.0, 2.0):
+    N = brentq(lambda N: a * N - c / (mu - N), 0.5 * mu, mu - 1e-9)
+    print(f"capacity {mu}: adoption limit {N:.3f}")
+for sigma in (0.6, 0.2):
+    print(f"volatility {sigma:.0%}: Pr(loss >= 5%) after 1 day {norm.cdf(-0.05 / (sigma * np.sqrt(1 / 365))):.3f}, after 7 days {norm.cdf(-0.05 / (sigma * np.sqrt(7 / 365))):.3f}")
+```
+
+## Evidence {layer=B}
+
+El Salvador's experience, described above, is the clearest test: after the legal-tender law, most citizens did not use bitcoin for payments after spending the government's bonus, and in January 2025, under an agreement with the International Monetary Fund, the country made acceptance of bitcoin voluntary. Payment processors that let merchants accept cryptocurrencies typically convert receipts to local currency immediately, and dollar stablecoins rather than bitcoin have become the crypto asset most used for payments and transfers, consistent with @prop:merchant.
+
+:::validation
+**Data needed:** on-chain transactions classified by type, merchant payment processor data, surveys of users. **Tests:** relate payment use to fees, congestion and volatility; compare the use of bitcoin and stablecoins for payments across countries.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Fixed capacity | Congestion limits adoption | Payment channels and rollups add capacity | [[X.1.2]] |
+| Positive expected return | Holders prefer not to spend | Stablecoins have no expected appreciation | [[XI.1.3]] |
+| Merchants bear volatility | Immediate conversion | Merchants who want exposure | @prop:merchant |
+| Same prices in both monies | Gresham argument | Discounts for paying in bitcoin | Alvarez, Argente and Van Patten (2023) |
+
+## Extensions {layer=C}
+
+:::details{title="Payments where banks fail"}
+Where banking systems are unreliable or capital controls bind, the benefits of an independent means of payment can outweigh volatility and congestion. Cross-country evidence associates crypto use with high inflation, remittance needs and capital controls, but much of this use has moved to dollar stablecoins, which offer independence from local banks without bitcoin's volatility.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Merchant risk"}
+With annual volatility of 60 percent, what is the probability that a day's receipts lose at least 5 percent?
+
+:::solution
+$\Phi(-0.05/(0.6\sqrt{1/365})) = \Phi(-1.59) = 5.6$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Adoption"}
+With $a = 1$, $c = 0.05$ and capacity $\mu = 1$, where does adoption stop?
+
+:::solution
+At the largest root of $N - 0.05/(1 - N) = 0$, about $N = 0.95$.
+:::
+::::
+
+::::exercise{level=3 title="Gresham"}
+Explain why legal-tender status does not make people spend bitcoin.
+
+:::solution
+Legal tender obliges merchants to accept bitcoin but does not make consumers pay with it; consumers who expect bitcoin to appreciate, or who dislike its volatility, prefer to spend dollars, so the law changes the set of accepted means of payment without changing which one people choose.
+:::
+::::
+
+## History {layer=A}
+
+Nakamoto (2008) described bitcoin as electronic cash. Hinzen, John and Saleh (2022) explained its limited adoption, El Salvador made it legal tender in September 2021, and Alvarez, Argente and Van Patten (2023) studied the results.

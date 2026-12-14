@@ -8,6 +8,18 @@ A hash function $H$ maps strings of any length to strings of fixed length, 256 b
 
 Collision resistance makes the hash a fingerprint. If two records have the same hash, they are, for practical purposes, the same record, so publishing $H(x)$ commits to $x$ without revealing it and allows anyone later shown $x$ to check it. A commitment of the form $c = H(x, r)$, where $r$ is a random string, is hiding, since $c$ reveals nothing about $x$, and binding, since the committer cannot later open $c$ to a different value. Sealed-bid auctions run on a public blockchain use exactly this device, with bidders committing in one phase and revealing in the next [[VI.1.3]].
 
+@fig:avalanche shows the randomness property at work. Flipping a single bit of a 32-byte input changes on average half of SHA-256's 256 output bits, with a spread that matches independent coin flips, so similar inputs give unrelated outputs and nothing about an input can be inferred from its hash.
+
+:::figure{src="I-2-1-avalanche" #fig:avalanche}
+The avalanche property of SHA-256. Each of 4,000 random 32-byte messages was hashed before and after flipping one random bit; the [number of output bits that changed]{.blue} is centered on [128]{.orange}, half of 256, with a standard deviation of about 8, as for 256 independent fair coins.
+:::
+
+Collision resistance rests on the birthday bound: among $k$ hashes with $b$-bit outputs, the probability that some pair collides is approximately $1 - e^{-k^2/2^{b+1}}$, so collisions become likely only after about $2^{b/2}$ hashes. @fig:birthday shows why 256 bits suffice and 64 do not.
+
+:::figure{src="I-2-1-birthday" #fig:birthday}
+Probability of at least one collision among $k$ hashes, $1 - e^{-k^2/2^{b+1}}$, for [64-bit]{.orange}, [128-bit]{.gold} and [256-bit]{.blue} outputs, both axes logarithmic. A 64-bit hash collides with even odds after about four billion hashes, a few seconds of work for modern hardware; a 256-bit hash stays safe beyond any feasible computation.
+:::
+
 ## Hash chains and Merkle trees {layer=A}
 
 A hash chain links records by including in each the hash of the previous one, as Haber and Stornetta (1991) proposed for timestamping. Changing any record changes its hash and breaks the link from the next record, so a forger must recompute every later link, and a reader who knows the latest hash can detect any change to the past. Blockchains are hash chains of block headers.
@@ -30,6 +42,126 @@ independently of all earlier attempts. A miner who computes $h$ hashes per secon
 After the collapse of the exchange FTX in November 2022, several exchanges began publishing proofs of reserves: a Merkle tree of customer balances whose root is published, so that each customer can check that their balance is included, together with on-chain evidence of the exchange's holdings. The tree proves that liabilities are counted, not that the assets are unencumbered or that liabilities outside the tree do not exist, so it lowers the cost of verification without removing the need for an audit.
 :::
 
+@fig:blocktimes confirms the consequence for block times: simulated intervals follow the exponential distribution with mean ten minutes, so about 10 percent of blocks follow their predecessor within a minute and a quarter of a percent take more than an hour.
+
+:::figure{src="I-2-1-blocktimes" #fig:blocktimes}
+Simulated intervals between 100,000 blocks when each hash succeeds independently and the network finds a block every ten minutes on average, against the [exponential density]{.orange} with mean ten minutes. Short intervals are the most common, which is why near-simultaneous blocks and temporary forks occur [[II.2.2]].
+:::
+
+## Environment {layer=B}
+
+The lottery interpretation of proof of work rests on three idealizations, which the results below use.
+
+:::assumptions
+- **HF1 (Random oracle).** Hash outputs are independent and uniform over $\{0,1\}^{256}$ for distinct inputs.
+- **HF2 (Mining).** Miners compute hashes at a total rate $H$ per second, and a hash wins if it falls below the target $\tau$.
+- **HF3 (Merkle tree).** A block commits to $n$ transactions through a binary Merkle tree whose root is in the header.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:exp title="block arrivals are memoryless"}
+Under HF1–HF2, with success probability $\rho = \tau/2^{256}$ per hash, the time to the next block is approximately exponential with rate $\lambda = H\rho$: $\Pr(T > t) = e^{-\lambda t}$, independent of how long the network has already been searching. A miner with hash rate $h$ wins each block with probability $h/H$.
+:::
+
+:::derivation{title="from geometric trials to exponential times"}
+$$\Pr(\text{no success in } Ht \text{ hashes}) = (1 - \rho)^{Ht}$$
+> Each hash is an independent trial with success probability $\rho$.
+$$(1 - \rho)^{Ht} = e^{Ht\ln(1-\rho)} \approx e^{-H\rho t}$$
+> Since $\rho$ is astronomically small, $\ln(1-\rho) \approx -\rho$, which gives the exponential law with rate $\lambda = H\rho$.
+$$\Pr(\text{miner } i \text{ first}) = \frac{h_i\rho}{\sum_j h_j\rho} = \frac{h_i}{H}$$
+> The minimum of independent exponential clocks is won by clock $i$ with probability proportional to its rate.
+:::
+
+:::proposition{#prop:merkle title="Merkle proofs"}
+Under HF1 and HF3, a proof that a transaction is in a block consists of $\lceil\log_2 n\rceil$ hashes, and producing a false proof requires finding a hash collision.
+:::
+
+@fig:proofsize compares the size of a Merkle proof with that of the full list it certifies. The gap, from kilobytes to gigabytes, is what lets light clients, rollups and bridges rely on commitments to data they do not hold [[X.1.3]].
+
+:::figure{src="I-2-1-proofsize" #fig:proofsize}
+Bytes needed to prove that one item belongs to a set of $n$ items: the [whole list]{.orange} of 32-byte hashes against a [Merkle proof]{.blue} of $\lceil\log_2 n\rceil$ hashes, both axes logarithmic. For a billion items the list takes 32 gigabytes and the proof under a kilobyte.
+:::
+
 :::keyresult
 Collision-resistant hashing lets a short value commit to an arbitrarily large record. Hash chains make a ledger's history tamper-evident, Merkle trees make membership in a large set provable with logarithmically many hashes, and the randomness of hash outputs makes proof of work a memoryless lottery with odds proportional to computing power.
 :::
+
+## Computation {layer=B}
+
+The code builds a Merkle tree with SHA-256, produces and verifies a proof of inclusion, and checks the exponential law of block times by simulation.
+
+```python
+import hashlib, numpy as np
+H = lambda b: hashlib.sha256(b).digest()
+leaves = [H(f"tx {i}".encode()) for i in range(8)]
+levels = [leaves]
+while len(levels[-1]) > 1:
+    L = levels[-1]; levels.append([H(L[i] + L[i + 1]) for i in range(0, len(L), 2)])
+root = levels[-1][0]
+def proof(i):
+    out = []
+    for L in levels[:-1]: out.append((L[i ^ 1], i % 2)); i //= 2
+    return out
+def verify(leaf, pf, root):
+    h = leaf
+    for sib, is_right in pf: h = H(sib + h) if is_right else H(h + sib)
+    return h == root
+pf = proof(2)
+print("proof length:", len(pf), "| valid:", verify(leaves[2], pf, root), "| forged:", verify(H(b"tx 99"), pf, root))
+t = np.random.default_rng(0).exponential(10, 1_000_000)
+print(f"share under 1 min {np.mean(t < 1):.3f} (theory {1 - np.exp(-0.1):.3f}); over 60 min {np.mean(t > 60):.4f} (theory {np.exp(-6):.4f})")
+```
+
+## Evidence {layer=B}
+
+Bitcoin's block intervals are close to exponential, with deviations that reflect changes in hash power between difficulty adjustments: when hash power grows, blocks come faster than ten minutes until the next adjustment, which is why the halvings arrived earlier than a strict schedule implies [[VIII.1.2]]. No collision has been found for SHA-256 or Keccak-256, while the older hash functions MD5 and SHA-1 have been broken, a reminder that the random-oracle assumption is a hypothesis about specific functions that must be revisited as cryptanalysis advances.
+
+:::validation
+**Data needed:** block timestamps and difficulty for each retarget period. **Tests:** fit an exponential distribution to intervals within each period; relate the mean interval to the growth of hash power since the last adjustment.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Random oracle | Mining is a fair lottery | Shortcuts would favor some miners | [[III.2.2]] |
+| Collision resistance | Commitments are binding | Forged proofs and histories | [[I.2.2]] |
+| Constant hash rate | Exponential intervals with fixed mean | Intervals drift between adjustments | [[VIII.1.2]] |
+| Binary Merkle tree | Logarithmic proofs | Other commitments trade proof size for update cost | [[X.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Vector commitments and polynomial commitments"}
+Merkle trees are one kind of vector commitment. Polynomial commitments, used in Ethereum's data blobs and in many succinct proof systems, commit to a whole vector with one short value and open any position with a constant-size proof, at the price of more expensive computation and, in some schemes, a trusted setup [[I.2.3]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Fast blocks"}
+What is the probability that the next Bitcoin block arrives within two minutes?
+
+:::solution
+$1 - e^{-2/10} = 1 - e^{-0.2} = 18.1$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Birthday bound"}
+Roughly how many hashes are needed for even odds of a collision with 128-bit outputs?
+
+:::solution
+Setting $1 - e^{-k^2/2^{129}} = 1/2$ gives $k = \sqrt{2^{129}\ln 2} \approx 1.18 \times 2^{64} \approx 2.2 \times 10^{19}$ hashes.
+:::
+::::
+
+::::exercise{level=3 title="Pool share"}
+A miner with 2 percent of hash power has mined nothing for a day. What is its probability of winning the next block, and why?
+
+:::solution
+Still 2 percent. Under the random-oracle model each hash is an independent trial, so past failures carry no information about future success; the miner's chance of winning each block is its share of hash power.
+:::
+::::
+
+## History {layer=A}
+
+Merkle (1987) introduced hash trees for digital signatures. Haber and Stornetta (1991) chained hashes for timestamping and Bayer, Haber and Stornetta (1993) combined chains with Merkle trees, the structure Bitcoin's blocks use. Bellare and Rogaway (1993) formalized the random oracle model, and SHA-256 was standardized by the U.S. National Institute of Standards and Technology in 2002.

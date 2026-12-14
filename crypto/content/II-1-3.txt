@@ -10,6 +10,12 @@ The safety argument is quorum intersection. Any two sets of $2f + 1$ replicas ou
 $$2(2f + 1) - (3f + 1) = f + 1$$ {#eq:quorum}
 replicas, at least one of which is honest, and an honest replica never votes for two conflicting requests in the same position. A certificate of $2f + 1$ votes therefore rules out a conflicting certificate, whatever the network does. Liveness, in contrast, needs the network to be timely eventually and the leader to be honest, which is why these protocols are analyzed under partial synchrony [[II.1.2]].
 
+@fig:pbft shows the message pattern of one decision with four replicas, one of them faulty. The prepare and commit phases are all-to-all, which is where the protocol's quadratic communication comes from.
+
+:::figure{src="II-1-3-pbft" #fig:pbft}
+Messages in one PBFT decision with $n = 4$ and $f = 1$. The client's [request]{.blue} reaches the leader, which broadcasts a [pre-prepare]{.gold}; replicas exchange [prepare]{.teal} and then [commit]{.orange} messages with every other replica and [reply]{.blue} to the client, which waits for $f + 1$ matching replies. The faulty replica 3 sends nothing, and the protocol proceeds without it.
+:::
+
 ## Modern descendants {layer=A}
 
 Tendermint (Buchman, Kwon and Milosevic 2018) adapted the design to a blockchain with a rotating proposer and two voting rounds, prevote and precommit, and became the consensus engine of the Cosmos ecosystem. A block is final as soon as two-thirds of voting power precommits it, typically within seconds, and the chain halts rather than forks if more than a third of voting power is offline. HotStuff (Yin et al. 2019) reduced the communication needed when a leader is replaced from quadratic to linear in the number of validators by aggregating votes into threshold signatures, and pipelined its phases so that each round of votes advances several blocks; a version of it was adopted for Facebook's Libra project and later by the Aptos blockchain.
@@ -22,10 +28,114 @@ Tendermint (Buchman, Kwon and Milosevic 2018) adapted the design to a blockchain
 | Participants | Known validator set | Anyone with resources |
 | Communication | Votes from many validators per block | One block per round |
 
+@fig:messages compares how communication grows with the validator set, the main constraint on how many validators a Byzantine fault-tolerant chain can have.
+
+:::figure{src="II-1-3-messages" #fig:messages}
+Messages per decision against the number of validators, both axes logarithmic: [all-to-all voting]{.orange}, as in PBFT and Tendermint, grows with $n^2$, while [HotStuff]{.blue}, which routes votes through the leader and aggregates them with threshold signatures, grows with $n$.
+:::
+
 ## What economists should take from it {layer=B}
 
 These protocols give a guarantee that matters for financial settlement: once a transaction is final it cannot be reversed unless more than a third of validators sign conflicting messages, and those signatures are themselves evidence of misbehavior [[II.2.4]]. The cost is that the validator set must be known, which in a permissionless system requires a way to select validators in proportion to a scarce resource. Proof of stake does exactly this, by making the validator set the set of accounts that have deposited the native token [[II.2.3]], and the economic security of the resulting systems rests on what those deposits can be made to lose [[IV.1.3]].
 
+## Environment {layer=B}
+
+Liveness in leader-based protocols depends on how quickly an honest leader takes over after a faulty one, which a simple model of leader rotation captures.
+
+:::assumptions
+- **BF1 (Validators).** There are $n = 3f + 1$ validators, of whom a share $\beta < 1/3$ are faulty.
+- **BF2 (Rotation).** Each view has one leader, drawn uniformly at random from the validators independently of past views; a faulty leader stalls its view until a timeout.
+- **BF3 (Network).** After the global stabilization time, an honest leader completes its view and a block is committed.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:views title="safety always, liveness after an honest leader"}
+Under BF1–BF3, no two conflicting blocks are ever committed, by quorum intersection [[II.1.2]], and after the stabilization time the number of views until a block is committed is geometric with success probability $1 - \beta$, so its expectation is $1/(1 - \beta) \le 3/2$.
+:::
+
+:::derivation{title="safety from votes, liveness from rotation"}
+$$|Q_1 \cap Q_2| \ge 2(2f + 1) - (3f + 1) = f + 1$$
+> Two commit certificates of $2f + 1$ votes share an honest validator, who never signs conflicting votes in one view, and the view-change rule carries any possibly committed block into the next view.
+$$\Pr(\text{first honest leader in view } k) = \beta^{k-1}(1 - \beta)$$
+> Leaders are independent draws, and each is honest with probability $1 - \beta$.
+$$E[k] = \sum_k k\,\beta^{k-1}(1 - \beta) = \frac{1}{1 - \beta}$$
+> With $\beta$ just below one-third the expectation approaches $3/2$.
+:::
+
+@fig:views plots the expected delay. Deterministic round-robin rotation with faulty validators placed consecutively, as an adversary would choose if it could, does worse, which is one reason protocols randomize leaders or rotate them in an order the adversary cannot influence.
+
+:::figure{src="II-1-3-views" #fig:views}
+Expected number of views until a block is committed after the stabilization time, against the share of faulty validators, with [leaders drawn at random]{.blue}, $1/(1 - \beta)$, and an illustrative [worse case]{.gold}, $1/(1 - \beta)^2$, for adversarially ordered rotation. Even with a third of validators faulty, randomization keeps the expected delay below one and a half views.
+:::
+
 :::keyresult
 Byzantine fault-tolerant protocols confirm blocks with votes from two-thirds of a known validator set, and quorum intersection guarantees that two conflicting blocks can never both be confirmed. They offer fast, deterministic finality but stop when more than a third of validators are offline, the consistency side of the CAP trade-off.
 :::
+
+## Computation {layer=B}
+
+The code counts messages per decision for all-to-all and leader-based voting and simulates random leader rotation to check the expected number of views.
+
+```python
+import numpy as np
+for n in (4, 100, 1000):
+    print(f"n={n:5d}: all-to-all ~{2 * n * n:>9,} messages, linear ~{8 * n:>6,}")
+rng = np.random.default_rng(0)
+for beta in (0.1, 0.2, 0.32):
+    views = rng.geometric(1 - beta, 200_000)
+    print(f"faulty share {beta:.2f}: mean views {views.mean():.3f} (theory {1 / (1 - beta):.3f}), 99th percentile {np.percentile(views, 99):.0f}")
+```
+
+## Evidence {layer=B}
+
+Tendermint-based chains typically run with about one to two hundred validators and confirm blocks in seconds, a scale consistent with quadratic communication, while Ethereum's Gasper [[II.2.3]] supports hundreds of thousands of validator identities by aggregating signatures and spreading votes over committees and slots. Halts of Tendermint-based chains have occurred when upgrades left more than a third of voting power on old software, the predicted failure mode.
+
+:::validation
+**Data needed:** validator counts, block times and views per height for Byzantine fault-tolerant chains. **Tests:** relate confirmation time to the number of validators and to their geographic spread; measure the distribution of views per height and compare it with the geometric benchmark.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Known validator set | Quorums are well defined | Sybil identities | [[II.2.1]] |
+| Fewer than a third faulty | Safety by intersection | Conflicting commits become possible | [[II.2.4]] |
+| Random leader rotation | Short expected delay | Targeted denial of service on known leaders | [[II.2.3]] |
+| Eventual synchrony | Liveness | Halts during long partitions | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Responsiveness, pipelining and leaderless designs"}
+HotStuff is optimistically responsive: once an honest leader is in place, it moves at the speed of the network rather than at a fixed timeout. Pipelining lets each round of votes advance several blocks. Newer designs based on directed acyclic graphs of messages let all validators propose in parallel and order the resulting graph afterward, raising throughput further.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Votes"}
+How many matching votes form a certificate when there are 31 validators?
+
+:::solution
+With $n = 31 = 3 \times 10 + 1$, $f = 10$ and a certificate needs $2f + 1 = 21$ votes.
+:::
+::::
+
+::::exercise{level=2 title="Halting"}
+In a chain with 150 validators of equal weight, how many must go offline to halt it?
+
+:::solution
+More than a third: 51 validators, after which the remaining 99 fall short of the 101 votes, two-thirds plus one, needed for a certificate.
+:::
+::::
+
+::::exercise{level=3 title="Expected views"}
+With a quarter of validators faulty and random leaders, what is the probability that three views pass without a commit?
+
+:::solution
+$\beta^3 = 0.25^3 = 1.6$ percent.
+:::
+::::
+
+## History {layer=A}
+
+Castro and Liskov (1999) made Byzantine fault tolerance practical, and many systems built on PBFT in the 2000s. Buchman, Kwon and Milosevic's Tendermint (2014 onward, analyzed in 2018) brought the design to blockchains, and Yin, Malkhi, Reiter, Gueta and Abraham's HotStuff (2019) reduced its communication; Facebook's Libra project adopted a variant in 2019.

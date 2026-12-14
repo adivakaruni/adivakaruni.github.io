@@ -8,6 +8,18 @@ Bitcoin pays the miner of each block a subsidy of newly created coins plus the f
 
 Fees lack this property. The fees available to the next block are those of transactions waiting in the pool of unconfirmed transactions, so they depend on how long it has been since the last block and on which transactions previous blocks took. As the subsidy shrinks, fees become a larger share of revenue, and Easley, O'Hara and Basu (2019) document that users began paying higher fees as rewards fell and blocks filled, which they model as the emergence of a market for priority in the queue [[V.1.1]].
 
+@fig:subsidy plots the schedule. Half of all bitcoin was issued in the first four years and more than 90 percent by 2021, so the subsidy is already small relative to the stock, and its share of miners' revenue will continue to halve every four years unless the price rises to compensate.
+
+:::figure{src="III-1-3-subsidy" #fig:subsidy}
+Bitcoin's [subsidy per block]{.blue}, on a logarithmic scale, and the [total supply]{.teal} it implies. Halvings occurred in 2012, 2016, 2020 and 2024 and are projected every four years thereafter; supply approaches 21 million coins.
+:::
+
+@fig:budget shows what the halvings mean for the security budget in dollars. If fees stay negligible, the bitcoin price must rise by $2^{1/4} - 1 = 18.9$ percent a year just to keep the dollar value of the subsidy constant.
+
+:::figure{src="III-1-3-budget" #fig:budget}
+Dollar value of Bitcoin's block subsidy per year, indexed to 2024, under constant growth of the bitcoin price: [flat]{.orange}, [10 percent]{.gold}, [18.9 percent]{.blue} and [25 percent]{.teal} a year, on a logarithmic scale. Only price growth of 18.9 percent a year, a doubling every four years, offsets the halvings.
+:::
+
 ## Undercutting and gaps {layer=A}
 
 Carlsten, Kalodner, Weinberg and Narayanan (2016) show that a fee-only regime makes Nakamoto consensus unstable. If the latest block took an unusually large amount of fees, a rival miner can fork it by mining an alternative block at the same height that includes fewer of those fees and leaves the rest for the next block, so that other miners prefer to build on the rival's branch where fees remain to be earned. The resulting undercutting game has no equilibrium in which miners simply extend the longest chain, and in simulations it produces frequent forks. Selfish mining also becomes more profitable when fees replace the subsidy.
@@ -24,6 +36,115 @@ Both problems arise because fees available to a block vary. If there is always a
 
 The deeper constraint is the one Budish (2025) identifies [[IV.1.1]]: whatever the source of payments, the flow of payments to miners must be large relative to the value of attacking the chain. With the subsidy, that flow is financed by dilution of coin holders; without it, it must be financed by fees, which users pay only if they value transacting on the chain. Ethereum faces a version of the same question in proof of stake, since its burned base fee [[V.1.3]] leaves validators with tips and issuance.
 
+@fig:backlog simulates the difference a backlog makes. Without one, the fees in a block are proportional to the time since the previous block, an exponential variable, and vary as much as the interval does; with a persistent backlog every block is full of the highest-paying transactions and its fees vary far less.
+
+:::figure{src="III-1-3-backlog" #fig:backlog}
+Simulated distribution of fees per block, relative to the average, when transactions arrive at random with random fees and each block takes the 500 highest-paying ones. With [no backlog]{.orange}, demand is half of capacity and fees per block have a coefficient of variation near 0.9; with a [persistent backlog]{.blue}, demand is three times capacity and the coefficient falls to about 0.6.
+:::
+
+## Environment {layer=B}
+
+The arithmetic of the subsidy and the economics of idle mining can be stated precisely under the following assumptions.
+
+:::assumptions
+- **FE1 (Subsidy).** The subsidy in satoshis is $\lfloor 5 \times 10^9 / 2^k \rfloor$ in era $k$, and each era lasts 210,000 blocks.
+- **FE2 (Fee arrival).** Without a backlog, fees accumulate in the transaction pool at a steady rate $\phi$ per minute, and a block takes all of them.
+- **FE3 (Costs).** A miner pays an operating cost proportional to its hash power while it mines, and can switch off and on at no cost.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:supply title="supply and the end of the subsidy"}
+Under FE1, total issuance is 2,099,999,997,690,000 satoshis, just under 21 million bitcoin, and the subsidy reaches zero in era 33, which begins at block 6,930,000, about 132 years after 2009 at ten-minute blocks.
+:::
+
+:::derivation{title="a truncated geometric series"}
+$$\text{supply} = 210{,}000 \sum_{k=0}^{32} \left\lfloor \frac{5 \times 10^9}{2^k} \right\rfloor \text{ satoshis}$$
+> Each era contributes 210,000 blocks times its subsidy, and the rounding down to whole satoshis makes the sum slightly less than $210{,}000 \times 50 \times 2 = 21$ million bitcoin.
+$$\frac{5 \times 10^9}{2^{33}} = 0.58 < 1$$
+> The subsidy rounds to zero from era 33, whose first block is $33 \times 210{,}000 = 6{,}930{,}000$; at 52,560 blocks a year that is about 132 years after the first block.
+:::
+
+:::proposition{#prop:gap title="the mining gap"}
+Under FE2–FE3, a miner whose break-even fee pool is $F^*$, the fees at which the expected reward from a minute of mining equals its cost, switches on only once fees have accumulated for $t^* = F^*/\phi$ minutes after each block, so hash power protecting the chain is lowest just after each block.
+:::
+
+The gap matters for security because the computing power an attacker must match is that which is actually mining. If miners with high costs are idle for part of each interval, the effective hash power falls below the installed capacity, and an attacker who mines throughout gains relative to its installed share.
+
 :::keyresult
 A fixed block subsidy makes every block equally valuable to mine, which supports the longest-chain equilibrium. Fees vary across blocks and over time, so a fee-only blockchain invites forking of lucrative blocks and idling between blocks, and it is stable only if a persistent backlog keeps fees per block high and steady.
 :::
+
+## Computation {layer=B}
+
+The code computes total issuance, the price growth that offsets halvings, and the variability of fees per block with and without a backlog.
+
+```python
+import numpy as np
+total = sum(210_000 * (5_000_000_000 >> k) for k in range(64))
+era = next(k for k in range(64) if (5_000_000_000 >> k) == 0)
+print(f"total issuance {total:,} sat = {total / 1e8:,.4f} BTC; subsidy ends in era {era} at block {era * 210_000:,}")
+print(f"price growth that offsets halvings: {2**0.25 - 1:.1%} a year")
+rng = np.random.default_rng(3)
+def fees(lam, K=500, nb=3000):
+    pool, out = np.array([]), []
+    for _ in range(nb):
+        pool = np.concatenate([pool, rng.lognormal(0, 1, rng.poisson(lam * rng.exponential(10)))])
+        if len(pool) > K: idx = np.argpartition(-pool, K)[:K]; out.append(pool[idx].sum()); pool = np.delete(pool, idx)[:20000]
+        else: out.append(pool.sum()); pool = np.array([])
+    o = np.array(out[300:]); return o.std() / o.mean()
+print(f"coefficient of variation of block fees: no backlog {fees(25):.2f}, persistent backlog {fees(150):.2f}")
+```
+
+## Evidence {layer=B}
+
+Fees have usually been a small share of Bitcoin miners' revenue, with spikes during episodes of heavy demand for block space. Around the April 2024 halving, the launch of a new token protocol on Bitcoin produced a rush for block space in which fees briefly exceeded the subsidy, after which they fell back. Ethereum's fee revenue fluctuates with activity in decentralized finance and with the burn of the base fee [[V.1.3]], and since the move of activity to rollups [[X.1.3]] fees paid on Ethereum's main chain have fallen, illustrating that fee revenue depends on demand that a chain does not control.
+
+:::validation
+**Data needed:** fees and subsidy per block, mempool size over time, hash rate at high frequency. **Tests:** relate the variance of fees per block to the size of the backlog; test whether hash power dips after blocks that empty the pool; look for forks of blocks with unusually high fees.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Deterministic subsidy | Every block equally valuable | Fee variation drives undercutting | [[III.1.1]] |
+| No backlog | Fees proportional to elapsed time | Steady fees when blocks are full | @fig:backlog |
+| Costless switching | Idle gaps | Hardware that must run continuously | [[III.1.5]] |
+| Fees set by users | Revenue depends on demand | Protocol can smooth fees across blocks | [[V.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Smoothing fees across blocks"}
+Proposals to stabilize fee-only chains spread each transaction's fee over several future blocks, pay miners from a pool that smooths revenue, or burn part of each fee and fund miners from a steady issuance, as Ethereum's EIP-1559 does in part [[V.1.3]]. Each changes the incentive to fork lucrative blocks by making the reward of a given block depend less on its contents.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Supply"}
+How much bitcoin is issued in the era that began in 2024?
+
+:::solution
+$210{,}000 \times 3.125 = 656{,}250$ bitcoin.
+:::
+::::
+
+::::exercise{level=2 title="Price growth"}
+If fees stay negligible, how fast must the bitcoin price grow for the dollar value of the subsidy to remain constant?
+
+:::solution
+The subsidy halves every four years, so the price must double every four years: $2^{1/4} - 1 = 18.9$ percent a year.
+:::
+::::
+
+::::exercise{level=3 title="Gap"}
+Fees accumulate at 0.02 bitcoin per minute, and a miner breaks even once the pool holds 0.1 bitcoin. How long does it wait after each block, and what share of a ten-minute interval does it mine on average?
+
+:::solution
+$t^* = 0.1/0.02 = 5$ minutes. With exponential intervals averaging ten minutes, the expected time mined per interval is $E[\max(T - 5, 0)] = 10e^{-0.5} = 6.1$ minutes, about 61 percent of the average interval.
+:::
+::::
+
+## History {layer=A}
+
+Nakamoto (2008) anticipated that fees would replace the subsidy. Carlsten, Kalodner, Weinberg and Narayanan (2016) showed the instability of a fee-only regime, Tsabary and Eyal (2018) identified the mining gap, and Easley, O'Hara and Basu (2019) studied the rise of fees as rewards fell.

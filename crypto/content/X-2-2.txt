@@ -6,6 +6,12 @@ A decentralized autonomous organization holds a treasury in a smart contract and
 
 A decentralized autonomous organization, or DAO, is a set of contracts that holds assets and changes parameters or spends funds only when a proposal passes a vote of governance token holders, usually with a quorum and a delay before execution. Most major DeFi protocols are governed this way, with votes on interest rate parameters, collateral types, fee levels and treasury spending. Fritsch, Müller and Wattenhofer (2022) analyze voting in several large DAOs and find that voting power is concentrated: a small number of holders, often the founding team, early investors and delegates, cast most votes, and turnout among other holders is low, much as in corporate governance where most retail shareholders do not vote.
 
+@fig:qv plots the logic of quadratic voting. A voter who values each vote at $u$ and pays $v^2$ for $v$ votes buys $u/2$ votes, so votes are proportional to intensity rather than to wealth alone, while one-token-one-vote gives votes in proportion to holdings.
+
+:::figure{src="X-2-2-qv" #fig:qv}
+Quadratic voting: [votes bought]{.blue} and the [cost paid]{.orange} by a voter whose value per vote is $u$, from @eq:qv.
+:::
+
 ## Failure modes {layer=A}
 
 Token voting separates decisions from accountability in ways that corporate law tries to prevent. Votes can be bought or borrowed: Hu and Black (2006) described empty voting, in which an investor holds votes without economic exposure, and on a blockchain tokens can be borrowed for a single transaction [[VII.2.3]]. In April 2022 an attacker used a flash loan to acquire a majority of the governance tokens of the stablecoin protocol Beanstalk, passed a proposal sending the protocol's funds to its own address and repaid the loan, draining about 182 million dollars from the protocol in one transaction. Delays between a vote and its execution are the standard defense, since they let holders who object exit or intervene. Vote markets and the accumulation of locked tokens to direct rewards [[VIII.2.3]] are milder versions of the same separation, and the legal status of DAOs is unsettled: a U.S. court held in 2023 that a DAO's token holders could be liable as members of an unincorporated association, while some states offer DAOs a limited-liability form.
@@ -16,6 +22,112 @@ Token voting is one token, one vote, which lets wealth override intensity of pre
 $$F_p = \Big(\sum_i \sqrt{c_{ip}}\Big)^2,$$ {#eq:qf}
 with a matching pool covering the difference between $F_p$ and the sum of contributions, which in their model implements the efficient level of each public good. The scheme rewards many small contributions over a few large ones and has funded open-source software through Gitcoin's grants. Both mechanisms are vulnerable to collusion and to a single person posing as many voters, so they need the identity that permissionless systems lack [[II.2.1]], which is why proposals for proof of personhood and for credentials attached to accounts accompany them.
 
+@fig:match shows how quadratic funding rewards breadth of support: the funded amount is the square of the sum of square roots of contributions, so a project with many small contributors receives a large match.
+
+:::figure{src="X-2-2-match" #fig:match}
+[Matching subsidy]{.orange} and total [contributions]{.blue} for a project with $N$ contributors who each give one dollar, under @eq:qf. Logarithmic scale.
+:::
+
+@fig:sybil shows the corresponding weakness: the same donor who splits a contribution across many identities multiplies the match, which is why quadratic funding requires Sybil resistance [[II.2.1]].
+
+:::figure{src="X-2-2-sybil" #fig:sybil}
+[Matching subsidy]{.orange} obtained by one donor who splits 100 dollars equally across $k$ identities under @eq:qf.
+:::
+
+## Environment {layer=B}
+
+The mechanisms of collective choice can be analyzed with simple preference models.
+
+:::assumptions
+- **DG1 (Voters).** Voter $i$ values each vote on an issue at $u_i$ and can buy $v$ votes at cost $v^2$ under quadratic voting, or holds votes in proportion to tokens under token voting.
+- **DG2 (Funding).** Under quadratic funding, a project receiving contributions $c_j$ is funded at $F = (\sum_j \sqrt{c_j})^2$, with a matching pool paying the difference.
+- **DG3 (Identities).** Participants can create additional identities unless the mechanism verifies personhood.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:qv title="quadratic voting and its vulnerability"}
+Under DG1, a voter facing quadratic costs buys
+$$v^* = \frac{u}{2},$$ {#eq:qv}
+votes in proportion to intensity. Under DG2–DG3, a donor who splits a contribution $c$ equally across $k$ identities raises the funded amount from $c$ to $kc$, so the match grows linearly in the number of identities.
+:::
+
+:::derivation{title="first-order condition and a split"}
+$$\max_v\; u v - v^2 \;\Longrightarrow\; v^* = \frac{u}{2}$$
+> The marginal cost of a vote, $2v$, rises with the number bought, so voters buy until it equals their value per vote.
+$$F = \Big(k\sqrt{c/k}\Big)^2 = k c$$
+> Splitting $c$ into $k$ equal parts makes $k$ contributors each giving $c/k$, which @eq:qf treats as broad support.
+:::
+
+The proposition explains both the appeal and the practical difficulty of these mechanisms. They aggregate intensity of preference better than one-token-one-vote, but their guarantees assume that each participant is one person, which permissionless systems cannot verify without additional mechanisms.
+
 :::keyresult
 DAOs govern treasuries and protocols by token-weighted votes that contracts execute, inheriting the low turnout and concentration of shareholder voting and adding the risk that voting power is borrowed or bought for a single block. Quadratic voting and funding aggregate preferences better in theory but require knowing that each voter is a distinct person.
 :::
+
+## Computation {layer=B}
+
+The code computes votes under quadratic voting, matching under quadratic funding and the effect of splitting.
+
+```python
+import numpy as np
+for u in (2, 6, 10):
+    print(f"value per vote {u}: votes bought {u / 2:.1f}, cost {(u / 2)**2:.1f}")
+for N in (1, 10, 100):
+    print(f"{N} contributors of $1: funded ${N**2:,}, match ${N**2 - N:,}")
+for k in (1, 4, 16):
+    c = 100.0; print(f"$100 split across {k} identities: funded ${(k * np.sqrt(c / k))**2:,.0f}")
+```
+
+## Evidence {layer=B}
+
+Fritsch, Müller and Wattenhofer (2022) find that voting power in major DAOs is concentrated in a few addresses, including those of the founding teams and investors, and that turnout is low, as in corporate elections. Governance attacks have exploited these features, including in 2022 when an attacker used a flash loan [[VII.2.3]] to acquire enough governance tokens to pass a proposal draining the Beanstalk protocol's treasury. Gitcoin has distributed tens of millions of dollars through quadratic funding rounds, investing heavily in Sybil detection.
+
+:::validation
+**Data needed:** proposals, votes and token holdings by address, delegation, funding rounds. **Tests:** measure concentration and turnout; test whether quadratic funding allocations respond to Sybil-filtering rules.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| One identity per person | Quadratic mechanisms work | Sybil attacks | [[II.2.1]] |
+| No vote buying | Votes reflect preferences | Bribes and borrowed votes | [[VIII.2.3]] |
+| Independent voters | Aggregation of information | Collusion among large holders | [[IV.1.4]] |
+| Contracts execute votes | Decisions binding | Multisig councils override | [[X.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Delegation and futarchy"}
+Delegation lets token holders assign votes to representatives, which raises participation but concentrates power in delegates. Futarchy, proposed by Hanson, would choose policies by prediction markets on their effects on a measure of value, and some DAOs have experimented with market-based governance, which inherits the manipulation risks of thin markets.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Quadratic voting"}
+A voter values each vote at 8. How many votes does it buy and at what cost?
+
+:::solution
+$v^* = 4$ votes, costing 16.
+:::
+::::
+
+::::exercise{level=2 title="Quadratic funding"}
+A project receives 1 dollar from each of 25 contributors. What is the funded amount and the match?
+
+:::solution
+$F = 25^2 = 625$ dollars, a match of 600.
+:::
+::::
+
+::::exercise{level=3 title="Sybil"}
+A donor splits 100 dollars across 10 identities. By how much does the project's funding rise relative to a single contribution of 100?
+
+:::solution
+From 100 to $10 \times 100 = 1{,}000$ dollars, a match of 900 instead of zero.
+:::
+::::
+
+## History {layer=A}
+
+The DAO of 2016 was the first large decentralized autonomous organization. Lalley and Weyl (2018) proposed quadratic voting, Buterin, Hitzig and Weyl (2019) quadratic funding, and Fritsch, Müller and Wattenhofer (2022) studied voting power in DAOs.

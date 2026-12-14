@@ -12,10 +12,118 @@ They also found that a common component of signed order flow across exchanges ex
 
 The arbitrage is simple in principle: buy bitcoin in the United States with dollars, send it to a Korean exchange, sell it for won and bring the won back. The bitcoin leg is fast and cheap; the binding constraint is the fiat leg, since capital controls and bank restrictions make moving large sums of won out of Korea slow and costly. Within a country, exchanges share a banking system and arbitrage works. The episode illustrates the limits of arbitrage of Shleifer and Vishny (1997) and the segmented markets of Gromb and Vayanos (2002) in an unusually clean form: the asset itself is perfectly fungible and costless to transport, so the deviations measure frictions in moving money, not in moving the asset.
 
+@fig:band simulates the two regimes. Within a country, where fiat money moves freely between exchanges, arbitrage keeps premia within a fraction of a percent; across a border with capital controls, the premium can drift up to the cost of moving money out and stay there for long periods.
+
+:::figure{src="IX-1-2-band" #fig:band}
+Simulated price premia, as reflected random walks within no-arbitrage bands: [across a capital-controlled border]{.orange}, where the band extends to the 20 percent cost of moving fiat out, and [between exchanges in one country]{.blue}, where the band is half a percent wide.
+:::
+
 ## Since then {layer=B}
 
 Price gaps across major exchanges narrowed as markets matured, as large trading firms connected to exchanges in many countries and as stablecoins offered a way to move dollar value across borders without banks, which the [Stablecoins](/stablecoins/#VII-1-2) material discusses. New segments brought new gaps: between centralized and decentralized exchanges, which arbitrageurs close at a cost borne by liquidity providers [[VII.1.2]], and between exchange-traded funds and their underlying coins, which authorized participants close through creation and redemption, in cash at first and, after the Securities and Exchange Commission allowed it in 2025, in kind.
 
+@fig:decay translates the speed of arbitrage into half-lives. When arbitrage capital is abundant, premia close within a day; when it is scarce or constrained, they can persist for weeks or months.
+
+:::figure{src="IX-1-2-decay" #fig:decay}
+Decay of a shock to the cross-exchange premium when it follows an autoregression with daily persistence [0.5]{.blue}, [0.9]{.gold} or [0.99]{.orange}, from @eq:halflife.
+:::
+
+## Environment {layer=B}
+
+The pattern of premia follows from the costs of each leg of the arbitrage.
+
+:::assumptions
+- **SG1 (Legs).** Arbitrage between exchanges A and B requires moving bitcoin, at a small cost, and moving fiat money back, at a cost $c$ that is small within a country and large across a border with capital controls.
+- **SG2 (Demand).** Local demand shocks move each exchange's price, and arbitrage acts only when the premium exceeds the cost of the round trip.
+- **SG3 (Persistence).** Inside the band, the premium follows an autoregression with persistence $\rho$ per day, reflecting the speed at which arbitrage capital responds.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:band title="no-arbitrage bands"}
+Under SG1–SG2, the premium $\pi = p_A/p_B - 1$ satisfies $-c_{BA} \le \pi \le c_{AB}$, where $c_{AB}$ is the cost of buying on B, selling on A and bringing the proceeds back; premia between countries with capital controls can therefore be large while premia within a country are small.
+:::
+
+:::proposition{#prop:halflife title="persistence"}
+Under SG3, a shock to the premium decays geometrically with half-life
+$$h = \frac{\ln 2}{-\ln\rho} \text{ days},$$ {#eq:halflife}
+one day for $\rho = 0.5$ and 69 days for $\rho = 0.99$.
+:::
+
+:::derivation{title="the round trip"}
+$$\text{profit per dollar} = \frac{p_A}{p_B}(1 - c_{\text{coin}})(1 - c_{\text{fiat}}) - 1$$
+> Buying a coin on B, moving it to A, selling it and repatriating the proceeds earns the premium net of the costs of both legs.
+$$\text{profit} \le 0 \iff \pi \le \frac{1}{(1 - c_{\text{coin}})(1 - c_{\text{fiat}})} - 1 \approx c_{\text{coin}} + c_{\text{fiat}}$$
+> When the fiat leg is expensive or capped, the band is wide, whatever the speed of the coin leg.
+:::
+
+Makarov and Schoar's evidence fits the proposition: premia were largest for countries with capital controls, such as South Korea, and co-moved with measures of the demand for bitcoin in those countries, while premia among exchanges in the United States were small.
+
 :::keyresult
 Bitcoin price gaps across exchanges were large across countries and small within them, because moving fiat money across borders, not moving bitcoin, was the binding constraint. A common component of order flow drives prices everywhere, and gaps open where buying pressure meets segmented capital.
 :::
+
+## Computation {layer=B}
+
+The code computes band widths and half-lives.
+
+```python
+import numpy as np
+for c_coin, c_fiat in ((0.001, 0.002), (0.001, 0.20)):
+    print(f"coin cost {c_coin:.1%}, fiat cost {c_fiat:.1%}: upper band {1 / ((1 - c_coin) * (1 - c_fiat)) - 1:.2%}")
+for rho in (0.5, 0.9, 0.99):
+    print(f"persistence {rho}: half-life {np.log(2) / -np.log(rho):.1f} days")
+```
+
+## Evidence {layer=B}
+
+Makarov and Schoar (2020) documented premia that at times reached 40 percent or more in South Korea and large premia in Japan in late 2017 and early 2018, lasting weeks, and much smaller gaps within the United States and Europe. Later studies find that premia across major exchanges have narrowed, while episodes of large premia recur in countries with capital controls or currency crises, often expressed in stablecoins trading above their dollar value.
+
+:::validation
+**Data needed:** tick prices and order flow on exchanges in several countries, exchange rates, capital-control indicators. **Tests:** relate premia to the cost of moving fiat across borders; estimate persistence and compare it across country pairs.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Costly fiat leg | Wide bands across borders | Stablecoins move dollar value cheaply | [[XI.1.3]] |
+| Cheap coin leg | Bitcoin moves freely | Congestion and exchange withdrawal limits | [[V.1.1]] |
+| Local demand shocks | Premia vary by country | Global investors equalize demand | [[IX.1.3]] |
+| Constant persistence | Simple half-lives | Arbitrage capital that varies with conditions | Shleifer and Vishny (1997) |
+
+## Extensions {layer=C}
+
+:::details{title="Common order flow"}
+Makarov and Schoar also find that a common component of order flow across exchanges explains most of the variation in bitcoin returns, so prices respond to aggregate net buying pressure, consistent with inelastic demand [[IX.1.3]]. The idiosyncratic components of order flow explain exchange-specific premia.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Band"}
+Moving bitcoin costs 0.1 percent and repatriating won costs 15 percent. What is the upper bound on the Korean premium?
+
+:::solution
+$1/(0.999 \times 0.85) - 1 = 17.8$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Half-life"}
+A premium has daily persistence 0.95. What is its half-life?
+
+:::solution
+$\ln 2/-\ln 0.95 = 13.5$ days.
+:::
+::::
+
+::::exercise{level=3 title="Stablecoins"}
+How do dollar stablecoins change the bands for countries with capital controls?
+
+:::solution
+They let investors move dollar value across borders through the blockchain rather than through banks, which lowers the cost of the fiat leg for those who can convert stablecoins to local currency, narrowing the band, although the conversion itself may face the same controls.
+:::
+::::
+
+## History {layer=A}
+
+The Korean premium of 2017 and 2018 attracted wide attention, and Makarov and Schoar (2020) documented it systematically in the Journal of Financial Economics.

@@ -6,14 +6,125 @@ A blockchain cannot see the state of another blockchain, so moving assets betwee
 
 Two parties who hold assets on different chains can exchange them without trusting each other using the hash time-locked contracts of payment channels [[X.1.2]]. Alice locks her coins on one chain so that Bob can claim them by revealing the preimage of a hash that Alice chose, before a deadline; Bob locks his coins on the other chain under the same hash with an earlier deadline; Alice claims Bob's coins by revealing the preimage, which lets Bob claim hers. Herlihy (2018) generalized such swaps to many parties and chains. Han, Lin and Yu (2019) point out an economic flaw: between Bob's lock and her claim, Alice can watch the exchange rate and walk away if it moves against her, letting both locks expire. She holds a free American option, whose value with crypto volatilities is large relative to typical fees, and they propose requiring a premium to compensate the counterparty.
 
+@fig:option quantifies the free option that Han, Lin and Yu identify. The party who holds the secret can wait until the timelock nearly expires and complete the swap only if prices have moved in its favor, an at-the-money option worth about $0.4\sigma\sqrt{T}$ of the swap's value.
+
+:::figure{src="X-1-4-option" #fig:option}
+Approximate value of the free option in a hash time-locked swap, as a percentage of the swap's value, against the timelock, for annual volatilities of [60]{.blue} and [100 percent]{.orange}, from @eq:swapoption.
+:::
+
 ## Bridges {layer=A}
 
 Most cross-chain transfers use bridges. A lock-and-mint bridge holds deposited assets in a contract or account on the source chain and mints a representation, a wrapped token, on the destination chain, redeemable for the original. The wrapped token is a claim on whoever controls the locked assets, whether a federation of signers holding keys, a custodian, or a contract that verifies the source chain's consensus with a light client or a succinct proof. Zamyatin and coauthors (2021) show that communication between ledgers reduces to fair exchange, which Pagnia and Gärtner (1999) proved impossible without a trusted third party, so every bridge relies on some trusted party or on assumptions with the same effect, and designs differ in whom they trust.
+
+@fig:bridge shows the structure of a lock-and-mint bridge, and @fig:multisig the security of a committee of nine: a 5-of-9 threshold is compromised with probability under 0.1 percent if keys fail independently with probability 10 percent, but keys held by related parties do not fail independently.
+
+:::figure{src="X-1-4-bridge" #fig:bridge}
+A lock-and-mint bridge. Tokens are [locked on chain A]{.blue}, [attestors]{.gold} relay the event, and [wrapped tokens are minted]{.teal} on chain B.
+:::
+
+:::figure{src="X-1-4-multisig" #fig:multisig}
+Probability that a bridge secured by nine keys is compromised, against the probability that each key is compromised independently, for thresholds of [3]{.orange}, [5]{.gold} and [7 of 9]{.blue}. Logarithmic scale.
+:::
 
 ## Failures {layer=B}
 
 Bridges pool large amounts of assets behind a small attack surface. In March 2022, attackers obtained five of the nine validator keys that secured the bridge of the Ronin network and withdrew about 625 million dollars, a theft the FBI attributed to North Korea's Lazarus group. In February 2022 a flaw in the verification of signatures let an attacker mint about 320 million dollars of wrapped ether on Solana through the Wormhole bridge without depositing anything, and in August 2022 an error in an upgrade of the Nomad bridge let hundreds of copycats drain about 190 million dollars. The pattern fits the economics of security of [[IV.1.1]]: a bridge's assets are a stock that can be stolen at once, while its security is often only as strong as a few keys. Bridges that verify the source chain's consensus directly, through light clients or validity proofs [[I.2.3]], replace trust in signers with trust in that chain's consensus, at higher cost.
 
+:::validation
+**Data needed:** bridge designs, key holders, value locked, exploits. **Tests:** relate losses to the threshold and the independence of key holders; compare the value locked with the cost of compromising the attestors.
+:::
+
+## Environment {layer=B}
+
+The costs of cross-chain exchange appear in two models, one of options and one of committees.
+
+:::assumptions
+- **XC1 (Swap).** In a hash time-locked swap, the party who generated the secret can complete or abandon the swap until its timelock expires; the asset's price follows a geometric Brownian motion with volatility $\sigma$.
+- **XC2 (Bridge).** A bridge is secured by $n$ keys, any $k$ of which can authorize minting; each key is compromised independently with probability $p$.
+- **XC3 (Value).** The bridge holds value $V$, which an attacker who controls $k$ keys can take.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:swapoption title="the free option in atomic swaps"}
+Under XC1, the secret holder has an option to exchange one asset for the other at the agreed rate until the timelock $T$ expires, worth approximately
+$$0.4\,\sigma\sqrt{T}$$ {#eq:swapoption}
+of the swap's value for an at-the-money option, about 1.3 percent for a one-day timelock at 60 percent volatility.
+:::
+
+:::derivation{title="the at-the-money approximation"}
+$$C \approx S\,[N(d_1) - N(d_2)], \qquad d_{1,2} = \pm\tfrac12\sigma\sqrt{T}$$
+> With zero interest over a short horizon and strike equal to the current exchange rate, the Black–Scholes value depends only on $\sigma\sqrt{T}$.
+$$N(\tfrac12\sigma\sqrt{T}) - N(-\tfrac12\sigma\sqrt{T}) \approx \frac{\sigma\sqrt{T}}{\sqrt{2\pi}} \approx 0.4\,\sigma\sqrt{T}$$
+> A first-order expansion of the normal distribution around zero gives @eq:swapoption.
+:::
+
+:::proposition{#prop:multisig title="committee security"}
+Under XC2–XC3, the bridge is compromised with probability $\Pr(\text{Bin}(n, p) \ge k)$, and it is secure in the sense of Budish's constraint [[IV.1.1]] only if the cost of compromising $k$ keys exceeds $V$.
+:::
+
+The second proposition explains why bridges fail. They concentrate large values behind small committees whose keys are often held by related parties or managed with common infrastructure, so the independence assumption fails and the cost of compromise is far below the value at stake.
+
 :::keyresult
 Moving assets across chains requires a swap that gives one side a free option or a bridge that relies on a trusted party, since fair exchange between ledgers is impossible without one. Bridges concentrate large pools of assets behind small sets of keys or complex code, which has made them prime targets.
 :::
+
+## Computation {layer=B}
+
+The code computes option values for several timelocks and compromise probabilities for 9-key committees.
+
+```python
+import numpy as np
+from scipy.stats import binom, norm
+for hours in (12, 24, 48):
+    T = hours / 24 / 365; sig = 0.6
+    exact = norm.cdf(0.5 * sig * np.sqrt(T)) - norm.cdf(-0.5 * sig * np.sqrt(T))
+    print(f"timelock {hours}h, volatility 60%: option {exact:.3%} (approximation {0.4 * sig * np.sqrt(T):.3%})")
+for k in (5, 7):
+    print(f"{k}-of-9: Pr(compromised) at p=0.1: {binom.sf(k - 1, 9, 0.1):.2e}, at p=0.2: {binom.sf(k - 1, 9, 0.2):.2e}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Short timelocks | Small option value | Long timelocks make swaps unfair | @prop:swapoption |
+| Independent keys | Binomial security | Correlated compromise | Ronin (2022) |
+| Value below attack cost | Committee secure | Large locked values attract attacks | [[IV.1.1]] |
+| Correct contract code | Bridge follows rules | Bugs in verification code | Wormhole (2022) |
+
+## Extensions {layer=C}
+
+:::details{title="Light-client and proof-based bridges"}
+Bridges that verify the source chain's consensus on the destination chain, through light clients or succinct proofs [[I.2.3]], remove the trusted committee and inherit the security of the chains themselves, at the cost of verification gas and of the assumption that both chains are secure. Zamyatin and coauthors (2021) show that without such a trusted party or verification, fair exchange between chains is impossible.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Option value"}
+What is the approximate option value of a swap with a two-day timelock at 80 percent volatility?
+
+:::solution
+$0.4 \times 0.8 \times \sqrt{2/365} = 2.4$ percent of the swap's value.
+:::
+::::
+
+::::exercise{level=2 title="Committee"}
+With 9 keys, a 5-of-9 threshold and each key compromised with probability 20 percent, what is the probability of compromise?
+
+:::solution
+About 2 percent, from the binomial distribution.
+:::
+::::
+
+::::exercise{level=3 title="Ronin"}
+In 2022, attackers obtained five of the nine keys securing the Ronin bridge, four of them held by one organization. Why does this violate the assumption behind @prop:multisig?
+
+:::solution
+The proposition assumes that keys fail independently; when several keys are held by one organization, compromising it compromises them together, so the effective threshold is far lower than five independent failures.
+:::
+::::
+
+## History {layer=A}
+
+Herlihy (2018) analyzed atomic cross-chain swaps, Han, Lin and Yu (2019) their option value, and Zamyatin and coauthors (2021) the impossibility of trustless cross-chain communication. The Ronin, Wormhole and Nomad bridge exploits of 2022 together cost more than a billion dollars.

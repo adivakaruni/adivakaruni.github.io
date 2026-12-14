@@ -14,10 +14,112 @@ A third set concerns valuation and finance. Token valuation models [[VIII.2.1]] 
 
 Full blockchain histories can be obtained by running a node, and public datasets of Bitcoin and Ethereum transactions are available through cloud data warehouses. Analytics platforms decode smart-contract activity into tables of trades, loans and transfers that can be queried with SQL. Commercial vendors provide exchange order books and trades, reference prices and labels of addresses belonging to exchanges and other entities. For the topics of Parts V and VI, relays publish data on the blocks they deliver and their payments, and dashboards track the shares of builders, relays and censoring producers. Aggregators track the value locked in DeFi protocols and the risk characteristics of rollups, and the Cambridge Bitcoin Electricity Consumption Index tracks mining's energy use.
 
+@fig:pipeline summarizes the steps from raw blockchain data to economic analysis, each of which can introduce error.
+
+:::figure{src="XI-1-4-pipeline" #fig:pipeline}
+From raw data to analysis: [obtaining blocks]{.blue}, [decoding]{.gold} contract calls and events, [clustering]{.teal} addresses into entities, [filtering]{.pink} fabricated volume and linking off-chain data, and the [analysis]{.orange} itself.
+:::
+
 ## Using the data well {layer=B}
 
 The transparency of public blockchains is not the same as observability of economic agents. Addresses must be clustered into entities [[IX.2.2]], volume on unregulated exchanges must be checked for fabrication [[IX.2.1]], and much activity has moved to rollups and to centralized exchanges whose internal records are private. Surveys by Makarov and Schoar (2022), Halaburda, Haeringer, Gans and Gandal (2022), John, O'Hara and Saleh (2022) and John, Kogan and Saleh (2023) map the literature, and studies that combine natural experiments with on-chain and exchange data, such as those on retail trading [[IX.1.3]] and payment channels [[X.1.2]], show how such data can identify economic behavior that is hard to measure in traditional markets.
 
+@fig:power shows a practical consequence of crypto volatility for empirical work. An event study that would detect a 1 percent abnormal return with eight events for large stocks needs more than a hundred for bitcoin, so studies of crypto events need many events, high-frequency data or designs that remove market-wide movements.
+
+:::figure{src="XI-1-4-power" #fig:power}
+Number of independent events needed to detect an abnormal one-day return at the 5 percent level with 80 percent power, from @eq:power, for daily volatility of [1 percent]{.blue}, typical of large stocks, and [4 percent]{.orange}, typical of bitcoin. Logarithmic scale.
+:::
+
+## Environment {layer=B}
+
+The power calculation that @fig:power illustrates rests on standard assumptions.
+
+:::assumptions
+- **ES1 (Events).** The researcher observes $n$ independent events, each with an abnormal return of mean $x$ and standard deviation $\sigma$ on the event day.
+- **ES2 (Test).** The researcher tests whether the mean abnormal return is zero at significance level $\alpha$ with power $1 - \beta$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:power title="events needed"}
+Under ES1–ES2, the number of events needed is
+$$n = \Big(\frac{(z_{1-\alpha/2} + z_{1-\beta})\,\sigma}{x}\Big)^2,$$ {#eq:power}
+which with $\alpha = 0.05$ and power 0.8 is $(2.8\sigma/x)^2$: quadrupling volatility multiplies the events needed by sixteen.
+:::
+
+:::derivation{title="the distribution of the mean"}
+$$\bar r \sim N\Big(x, \frac{\sigma^2}{n}\Big)$$
+> The average abnormal return over $n$ independent events has standard error $\sigma/\sqrt{n}$.
+$$\Pr\Big(\frac{\bar r}{\sigma/\sqrt{n}} > z_{1-\alpha/2}\Big) = 1 - \beta \iff \frac{x\sqrt{n}}{\sigma} = z_{1-\alpha/2} + z_{1-\beta}$$
+> Power requires the true effect to lie far enough above the critical value; solving for $n$ gives @eq:power.
+:::
+
+The open questions of this compendium mostly concern effects that are small relative to crypto volatility, such as the price effect of a protocol change or of a regulatory announcement, so the design of tests matters as much as access to data. High-frequency data, which shrink $\sigma$ per observation window, and comparisons across chains or tokens affected differently by the same event are the main tools.
+
 :::keyresult
 Open questions cluster around the cost of permissionless security, the market design of block space and ordering, the valuation of tokens and credit without collateral, and the macroeconomics of crypto money. Complete public transaction records make these questions unusually testable, provided addresses are linked to entities and reported data are checked.
 :::
+
+## Computation {layer=B}
+
+The code computes the events needed for several effect sizes and volatilities.
+
+```python
+import numpy as np
+for sigma in (0.01, 0.04):
+    print(f"daily volatility {sigma:.0%}: events needed for 0.5%, 1%, 2% effects = " +
+          ", ".join(str(int(np.ceil(((1.96 + 0.84) * sigma / x)**2))) for x in (0.005, 0.01, 0.02)))
+```
+
+## Evidence {layer=B}
+
+The field's empirical work illustrates both the promise and the pitfalls of blockchain data. Studies that cluster addresses into entities, such as Makarov and Schoar's analysis of ownership, revealed concentration that raw address counts hide [[IV.1.4]]; studies that relied on reported volume before 2019 measured activity that was largely fabricated [[IX.2.1]]; and natural experiments, such as stimulus payments [[IX.1.3]] or protocol upgrades with sharp timing [[V.1.3]], have delivered credible causal estimates despite high volatility.
+
+:::validation
+**Data needed:** full node data, decoded contract events, labeled addresses, exchange trade data. **Tests:** replicate published findings with alternative clustering and volume filters; report power calculations for event studies.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Independent events | Simple power formula | Clustered events share market shocks | [[IX.1.1]] |
+| Known volatility | Sample size computable | Volatility clustering | [[IX.1.1]] |
+| Correct entity clustering | Agents identified | Heuristics merge or split entities | [[IX.2.2]] |
+| Genuine volume | Activity measured | Wash trading | [[IX.2.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Replication and open data"}
+Because blockchain data are public, crypto research can be replicated more easily than most finance research, but decoding and clustering choices are rarely standardized. Shared, documented pipelines and labeled datasets would make results comparable across studies, an infrastructure need that the field is beginning to address.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Events"}
+How many events are needed to detect a 2 percent abnormal return with daily volatility of 4 percent?
+
+:::solution
+$(2.8 \times 0.04/0.02)^2 = 31.4$, so 32 events.
+:::
+::::
+
+::::exercise{level=2 title="Volatility"}
+By what factor does the number of events needed change if volatility halves?
+
+:::solution
+It falls by a factor of four.
+:::
+::::
+
+::::exercise{level=3 title="Design"}
+Why might comparing two tokens affected differently by the same protocol change yield more power than an event study on one token?
+
+:::solution
+The difference between the two tokens' returns removes the common crypto market factor, which accounts for most of each token's volatility, so the residual variance, and hence the events needed, is much smaller.
+:::
+::::
+
+## History {layer=A}
+
+Makarov and Schoar (2022), Halaburda, Haeringer, Gans and Gandal (2022) and John, O'Hara and Saleh (2022) surveyed the economics of blockchains and cryptocurrencies and outlined research agendas.

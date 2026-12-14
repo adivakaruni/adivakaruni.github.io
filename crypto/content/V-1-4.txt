@@ -10,16 +10,126 @@ Diamandis, Evans, Chitra and Angeris (2023) formulate the designer's problem as 
 $$p_{t+1} = p_t + \eta\,\big(\textstyle\sum_j a_j x_j^{(t)} - b\big),$$ {#eq:dual}
 is a gradient step on the dual problem, and EIP-1559 [[V.1.3]] is the one-dimensional case in logarithms. Crapis, Moallemi and Wang (2023) study optimal fee rules under demand shocks and show conditions under which setting each resource's price from its own utilization, rather than jointly, loses little.
 
+@fig:region shows the cost of a single gas limit in a stylized network with two resources and two kinds of transaction, each using mostly one resource. A gas limit that keeps each resource within capacity whatever the mix must assume the worst case, which caps the total number of transactions at one block's worth, whereas separate limits allow 0.83 of each kind at the same time.
+
+:::figure{src="V-1-4-region" #fig:region}
+Feasible combinations of compute-heavy and data-heavy transactions when compute-heavy ones use one unit of compute and 0.2 of data and data-heavy ones the reverse, with capacity of one unit of each. [Separate limits]{.blue} allow the larger region; [one gas limit]{.orange}, set so that neither resource can be overloaded, allows only the triangle.
+:::
+
+@fig:mix shows that the gain depends on the mix of demand. When demand is all of one kind, the single limit loses nothing; when it is evenly mixed, separate limits allow two-thirds more transactions.
+
+:::figure{src="V-1-4-mix" #fig:mix}
+[Throughput with separate limits]{.blue} relative to throughput with one gas limit, against the share of compute-heavy transactions in demand, in the example of @fig:region.
+:::
+
 ## Blobs {layer=A}
 
 The Dencun upgrade of 13 March 2024 implemented EIP-4844, which introduced blobs, packets of data attached to blocks that the consensus layer stores for about eighteen days and that the execution layer cannot read, intended for rollups to publish their transaction data [[X.1.3]]. Blobs have their own base fee. With $E_t$ the cumulative excess of blob use over the target, updated as $E_{t+1} = \max(0, E_t + u_t - \text{target})$, the blob base fee is
 $$b^{\text{blob}}_t = m \cdot \exp\!\left(\frac{E_t}{\kappa}\right),$$ {#eq:blob}
 where $m$ is a minimum price and $\kappa$ sets the speed of adjustment. Like the logarithmic form of EIP-1559 in [[V.1.3]], this is an integral rule, but stated exactly in terms of cumulative excess. The initial target was three blobs per block with a maximum of six; the Pectra upgrade of May 2025 raised these to six and nine, and later upgrades have raised them further as data availability sampling let nodes check blobs without downloading all of them.
 
+@fig:blobfee simulates the blob market. While demand is below the target, the excess stays at zero and the fee sits at its minimum; a surge above the target raises the fee exponentially until demand falls back, and when the surge ends the fee decays to the minimum.
+
+:::figure{src="V-1-4-blobfee" #fig:blobfee}
+Simulated [blob base fee]{.blue}, on a logarithmic scale, under the rule of @eq:blob with a target of six blobs, a maximum of nine and Ethereum's update fraction after the Pectra upgrade, when rollups' demand is below the target, then surges above it for 120 blocks, then returns to just below the target.
+:::
+
 ## What happened {layer=B}
 
 The separate market worked as the theory predicts: rollup fees fell sharply once data no longer competed with computation, and since blob supply exceeded rollup demand for long periods, the blob base fee sat at its minimum, so that rollups paid almost nothing for data and the burn from rollups nearly vanished. This revealed a design question that one-dimensional pricing hides. A resource priced at its marginal cost of zero when slack contributes nothing to the protocol's revenue, and the Fusaka upgrade of December 2025 added a reserve price tying the blob fee to the execution base fee. Whether a blockchain should price slack resources above marginal cost to fund security [[III.1.3]], or keep them cheap to attract activity, is the same tension between capacity and revenue that Huberman, Leshno and Moallemi identified [[V.1.1]], now resource by resource.
 
+:::validation
+**Data needed:** blob counts and blob base fees per block, rollup posting behavior, execution base fees. **Tests:** estimate rollups' demand elasticity for blob space; measure how often the blob fee leaves its minimum and the revenue raised; compare rollup fees before and after Dencun.
+:::
+
+## Environment {layer=B}
+
+Diamandis and coauthors' formulation can be stated as a linear program whose dual gives the prices.
+
+:::assumptions
+- **MR1 (Resources).** There are $m$ resources with per-block targets $b \in \mathbb{R}^m$; transaction $j$ uses $a_j \in \mathbb{R}^m$ and has value $v_j$.
+- **MR2 (Allocation).** The network chooses inclusion $x_j \in [0, 1]$ to maximize $\sum_j v_j x_j$ subject to $\sum_j a_j x_j \le b$.
+- **MR3 (Users).** Users include transactions whose value exceeds their cost at posted prices $p \in \mathbb{R}^m_{\ge 0}$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:dual title="resource prices as dual variables"}
+Under MR1–MR3, the optimal allocation is supported by prices $p^*$ that solve the dual of MR2: users include exactly the transactions with $v_j > p^{*\top} a_j$, and $p^*_i > 0$ only for resources whose targets bind. The update @eq:dual is a subgradient step on the dual, and a single gas price is the special case $p = \pi w$ for fixed weights $w$, optimal only when the binding resources happen to be used in proportions that match $w$.
+:::
+
+:::derivation{title="Lagrangian and complementary slackness"}
+$$\mathcal{L}(x, p) = \sum_j v_j x_j - p^\top\Big(\sum_j a_j x_j - b\Big)$$
+> Prices are multipliers on the resource constraints.
+$$x_j^* = \mathbb{1}\{v_j > p^\top a_j\}, \qquad p_i\Big(\sum_j a_{ij} x_j - b_i\Big) = 0$$
+> For given prices, users' inclusion decisions maximize the Lagrangian; complementary slackness says a resource is priced only if it is fully used.
+$$p_{t+1} = \Big[p_t + \eta\Big(\sum_j a_j x_j^{(t)} - b\Big)\Big]^+$$
+> The gradient of the dual function at $p$ is $b - \sum_j a_j x_j(p)$, so raising each price in proportion to its excess use, and keeping it non-negative, is a subgradient step on the dual problem.
+:::
+
+The proposition explains both the gain and the revenue problem of @fig:blobfee. Separate prices let each resource be used to capacity, but a resource whose target does not bind has a dual price of zero, so it raises no revenue, which is the efficient outcome for allocation but leaves the protocol with nothing to fund security from that resource [[III.1.3]].
+
 :::keyresult
 Pricing each resource separately, with each price adjusting to its own excess demand, is the dual solution to the network's allocation problem and generalizes EIP-1559. Ethereum's blob market shows the gains, much cheaper data for rollups, and the cost: an abundant resource priced at marginal cost yields little revenue for security.
 :::
+
+## Computation {layer=B}
+
+The code solves the allocation problem of @fig:region as a linear program under separate limits and under one gas limit, and computes the blob fee's maximum change per block.
+
+```python
+import numpy as np
+from scipy.optimize import linprog
+A = np.array([[1.0, 0.2], [0.2, 1.0]])            # rows: compute, data; columns: compute-heavy, data-heavy transactions
+for share in (0.5, 0.75, 1.0):
+    mix = np.array([share, 1 - share])
+    sep = linprog(-1, A_ub=(A @ mix).reshape(-1, 1), b_ub=[1, 1], bounds=[(0, None)]).x[0]
+    one = linprog(-1, A_ub=[[A.sum(axis=0) @ mix]], b_ub=[1.2], bounds=[(0, None)]).x[0]
+    print(f"compute-heavy share {share:.2f}: transactions with separate limits {sep:.3f}, with one gas limit {one:.3f}")
+print(f"blob fee change per block at max: +{np.exp(3 * 131072 / 5007716) - 1:.1%}, when empty: {np.exp(-6 * 131072 / 5007716) - 1:.1%}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Separable resource constraints | Linear program | Resources that interact, such as bandwidth and data | Diamandis et al. (2023) |
+| Users respond to all prices | Dual decentralizes | Complex fee schedules for wallets | [[V.1.3]] |
+| Fixed targets | Prices adjust to scarcity | Targets chosen for security, not welfare | [[X.1.1]] |
+| Zero price for slack resources | Efficient allocation | Reserve prices for revenue | @fig:blobfee |
+
+## Extensions {layer=C}
+
+:::details{title="Reserve prices for data"}
+After long periods in which blob fees sat at the minimum, Ethereum's Fusaka upgrade of December 2025 tied the minimum blob price to the execution base fee, so that rollups pay at least a fraction of what the same data would cost on the execution layer. This deviates from the dual prices of @prop:dual, which would be zero for slack capacity, in order to raise revenue and to keep the blob fee from having to rise over a long stretch before it affects demand.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Throughput"}
+In the example of @fig:region, how many transactions of each kind fit with separate limits when demand is evenly mixed?
+
+:::solution
+With $x$ transactions of each kind, each resource carries $x + 0.2x = 1.2x \le 1$, so $x = 0.83$ of each kind, against 0.5 under one gas limit.
+:::
+::::
+
+::::exercise{level=2 title="Blob fee"}
+Under Pectra's parameters, by how much does the blob base fee rise after a block with nine blobs?
+
+:::solution
+The excess rises by three blobs, so the fee is multiplied by $\exp(3 \times 131{,}072/5{,}007{,}716) = 1.082$, an increase of 8.2 percent.
+:::
+::::
+
+::::exercise{level=3 title="Revenue"}
+Why does pricing each resource at its dual price yield no revenue from a resource whose capacity exceeds demand, and when is that a problem?
+
+:::solution
+Complementary slackness sets the price of a slack resource to zero, since including more transactions that use it costs nothing at the margin. It is a problem when fee revenue is needed for security or to discourage spam, which is why protocols sometimes impose minimum prices above the efficient level.
+:::
+::::
+
+## History {layer=A}
+
+Buterin proposed multidimensional pricing for Ethereum in 2022, EIP-4844 introduced blobs in the Dencun upgrade of March 2024, Pectra raised the blob target in May 2025, and Fusaka in December 2025 added a minimum blob price and data-availability sampling. Diamandis, Evans, Chitra and Angeris (2023) gave the optimization framework.

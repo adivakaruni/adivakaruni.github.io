@@ -14,12 +14,127 @@ Standard concentration measures apply. If $s_{(1)} \ge s_{(2)} \ge \dots$ are th
 $$N_\tau = \min\Big\{k : \sum_{i=1}^{k} s_{(i)} \ge \tau\Big\},$$ {#eq:nakamoto}
 the smallest number of entities that together control a share $\tau$; the relevant threshold is one-half for majority attacks in proof of work and one-third for halting finality in Byzantine fault-tolerant proof of stake [[II.1.3]]. The Herfindahl index $\sum_i s_i^2$ and the Gini coefficient summarize the whole distribution. All such measures depend on identifying entities, which is hard on a pseudonymous ledger: one operator can run many pools or validators, and one pool may be a federation of independent miners who can leave it.
 
+@fig:lorenz shows the calculation for an illustrative distribution. The same distribution has a Nakamoto coefficient of two at the one-third threshold and three at one-half, so the coefficient depends on which attack it is meant to measure.
+
+:::figure{src="IV-1-4-lorenz" #fig:lorenz}
+The Nakamoto coefficient for an illustrative distribution of shares among ten entities. Bars give each entity's share, and the line the cumulative share; the coefficient is the number of entities at which the line first crosses [one-third]{.teal} or [one-half]{.orange}.
+:::
+
+@fig:scatter compares the Nakamoto coefficient with the Herfindahl index across random distributions. The two are related, since a concentrated distribution needs few entities to reach a threshold, but the index bounds the coefficient only from below, and distributions with the same index can have quite different coefficients.
+
+:::figure{src="IV-1-4-scatter" #fig:scatter}
+Nakamoto coefficient at one-half against the Herfindahl index for 1,500 random distributions among 30 entities, with the [lower bound]{.orange} $\tau^2/\text{HHI}$ derived below. Points are jittered vertically.
+:::
+
 ## Evidence {layer=B}
 
 Gencer, Basu, Eyal, van Renesse and Sirer (2018) measured the Bitcoin and Ethereum networks in 2016 and 2017 and found that the top four Bitcoin mining pools and the top three Ethereum pools controlled more than half of mining power, and that nodes with high bandwidth were concentrated in a few data centers. Makarov and Schoar (2021) traced the ownership of bitcoin through the transaction graph and found that a small number of investors hold a large share of the coins held by individuals, and that mining capacity was highly concentrated, with about fifty miners controlling close to half of it in their data. In proof of stake, a few liquid staking protocols and exchanges have operated a large share of Ethereum's stake [[III.2.3]], and builders of Ethereum blocks are more concentrated still [[VI.1.2]].
 
 Theory suggests that concentration is a natural outcome. Kwon, Liu, Kim, Song and Kim (2019) show that a permissionless blockchain can be fully decentralized only under conditions on rewards and costs, including a cost of running each node that offsets the gains from operating many, that existing protocols do not meet, and economies of scale in mining hardware and electricity [[III.1.5]], in sophistication at block building [[III.2.2]] and in liquidity for staking tokens all push in the same direction. Decentralization is therefore a quantity to be measured and maintained by design, not a property that permissionless protocols guarantee.
 
+@fig:clients shows why concentration of software is a distinct risk on Ethereum. A consensus bug in a client run by more than a third of validators stops finality, and one in a client run by more than two-thirds can finalize an invalid chain, after which validators who followed it cannot return without penalties.
+
+:::figure{src="IV-1-4-clients" #fig:clients}
+Consequences of a consensus bug in one client on Ethereum, by the share of validators running it: below [one-third]{.teal}, the other validators finalize the correct chain; between one-third and two-thirds, [finality stops]{.gold}; above two-thirds, the buggy client's validators can [finalize an invalid chain]{.orange}.
+:::
+
+For much of Ethereum's history, a single execution client has run on more than half of validators, and community campaigns have encouraged operators to switch to minority clients. On the consensus side, client diversity has been greater, after a bug in a widely used consensus client contributed to the loss of finality in May 2023.
+
+:::validation
+**Data needed:** shares of mining pools, staking operators, clients, hosting providers and token holders over time. **Tests:** compute Nakamoto coefficients for each dimension and threshold; relate changes in concentration to protocol changes, such as caps on validator size, and to market events.
+:::
+
+## Environment {layer=B}
+
+Concentration measures summarize a distribution of shares; their properties can be derived under minimal assumptions.
+
+:::assumptions
+- **DC1 (Shares).** Entities $i = 1, \dots, n$ hold shares $s_i \ge 0$ of a resource, summing to one, ranked so that $s_{(1)} \ge s_{(2)} \ge \dots$.
+- **DC2 (Identification).** Shares are measured for the entities that control the resource, which requires linking pools, operators and addresses to their owners.
+- **DC3 (Threshold).** The relevant attack requires a coalition holding a share $\tau$: one-half or one-third depending on the protocol [[II.1.2]].
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:bound title="bounds on the Nakamoto coefficient"}
+Under DC1 and DC3, with Herfindahl index $H = \sum_i s_i^2$,
+$$N_\tau \ge \max\Big\{\frac{\tau}{s_{(1)}},\; \frac{\tau^2}{H}\Big\}.$$ {#eq:ncbound}
+:::
+
+:::derivation{title="Cauchy–Schwarz"}
+$$\sum_{i=1}^{k} s_{(i)} \le k\,s_{(1)}$$
+> No entity holds more than the largest, so reaching $\tau$ requires at least $\tau/s_{(1)}$ entities.
+$$\sum_{i=1}^{k} s_{(i)} \le \sqrt{k \sum_{i=1}^{k} s_{(i)}^2} \le \sqrt{k H}$$
+> The Cauchy–Schwarz inequality bounds the sum of $k$ shares by the square root of $k$ times their sum of squares.
+$$\tau \le \sqrt{N_\tau H} \;\Longrightarrow\; N_\tau \ge \frac{\tau^2}{H}$$
+> At $k = N_\tau$ the top shares reach $\tau$, which gives the second bound.
+:::
+
 :::keyresult
 Decentralization has several dimensions, from block production and software to governance, token holdings and access, each measurable by concentration statistics such as the Nakamoto coefficient. Evidence and theory both indicate that permissionless blockchains tend toward concentration, so that decentralization must be designed for and monitored rather than assumed.
 :::
+
+The bound shows what the Herfindahl index can and cannot tell. A low index guarantees that many entities are needed to reach a threshold, but a moderate index is compatible with a coefficient of two or three if the largest entities are large, which is why measures of decentralization should report the shares of the largest entities directly. Identification matters as much as the formula: merging two pools that share an owner can lower the coefficient by one, and treating a liquid staking protocol as many operators or as one entity can change it by much more.
+
+## Computation {layer=B}
+
+The code computes the Nakamoto coefficient and the Herfindahl index for the illustrative distribution and checks @eq:ncbound on random distributions.
+
+```python
+import numpy as np
+def nakamoto(s, tau): c = np.cumsum(np.sort(s)[::-1]); return int(np.argmax(c >= tau - 1e-12) + 1)
+s = np.array([25, 18, 14, 11, 9, 7, 6, 5, 3, 2]) / 100
+H = (s**2).sum()
+print(f"N(1/3) = {nakamoto(s, 1 / 3)}, N(1/2) = {nakamoto(s, 0.5)}, HHI = {H:.3f}, bound at 1/2 = {0.25 / H:.2f}")
+rng = np.random.default_rng(1); violations = 0
+for _ in range(20_000):
+    s = rng.dirichlet(np.ones(30) * 10 ** rng.uniform(-1.3, 0.7))
+    for tau in (1 / 3, 0.5):
+        if nakamoto(s, tau) < max(tau / s.max(), tau**2 / (s**2).sum()) - 1e-9: violations += 1
+print(f"violations of the bound in 40,000 checks: {violations}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Correct identification | Shares measure control | Pools and operators with common owners | [[III.1.4]] |
+| Single resource | One distribution | Several dimensions, each with its own threshold | @fig:clients |
+| Fixed threshold | Coefficient defined | Thresholds differ by protocol and attack | [[II.1.2]] |
+| Static shares | Snapshot measure | Members can leave pools that misbehave | [[III.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Decentralization by design"}
+Protocols can cap the voting power of any validator, randomize committees [[II.2.3]], penalize correlated failures more than isolated ones, as Ethereum's slashing does by scaling penalties with the number of validators slashed at the same time, or separate roles so that no single entity both builds and proposes blocks [[VI.1.2]]. Each design targets one dimension of concentration and can shift it to another.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Coefficient"}
+Pools hold 30, 25, 15, 10, 10 and 10 percent. What is the Nakamoto coefficient at one-half and at one-third?
+
+:::solution
+At one-half: $30 + 25 = 55$, so two. At one-third: $30 + 25 > 33.3$, also two, since no single pool exceeds a third.
+:::
+::::
+
+::::exercise{level=2 title="Bound"}
+A distribution has a Herfindahl index of 0.1. What is the smallest possible Nakamoto coefficient at one-half?
+
+:::solution
+$N \ge 0.25/0.1 = 2.5$, so at least three.
+:::
+::::
+
+::::exercise{level=3 title="Client diversity"}
+Why is a client with 60 percent of validators a smaller risk to safety than one with 70 percent, though both exceed one-half?
+
+:::solution
+A client with 60 percent can stop finality if it fails, since the rest fall short of two-thirds, but it cannot finalize an invalid chain without honest validators running other clients; above two-thirds, its validators alone can finalize, so a bug can produce an invalid finalized chain.
+:::
+::::
+
+## History {layer=A}
+
+Srinivasan and Lee (2017) proposed the Nakamoto coefficient, Gencer and coauthors (2018) measured concentration in Bitcoin and Ethereum, Kwon and coauthors (2019) proved limits to decentralization, and Makarov and Schoar (2021) traced the ownership of mining and coins.

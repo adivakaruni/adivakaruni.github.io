@@ -8,6 +8,12 @@ Goldwasser, Micali and Rackoff (1989) defined an interactive proof as a conversa
 
 A standard example is proving knowledge of a private key. In Schnorr's identification protocol the prover sends a commitment to a random number, the verifier replies with a random challenge, and the prover answers with a number that combines the random number, the challenge and the private key; the verifier checks one equation involving the public key. A prover without the key could answer at most one challenge, and the transcript reveals nothing about the key because the random number masks it. Fiat and Shamir (1986) replaced the verifier's challenge with a hash of the commitment, turning the conversation into a single message that anyone can check, and a Schnorr signature is exactly this non-interactive proof applied to a message [[I.2.2]].
 
+@fig:schnorr lays out the three messages of Schnorr's protocol. The prover commits before seeing the challenge, so it cannot tailor the commitment to it, and the response mixes the key with fresh randomness, so it reveals nothing about the key.
+
+:::figure{src="I-2-3-schnorr" #fig:schnorr}
+Schnorr's identification protocol. A [prover]{.blue} who knows the private key $x$ convinces a [verifier]{.teal} who knows only $y = g^x$: the prover commits to $R = g^r$ for a random $r$, the verifier draws a random challenge $c$, and the prover answers $s = r + cx$, which the verifier checks against $R y^c$.
+:::
+
 ## Succinct arguments {layer=A}
 
 The statements of interest on a blockchain are claims about computations: this batch of transactions, applied to this state, produces that state. A succinct non-interactive argument, usually called a SNARK, is a proof of such a claim whose size and verification time grow much more slowly than the computation, often polylogarithmically and in some systems not at all. Groth (2016) gave a construction whose proofs are three elements of an elliptic-curve group, a few hundred bytes, and whose verification takes a constant number of operations whatever the size of the computation, at the price of a trusted setup ceremony whose secret randomness must be destroyed. STARKs (Ben-Sasson, Bentov, Horesh and Riabzev 2018) rely only on hash functions, need no trusted setup and are believed to resist quantum computers, with proofs of tens or hundreds of kilobytes.
@@ -16,12 +22,123 @@ The economics follow from the asymmetry between proving and verifying. If a comp
 $$\underbrace{nT}_{\text{re-execution}} \quad\text{versus}\quad \underbrace{\kappa T}_{\text{proving, once}} + \underbrace{n \cdot O(\log T)}_{\text{verification}}$$ {#eq:zkcost}
 favors proofs once $n$ exceeds roughly $\kappa$, which in a network with thousands of verifiers it does. Proving can be done by competitive specialists with dedicated hardware, while verification remains cheap enough for any node.
 
+@fig:cost plots @eq:zkcost. Re-execution costs grow in proportion to the number of verifiers, while a proof costs a large fixed amount plus almost nothing per verifier, so proofs win once the network has more verifiers than the prover's overhead $\kappa$.
+
+:::figure{src="I-2-3-cost" #fig:cost}
+Total cost of verifying a computation of size $T$, in multiples of one execution, against the number of verifiers, both axes logarithmic. [Re-execution]{.orange} costs $nT$; a succinct proof costs $\kappa T$ once plus a negligible amount per verifier, for overheads of [100]{.blue}, [1,000]{.teal} and [10,000]{.gold}. Each proof line crosses re-execution near $n = \kappa$.
+:::
+
 ## Applications {layer=B}
 
 Succinct proofs underlie three developments covered elsewhere. Validity rollups execute transactions off the main chain and post a proof that the new state is correct, so the main chain verifies a proof instead of re-executing the transactions [[X.1.3]]. Private payment systems, beginning with Zerocash (Ben-Sasson et al. 2014) and its implementation in Zcash, let a user prove that a transaction spends a coin that exists and has not been spent, without revealing which coin, and newer proposals let users additionally prove that their coins do not come from a list of illicit deposits [[IX.2.2]]. Light clients and bridges can verify a proof that a block was finalized under a chain's consensus rules instead of trusting a committee [[X.1.4]].
 
 For economists the main lesson concerns the cost of verification in the framework of Catalini and Gans [[I.1.3]]. Zero-knowledge proofs separate verifying that a rule was followed from seeing the data to which it was applied, so that privacy and verifiability, which a public ledger otherwise trades off, can coexist. They also relax the link between throughput and decentralization behind the scalability trilemma [[X.1.1]], since a node with modest hardware can verify a computation that it could never perform.
 
+## Environment {layer=B}
+
+The properties of zero-knowledge proofs can be seen in a toy version of Schnorr's protocol over a small group, which the computation below runs.
+
+:::assumptions
+- **ZK1 (Group).** A group of prime order $q$ with generator $g$, in which computing $x$ from $y = g^x$ is infeasible.
+- **ZK2 (Prover).** The prover knows $x$ with $y = g^x$ and follows the protocol of @fig:schnorr with fresh randomness $r$.
+- **ZK3 (Verifier).** The verifier draws the challenge uniformly from $\{0, \dots, q - 1\}$, or, in the non-interactive version, sets it to the hash of the commitment.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:schnorr title="completeness, soundness and zero knowledge"}
+Under ZK1–ZK3, Schnorr's protocol is complete, since an honest prover always passes; specially sound, since any two accepting transcripts $(R, c, s)$ and $(R, c', s')$ with $c \ne c'$ reveal $x = (s - s')/(c - c') \bmod q$, so a prover without $x$ passes with probability at most $1/q$ per round; and honest-verifier zero-knowledge, since transcripts with the same distribution can be produced without $x$.
+:::
+
+:::derivation{title="three properties from one equation"}
+$$g^s = g^{r + cx} = g^r (g^x)^c = R\,y^c$$
+> Completeness: the honest response satisfies the verification equation.
+$$g^{s - s'} = y^{c - c'} \quad\Longrightarrow\quad x = \frac{s - s'}{c - c'} \bmod q$$
+> Special soundness: a prover able to answer two challenges for the same commitment must know $x$, so one without $x$ can answer at most one of the $q$ possible challenges.
+$$\text{draw } s, c \text{ uniformly}, \quad R := g^s y^{-c}$$
+> Zero knowledge: choosing the response and challenge first and solving for the commitment produces transcripts with exactly the distribution of real ones, so a real transcript conveys nothing that the verifier could not have produced alone.
+:::
+
+@fig:soundness shows how fast cheating becomes hopeless. With one-bit challenges a cheater passes each round with probability one-half, so forty rounds push the probability below one in a trillion; with challenges drawn from a large group, a single round suffices, which is why practical systems use groups of about $2^{256}$ elements.
+
+:::figure{src="I-2-3-soundness" #fig:soundness}
+Probability that a prover without the secret passes $k$ rounds, on a logarithmic scale, with [one-bit challenges]{.orange}, $2^{-k}$, and with challenges drawn from the [1,019 elements]{.blue} of the toy group used in the computation, $1019^{-k}$.
+:::
+
 :::keyresult
 Zero-knowledge proofs certify that a computation was carried out correctly while revealing nothing beyond the result, and succinct proofs make checking far cheaper than recomputing. They shift the cost of verification from every node to a single prover, which makes private transactions and scalable verification compatible with a public ledger.
 :::
+
+## Computation {layer=B}
+
+The code runs Schnorr's protocol in the subgroup of order 1,019 of the integers modulo the prime 2,039, checks completeness, extracts the key from two transcripts and compares simulated transcripts with real ones.
+
+```python
+import random, collections
+p, q, g = 2039, 1019, 4               # p = 2q + 1; g = 4 generates the subgroup of order q
+x = 777; y = pow(g, x, p)             # secret key and public key
+def transcript(c=None):
+    r = random.randrange(q); R = pow(g, r, p); c = random.randrange(q) if c is None else c
+    return R, c, (r + c * x) % q, r
+ok = all(pow(g, s, p) == R * pow(y, c, p) % p for R, c, s, _ in (transcript() for _ in range(1000)))
+print("completeness:", ok)
+random.seed(1); r = random.randrange(q); R = pow(g, r, p)
+c1, c2 = 5, 912; s1, s2 = (r + c1 * x) % q, (r + c2 * x) % q
+print("extracted key:", (s1 - s2) * pow(c1 - c2, -1, q) % q, "true key:", x)
+real = collections.Counter(transcript()[0] % 10 for _ in range(50000))
+sim = collections.Counter(pow(g, random.randrange(q), p) * pow(y, -random.randrange(q), p) % p % 10 for _ in range(50000))
+print("commitments mod 10, real vs simulated:", [real[d] // 500 for d in range(10)], [sim[d] // 500 for d in range(10)])
+```
+
+## Evidence {layer=B}
+
+Succinct proofs moved from theory to production within a decade. Zcash launched in 2016 with shielded transactions based on Zerocash, validity rollups began operating on Ethereum in 2020 and 2021, and the time to generate proofs of whole Ethereum blocks fell during 2024 and 2025 from hours to seconds on specialized hardware clusters, which brought within reach the idea of verifying the base chain itself by proofs [[X.1.3]]. Proof generation remains concentrated among a few operators, which raises questions about the market for proving similar to those about block building [[VI.1.2]].
+
+:::validation
+**Data needed:** proof generation times and costs by system, the fees validity rollups pay for verification on Ethereum, usage of shielded transactions. **Tests:** relate rollup fees to proving costs over time; measure the share of transactions using privacy features where they are optional.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Hard discrete logarithm | Soundness and key secrecy | Quantum computers break pairing-based proofs; hash-based proofs survive | [[I.2.2]] |
+| Honest verifier | Simple zero-knowledge proof | Fiat–Shamir with a hash handles malicious verifiers in practice | [[I.2.1]] |
+| Trusted setup destroyed | Soundness of pairing-based SNARKs | Transparent systems such as STARKs | [[X.1.3]] |
+| Proving cost $\kappa T$ | Proofs pay with many verifiers | Hardware acceleration lowers $\kappa$ | [[X.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Recursion and proof markets"}
+A proof can certify the verification of other proofs, so that a single proof attests to a long chain of computations. Recursion lets a blockchain's entire history be compressed into one proof that a new node checks in milliseconds. It also turns proving into a market in which operators compete to supply proofs quickly and cheaply, with questions of concentration and of how to price latency that parallel those of block building.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Verification"}
+In the toy group, verify the transcript $R = g^3$, $c = 2$, $s = 3 + 2x$ for the key $x = 777$.
+
+:::solution
+$g^s = g^{3 + 1554} = g^3 (g^{777})^2 = R\,y^c$, so the transcript is accepted; reducing the exponent modulo 1,019 gives the same result.
+:::
+::::
+
+::::exercise{level=2 title="Extraction"}
+Two transcripts share a commitment and have challenges 5 and 912 with responses $s_1$ and $s_2$. Write the key.
+
+:::solution
+$x = (s_1 - s_2)(5 - 912)^{-1} \bmod 1019$, which the computation evaluates to 777.
+:::
+::::
+
+::::exercise{level=3 title="Crossover"}
+A network has 5,000 verifiers and proving overhead is 2,000. Should it verify a computation by proof or by re-execution?
+
+:::solution
+By proof: re-execution costs about $5{,}000\,T$ and the proof about $2{,}000\,T$ plus a negligible amount per verifier, and the advantage grows as the network grows.
+:::
+::::
+
+## History {layer=A}
+
+Goldwasser, Micali and Rackoff introduced zero-knowledge proofs in 1985, published in 1989, and Fiat and Shamir (1986) made them non-interactive. Kilian (1992) and Micali (1994) showed that succinct arguments exist, and pairing-based SNARKs became practical in the early 2010s, culminating in Groth (2016). Zerocash (2014) applied them to payments, and STARKs (2018) removed the trusted setup.

@@ -13,14 +13,123 @@ Cong, Li and Wang (2021) solve the resulting dynamic model. Because the token pr
 :::widget{type="tokenomics"}
 :::
 
+@fig:velocity shows how the price in @eq:tokenclear depends on how long users hold tokens. If users buy tokens only at the moment they pay, the value of balances outstanding is small whatever the volume of transactions, so a token that is merely a means of payment for a busy platform can still be worth little.
+
+:::figure{src="VIII-2-1-velocity" #fig:velocity}
+Token price implied by the quantity equation, @eq:velocity, for a platform with one billion dollars of annual transactions and 100 million tokens, against the average holding period, on logarithmic scales.
+:::
+
 ## Complementarities and fragility {layer=A}
 
 Sockin and Xiong (2023) emphasize the other side of the feedback. In their model, households join a platform to trade with each other, and the token price both reflects and attracts participation. Because each household's benefit rises with the participation of others, two equilibria can coexist for the same fundamentals, one with high participation and a high price and one with low participation and a low price, and the token's price can move between them in response to small changes in fundamentals or beliefs. The model accounts for prices that rise and collapse without changes in measurable fundamentals and implies that tokens of platforms with weak fundamentals are especially fragile.
+
+@fig:coord shows the source of fragility in Sockin and Xiong's model in a stylized form. Each household's incentive to join rises with the share of others who join, so the share that joins as a function of the expected share is S-shaped, with stable equilibria at high and low participation and an unstable one in between.
+
+:::figure{src="VIII-2-1-coord" #fig:coord}
+Stylized participation game on a platform. The [share that joins]{.blue} rises with the expected share of other households; equilibria lie on the 45-degree line, with [stable]{.teal} low and high participation and an [unstable]{.pink} middle.
+:::
 
 ## What the models leave out {layer=B}
 
 Both models treat the token as a necessary means of payment. In practice a platform can often be used with other tokens or with stablecoins, and if users can pay with a dollar stablecoin and the platform converts it, the velocity of the platform token can rise without limit and its value approaches zero, a point Catalini and Gans (2018) make about the value of tokens that only grant access. Valuation then depends on other rights the token carries, such as governance [[X.2.2]] or claims on fee revenue [[VIII.2.3]], which brings token valuation closer to the valuation of equity and the question of classification closer to securities law [[XI.1.1]].
 
+## Environment {layer=B}
+
+Token valuation as a means of payment rests on the quantity equation and on network effects.
+
+:::assumptions
+- **PT1 (Payments).** Platform transactions worth $T$ dollars a year must be paid in tokens, and users hold tokens for an average of $h$ days, so velocity is $V = 365/h$.
+- **PT2 (Supply).** The token supply $S$ is fixed.
+- **PT3 (Participation).** In the extension, households join the platform if the benefit, which rises with the share of others who join, exceeds an idiosyncratic cost.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:velocity title="the quantity equation for tokens"}
+Under PT1–PT2, the market value of tokens equals the balances users hold, so
+$$P = \frac{T}{V S} = \frac{T\,h}{365\,S},$$ {#eq:velocity}
+which falls in proportion to velocity: if users hold tokens only briefly, the token is worth little however large the platform.
+:::
+
+:::derivation{title="balances held"}
+$$\text{balances held} = T \cdot \frac{h}{365}$$
+> At any moment, users hold the tokens they will spend over the next $h$ days on average.
+$$P S = \frac{T h}{365} \;\Longrightarrow\; P = \frac{T}{V S}$$
+> Market clearing equates the value of tokens outstanding to these balances, which is @eq:tokenclear with $N k = T/V$.
+:::
+
+:::proposition{#prop:coord title="multiple equilibria in participation"}
+Under PT3 with sufficiently strong complementarities, the participation share solves $n = F(b(n))$ with $F$ S-shaped, so high- and low-participation equilibria coexist, and a shift in beliefs can move the platform between them.
+:::
+
+The two propositions identify the two weaknesses of tokens valued as means of payment. Velocity limits value unless users have reasons to hold, such as expected appreciation, staking or governance rights, and complementarities make value fragile, since participation and price can fall together.
+
 :::keyresult
 A platform token's value equals the balances users want to hold, which rise with expected adoption. The resulting feedback rewards early users and can speed adoption and dampen its volatility, but complementarities can also support collapses, and a token that users can avoid holding has little value as a means of payment alone.
 :::
+
+## Computation {layer=B}
+
+The code computes token prices for several holding periods and the participation equilibria of the stylized game.
+
+```python
+import numpy as np
+T, S = 1e9, 1e8
+for h in (1, 7, 30, 365):
+    print(f"holding period {h:3d} days: velocity {365 / h:6.1f}, token price ${T / ((365 / h) * S):.3f}")
+n = np.linspace(0, 1, 100_001); gap = 1 / (1 + np.exp(-10 * (n - 0.5))) - n
+print("participation equilibria:", np.unique(np.round(n[np.where(np.diff(np.sign(gap)))[0]], 2)))
+```
+
+## Evidence {layer=B}
+
+Many tokens issued for platforms in 2017 and 2018 lost most of their value as platforms failed to attract users or allowed payment in other assets, consistent with @prop:velocity. Tokens that retained value tend to offer holders reasons to hold beyond payment, such as staking rewards, governance rights or claims on fees [[VIII.2.3]], and platforms increasingly accept stablecoins for payment while reserving their tokens for these functions.
+
+:::validation
+**Data needed:** token prices and supply, platform usage and payment flows, holding periods of addresses. **Tests:** relate token values to usage and to holding periods; test whether tokens with staking or fee rights have lower velocity and higher value relative to usage.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Token required for payment | Demand from transactions | Payment in stablecoins | @prop:velocity |
+| Fixed supply | Demand sets price | Issuance policy | [[VIII.2.3]] |
+| Holding only to transact | Velocity determines value | Speculative and staking demand | Cong, Li and Wang (2021) |
+| Complementarities | Multiple equilibria | Weak network effects give a unique equilibrium | @prop:coord |
+
+## Extensions {layer=C}
+
+:::details{title="Tokens and the timing of adoption"}
+Cong, Li and Wang (2021) show that expected appreciation of the token gives early users an extra reason to join, which accelerates adoption and reduces its volatility relative to a platform that charges in dollars. The same mechanism means that token prices embed expectations of future adoption and are sensitive to news about the platform's prospects.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Price"}
+A platform processes 500 million dollars of transactions a year, users hold tokens for 10 days on average, and there are 50 million tokens. What is the token price?
+
+:::solution
+$P = 5 \times 10^8 \times 10/(365 \times 5 \times 10^7) = 0.27$ dollars.
+:::
+::::
+
+::::exercise{level=2 title="Velocity"}
+If users start holding tokens for 30 days instead of 10, by how much does the price change?
+
+:::solution
+It triples, since the price is proportional to the holding period.
+:::
+::::
+
+::::exercise{level=3 title="Fragility"}
+Why might a token-financed platform be more fragile than one financed with equity and charging in dollars?
+
+:::solution
+With a token, the value of the platform's currency and users' participation reinforce each other, so a loss of confidence lowers the token price, which lowers the benefit of joining, which lowers participation further; with dollar pricing, users' benefit does not depend on the price of a financing claim.
+:::
+::::
+
+## History {layer=A}
+
+Ethereum (2015) made platform tokens easy to issue, and the token sales of 2017 and 2018 created thousands of them. Cong, Li and Wang (2021) and Sockin and Xiong (2023) modeled their valuation.

@@ -8,6 +8,12 @@ Physical cash cannot be spent twice because handing over a banknote removes it f
 
 The ordinary solution is a trusted intermediary. A bank keeps the ledger of deposits, debits the payer and credits the payee, and the payee trusts the bank's record rather than any token. This works well, and Kocherlakota (1998) showed why it is natural: in a large class of environments, a complete and public record of everyone's past transactions allows every allocation that money allows, so that money can be read as a primitive form of memory. The difficulty is not that ledgers are hard to keep but that whoever keeps the only ledger has power over it. The keeper can exclude users, reverse payments, charge monopoly fees or fail, and the history of private money in the [Stablecoins](/stablecoins/#I-1-3) material shows that each of these has happened.
 
+@fig:ledger contrasts the two arrangements. With a bank, the [payer]{.blue} and [payee]{.teal} rely on a single [record keeper]{.gold} that debits one and credits the other. Without one, every participant keeps a copy of the ledger, and the problem becomes how the copies agree on the order of payments so that the second of two conflicting payments is rejected everywhere.
+
+:::figure{src="I-1-1-ledger" #fig:ledger}
+Two ways to prevent double spending. Above, the [payer]{.blue} and [payee]{.teal} trust a [bank]{.gold} that keeps the only ledger. Below, the payment is broadcast to many nodes that each hold a copy, and the payee waits until the network has confirmed the payment's place in the agreed order.
+:::
+
 ## What existed before Bitcoin {layer=A}
 
 Each component of Bitcoin had appeared earlier in computer science, as Narayanan and Clark (2017) document, and the table lists the main ones together with what each left unsolved.
@@ -21,6 +27,12 @@ Each component of Bitcoin had appeared earlier in computer science, as Narayanan
 | 2008 | Nakamoto's Bitcoin | Proof of work selects who extends a hash-linked chain, and the winner is paid in the chain's currency | Security rests on an economic equilibrium [[III.1.1]] |
 
 Chaum's DigiCash showed that cryptography could give digital cash the privacy of banknotes, but its ledger of spent coins sat with the issuing bank, and the company went bankrupt in 1998. Haber and Stornetta showed how to make a ledger tamper-evident: because each entry commits to the one before it, a forger who changes an entry must change every later one, and from 1995 the firm built on their work printed the latest hash of its chain in the classified section of The New York Times so that anyone could check it. Dwork and Naor proposed charging a small computational price for sending email, and Back's Hashcash (2002) implemented the same idea with a hash function, which is the form of proof of work that Bitcoin uses.
+
+@fig:timeline places these contributions in time. The gap between the last component and the white paper was not a lack of tools but the absence of a design that combined them with an economic incentive, which Nakamoto supplied.
+
+:::figure{src="I-1-1-timeline" #fig:timeline}
+Milestones from Chaum's [digital cash]{.blue} to Bitcoin. Timestamping by [hash chains]{.teal}, [proofs of work]{.orange} as a price on access, the [Sybil problem]{.gold} and Bitcoin itself, shown in [pink]{.pink}, arrived over a quarter of a century.
+:::
 
 ## What Nakamoto added {layer=B}
 
@@ -36,6 +48,117 @@ The first block of Bitcoin was mined on 3 January 2009 and contains the headline
 
 The double-spending problem is a problem of commitment and enforcement, which economists know in other forms. A bank's ledger is credible because the bank is regulated, because its franchise value would be lost if it cheated, and because courts enforce its contracts. Nakamoto's ledger is credible only if the cost of rewriting it exceeds the gain, which makes security a quantity that can be priced and compared with the value at stake [[IV.1.1]]. It also makes the ledger's currency the means of paying for its own security, so that the price of the coin, the security of the chain and the demand for its services are determined together [[VIII.1.2]].
 
+## Environment {layer=B}
+
+The economics of the double-spending problem can be stated as a decision by a merchant who accepts a payment recorded on a proof-of-work ledger and must decide how long to wait before delivering the good.
+
+:::assumptions
+- **DS1 (Ledger).** Blocks arrive as a Poisson process, one every ten minutes on average, and a payment buried under $z$ blocks is delivered against.
+- **DS2 (Attacker).** A buyer controls a share $q < 1/2$ of computing power and attempts a double spend against every payment; the attempt succeeds with the probability $P(q, z)$ of [[II.2.2]].
+- **DS3 (Merchant).** Waiting one block costs the merchant $c$ dollars, and a successful double spend costs the full payment value $V$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:confirm title="confirmations grow with the logarithm of the payment"}
+Under DS1–DS3 the merchant chooses $z$ to minimize the expected cost $cz + V\,P(q, z)$. For large $z$, $P(q, z)$ falls geometrically at the rate $4pq$, with $p = 1 - q$, so the optimal number of confirmations is approximately
+$$z^* \approx \frac{1}{\lambda}\ln\frac{\lambda V}{c}, \qquad \lambda = -\ln(4pq).$$ {#eq:zstar}
+Each tenfold increase in the payment adds about $\ln 10/\lambda$ confirmations; the approximation slightly overstates the exact optimum because it ignores the factor $1/\sqrt z$ in the decay.
+:::
+
+:::derivation{title="the merchant's trade-off"}
+$$\min_z \; cz + V\,P(q, z)$$
+> The merchant trades a cost of delay that grows linearly in $z$ against a risk of loss that shrinks with $z$.
+$$P(q, z) \approx A\,\frac{(4pq)^z}{\sqrt{z}} \quad \text{for large } z$$
+> Grunspan and Pérez-Marco (2018) show that the exact probability of [[II.2.2]] decays at the rate $4pq$, faster than the attacker catches up but slower than the gambler's-ruin factor $(q/p)^z$ suggests, because the attacker also mines while the merchant waits.
+$$c = \lambda V\,(4pq)^{z^*} \quad\Longrightarrow\quad z^* = \frac{1}{\lambda}\ln\frac{\lambda V}{c}$$
+> Ignoring the slowly varying factor $A/\sqrt z$ and setting the derivative to zero gives @eq:zstar.
+:::
+
+@fig:confirm computes the exact optimum for a delay cost of one dollar per block. Against an attacker with [10 percent]{.blue} of computing power, a merchant should wait 6 blocks for a payment of 1,000 dollars, 10 for 100,000 dollars and 14 for 10 million; against one with [25 percent]{.orange}, the corresponding numbers are 15, 30 and 46. Security is bought with time, and because the price of time is linear while the risk falls geometrically, large payments need only modestly longer waits, unless the attacker is large.
+
+:::figure{src="I-1-1-confirm" #fig:confirm}
+The number of confirmations that minimizes the merchant's expected cost $z + V\,P(q, z)$, with a delay cost of one dollar per block, against the payment value on a logarithmic scale, for attackers with [10 percent]{.blue} and [25 percent]{.orange} of computing power. The steps grow linearly in the logarithm of the payment, as @eq:zstar predicts, and much faster against the larger attacker.
+:::
+
 :::keyresult
 The double-spending problem is the problem of keeping an authoritative ledger without an authority. Bitcoin's contribution was not any single cryptographic technique but the combination of tamper-evident chaining, costly participation and payment in the native currency, which turns the integrity of the ledger into an economic equilibrium.
 :::
+
+:::confusion
+The convention of six confirmations is not a property of the protocol. It is a rule of thumb that makes double spending by a small attacker improbable, and @prop:confirm shows that the appropriate wait depends on the size of the payment and on the attacker's share, which is why exchanges set different confirmation requirements for different coins.
+:::
+
+## Computation {layer=B}
+
+The code computes the exact double-spending probability, checks that its ratio across successive confirmations approaches $4pq$, and finds the optimal confirmations for several payment sizes.
+
+```python
+from math import lgamma, log, exp
+def P(q, z):                       # exact double-spend probability, summed without cancellation:
+    p = 1 - q                      # the attacker mines k blocks while the merchant waits for z (negative
+    nb = lambda k: exp(lgamma(k + z) - lgamma(k + 1) - lgamma(z) + z * log(p) + k * log(q))  # binomial),
+    return sum(nb(k) * ((q / p)**(z - k) if k < z else 1.0) for k in range(z + 2000))  # then catches up
+for q in (0.10, 0.25):
+    p = 1 - q
+    ratio = P(q, 41) / P(q, 40)
+    print(f"q={q:.2f}: P(z=6)={P(q, 6):.4%}, ratio at z=40 {ratio:.3f} vs 4pq={4*p*q:.3f}")
+    for V in (1e3, 1e5, 1e7):
+        z_opt = min(range(1, 120), key=lambda z: z + V * P(q, z))   # delay cost c = 1
+        lam = -log(4 * p * q)
+        print(f"   V={V:>12,.0f}: exact z*={z_opt:3d}, approximation {log(lam * V) / lam:5.1f}")
+```
+
+## Evidence {layer=B}
+
+Double spends of confirmed payments on Bitcoin have been rare, and the main documented case arose from an accident rather than an attack: in March 2013, incompatible versions of the software split the chain for several hours, and at least one payment was reversed while the network reconciled. Successful attacks have instead hit smaller chains whose computing power could be rented [[IV.1.2]], which is the case in which @prop:confirm says long waits are needed. Exchanges respond in the way the proposition predicts, requiring many more confirmations for deposits of coins with little computing power behind them than for bitcoin.
+
+:::validation
+**Data needed:** block headers and orphaned blocks, exchanges' published confirmation requirements by coin, the hash rate of each chain and the depth of the market for renting it. **Tests:** relate required confirmations to the cost of renting a majority of each chain's hash power; check that reorganizations deeper than common requirements occur only on chains with rentable hash power.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Attacker share below one-half | Risk falls with confirmations | A majority reverses any payment | [[IV.1.2]] |
+| Poisson block arrivals | Exact success probability | Network delay lowers the effective honest share | [[II.2.2]] |
+| Attack on every payment | Worst-case policy | Attackers choose large payments, raising their value | [[IV.1.1]] |
+| Linear delay cost | Logarithmic rule | Urgent trades accept more risk | [[VIII.1.3]] |
+| No recourse after delivery | Full loss on success | Courts or reputations reduce the loss | [[I.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Finality without waiting"}
+Protocols with deterministic finality [[II.1.3]] replace the merchant's probabilistic wait with a fixed one, after which reversal requires signatures from validators holding a third of stake, whose deposits can be destroyed [[II.2.4]]. Payment channels [[X.1.2]] remove the wait for repeated payments by settling off chain against collateral already locked on it.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Catching up"}
+An attacker with a quarter of the computing power is six blocks behind. What is the probability that it ever catches up?
+
+:::solution
+The gambler's-ruin formula gives $(q/p)^6 = (1/3)^6 = 1/729$, about 0.14 percent. The exact double-spending probability of 6.9 percent is far higher because the attacker mines in private while the merchant waits for the six blocks.
+:::
+::::
+
+::::exercise{level=2 title="Doubling the payment"}
+By how many confirmations should the wait rise when the payment doubles, against attackers with 10 and with 25 percent of computing power?
+
+:::solution
+From @eq:zstar, $\Delta z^* = \ln 2/\lambda$. With $q = 0.1$, $\lambda = -\ln 0.36 = 1.02$ and the wait rises by about 0.7 blocks; with $q = 0.25$, $\lambda = -\ln 0.75 = 0.29$ and it rises by about 2.4 blocks.
+:::
+::::
+
+::::exercise{level=3 title="Money as memory"}
+Explain in two sentences why Kocherlakota's result that money is memory implies that a public ledger with no double spending makes a separate money unnecessary.
+
+:::solution
+If everyone can see every past transfer, credits and debits can be recorded directly and honored according to history, which is all that money accomplishes in environments where it is essential. A ledger that prevents double spending is such a record, so its units serve as money only as a convenient way of summarizing the history it already contains.
+:::
+::::
+
+## History {layer=A}
+
+Chaum (1983) proposed blind signatures for private digital cash issued by a bank, and Chaum, Fiat and Naor (1990) added offline payments that expose double spenders after the fact. Haber and Stornetta (1991) introduced linked timestamps, Dwork and Naor (1992) proof of work as a price on access, and Back's Hashcash (1997, described in 2002) its hash-based form. Dai's b-money (1998), Szabo's bit gold and Finney's reusable proofs of work (2004) combined proofs of work with money. Nakamoto's white paper of October 2008 and the genesis block of 3 January 2009 completed the design, and Narayanan and Clark (2017) trace each component to its source.

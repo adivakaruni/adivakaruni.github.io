@@ -12,6 +12,12 @@ where $\Upsilon$ is the state transition function written into the protocol's so
 
 Blocks are linked by hashes. Each block header contains the hash of the previous header, a commitment to the block's transactions in the form of a Merkle root [[I.2.1]], and fields that the consensus protocol needs, such as a proof-of-work nonce and a timestamp in Bitcoin or the proposer's signature in Ethereum. Because the hash of a header depends on every earlier header, the latest header commits to the entire history.
 
+@fig:smr shows the division of labor. Consensus fixes one ordered block for everyone, and each replica applies it with the same transition function, so the replicas agree on the state without exchanging it.
+
+:::figure{src="I-1-2-smr" #fig:smr}
+State machine replication. [Pending transactions]{.blue} are ordered into a block by [consensus]{.gold}; each replica applies the same deterministic transition $\Upsilon$ to its copy of the state, and all of them arrive at the [same new state]{.teal}. A disagreement can arise only from the order, never from the computation, unless the software itself differs.
+:::
+
 ## Unspent outputs and accounts {layer=B}
 
 Bitcoin's state is the set of unspent transaction outputs. Each output is an amount together with a condition, usually that a signature with a given public key be supplied, and a transaction spends existing outputs as its inputs and creates new outputs. A transaction is valid if every input is currently unspent, every spending condition is satisfied and the outputs sum to no more than the inputs, and the difference between inputs and outputs is the fee paid to the miner. Ownership is thus a collection of discrete coins rather than a balance, which makes transactions easy to verify in parallel and makes double spending a well-defined event: two transactions that spend the same output.
@@ -27,6 +33,12 @@ Ethereum's state is a mapping from addresses to accounts, each with a balance, a
 | Consensus | Proof of work | Proof of stake since September 2022 |
 | Fee rule | Users bid; miner keeps fees | Base fee burned plus a tip to the proposer [[V.1.3]] |
 
+@fig:utxo traces one Bitcoin transaction. Two [unspent outputs]{.blue} worth 1.2 bitcoin are consumed in full, and the transaction creates a [payment]{.teal} of 1 bitcoin, change of 0.19 back to the payer and, implicitly, a [fee]{.orange} of 0.01 that the miner collects.
+
+:::figure{src="I-1-2-utxo" #fig:utxo}
+A Bitcoin transaction in the unspent-output model. The [inputs]{.blue} are spent whole, so the transaction returns [change]{.blue} to the payer; the [payment]{.teal} and change sum to less than the inputs, and the difference is the [fee]{.orange}. A second transaction spending output A or B would be invalid everywhere.
+:::
+
 ## Gas: pricing computation {layer=B}
 
 A general programming language raises a problem that a limited one avoids. No algorithm can decide in advance whether an arbitrary program will halt, so a node asked to execute a contract cannot know whether the execution will finish. Ethereum turns this computational problem into an economic one. Every operation of the virtual machine has a fixed cost in units of gas, every transaction states the most gas it will use and a price per unit, and execution stops with the fee still charged when the gas runs out. A program that loops forever simply exhausts the sender's budget.
@@ -37,6 +49,117 @@ Gas is also the unit in which block space is rationed. Each block may use at mos
 Nodes that verify every transaction are called full nodes. Nakamoto's white paper also described simplified payment verification: a light client downloads only block headers and checks that a transaction is included in a block by means of a short Merkle proof. Light clients trust that the blocks whose headers they follow are valid, which is why proofs of validity [[I.2.3]] matter for scaling.
 :::
 
+@fig:gas shows the relative prices that the gas schedule sets. Arithmetic costs a few units, while writing a new value to permanent storage costs 20,000, because every node must keep it forever, so the schedule prices the burden that an operation places on all nodes rather than its cost to the sender.
+
+:::figure{src="I-1-2-gas" #fig:gas}
+Gas costs of selected operations in the Ethereum Virtual Machine. [Computation]{.blue} is cheap, [accessing state]{.teal} that a node must fetch from disk costs hundreds of times more, the [base cost of a transaction]{.gold} is 21,000, and [creating new storage]{.orange}, which every node must keep, costs 20,000.
+:::
+
+## Environment {layer=B}
+
+The cost of verifying a blockchain determines who can afford to check it, which is the economic content of decentralization [[IV.1.4]]. A simple accounting compares a node that verifies everything with a light client that verifies only headers.
+
+:::assumptions
+- **SM1 (Blocks).** A block is produced every ten minutes and carries $b$ bytes of transactions; its header is 80 bytes and contains the Merkle root of its transactions [[I.2.1]].
+- **SM2 (Full node).** A full node downloads, stores and executes every transaction.
+- **SM3 (Light client).** A light client downloads every header and, for each payment it cares about, a Merkle proof of inclusion.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:light title="verification costs of full nodes and light clients"}
+Under SM1–SM3, over $Y$ years a full node stores $52{,}560\,b\,Y$ bytes and executes every transaction, while a light client stores $52{,}560 \times 80\,Y$ bytes, about 4.2 megabytes a year, and verifies the inclusion of one payment among $n$ transactions with $\lceil\log_2 n\rceil$ hashes. The light client therefore pays a cost independent of the number of transactions but trusts that the blocks whose headers it follows are valid.
+:::
+
+:::derivation{title="counting bytes and hashes"}
+$$\frac{365 \times 24 \times 60}{10} = 52{,}560 \text{ blocks a year}$$
+> Ten-minute blocks give 52,560 blocks a year.
+$$52{,}560 \times 80 \text{ bytes} = 4.2 \text{ MB}, \qquad 52{,}560 \times 10^6 \text{ bytes} = 52.6 \text{ GB}$$
+> With one-megabyte blocks the full node's storage grows about twelve thousand times faster than the light client's.
+$$\text{proof length} = \lceil \log_2 n \rceil \times 32 \text{ bytes}$$
+> Each level of the Merkle tree contributes one 32-byte sibling hash.
+:::
+
+@fig:storage plots the two over fifteen years. The ratio, not the level, matters for decentralization: as blocks grow, the full node's cost rises in proportion while the light client's does not, so larger blocks shift verification from users to a smaller set of operators unless light clients can check validity as well as inclusion, which is what succinct proofs [[I.2.3]] provide.
+
+:::figure{src="I-1-2-storage" #fig:storage}
+Cumulative data stored by a [full node]{.orange} with one-megabyte blocks and by a [light client]{.blue} that keeps only 80-byte headers, on a logarithmic scale. After fifteen years the full node holds about 790 gigabytes and the light client about 63 megabytes; the figure is illustrative, since actual block sizes vary.
+:::
+
 :::keyresult
 A blockchain combines a consensus protocol that orders transactions with a deterministic transition function that applies them. Bitcoin chose a simple state and limited programs that are easy to verify; Ethereum chose general programs and made their execution a priced resource, which turns the halting problem into a budget constraint.
 :::
+
+## Computation {layer=B}
+
+The code implements a minimal unspent-output ledger in which each transaction spends existing outputs and creates new ones, and shows that a second transaction spending the same output is rejected.
+
+```python
+utxo = {("genesis", 0): ("alice", 1.2)}            # outpoint -> (owner, amount)
+def apply(tx, utxo):
+    ins, outs, signer = tx["inputs"], tx["outputs"], tx["signer"]
+    if any(i not in utxo for i in ins):  return "rejected: input already spent or unknown"
+    if any(utxo[i][0] != signer for i in ins): return "rejected: bad signature"
+    total_in = sum(utxo[i][1] for i in ins); total_out = sum(a for _, a in outs)
+    if total_out > total_in: return "rejected: outputs exceed inputs"
+    for i in ins: del utxo[i]
+    for k, o in enumerate(outs): utxo[(tx["id"], k)] = o
+    return f"accepted, fee {total_in - total_out:.2f}"
+pay   = {"id": "t1", "signer": "alice", "inputs": [("genesis", 0)], "outputs": [("bob", 1.0), ("alice", 0.19)]}
+again = {"id": "t2", "signer": "alice", "inputs": [("genesis", 0)], "outputs": [("carol", 1.1)]}
+print(apply(pay, utxo)); print(apply(again, utxo)); print(sorted(utxo.items()))
+print("headers per year (MB):", 52560 * 80 / 1e6, "| proof hashes for 4,096 txs:", (4096 - 1).bit_length())
+```
+
+## Evidence {layer=B}
+
+The two designs have shaped how each ecosystem grew. Bitcoin's simple state and limited scripts kept verification cheap enough that many users run full nodes, and its programmability has advanced through narrowly scoped upgrades such as Segregated Witness in 2017 and Taproot in 2021. Ethereum's general programs made decentralized exchanges and lending possible [[VII.1.1]], [[VII.2.1]], at the cost of a large and growing state that makes full nodes more expensive to run, which is why its research agenda emphasizes statelessness and proofs that let nodes verify blocks without holding the whole state.
+
+:::validation
+**Data needed:** block sizes and gas used, the size of the state over time, counts of reachable full nodes, hardware requirements published by client teams. **Tests:** relate the number of full nodes to the cost of running one; compare the growth of state across chains with different resource prices.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Deterministic transition function | Replicas agree without comparing states | Client bugs split the chain | [[IV.1.4]] |
+| Fixed block interval and size | Linear growth of storage | Larger blocks raise the cost of verification | [[X.1.1]] |
+| Light clients trust block validity | Cheap verification | Invalid blocks fool light clients | [[I.2.3]] |
+| Fixed gas schedule | Stable relative prices | Separate prices for each resource | [[V.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Statelessness and validity proofs"}
+A stateless client verifies a block using proofs of the parts of the state the block touches, supplied with the block, so that it need not store the state at all. Combined with a succinct proof that the block's transactions were executed correctly, such a client would verify validity at the cost of a light client, which would make the full node's role one of storage rather than verification.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Headers"}
+How much data does a Bitcoin light client download in a decade of headers?
+
+:::solution
+About $10 \times 52{,}560 \times 80 = 42$ million bytes, or 42 megabytes.
+:::
+::::
+
+::::exercise{level=2 title="Proof length"}
+How long is a Merkle proof for one item among a million?
+
+:::solution
+$\lceil\log_2 10^6\rceil = 20$ hashes of 32 bytes, 640 bytes in total.
+:::
+::::
+
+::::exercise{level=3 title="Why gas exists"}
+Explain why a blockchain with a general programming language cannot simply let each node stop a program that runs too long.
+
+:::solution
+Different nodes would stop at different times depending on their hardware, and since the state after a program depends on where it stops, they would disagree about the state. A fixed price per operation and a budget per transaction make the stopping point part of the deterministic transition function, so every node stops at the same step.
+:::
+::::
+
+## History {layer=A}
+
+Schneider (1990) systematized state machine replication. Nakamoto (2008) defined the unspent-output model and simplified payment verification. Buterin's white paper (2014) proposed a blockchain with a general-purpose language, Wood's yellow paper (2014) specified the Ethereum Virtual Machine and gas, and Ethereum launched in July 2015.

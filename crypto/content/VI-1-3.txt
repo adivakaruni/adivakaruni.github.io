@@ -14,10 +14,129 @@ A different approach constrains the order directly. Kelkar, Zhang, Goldfeder and
 
 Ferreira and Parkes (2023) take a mechanism design view. Rather than prescribe a unique order, they ask for a verifiable sequencing rule that a block producer must follow and that anyone can check. For trades against a single automated market maker, their greedy sequencing rule executes sells whenever the current price is above the price at the start of the block and buys whenever it is below. They show that under this rule every user either receives a price at least as good as if it had traded first in the block, or the producer cannot profit from the user's trade, which removes the risk-free profit from sandwiching.
 
+@fig:cycle shows why receive-order fairness cannot hold in general. If three validators receive three transactions in rotated orders, a majority saw each transaction before the next in a cycle, so no order respects every majority, the Condorcet paradox in a new setting.
+
+:::figure{src="VI-1-3-cycle" #fig:cycle}
+A Condorcet cycle in transaction ordering. Each of three validators receives transactions A, B and C in a different rotation, so [majorities]{.orange} place A before B, B before C and C before A, and no single order is consistent with all three.
+:::
+
+@fig:greedy illustrates Ferreira and Parkes's greedy sequencing rule on a block of random buys and sells. Under the rule, the producer executes a sell whenever the price is at or above its starting level and a buy otherwise, so the price stays close to where it started, while an adversarial order that puts all buys first moves it far from its start.
+
+:::figure{src="VI-1-3-greedy" #fig:greedy}
+Pool price through a block of 30 random trades under an [adversarial order]{.orange}, the order of arrival, and the [greedy sequencing rule]{.blue}, which alternates between buys and sells according to whether the price is below or above its level at the start of the block.
+:::
+
 ## Encryption {layer=B}
 
 The most general defense hides transactions until their order is committed. In an encrypted mempool, users encrypt transactions to a key held jointly by a committee, the block's order is fixed while the transactions are still encrypted, and the committee then releases the decryption key, so that no one can front-run what they cannot read. Threshold encryption of this kind runs on some chains and is on Ethereum's research roadmap. Its costs are latency, the need for an honest threshold of the committee, and metadata, since the size, sender and fee of an encrypted transaction can still reveal much about it. Heimbach and Wattenhofer (2022) classify defenses into these families, auctions for ordering rights, time-based fairness, content hiding and application-level designs such as batch auctions and tight slippage limits, and compare their assumptions.
 
+@fig:committee shows the trade-off in choosing the decryption threshold of an encrypted mempool's committee. A high threshold makes collusion to decrypt early unlikely but lets a few offline members delay decryption; a low threshold does the reverse.
+
+:::figure{src="VI-1-3-committee" #fig:committee}
+Probability that a committee of 16 can be compromised, when each member colludes independently, with a decryption threshold of [11]{.blue} or [6]{.orange} members, and the probability that a threshold of 11 fails to decrypt because more than five members are offline, each with probability 10 percent ([dashed]{.gold}), on a logarithmic scale.
+:::
+
+## Environment {layer=B}
+
+The three approaches rest on different assumptions about what producers and validators can do.
+
+:::assumptions
+- **FO1 (Batching).** All trades in a batch clear at one price against the pool or each other, and no trade in a batch can condition on another's execution.
+- **FO2 (Receive order).** Each validator records the order in which it receives transactions, and an ordering rule aggregates these records.
+- **FO3 (Threshold encryption).** Transactions are encrypted to a key shared among $n$ committee members, any $t$ of whom can decrypt, and members collude or go offline independently.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:batch title="batching removes the value of position"}
+Under FO1, a front-run and a back-run in the same batch as the victim execute at the same price, so a sandwich within a batch earns nothing before fees and loses the fees.
+:::
+
+:::proposition{#prop:condorcet title="receive-order fairness is impossible in general"}
+Under FO2 with three or more validators, there exist receive orders for which no total order places A before B whenever a majority received A before B; Kelkar, Zhang, Goldfeder and Juels (2020) therefore weaken the requirement to batch-order fairness, which places such transactions in the same or an earlier batch.
+:::
+
+:::derivation{title="a rotation of preferences"}
+$$1: A \succ B \succ C, \qquad 2: B \succ C \succ A, \qquad 3: C \succ A \succ B$$
+> Three validators receive the transactions in rotated orders.
+$$A \succ_{\text{maj}} B, \quad B \succ_{\text{maj}} C, \quad C \succ_{\text{maj}} A$$
+> Validators 1 and 3 saw A before B, 1 and 2 saw B before C, and 2 and 3 saw C before A.
+$$\Rightarrow \text{ no transitive order respects all majorities}$$
+> Any total order must reverse at least one majority, which is Condorcet's paradox.
+:::
+
+:::proposition{#prop:threshold title="the threshold trade-off"}
+Under FO3 with collusion probability $q$ and offline probability $o$ per member, the committee can be compromised with probability $\Pr(\text{Bin}(n, q) \ge t)$ and fails to decrypt with probability $\Pr(\text{Bin}(n, o) > n - t)$, so raising $t$ lowers the first and raises the second.
+:::
+
 :::keyresult
 Batch auctions make position within a block irrelevant, fair-ordering rules limit what producers can do with it, and encryption hides what producers would exploit. Each removes some extraction, chiefly sandwiching, but none removes the race to trade first against prices that move between blocks.
 :::
+
+## Computation {layer=B}
+
+The code checks the Condorcet cycle, simulates the greedy sequencing rule and computes the committee's failure probabilities.
+
+```python
+import numpy as np
+from itertools import permutations
+from scipy.stats import binom
+orders = ["ABC", "BCA", "CAB"]
+maj = lambda a, b: sum(o.index(a) < o.index(b) for o in orders) >= 2
+print("orders respecting every majority:", [p for p in permutations("ABC") if all(maj(p[i], p[j]) for i in range(3) for j in range(i + 1, 3))])
+for t in (6, 11):
+    print(f"threshold {t} of 16: compromised (q=0.2) {binom.sf(t - 1, 16, 0.2):.2e}, unavailable (10% offline) {binom.sf(16 - t, 16, 0.1):.2e}")
+```
+
+## Evidence {layer=B}
+
+Batch auctions are used in practice by some decentralized exchanges and trading protocols, which collect orders over a short window, match them against each other at uniform prices and route the remainder to automated market makers. Private order flow channels, which send transactions directly to builders rather than to the public pool, have become the main protection against sandwiches on Ethereum, at the cost of trusting the builders. Encrypted mempools have been deployed on smaller chains, including Gnosis Chain, while proposals for Ethereum remain under research.
+
+:::validation
+**Data needed:** sandwiches and failed trades by venue and routing method, batch auction prices. **Tests:** compare execution quality between batch auctions, private routing and the public pool; measure how much MEV moves from sandwiches to arbitrage when users switch to protected routes.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Uniform clearing price | No value of position | Arbitrage across batches remains | [[VII.1.2]] |
+| Honest majority of validators | Fair ordering enforced | Collusion reorders transactions | [[II.1.2]] |
+| Committee does not collude | Contents hidden until order fixed | Early decryption by colluders | @prop:threshold |
+| Producers cannot see metadata | Encryption hides intent | Size and timing leak information | Babel et al. (2023) |
+
+## Extensions {layer=C}
+
+:::details{title="Order-flow auctions"}
+Order-flow auctions let users or wallets sell the right to back-run their transactions, returning part of the MEV their trades create. They accept that ordering has value and redistribute it, rather than eliminating it, and their design raises the same questions about competition and exclusive flow as the builder market [[VI.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Batch sandwich"}
+An attacker buys before and sells after a victim in the same uniform-price batch. What is its profit before fees?
+
+:::solution
+Zero: all three trades clear at the same price, so the attacker buys and sells at the same price.
+:::
+::::
+
+::::exercise{level=2 title="Threshold"}
+A committee of 16 with threshold 11 has members that each collude with probability 0.2. What is the probability that 11 or more collude?
+
+:::solution
+About $3.3 \times 10^{-5}$, from the binomial distribution.
+:::
+::::
+
+::::exercise{level=3 title="Fairness and latency"}
+Why does receive-order fairness favor traders located near many validators?
+
+:::solution
+Their transactions reach most validators first, so majorities record them earlier, which turns geographical latency into priority and recreates a speed race in a different form.
+:::
+::::
+
+## History {layer=A}
+
+Budish, Cramton and Shim (2015) proposed frequent batch auctions, Kelkar, Zhang, Goldfeder and Juels (2020) defined order fairness, Ferreira and Parkes (2023) introduced verifiable sequencing rules, and threshold-encrypted mempools have been developed by several teams since 2021.

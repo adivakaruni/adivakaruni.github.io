@@ -8,6 +8,18 @@ Liu and Tsyvinski (2021) asked whether bitcoin, ether and ripple behave like sto
 
 Hu, Parlour and Rajan (2019) documented that the returns of hundreds of coins are dominated by a single common factor closely tied to bitcoin. Volatility is high, with annualized volatility of bitcoin typically between 50 and 80 percent, tails are fat, and crashes of more than half from peak have recurred.
 
+@fig:tails shows why volatility alone understates crypto risk. With 80 percent annual volatility, a normal distribution predicts a daily move of more than 10 percent on about 1.7 percent of days; a fat-tailed distribution with the same volatility puts more weight on such days and far more on moves of 15 or 20 percent.
+
+:::figure{src="IX-1-1-tails" #fig:tails}
+Probability of a daily move larger than a given size for a return with 80 percent annual volatility under a [normal]{.blue} and a [fat-tailed]{.orange} distribution with the same volatility. Logarithmic scale.
+:::
+
+@fig:drawdown makes the point for drawdowns. Even with a strongly positive drift, an asset with 70 percent volatility usually suffers a fall of more than 70 percent from a peak at some point within four years, which matches the history of bitcoin's cycles.
+
+:::figure{src="IX-1-1-drawdown" #fig:drawdown}
+Simulated distribution of the maximum drawdown over four years for a [stock-like asset]{.blue} and a [crypto-like asset]{.orange}, both following geometric Brownian motion. The crypto-like asset falls more than 70 percent from a peak in about two-thirds of simulations despite a 30 percent annual drift.
+:::
+
 ## A factor model {layer=A}
 
 Liu, Tsyvinski and Wu (2022) applied the methods of empirical asset pricing to the cross-section of coins. Sorting coins on many characteristics, they found that a three-factor model,
@@ -21,6 +33,112 @@ with a crypto market factor, a size factor that is long small and short large co
 
 The low correlation with stocks did not last. Iyer (2022) documents that the correlation of bitcoin with U.S. equities rose sharply after 2020 and that spillovers of volatility from crypto to stocks increased, as institutional investors, leveraged funds and companies began holding crypto. The approval of spot bitcoin exchange-traded funds in the United States in January 2024, and of spot ether funds later that year, brought crypto into ordinary brokerage accounts and pension portfolios, so that crypto returns now reflect flows into those products and the risk appetite of their holders [[IX.1.3]]. Kogan, Makarov, Niessner and Schoar (2024) offer a behavioral account of the momentum that Liu and Tsyvinski found: retail traders treat rising crypto prices as signals of future adoption and extrapolate them, while trading stocks against past returns.
 
+@fig:risk shows what correlation with stocks implies for portfolios. A 2 percent allocation to bitcoin in a portfolio of 60 percent stocks and 40 percent bonds contributes almost 5 percent of the portfolio's risk, and a 5 percent allocation about 15 percent, because bitcoin is several times as volatile as stocks and moves with them.
+
+:::figure{src="IX-1-1-risk" #fig:risk}
+[Share of portfolio risk]{.orange} contributed by bitcoin, from @eq:rc, against its share of capital in a portfolio otherwise split 60/40 between stocks and bonds, with volatilities of 60, 16 and 6 percent and a correlation of 0.3 between bitcoin and stocks.
+:::
+
+## Environment {layer=B}
+
+The portfolio and risk calculations rest on standard assumptions.
+
+:::assumptions
+- **RR1 (Returns).** Asset returns have volatilities $\sigma_i$ and correlations $\rho_{ij}$, constant over the horizon considered.
+- **RR2 (Portfolio).** An investor holds weights $w$ summing to one and measures risk by portfolio variance.
+- **RR3 (Prices).** For drawdowns, prices follow geometric Brownian motion with drift $\mu$ and volatility $\sigma$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:rc title="risk contributions"}
+Under RR1–RR2, portfolio variance decomposes into contributions
+$$\mathrm{RC}_i = \frac{w_i(\Sigma w)_i}{w^\top\Sigma w}, \qquad \sum_i \mathrm{RC}_i = 1,$$ {#eq:rc}
+so a small allocation to an asset that is volatile and positively correlated with the rest of the portfolio contributes a share of risk several times its share of capital.
+:::
+
+:::derivation{title="Euler's theorem"}
+$$\sigma_p(w) = \sqrt{w^\top\Sigma w} \text{ is homogeneous of degree one in } w$$
+> Doubling all weights doubles portfolio volatility.
+$$\sigma_p = \sum_i w_i\frac{\partial\sigma_p}{\partial w_i} = \sum_i \frac{w_i(\Sigma w)_i}{\sigma_p}$$
+> Euler's theorem splits volatility into contributions; dividing by $\sigma_p$ gives shares that sum to one, which is @eq:rc.
+$$\mathrm{RC}_b \approx \frac{w_b\,\rho_{b,p}\,\sigma_b}{\sigma_p} \text{ for small } w_b$$
+> For a small allocation, the contribution is the weight times the asset's volatility times its correlation with the rest of the portfolio, relative to portfolio volatility.
+:::
+
+Liu, Tsyvinski and Wu's factor model @eq:c3 describes the cross-section of coin returns, and @eq:rc describes what crypto adds to a diversified portfolio. Both rest on second moments that have changed over time, as correlations with stocks rose after 2020, so estimates from one period may mislead in the next.
+
 :::keyresult
 Crypto returns are driven by a common crypto market factor and by crypto-specific momentum, attention and adoption rather than by the factors that price traditional assets. A three-factor model of market, size and momentum fits the cross-section, and correlation with equities has risen as institutional investors have entered.
 :::
+
+## Computation {layer=B}
+
+The code computes tail probabilities, risk contributions and the distribution of drawdowns.
+
+```python
+import numpy as np
+from scipy.stats import norm, t as tdist
+sd = 0.8 / np.sqrt(365)
+print(f"Pr(|daily move| > 10%): normal {2 * norm.sf(0.1 / sd):.4f}, Student t(3) {2 * tdist.sf(0.1 / (sd / np.sqrt(3)), 3):.4f}")
+vol = np.array([0.16, 0.06, 0.6]); corr = np.array([[1, 0, 0.3], [0, 1, 0], [0.3, 0, 1]]); Sigma = np.outer(vol, vol) * corr
+for wb in (0.01, 0.02, 0.05):
+    w = np.array([0.6 * (1 - wb), 0.4 * (1 - wb), wb]); v = w @ Sigma @ w
+    print(f"bitcoin weight {wb:.0%}: portfolio volatility {np.sqrt(v):.3f}, bitcoin's share of risk {w[2] * (Sigma @ w)[2] / v:.3f}")
+rng = np.random.default_rng(0); r = rng.normal((0.3 - 0.49 / 2) / 365, 0.7 / np.sqrt(365), (10_000, 4 * 365)); lp = np.cumsum(r, axis=1)
+mdd = 1 - np.exp((lp - np.maximum.accumulate(np.maximum(lp, 0), axis=1)).min(axis=1))
+print(f"crypto-like asset: Pr(max drawdown > 70%) = {np.mean(mdd > 0.7):.2f}, median drawdown {np.median(mdd):.2f}")
+```
+
+## Evidence {layer=B}
+
+Bitcoin's realized volatility has trended down as its market has deepened but remains several times that of broad stock indices, and its returns show fat tails, with daily moves of more than 10 percent occurring many times in its history. Its correlation with U.S. technology stocks rose after 2020 and has stayed positive on average since, which reduces the diversification that early studies found. Bitcoin has fallen by about three-quarters or more from its peak in each of its major cycles, consistent with @fig:drawdown.
+
+:::validation
+**Data needed:** daily returns of major coins and of stock and bond indices. **Tests:** estimate tail indices and rolling correlations; compute risk contributions of crypto allocations by subperiod; test the three-factor model on recent data.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Constant correlations | Stable risk contributions | Correlations that rise in crises | Iyer (2022) |
+| Normal returns | Volatility summarizes risk | Fat tails | @fig:tails |
+| Geometric Brownian motion | Drawdown simulation | Jumps and regime changes | [[VIII.1.2]] |
+| Frictionless rebalancing | Portfolio weights constant | Trading costs and custody | [[IX.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Attention, sentiment and the cross-section"}
+Liu and Tsyvinski (2021) find that measures of investor attention, such as internet searches, predict crypto returns, and studies of the cross-section of coins find that network growth predicts returns, consistent with valuation models in which coin prices reflect expected adoption [[VIII.2.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Daily volatility"}
+What daily standard deviation corresponds to 80 percent annual volatility?
+
+:::solution
+$0.8/\sqrt{365} = 4.2$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Risk contribution"}
+Use the small-allocation approximation to estimate the risk contribution of a 2 percent bitcoin allocation with volatility 60 percent and correlation 0.3 with a portfolio whose volatility is 10 percent and which consists mostly of stocks.
+
+:::solution
+$0.02 \times 0.3 \times 0.6/0.1 = 3.6$ percent, close to the exact figure in the computation, which is higher because bitcoin's own variance also contributes.
+:::
+::::
+
+::::exercise{level=3 title="Drawdowns"}
+Why does a high-volatility asset suffer large drawdowns even with a high expected return?
+
+:::solution
+Over a few years, volatility dominates drift: with 70 percent volatility, the standard deviation of the log price change over a year is 0.7, so falls of more than 70 percent, a log decline of 1.2, are reached by ordinary fluctuations, whatever the long-run trend.
+:::
+::::
+
+## History {layer=A}
+
+Hu, Parlour and Rajan (2019) documented the common factor in coin returns, Liu and Tsyvinski (2021) the lack of exposure to traditional factors, Liu, Tsyvinski and Wu (2022) the three-factor model, and Iyer (2022) the rise in correlation with stocks.

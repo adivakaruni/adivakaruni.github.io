@@ -8,16 +8,150 @@ Running a validator requires technical skill, continuous uptime and, on Ethereum
 
 Liquid staking introduces a principal–agent relation and a concentration of control. Token holders bear the slashing risk of operators they did not choose, and the protocol's governance chooses the operators, so that a single protocol can come to control a large share of all stake; Lido's share approached a third of staked ether at its peak in 2023, near the threshold above which a single entity could prevent finality [[II.2.3]]. The liquid token is also a claim whose value depends on redemption. Before withdrawals from Ethereum's staking contract were enabled in April 2023, stETH could not be redeemed for ether, and in June 2022, when the lender Celsius and the fund Three Arrows Capital sold stETH under stress, it traded at a discount of about 6 percent, a basis that reflected liquidity and redemption risk rather than doubts about the underlying stake.
 
+@fig:layers shows how the same ether can support several layers of claims. Each step is individually reasonable, but together they create leverage on the underlying stake and tie the value of each claim to the functioning of every protocol below it.
+
+:::figure{src="III-2-3-layers" #fig:layers}
+Layers of claims on staked ether. [Ether]{.blue} is staked and [tokenized]{.teal} by a liquid staking protocol, [restaked]{.gold} through a liquid restaking protocol, and [posted as collateral]{.orange} to borrow more ether, which can be staked again.
+:::
+
+@fig:discount gives a simple model of the price of a liquid staking token when a holder needs liquidity. Redeeming through the protocol requires waiting in Ethereum's exit queue, which processes 256 ETH per epoch, about 57,600 ETH a day, so a holder who cannot wait sells at a discount that reflects its required return over the queue's length.
+
+:::figure{src="III-2-3-discount" #fig:discount}
+Discount at which a liquid staking token trades if the marginal seller requires a return of [10]{.blue}, [25]{.gold} or [50 percent]{.orange} a year while waiting to redeem, net of a 3 percent staking yield, against the length of the exit queue at 57,600 ETH a day. A queue of two million ETH implies a wait of about 35 days and a discount of up to 4 percent for distressed sellers.
+:::
+
 ## Restaking {layer=A}
 
 Restaking protocols, of which EigenLayer, which began accepting deposits in 2023 and enabled slashing in 2025, is the largest, let validators pledge their staked ether as collateral for additional services, such as data availability layers, oracles and bridges, which define their own slashing conditions. The validator earns fees from each service, and each service obtains economic security without issuing its own staking token. The same collateral now backs several promises, as in the reuse of collateral in repo markets.
 
 Durvasula and Roughgarden (2025) model a restaking network as a bipartite graph between validators and services. An attack on a set of services is profitable if the value an attacker can extract from them exceeds the stake that would be slashed, and because one validator's stake backs several services, an attack on one service can make attacks on others profitable, so that losses cascade. They characterize when a network is secure and show that overcollateralizing each service by a margin limits the damage: after a shock that removes part of the stake, total losses stay within a multiple of the shock that falls as the margin grows. Chitra and Pai (2024) study what services should pay for restaked security, given that the same stake is shared.
 
+@fig:graph is the example used in the computation below. Before any shock, every possible attack forfeits at least 1.25 times what it gains; if validator v4 loses two-thirds of its stake for an unrelated reason, v3 alone controls half the stake securing s3 and gains 2.4 by attacking it at a cost of 2, a cascade that starts from a loss elsewhere.
+
+:::figure{src="III-2-3-graph" #fig:graph}
+A small restaking network. [Validators]{.blue} restake on [services]{.teal} that each secure some profit for an attacker. Initially every attack is unprofitable with slack $\gamma = 0.25$; after a shock to v4, an attack by v3 on [service s3]{.orange} becomes profitable.
+:::
+
 ## The leverage analogy {layer=B}
 
 Liquid staking and restaking create layers of claims on the same underlying tokens: staked ether backs a liquid staking token, which may be restaked through a liquid restaking token, which may be posted as collateral to borrow ether that is staked again. Each layer raises returns in normal times and correlates losses in bad times, the mechanism of Geanakoplos's (2010) leverage cycle. A slashing event, a fall in the liquid token's price below its redemption value or a run on a lending protocol that accepts it as collateral can propagate through the layers [[VII.2.2]]. The economic security of proof of stake, which rests on the value of stake that misbehavior would destroy [[IV.1.3]], is weaker if the same stake is counted as security several times over.
 
+## Environment {layer=B}
+
+Durvasula and Roughgarden's model of restaking can be summarized in three assumptions.
+
+:::assumptions
+- **RS1 (Network).** Validators with stakes $\sigma_v$ restake on services; service $s$ can be attacked by a coalition holding at least a fraction $\alpha_s$ of the stake restaked on it, and the attack yields profit $\pi_s$.
+- **RS2 (Slashing).** Validators who attack lose all their stake.
+- **RS3 (Slack).** Every coalition $A$ and every set of services $S$ it can attack satisfy $\sum_{v \in A}\sigma_v \ge (1 + \gamma)\sum_{s \in S}\pi_s$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:robust title="robustness of restaking networks"}
+Under RS1–RS3, Durvasula and Roughgarden (2025) show that if a shock destroys a fraction $\psi$ of total stake, the total loss of stake, including stake slashed in any attacks that the shock makes profitable, is at most
+$$\psi\Big(1 + \frac{1}{\gamma}\Big),$$ {#eq:robust}
+and that the bound is tight.
+:::
+
+:::derivation{title="one round of attacks"}
+$$\sigma(A) \ge (1 + \gamma)\,\pi(S), \qquad \sigma'(A) < \pi(S)$$
+> Before the shock, coalition $A$'s attack on $S$ was unprofitable with slack; after it, with remaining stake $\sigma'(A)$, the attack is profitable.
+$$\sigma(A) - \sigma'(A) > \gamma\,\pi(S) > \gamma\,\sigma'(A)$$
+> The coalition must have lost more than $\gamma$ times the stake it now forfeits.
+$$\text{slashed stake} = \sigma'(A) < \frac{\text{shock to } A}{\gamma} \le \frac{\psi}{\gamma}$$
+> Adding the shock itself gives @eq:robust for one round; the theorem extends the accounting to cascades of attacks.
+:::
+
+The result gives regulators and protocol designers a quantity to target: the slack $\gamma$ is an overcollateralization ratio, and a network with slack $\gamma$ limits the amplification of any shock to a factor $1 + 1/\gamma$. @fig:bound plots the bound.
+
+:::figure{src="III-2-3-bound" #fig:bound}
+Worst-case total loss of stake in a restaking network, from @eq:robust, against the overcollateralization slack, for initial shocks destroying [5]{.blue} or [10 percent]{.orange} of stake. With slack 0.25, a 10 percent shock can grow to a 50 percent loss.
+:::
+
+:::proposition{#prop:lst title="the discount on a liquid staking token"}
+If redemption takes $T$ years and the marginal holder requires return $r$ while the token earns staking yield $y$, the token trades at a discount of $1 - e^{-(r - y)T}$ to its redemption value, ignoring slashing risk.
+:::
+
 :::keyresult
 Delegation and liquid staking lower the opportunity cost of staking and raise the amount staked, but concentrate the choice of operators and create tokens that can trade below redemption value. Restaking reuses stake as collateral for several services, which raises returns but links their failures, as collateral reuse does in traditional finance.
 :::
+
+## Computation {layer=B}
+
+The code checks every attack in the network of @fig:graph before and after a shock to v4 and computes discounts implied by the exit queue.
+
+```python
+from itertools import combinations
+import numpy as np
+services = {"s1": (("v1", "v2"), 2.5), "s2": (("v2", "v3"), 2.0), "s3": (("v3", "v4"), 2.4)}
+def attacks(stake):
+    out, slack = [], np.inf
+    for k in range(1, len(stake) + 1):
+        for A in combinations(stake, k):
+            S = [s for s, (sec, p) in services.items() if sum(stake[v] for v in A if v in sec) >= 0.5 * sum(stake[v] for v in sec)]
+            if not S: continue
+            gain, cost = sum(services[s][1] for s in S), sum(stake[v] for v in A)
+            slack = min(slack, cost / gain)
+            if gain > cost: out.append((A, S, gain, cost))
+    return out, slack
+stake = {"v1": 4.0, "v2": 3.0, "v3": 2.0, "v4": 3.0}
+print("before shock:", attacks(stake))
+print("after v4 loses 2:", attacks(dict(stake, v4=1.0))[0])
+for queue in (1e6, 2e6):
+    T = queue / 57_600 / 365
+    print(f"queue {queue / 1e6:.0f}M ETH = {T * 365:.1f} days: discount {1 - np.exp(-(0.25 - 0.03) * T):.2%} at a 25% required return")
+```
+
+## Evidence {layer=B}
+
+Liquid staking tokens traded at a discount of several percent to ether in June 2022, before withdrawals were possible, when distressed lenders and funds sold them to raise cash, and the discount closed after withdrawals were enabled in 2023; later episodes of long exit queues have produced smaller discounts. Lido's share of staked ether approached a third in 2023 and has since declined as other providers have grown. Restaking attracted billions of dollars of deposits in 2024, largely in anticipation of rewards, before slashing was enabled.
+
+:::validation
+**Data needed:** prices of liquid staking tokens, exit-queue lengths, holdings of liquid staking and restaking tokens as collateral. **Tests:** relate discounts to queue length and to selling by leveraged holders; map the overlap of validators across restaked services and compute the slack of the network.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Known attack profits | Slack is measurable | Uncertain profits require margins | [[IV.1.3]] |
+| Full slashing of attackers | Attacks cost stake | Partial slashing weakens deterrence | [[II.2.4]] |
+| Redemption at par after a wait | Discount bounded by queue | Slashing or protocol failure | @prop:lst |
+| Collateral valued at market | Liquidations work | Discounts trigger forced sales | [[VII.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Principal–agent problems in delegation"}
+Delegators bear slashing losses caused by operators they did not choose, and operators earn fees without bearing the full risk of their errors. Liquid staking protocols address this with operator bonds, insurance funds and governance that can remove operators, each of which introduces its own concentration of control.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Exit queue"}
+How long does it take to process an exit queue of one million ETH?
+
+:::solution
+$10^6/57{,}600 = 17.4$ days.
+:::
+::::
+
+::::exercise{level=2 title="Amplification"}
+A restaking network has slack $\gamma = 0.25$. What is the worst-case total loss after a shock that destroys 10 percent of stake?
+
+:::solution
+$0.10 \times (1 + 4) = 50$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Discount"}
+A liquid staking token earns 3 percent, and a distressed seller requires 25 percent while waiting 17.4 days to redeem. What discount does it accept?
+
+:::solution
+$1 - e^{-0.22 \times 17.4/365} = 1.0$ percent.
+:::
+::::
+
+## History {layer=A}
+
+Lido launched liquid staking for Ethereum in December 2020, the Shapella upgrade enabled withdrawals in April 2023, and EigenLayer began accepting deposits in 2023 and enabled slashing in 2025. Durvasula and Roughgarden (2025) analyzed the robustness of restaking networks, and Chitra and Pai (2024) the risks of restaking.

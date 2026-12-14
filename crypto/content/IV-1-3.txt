@@ -8,6 +8,12 @@ Budish's constraint [[IV.1.1]] says that proof-of-work security is a flow cost b
 
 The stock is valuable only if the token keeps its value after the attack. If a successful attack destroys confidence in the chain and the token's price falls to zero, slashing destroys nothing that the attacker would have kept, and the deterrent disappears. Budish's original analysis identified exactly this condition, the collapse of value after an attack, as what separates a flow constraint from a stock constraint, so the question for proof of stake is whether a protocol can impose costs on attackers that do not depend on the token keeping its value.
 
+@fig:perdollar compares how much attack value each design deters per dollar of annual security cost. Proof of work pays its cost every year and deters attacks worth a few block payments; proof of stake's annual cost is the opportunity cost of staked capital, here 3 percent, and it deters attacks worth a third of the stake as long as the token keeps its value.
+
+:::figure{src="IV-1-3-perdollar" #fig:perdollar}
+Attack value deterred per dollar of annual security cost, on a logarithmic scale. In [proof of stake]{.blue}, one-third of the stake is slashed, and the annual cost is a 3 percent opportunity cost of all stake; in proof of work, the flow constraint deters [a one-day attack]{.gold} or [a one-hour attack]{.orange} worth the payment per block times its duration. The advantage of proof of stake disappears as the attack's effect on the price approaches total collapse.
+:::
+
 ## EAAC: expensive to attack in the absence of collapse {layer=A}
 
 Budish, Lewis-Pye and Roughgarden (2024) define a protocol as EAAC if it guarantees that any consistency violation costs the attacker a large amount, measured by what the attacker would have held had it not attacked, even if the attack does not collapse the token's value and so the attacker could otherwise profit from it, and without harming honest participants. Using the classification of settings in [[II.2.1]], they establish three results, each tight in the share of resources the adversary controls.
@@ -20,10 +26,119 @@ Budish, Lewis-Pye and Roughgarden (2024) define a protocol as EAAC if it guarant
 
 The first result formalizes Budish's argument and extends it from proof of work to any protocol that keeps running when participants are offline: such a protocol cannot tell the attacker's validators from honest ones that went offline, so it cannot punish the right ones. The second says that under partial synchrony, where honest messages can be delayed arbitrarily for a time, an adversary with a third of stake cannot be made to pay; the intuition is that delays can make the adversary's behavior indistinguishable from that of honest validators whose messages arrived late, so that no rule can both punish the attacker and protect the honest. The third is the positive result: if the network is synchronous and validators are known to be active, a proof-of-stake protocol can be designed so that any attack below two-thirds of stake triggers slashing of the attacker's stake while protecting honest validators, and so is expensive whether or not it collapses the token's value.
 
+@fig:map draws the three results as regions of the adversary's share.
+
+:::figure{src="IV-1-3-map" #fig:map}
+The results of Budish, Lewis-Pye and Roughgarden (2024). In each setting, [teal]{.teal} marks adversary shares at which protocols designed for that setting remain consistent, [orange]{.orange} marks shares for which no protocol can be EAAC, and grey marks shares beyond the scope of the possibility result.
+:::
+
 ## What the results mean {layer=B}
 
 The results separate what cryptography and protocol design can do from what only economics can. Proof of stake improves on proof of work only through accountability, and accountability works only when the protocol can attribute misbehavior, which requires knowing who is participating and bounding message delays. Ethereum's design, which combines a dynamically available fork choice with an accountable finality gadget [[II.2.4]], sits between the settings: its finalized ledger offers accountable safety, while its available ledger inherits the limits of the first row. Halaburda, He and Li (2021) model voting-based consensus with costly validation and show that rewards and quorum thresholds can support efficient consensus but also bad equilibria, and Gans and Holden (2022) propose mechanisms in which disputes over forks are resolved by simultaneous reports with penalties for inconsistency, which in equilibrium resolve disputes at low cost. Together with Saleh's (2021) account of why stakeholders prefer consensus, these papers move the security question from computing power to the design of penalties, which is where economists' tools apply most directly.
 
+@fig:indist illustrates the argument behind the first impossibility result.
+
+:::figure{src="IV-1-3-indist" #fig:indist}
+Why dynamic availability defeats accountability. In [world 1]{.orange}, an attacker signs a conflicting chain; in [world 2]{.blue}, honest validators were offline and produce a chain when they return. A protocol that must stay live with unknown participation sees the [same messages]{.pink} in both and cannot tell whom to punish.
+:::
+
+## Environment {layer=B}
+
+The comparison between flow and stock costs, and the EAAC results, rest on the following assumptions.
+
+:::assumptions
+- **SK1 (Stake).** Validators hold stake $S$ at price $p$ and can be slashed for provable misbehavior.
+- **SK2 (Opportunity cost).** Locking stake costs its holders $r$ per year, which is the economic cost of proof-of-stake security.
+- **SK3 (Price effect).** A successful attack lowers the token price by a fraction $d$, so that slashed stake is worth $(1 - d)p$ per token.
+- **SK4 (Network).** The EAAC results depend on whether message delays are bounded (synchrony) and whether the protocol knows which validators are active (quasi-permissionless) or must remain live with unknown participation (dynamically available).
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:deter title="deterrence per unit of cost"}
+Under SK1–SK3, accountable safety [[II.2.4]] deters attacks worth less than $\tfrac13 S p (1 - d)$ at an annual cost of $r S p$, so the attack value deterred per dollar of annual cost is $(1 - d)/(3r)$. Under the flow constraint, proof of work deters $A t P$ at annual cost $52{,}560\,P$, or $A t/52{,}560$ per dollar.
+:::
+
+:::derivation{title="comparing the two ratios"}
+$$\frac{\tfrac13 S p(1 - d)}{r S p} = \frac{1 - d}{3r} = 11.1 \text{ for } r = 3\%,\; d = 0$$
+> The stake and the price cancel: deterrence per dollar depends only on the opportunity cost and the price effect.
+$$\frac{A t P}{52{,}560\,P} = \frac{A t}{52{,}560} = 1.1 \times 10^{-4} \text{ for } t = 6,\; A = 1$$
+> In proof of work, deterrence per dollar depends only on the attack's duration.
+$$\frac{1 - d}{3r} = \frac{A t}{52{,}560} \iff d = 1 - \frac{3 r A t}{52{,}560}$$
+> The two coincide only when the price effect is almost total: 99.999 percent for a one-hour attack with $r = 3$ percent.
+:::
+
+:::proposition{#prop:eaac title="when slashing can be guaranteed"}
+Budish, Lewis-Pye and Roughgarden (2024) show that no protocol is EAAC in the synchronous, dynamically available setting against an adversary with at least half of resources, nor in the partially synchronous, quasi-permissionless setting against one with at least a third, while a proof-of-stake protocol can be EAAC in the synchronous, quasi-permissionless setting against an adversary with less than two-thirds of stake.
+:::
+
+The intuition for the first impossibility is indistinguishability, which @fig:indist illustrates. A protocol that must keep producing blocks however many validators are online cannot distinguish an attacker who signs a conflicting history from honest validators who were offline and resume with their own view, so any rule that slashes the attacker in one world slashes honest validators in the other. Under partial synchrony, delayed honest messages create the same ambiguity once the adversary controls a third.
+
 :::keyresult
 Slashing lets proof of stake charge attackers a stock rather than a flow, but the charge is credible only if the protocol can attribute misbehavior. Attacks can be made expensive regardless of what they do to the token's value in a synchronous network with active validators, and cannot be when participation is unknown or message delays are unbounded.
 :::
+
+## Computation {layer=B}
+
+The code computes deterrence per dollar for both designs and the price effect at which they coincide.
+
+```python
+for d in (0.0, 0.5, 0.9, 0.99):
+    print(f"proof of stake, price fall {d:.0%}: deters ${(1 - d) / (3 * 0.03):.3f} per $1 of annual cost")
+for t in (6, 144):
+    print(f"proof of work, {t}-block attack: deters ${t / 52_560:.6f} per $1 of annual cost")
+print(f"price fall at which they coincide for a 1-hour attack: {1 - 3 * 0.03 * 6 / 52_560:.5%}")
+```
+
+## Evidence {layer=B}
+
+The results have shaped debates about protocol design rather than been tested by attacks. Ethereum's combination of a dynamically available chain with an accountable finality gadget [[II.2.4]] matches the theory: blocks keep coming when participation drops, which no EAAC protocol can guarantee, while finalized checkpoints carry accountable safety. The question of collapse has an empirical side. Price reactions to consensus failures on small chains have often been modest, which suggests that the collapse that makes slashed stake worthless is not automatic, but large chains have never suffered a successful attack, so the price effect of one is unknown.
+
+:::validation
+**Data needed:** staked value, staking yields, price reactions to consensus failures and slashing events. **Tests:** estimate $d$ from price responses to attacks and outages on chains of different sizes; compute deterrence per dollar for major chains.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Provable misbehavior | Slashing possible | No stock at risk | [[II.2.4]] |
+| Token keeps value | Slashing is costly | Collapse makes stake worthless | @prop:deter |
+| Known active validators | Attribution possible | Dynamic availability defeats EAAC | @prop:eaac |
+| Bounded delays | Honest messages arrive | Partial synchrony lowers the bound to one-third | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Recovering from attacks socially"}
+When a protocol cannot slash automatically, the community can coordinate a fork that removes an attacker's stake, a social slashing that requires agreement on who attacked. Halaburda, He and Li (2021) model the value of such coordination and its limits, and the possibility of social recovery is part of why proof-of-stake designers accept protocols that are not EAAC in every setting.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Deterrence per dollar"}
+With an opportunity cost of 4 percent and no price effect, how much attack value does proof of stake deter per dollar of annual cost?
+
+:::solution
+$1/(3 \times 0.04) = 8.3$ dollars.
+:::
+::::
+
+::::exercise{level=2 title="Price effect"}
+With an opportunity cost of 3 percent, what price effect reduces deterrence per dollar to one?
+
+:::solution
+$(1 - d)/0.09 = 1$ gives $d = 91$ percent.
+:::
+::::
+
+::::exercise{level=3 title="Why dynamic availability"}
+Why would a designer accept a dynamically available protocol, knowing that it cannot be EAAC?
+
+:::solution
+Dynamic availability keeps the chain producing blocks when many validators go offline, which matters for a payment system that must not halt. Pairing it with an accountable finality layer gives users a choice: they can act on the available chain for small payments and wait for finality, which carries accountable safety, for large ones.
+:::
+::::
+
+## History {layer=A}
+
+Budish (2018, 2025) identified the collapse condition, Buterin and Griffith (2017) accountable safety, and Budish, Lewis-Pye and Roughgarden (2024) the EAAC results, presented at the ACM Conference on Economics and Computation.

@@ -6,6 +6,12 @@ Whoever orders the transactions in a block can profit from the order: by trading
 
 A public blockchain lets anyone see pending transactions before they are included, and lets the block producer choose their order. Daian and coauthors (2020) named the resulting profit miner extractable value, now called maximal extractable value, and showed that bots competed for it on Ethereum by bidding up fees in priority gas auctions, outbidding each other within seconds to have their transactions placed first. The main sources are four. Arbitrage between decentralized exchanges, or between a decentralized and a centralized exchange, captures price differences created by trades and by moves in outside prices [[VII.1.2]]. Liquidations of undercollateralized loans pay a bonus to whoever repays the debt first [[VII.2.2]]. Sandwich attacks place a purchase just before a user's purchase and a sale just after it, profiting from the price impact of the user's own trade. Back-running places a transaction immediately after one that creates an opportunity, such as a large trade or an oracle update.
 
+@fig:arb shows the arbitrage that any price move creates against an automated market maker. The profit is quadratic in the move, so it is small for small moves and accumulates with volatility, which links MEV to the loss that liquidity providers bear [[VII.1.2]].
+
+:::figure{src="VI-1-1-arb" #fig:arb}
+Profit from arbitraging a constant-product pool worth 20 million dollars back to the external price, against the size of the external move: [exact]{.blue}, from @eq:arb, and the [quadratic approximation]{.orange}.
+:::
+
 ## The sandwich {layer=A}
 
 A sandwich exploits the slippage tolerance a user sets when trading against an automated market maker [[VII.1.1]]. A user who submits a purchase with a tolerance of 1 percent accepts any price up to 1 percent worse than the current one. A searcher who sees the transaction buys first, pushing the price up by just under the user's tolerance; the user's trade executes at the worse price and pushes it up further; the searcher then sells at the higher price. The searcher's profit comes from the user, who receives fewer tokens, and the size of the profit rises with the trade's size and the user's tolerance. The interactive figure, shared with the entry on [MEV](/compendium/#X-2-2) in Financial Economics, which derives the optimal front-run, computes the profit for any trade.
@@ -13,14 +19,138 @@ A sandwich exploits the slippage tolerance a user sets when trading against an a
 :::widget{type="mev-sandwich"}
 :::
 
+@fig:sandwich traces the pool price through a sandwich against a 100,000-dollar purchase with a 1 percent tolerance in a pool with 10 million dollars on each side. The front-run raises the price by about 1 percent, the victim buys at the worst price it accepts and raises the price by another 2 percent, and the back-run sells the attacker's tokens at the higher price the victim's trade has created.
+
+:::figure{src="VI-1-1-sandwich" #fig:sandwich}
+The pool price in a sandwich. The [front-run]{.orange} pushes the price up until the victim's trade executes at the edge of its tolerance; the [victim's purchase]{.gold} pushes it further; the [back-run]{.teal} sells the attacker's tokens at the raised price.
+:::
+
+@fig:profit computes the attacker's profit with and without the pool's fee, using the approximation derived below. Without fees, the attacker earns about the tolerance times the trade; with a 0.3 percent fee, a sandwich pays only for trades larger than the fee times the pool's depth, here 30,000 dollars.
+
+:::figure{src="VI-1-1-profit" #fig:profit}
+Sandwich profit as a percentage of the victim's trade, from @eq:sandwich, against the size of the trade, for tolerances of [1 percent]{.orange} and [0.5 percent]{.gold} with a 0.3 percent fee, and for 1 percent with no fee (dashed). Small trades are not worth sandwiching once fees are charged.
+:::
+
 ## Measured magnitudes {layer=B}
 
 Qin, Zhou and Gervais (2022) measured extractable value on Ethereum from December 2018 to August 2021, combining sandwiches, liquidations and arbitrage, and found more than half a billion dollars of profit, concentrated in a small number of addresses, along with patterns in which searchers deliberately paid most of their profit to miners to win priority. Kulkarni, Diamandis and Chitra (2022) characterize sandwiching against constant function market makers and show that the extractable value is bounded by the user's slippage tolerance and depends on the curvature of the trading function. Since the move to proof of stake, most extraction runs through the block-building market of [[VI.1.2]], in which searchers pay builders and builders pay proposers for the right to order transactions.
+
+:::validation
+**Data needed:** transactions with their position in blocks, pool states, prices on centralized exchanges, payments to builders and proposers. **Tests:** identify sandwiches and arbitrage from trade patterns; relate sandwich frequency to users' tolerances and to pool fees as @eq:sandwich predicts; estimate the share of MEV paid to proposers.
+:::
 
 ## Welfare {layer=B}
 
 MEV has three costs. The extracted amount is a transfer, from traders in the case of sandwiches and from liquidity providers in the case of arbitrage. Competition to capture it consumes resources: failed transactions that pay fees, investment in low-latency infrastructure, and bids for priority that clog blocks, the same arms race that Budish, Cramton and Shim (2015) describe in continuous limit-order markets. And value that can be captured by reordering recent blocks gives producers a reason to fork the chain, which Daian and coauthors called a time-bandit attack: if a past block contains more extractable value than the reward for extending the chain, a producer gains from replacing it [[III.1.3]]. Distinguishing among sources matters for policy. Arbitrage MEV is the price of keeping on-chain prices aligned with the rest of the market and would exist in any market with stale quotes, while sandwiching exists only because pending orders are public and ordering is controlled by a single party, so it can be removed by design [[VI.1.3]].
 
+## Environment {layer=B}
+
+Both main sources of MEV against automated market makers can be computed exactly for a constant-product pool, under the following assumptions.
+
+:::assumptions
+- **MV1 (Pool).** A constant-product pool holds $x$ tokens and $y$ dollars with $xy = k$, charges a fee $f$ on the input of each trade, and has price $y/x$.
+- **MV2 (Victim).** A user buys tokens with $v$ dollars and accepts any output at least $(1 - s)$ times what it would receive at the current state.
+- **MV3 (Producer).** The producer, or a searcher it sells the right to, can place transactions immediately before and after the victim's.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:arb title="arbitrage profit"}
+Under MV1 with $f = 0$, if the external price moves from $p_0$ to $p_1$, an arbitrageur who trades the pool to $p_1$ earns
+$$\Pi_{\text{arb}} = \frac{L}{\sqrt{p_0}}\big(\sqrt{p_1} - \sqrt{p_0}\big)^2 \approx \frac{V\,\delta^2}{8},$$ {#eq:arb}
+where $L = \sqrt{k}$, $V = 2L\sqrt{p_0}$ is the pool's value and $\delta = p_1/p_0 - 1$.
+:::
+
+:::derivation{title="reserves as functions of price"}
+$$x(p) = \frac{L}{\sqrt{p}}, \qquad y(p) = L\sqrt{p}$$
+> On the curve $xy = L^2$ with price $y/x = p$.
+$$\Pi = p_1[x(p_0) - x(p_1)] - [y(p_1) - y(p_0)] = \frac{L}{\sqrt{p_0}}\big(\sqrt{p_1} - \sqrt{p_0}\big)^2$$
+> The arbitrageur takes the tokens the pool releases, worth $p_1$ each, and pays the dollars the pool absorbs.
+$$\big(\sqrt{1 + \delta} - 1\big)^2 \approx \frac{\delta^2}{4} \;\Longrightarrow\; \Pi \approx L\sqrt{p_0}\,\frac{\delta^2}{4} = \frac{V\delta^2}{8}$$
+> A second-order expansion gives the approximation in @eq:arb.
+:::
+
+:::proposition{#prop:sandwich title="sandwich profit"}
+Under MV1–MV3, for small tolerances the optimal front-run spends about $a \approx s y/2$, and the attacker's profit is approximately
+$$\Pi_{\text{sand}} \approx s\,(v - f y),$$ {#eq:sandwich}
+so sandwiching pays only for trades larger than $f y$, the fee times the pool's dollar depth, and its profit rises in proportion to the tolerance.
+:::
+
+:::derivation{title="moving the victim to its limit"}
+$$\frac{\Delta p}{p} \approx \frac{2a}{y}$$
+> Buying $a$ dollars of tokens raises the price of a constant-product pool by about $2a/y$ for small trades.
+$$\frac{2a}{y} = s \;\Longrightarrow\; a = \frac{s y}{2}$$
+> The front-run worsens the victim's execution by exactly its tolerance.
+$$\Pi \approx s\,v - 2 f a = s\,v - f s\,y$$
+> The attacker gains the victim's loss, $s v$, and pays the fee on two trades of size about $a$, which gives @eq:sandwich.
+:::
+
+The two propositions describe different welfare effects. Arbitrage would exist in any market with stale quotes, and its cost falls on liquidity providers; the sandwich exists because pending orders are public and the producer orders them, and its cost falls on traders, who respond by setting tighter tolerances, which raises the share of their trades that fail.
+
 :::keyresult
 MEV is the profit from controlling the order of transactions. Arbitrage and liquidations would exist in any market, while sandwiches arise from public pending orders and unilateral ordering; competition to capture MEV wastes resources and, when MEV is large relative to block rewards, threatens consensus by rewarding the reorganization of blocks.
 :::
+
+## Computation {layer=B}
+
+The code computes the optimal sandwich on a constant-product pool with fees and compares the profit with @eq:sandwich.
+
+```python
+from scipy.optimize import brentq
+def buy(x, y, d, f): ny = y + d * (1 - f); nx = x * y / ny; return x - nx, nx, y + d
+def sell(x, y, t, f): nx = x + t * (1 - f); ny = x * y / nx; return y - ny
+def sandwich(v, s, f=0.003, x=1e7, y=1e7):
+    q_min = buy(x, y, v, f)[0] * (1 - s)
+    victim_out = lambda a: buy(*buy(x, y, a, f)[1:], v, f)[0]
+    a = brentq(lambda a: victim_out(a) - q_min, 0, 1e9)
+    t, x1, y1 = buy(x, y, a, f); _, x2, y2 = buy(x1, y1, v, f)
+    return a, sell(x2, y2, t, f) - a
+for v in (1e4, 5e4, 1e5, 3e5):
+    a, profit = sandwich(v, 0.01)
+    print(f"trade ${v:,.0f}: front-run ${a:,.0f}, profit ${profit:,.0f}; approximation ${0.01 * (v - 0.003 * 1e7):,.0f}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Public pending transactions | Sandwiches are possible | Private order flow or encryption | [[VI.1.3]] |
+| Producer controls order | Front-running and back-running | Batch auctions or ordering rules | [[VI.1.3]] |
+| Constant-product pool | Closed forms | Concentrated liquidity deepens the pool near the price | [[VII.1.3]] |
+| Stale pool prices | Arbitrage | Pools that update with oracles | [[VII.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="MEV and consensus stability"}
+If a block contains unusually large MEV, other producers may gain by forking it to capture the MEV themselves, the same logic as fee undercutting [[III.1.3]]. Daian and coauthors call this a time-bandit attack; proof-of-stake finality limits it to recent blocks, but reorganizations of one or two blocks to capture MEV remain a concern that shapes fork-choice rules.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Arbitrage"}
+A constant-product pool worth 20 million dollars lags a 5 percent move in the external price. Approximately how much does an arbitrageur earn?
+
+:::solution
+$V\delta^2/8 = 2 \times 10^7 \times 0.0025/8 = 6{,}250$ dollars; the exact value is about 6,100.
+:::
+::::
+
+::::exercise{level=2 title="Sandwich"}
+In a pool with 10 million dollars of depth and a 0.3 percent fee, what is the profit from sandwiching a 100,000-dollar trade with a 1 percent tolerance?
+
+:::solution
+$0.01 \times (100{,}000 - 30{,}000) = 700$ dollars.
+:::
+::::
+
+::::exercise{level=3 title="Tolerance"}
+Why do users not simply set a tolerance of zero?
+
+:::solution
+The pool's price moves between submission and inclusion because of other trades, so a trade with zero tolerance fails whenever the price has moved against it and pays fees for nothing. The tolerance trades off the risk of failure against the amount a sandwich can extract.
+:::
+::::
+
+## History {layer=A}
+
+Daian and coauthors (2020) named MEV and documented priority gas auctions, Flashbots launched its auction for bundles in 2021, and Qin, Zhou and Gervais (2022) and Kulkarni, Diamandis and Chitra (2022) measured and characterized extraction.

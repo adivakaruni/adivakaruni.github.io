@@ -18,10 +18,115 @@ The auction among builders is close to a first-price auction for the right to bu
 
 Bahrani, Garimidi and Roughgarden (2024) evaluate what separation achieves. Without it, validators with better block-building skill earn higher rewards, reinvest them as stake and grow their share at a rate that rises with the skill gap. With separation, every proposer sells its slot to the best builder, so proposers' rewards depend much less on their own skill, which slows the concentration of stake, but the concentration that block building creates moves to the builders, who are not part of the consensus protocol and can censor transactions or fail [[VI.1.4]].
 
+@fig:auction simulates the builder auction with six builders who share public transactions and receive exclusive order flow. When their exclusive flows are similar, the proposer receives about 96 percent of the block's value; when one builder's exclusive flow is several times larger than its rivals', it wins most auctions and keeps a larger margin, which is the mechanism behind concentration in the builder market.
+
+:::figure{src="VI-1-2-auction" #fig:auction}
+Simulated auctions among six builders, each of which values a block at a common public value plus exclusive order flow drawn from an exponential distribution. As the [top builder's]{.orange} exclusive flow grows relative to rivals', it wins more often and the [proposer's share]{.blue} of the block's value falls.
+:::
+
 ## Timing and enshrinement {layer=B}
 
 Builders' bids rise during a slot as more transactions arrive, so a proposer who waits longer before selecting a bid earns more. Schwarz-Schilling and coauthors (2023) document and model these timing games: proposers delay their proposals toward the latest moment that still lets attesters see the block in time, which earns them more but raises the risk that their block is orphaned and compresses the time the rest of the network has to validate it. The current arrangement also depends on relays, trusted parties outside the protocol that earn no fees. Ethereum's Glamsterdam upgrade, scheduled at the time of writing for early 2027, enshrines proposer–builder separation in the protocol (EIP-7732), so that builders' bids and payments are handled by the consensus layer itself without relays.
 
+@fig:timing illustrates the timing game: bids rise during the slot, but a proposal made too late may not reach enough attesters and be orphaned, so the proposer delays until the marginal gain from a higher bid equals the marginal risk.
+
+:::figure{src="VI-1-2-timing" #fig:timing}
+Illustrative timing game. The [best builder bid]{.gold} rises through the slot, while the probability that a late block is orphaned rises sharply after about five seconds; the proposer maximizes the [expected value]{.blue} by waiting several seconds.
+:::
+
+## Environment {layer=B}
+
+The economics of proposer–builder separation can be stated in an auction model.
+
+:::assumptions
+- **PB1 (Builders).** Builders $i = 1, \dots, n$ value the right to build a block at $V_i = B + e_i$, where $B$ is the value of public transactions and $e_i$ the value of builder $i$'s exclusive order flow and skill.
+- **PB2 (Auction).** The proposer sells the right to the highest bidder in a first-price auction, and builders observe each other's values.
+- **PB3 (Reinvestment).** Validators reinvest rewards as stake [[III.2.2]].
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:pbs title="who captures block value"}
+Under PB1–PB2, in equilibrium the builder with the highest value wins and pays the second-highest value, so the proposer receives $V_{(2)}$ and the winner keeps $V_{(1)} - V_{(2)} = e_{(1)} - e_{(2)}$, the advantage of its exclusive flow. Under PB3, if every proposer sells at auction, all validators earn the same expected reward per unit of stake, and stake shares are martingales.
+:::
+
+:::derivation{title="first price with complete information"}
+$$b_i \le V_i, \qquad b^* = V_{(2)}$$
+> No builder bids above its value; the highest-value builder wins by bidding just above the second-highest value, which the others cannot profitably exceed.
+$$\text{proposer revenue} = B + e_{(2)}, \qquad \text{winner's rent} = e_{(1)} - e_{(2)}$$
+> Public value goes entirely to the proposer; only the gap in exclusive flow stays with the builder.
+$$E[\text{reward} \mid \text{stake } s_i] = s_i\, E[V_{(2)}]$$
+> Since every proposer, sophisticated or not, receives the auction price, rewards are proportional to stake, which gives the martingale property of [[III.2.2]].
+:::
+
+The proposition says that separation equalizes validators but concentrates builders, since the rents in the system are rents to exclusive order flow. A builder that wins more auctions attracts more order flow from wallets and searchers who want to be included quickly, which raises its advantage further, a feedback loop that Gupta, Pai and Resnick (2023) document.
+
 :::keyresult
 Proposer–builder separation lets every validator sell the right to build its block to specialized builders, which equalizes rewards across validators and slows the concentration of stake. The concentration moves to the builder market, where exclusive order flow gives a few builders a self-reinforcing advantage.
 :::
+
+## Computation {layer=B}
+
+The code simulates the builder auction and reports the proposer's share and the top builder's win rate.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+for top in (0.05, 0.1, 0.2, 0.4):
+    e = np.column_stack([rng.exponential(top, 200_000)] + [rng.exponential(0.05, 200_000) for _ in range(5)])
+    v = 1 + e; s = np.sort(v, axis=1)
+    print(f"top builder flow {top / 0.05:.0f}x rivals: proposer share {np.mean(s[:, -2] / s[:, -1]):.1%}, top builder wins {np.mean(v.argmax(axis=1) == 0):.1%}")
+```
+
+## Evidence {layer=B}
+
+Since the Merge, around 90 percent of Ethereum blocks have been built through MEV-Boost, the out-of-protocol implementation of separation, and a few builders have built most of them, with two or three accounting for the large majority in 2024 and 2025. Studies of the builder market find that the leading builders' advantage comes from exclusive order flow, including flow from their own trading operations and from wallets that route transactions to them, consistent with @prop:pbs. Enshrined separation, EIP-7732, which moves the auction into the protocol and removes the need to trust relays, is scheduled for the Glamsterdam upgrade.
+
+:::validation
+**Data needed:** builder bids and winners per slot, payments to proposers, sources of transactions in each block. **Tests:** estimate the share of block value paid to proposers; relate builders' win rates to their exclusive order flow; measure timing games from proposal times.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Competitive auction | Proposer captures value | Collusion among builders | Gupta, Pai and Resnick (2023) |
+| Trusted relays | Proposer cannot steal blocks | Enshrined separation | @prop:pbs |
+| Exclusive flow is exogenous | Static rents | Flow follows win rates | [[IV.1.4]] |
+| Builders do not censor | Inclusion unaffected | Censoring builders | [[VI.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Execution tickets and auctions for the right to propose"}
+Proposals for execution tickets would sell the right to build future blocks in advance, separating the allocation of MEV from validators entirely and letting the protocol capture it. Analyses show that such designs trade off revenue against the concentration of building, since the most sophisticated builders would buy most tickets.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Proposer revenue"}
+Three builders value a block at 1.00, 1.05 and 1.20 ETH. What does the proposer receive in a competitive first-price auction?
+
+:::solution
+About 1.05 ETH, the second-highest value; the winner keeps 0.15 ETH.
+:::
+::::
+
+::::exercise{level=2 title="Equalization"}
+Why does separation slow the concentration of stake?
+
+:::solution
+Without it, validators who extract more MEV earn more per unit of stake and grow faster; with it, every proposer receives the auction price, so rewards are proportional to stake and shares follow martingales.
+:::
+::::
+
+::::exercise{level=3 title="Timing"}
+Why might timing games harm the network even if each proposer gains?
+
+:::solution
+Late proposals give attesters less time to see blocks, raising the share of missed slots and reorganizations, and they shift value from users to proposers without improving inclusion, so each proposer's gain imposes a cost on the reliability of the chain.
+:::
+::::
+
+## History {layer=A}
+
+Buterin proposed separation in 2021, Flashbots launched MEV-Boost at the Merge in September 2022, and EIP-7732 specified enshrined separation. Gupta, Pai and Resnick (2023), Heimbach and coauthors (2023) and Bahrani, Garimidi and Roughgarden (2024) analyzed the market.

@@ -19,12 +19,141 @@ The share of computing power above which selfish mining earns more than honest m
 :::widget{type="cr-selfish"}
 :::
 
+@fig:states shows the state of the strategy, the selfish pool's private lead. The pool extends its lead with probability $\alpha$; when honest miners find a block, it publishes enough of its private chain to orphan theirs or, with a lead of one, races them.
+
+:::figure{src="III-1-2-states" #fig:states}
+The Markov chain of selfish mining. States count the pool's private lead, and [0′]{.gold} is the race after the pool publishes its one-block lead in response to an honest block. The pool finds the next block with probability [α]{.orange}, and the honest network with probability [1 − α]{.blue}, which shortens the lead or ends it.
+:::
+
 ## What the threshold means {layer=B}
 
 Relative revenue is the share of blocks on the final chain, and selfish mining raises it by lowering the rate at which honest blocks enter the chain, not by finding more blocks. In the short run the total rate of block production falls, so the selfish pool's absolute revenue falls too; it rises only after the difficulty adjustment [[II.2.2]] lowers the puzzle's difficulty to restore ten-minute blocks, a point emphasized by Grunspan and Pérez-Marco (2018). The attack therefore pays over horizons longer than a difficulty period of about two weeks. Sapirshtein, Sompolinsky and Zohar (2016) computed optimal withholding strategies as solutions of a Markov decision process and found that the best strategy lowers the threshold somewhat below that of @eq:threshold, while Nayak and coauthors (2016) showed that combining withholding with attacks on the network, which isolate victims from honest blocks, increases the gain.
 
 The broader lesson is that the honest-majority assumption of Part II is not an equilibrium assumption. A miner with a third of the hash power, well short of a majority, does better by deviating, and the deviation hurts others without reversing any transaction. Since a selfish pool's revenue share exceeds its hash share, rational miners would join it, which pushes toward the concentration that makes the majority attacks of [[IV.1.2]] feasible. No clear evidence of selfish mining on Bitcoin has been found, which is consistent with large pools valuing the currency they are paid in, but the protocol itself does not rule it out. Proof-of-stake chains face analogous strategies, in which proposers time the release of blocks to orphan others' blocks [[II.2.4]].
 
+@fig:absolute separates the two phases. Before the difficulty adjusts, fewer blocks reach the chain per unit of time, and the selfish pool earns less in absolute terms than if it had mined honestly; after the adjustment it earns its higher share of a restored block rate.
+
+:::figure{src="III-1-2-absolute" #fig:absolute}
+Blocks earned per expected block interval by a pool with 30 or 40 percent of hash power and $\gamma = 1/2$, from simulations of the strategy: honest mining earns its share; [selfish mining before the difficulty adjusts]{.orange} earns less, because orphaned blocks slow the chain; [after the adjustment]{.blue} it earns its share of blocks on the final chain.
+:::
+
+## Environment {layer=B}
+
+Eyal and Sirer's analysis rests on a few assumptions, which the role table below revisits.
+
+:::assumptions
+- **SM1 (Mining).** The pool finds each new block with probability $\alpha$ and the honest miners with probability $1 - \alpha$, independently across blocks.
+- **SM2 (Ties).** When the pool publishes a block that ties an honest block, a fraction $\gamma$ of honest hash power mines on the pool's block.
+- **SM3 (Honest behavior).** All other miners follow the protocol and mine on the first block they see of the longest chain.
+- **SM4 (Revenue).** The pool cares about its share of blocks on the final chain, which equals its share of revenue once the difficulty has adjusted.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:selfish title="selfish mining revenue"}
+Under SM1–SM4, the stationary probabilities of the pool's lead are
+$$p_1 = \frac{\alpha - 2\alpha^2}{2\alpha^3 - 4\alpha^2 + 1}, \quad p_0 = \frac{p_1}{\alpha}, \quad p_{0'} = (1 - \alpha)\,p_1, \quad p_k = \Big(\frac{\alpha}{1 - \alpha}\Big)^{k-1} p_1 \;(k \ge 2),$$ {#eq:stationary}
+and the pool's share of blocks on the final chain is @eq:selfish, which exceeds $\alpha$ if and only if @eq:threshold holds.
+:::
+
+:::derivation{title="from states to revenue"}
+$$p_0 = (1 - \alpha)p_0 + p_{0'} + (1 - \alpha)p_2, \qquad p_{0'} = (1 - \alpha)p_1, \qquad p_{k+1} = \frac{\alpha}{1 - \alpha}\,p_k \;(k \ge 1)$$
+> Balance equations for @fig:states: state 0 is reached by an honest block from 0, by the resolution of a race, and by the pool publishing a two-block lead; leads above one change by one block at a time.
+$$\text{pool's blocks per step} = p_{0'}[2\alpha + \gamma(1 - \alpha)] + p_2(1 - \alpha)\cdot 2 + \textstyle\sum_{k \ge 3} p_k (1 - \alpha)$$
+> The pool wins two blocks when it wins a race outright, one when honest miners extend its block, two when it publishes a lead of two, and one each time an honest block shortens a longer lead.
+$$R = \frac{\text{pool's blocks}}{\text{pool's blocks} + \text{honest blocks}}$$
+> Counting honest blocks on the final chain in the same way and simplifying gives @eq:selfish; setting $R = \alpha$ gives the threshold @eq:threshold.
+:::
+
+@fig:revenue plots @eq:selfish. With $\gamma = 1/2$, a pool with 40 percent of hash power obtains 52.6 percent of the blocks, and with $\gamma = 0$ it still obtains 48.4 percent, so selfish mining is not a curiosity at the margin but a large redistribution once a pool is above the threshold.
+
+:::figure{src="III-1-2-revenue" #fig:revenue}
+The selfish pool's share of blocks on the final chain minus its share of hash power, from @eq:selfish, for [γ = 0]{.orange}, [γ = 1/2]{.gold} and [γ = 1]{.pink}. Honest mining earns exactly the hash share, the dashed line at zero, and each curve crosses it at the threshold of @eq:threshold.
+:::
+
+Eyal and Sirer's strategy is not optimal. Sapirshtein, Sompolinsky and Zohar (2016) computed optimal withholding policies as a Markov decision process and showed that, with $\gamma = 0$, withholding becomes profitable for a pool above about 23.2 percent of hash power rather than one-third.
+
 :::keyresult
 Withholding blocks lets a miner with as little as a quarter to a third of computing power, depending on how ties are broken, earn more than its share of rewards, by making honest miners waste work. Nakamoto consensus is therefore incentive compatible only for miners below that threshold.
 :::
+
+## Computation {layer=B}
+
+The code simulates the strategy block by block, compares the pool's share of the final chain with @eq:selfish, and measures how many found blocks reach the chain, which determines revenue before the difficulty adjusts.
+
+```python
+import numpy as np
+def R(a, g): return (a * (1 - a)**2 * (4 * a + g * (1 - 2 * a)) - a**3) / (1 - a * (1 + (2 - a) * a))
+def simulate(a, g, n=300_000, seed=0):
+    rng = np.random.default_rng(seed); lead, tie, pool, honest = 0, False, 0, 0
+    for u, v in zip(rng.random(n), rng.random(n)):
+        if u < a:                                     # the pool finds a block
+            if tie: pool += 2; tie = False; lead = 0
+            else: lead += 1
+        else:                                         # an honest miner finds a block
+            if tie:
+                if v < g: pool += 1; honest += 1
+                else: honest += 2
+                tie = False; lead = 0
+            elif lead == 0: honest += 1
+            elif lead == 1: tie = True; lead = 0
+            elif lead == 2: pool += 2; lead = 0
+            else: pool += 1; lead -= 1
+    return pool / (pool + honest), (pool + honest) / n
+for a, g in ((0.3, 0.5), (0.35, 0.0), (0.4, 0.5)):
+    share, kept = simulate(a, g)
+    print(f"alpha={a}, gamma={g}: simulated share {share:.4f}, formula {R(a, g):.4f}, chain blocks per found block {kept:.3f}")
+```
+
+## Evidence {layer=B}
+
+There is no convincing evidence that large Bitcoin pools have mined selfishly. Withheld blocks would show up as unusual patterns of orphaned blocks and of consecutive blocks from one pool, and searches of block data have not found them at a systematic level. Several features of practice explain this: the gain accrues only after a difficulty adjustment, which in Bitcoin takes two weeks; pool members can see and leave a pool that withholds; and a visible attack would reduce the value of the coins that the pool is paid in [[IV.1.1]]. The threat nonetheless shaped protocol design, since it shows that a chain needs more than an honest majority.
+
+:::validation
+**Data needed:** blocks and orphans with the pool that found each, arrival times at monitoring nodes. **Tests:** test for runs of blocks from one pool beyond what its hash share predicts; compare orphan rates with the prediction of the race model for honest mining.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Others mine honestly | Single deviating pool | Several selfish pools compete and gains shrink | [[III.1.4]] |
+| Difficulty adjusts | Relative revenue matters | Absolute revenue falls in the short run | @fig:absolute |
+| Tie-breaking share $\gamma$ | Threshold below one-third | Faster propagation lowers $\gamma$ | [[II.2.2]] |
+| Coin value unaffected | Pure redistribution | Visible withholding lowers the price | [[IV.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Stubborn mining, eclipse attacks and proof of stake"}
+Nayak, Kumar, Miller and Shi (2016) show that combining withholding with network attacks that isolate honest miners raises gains further. In proof of stake, proposers who know their future slots can withhold blocks or votes to reorganize recent blocks, and Ethereum's fork-choice rule has been changed several times to limit such ex-ante and ex-post reorganizations.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Threshold"}
+What is the selfish-mining threshold when a quarter of honest miners build on the pool's block in a tie?
+
+:::solution
+$(1 - 0.25)/(3 - 0.5) = 0.3$.
+:::
+::::
+
+::::exercise{level=2 title="Revenue"}
+Use @eq:selfish to find the share of blocks that a pool with 30 percent of hash power earns when $\gamma = 1$.
+
+:::solution
+$R(0.3, 1) = 0.381$, eight percentage points more than its hash share.
+:::
+::::
+
+::::exercise{level=3 title="Short-run loss"}
+Why does a selfish pool lose money in the first difficulty period, and what does this imply for pools with short horizons?
+
+:::solution
+Orphaned honest blocks slow the chain, so fewer blocks are paid per unit of time and the pool's absolute revenue falls, as @fig:absolute shows. A pool that must pay electricity bills in the meantime, or whose members may leave, needs to finance two weeks of losses before profiting, which deters withholding.
+:::
+::::
+
+## History {layer=A}
+
+Eyal and Sirer described selfish mining in 2013, published in 2014 in the proceedings of Financial Cryptography and in 2018 in Communications of the ACM. Sapirshtein, Sompolinsky and Zohar (2016) computed optimal strategies, Nayak and coauthors (2016) introduced stubborn mining, and Grunspan and Pérez-Marco (2018 onward) studied profitability over time with the difficulty adjustment.

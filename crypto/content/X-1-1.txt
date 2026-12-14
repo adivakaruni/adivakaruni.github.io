@@ -6,6 +6,16 @@ Every node of a blockchain must receive and verify every block, so throughput is
 
 A centralized payment network scales by adding servers. A blockchain cannot, because its security comes from many independent nodes each verifying everything [[I.1.2]]. Throughput is therefore bounded by the bandwidth, computation and storage of the nodes the system wants to keep participating, and by the time it takes a block to reach most of the network. Croman and coauthors (2016) measured Bitcoin's network and concluded that, for 90 percent of nodes to keep up, blocks should be no larger than about 4 megabytes at ten-minute intervals and intervals no shorter than about 12 seconds, which bounds throughput at a few dozen transactions per second without changes to the protocol's design.
 
+@fig:throughput and @fig:storage give the arithmetic. One-megabyte blocks every ten minutes carry about seven transactions a second and add 53 gigabytes a year to the chain; raising throughput a hundredfold by block size alone would add terabytes a year that every full node must store and verify.
+
+:::figure{src="X-1-1-throughput" #fig:throughput}
+Throughput against block size for [10-minute]{.blue} and [12-second]{.orange} blocks, with transactions of 250 bytes, on logarithmic scales.
+:::
+
+:::figure{src="X-1-1-storage" #fig:storage}
+Growth of the chain per year against block size, for [10-minute blocks]{.blue}, in gigabytes, and [12-second blocks]{.orange}, in terabytes, on logarithmic scales.
+:::
+
 ## Faster blocks lower security {layer=A}
 
 The security threshold of longest-chain protocols makes the trade-off precise. With honest block rate $\lambda_h$, adversarial rate $\lambda_a$ and network delay $\Delta$, the protocol is secure if and only if $\lambda_a < \lambda_h/(1 + \lambda_h\Delta)$ [[II.2.2]]. Let $h$ be the honest share of resources and $x = \lambda\Delta$ the number of blocks produced, in expectation, during one network delay, where $\lambda$ is the total block rate. The condition becomes $h/(1 + h x) > 1 - h$, and solving the resulting quadratic gives the largest adversarial share the protocol tolerates,
@@ -18,10 +28,107 @@ The largest share of resources an attacker can hold while a longest-chain protoc
 
 Bigger blocks propagate more slowly, which raises $\Delta$, and cost more to verify, which raises the cost of running a node. Either way, more throughput on the base chain means fewer independent verifiers or less security. Abadi and Brunnermeier's (2018) trilemma among correctness, decentralization and cost efficiency [[I.1.3]] is the economic counterpart, and Hinzen, John and Saleh (2022) show the consequence for adoption [[VIII.1.3]]: a payment system with fixed throughput becomes congested as it grows.
 
+@fig:security combines the two effects in a stylized calculation. If propagation takes two seconds plus one and a half seconds per megabyte, larger blocks barely affect the security of a chain with ten-minute blocks but sharply lower it for one with twelve-second blocks, since propagation then takes a large share of the block interval.
+
+:::figure{src="X-1-1-security" #fig:security}
+Largest adversarial share a longest-chain protocol tolerates, from @eq:tolwithx, against block size, when propagation delay rises with block size, for [10-minute]{.blue} and [12-second]{.orange} block intervals.
+:::
+
 ## How the dispute was resolved {layer=B}
 
 The question split the Bitcoin community between 2015 and 2017 in what became known as the block size war. One side wanted larger blocks to keep fees low; the other wanted to keep verification cheap so that ordinary users could run full nodes. Bitcoin adopted Segregated Witness in August 2017, which moved signature data out of the part of the block counted against the old limit and raised effective capacity modestly, and the faction favoring larger blocks forked the chain to create Bitcoin Cash on 1 August 2017 [[X.2.1]]. Since then the main approaches to scaling have left the base chain alone and added layers: payment channels [[X.1.2]], rollups that publish data to the base chain [[X.1.3]], and proofs that let nodes verify computations they do not perform [[I.2.3]].
 
+:::validation
+**Data needed:** block propagation times across nodes, node counts and their hardware, fees and block sizes. **Tests:** relate propagation delay to block size; estimate how the number of reachable full nodes responds to increases in chain size.
+:::
+
+## Environment {layer=B}
+
+The trilemma can be quantified with assumptions on block size, propagation and security.
+
+:::assumptions
+- **SC1 (Throughput).** Blocks of $B$ bytes arrive every $T$ seconds and carry transactions of $s$ bytes.
+- **SC2 (Propagation).** Delay grows with block size, $\Delta = \Delta_0 + \kappa B$.
+- **SC3 (Security).** A longest-chain protocol is secure against an adversary with share $a$ if $\lambda_a < \lambda_h/(1 + \lambda_h\Delta)$ [[II.2.2]].
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:tol title="security as a function of block size"}
+Under SC1–SC3, throughput is $B/(sT)$ transactions per second, and with $x = \Delta/T$ the largest tolerable adversarial share is
+$$a^*(x) = \frac{(2 + x) - \sqrt{4 + x^2}}{2x},$$ {#eq:tolwithx}
+which equals one-half as $x \to 0$, $0.382$ at $x = 1$, and falls toward zero as delay grows relative to the block interval; raising throughput by raising $B$ or lowering $T$ raises $x$.
+:::
+
+:::derivation{title="solving the security condition"}
+$$a\lambda < \frac{(1 - a)\lambda}{1 + (1 - a)\lambda\Delta}$$
+> With total block rate $\lambda = 1/T$ split between honest and adversarial miners.
+$$a\,[1 + (1 - a)x] = 1 - a \iff x a^2 - (2 + x)a + 1 = 0$$
+> At the threshold the inequality binds; multiplying out gives a quadratic in $a$.
+$$a^* = \frac{(2 + x) - \sqrt{(2 + x)^2 - 4x}}{2x} = \frac{(2 + x) - \sqrt{4 + x^2}}{2x}$$
+> The smaller root lies in $[0, 1/2]$, which is @eq:tolwithx.
+:::
+
+Croman and coauthors (2016) used measurements of Bitcoin's network to estimate that, to keep 90 percent of nodes able to keep up, blocks should not exceed about 4 megabytes at ten-minute intervals and intervals should not fall below about 12 seconds, which bounds the throughput of a Bitcoin-like chain at a few tens of transactions a second.
+
 :::keyresult
 Throughput on a blockchain is limited by what every node must download and verify and by how fast blocks propagate. Larger blocks raise the cost of verification and faster blocks lower the share of resources an attacker needs, so scaling the base chain trades off security or decentralization, which is why scaling has moved to layers above it.
 :::
+
+## Computation {layer=B}
+
+The code computes throughput, chain growth and the security threshold for several block sizes.
+
+```python
+import numpy as np
+tol = lambda x: ((2 + x) - np.sqrt(4 + x**2)) / (2 * x)
+for mb in (1, 4, 32):
+    delay = 2 + 1.5 * mb
+    print(f"{mb:2d} MB: {mb * 1e6 / 250 / 600:6.1f} tps at 10 min ({mb * 52.56:,.0f} GB/yr), tolerance {tol(delay / 600):.3f}; "
+          f"{mb * 1e6 / 250 / 12:7.0f} tps at 12 s, tolerance {tol(delay / 12):.3f}")
+```
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Every node verifies everything | Throughput bounded by nodes | Succinct proofs and sampling | [[X.1.3]] |
+| Longest-chain security | Delay lowers tolerance | BFT protocols tolerate delay differently | [[II.1.3]] |
+| Linear propagation | Stylized delay | Compact block relay reduces delay | [[II.2.2]] |
+| Fixed node budget | Decentralization requires small blocks | Professional nodes and light clients | [[IV.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Sharding and statelessness"}
+Sharding splits the state among groups of validators so that each verifies only part of the activity, with cross-shard communication as the main difficulty; Ethereum abandoned execution sharding in favor of rollups and data sharding. Stateless clients, which verify blocks using proofs of the state they touch rather than storing it, would lower the cost of running a node and relax the storage constraint of @fig:storage.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Throughput"}
+How many 250-byte transactions per second fit in 4-megabyte blocks every ten minutes?
+
+:::solution
+$4 \times 10^6/(250 \times 600) = 26.7$.
+:::
+::::
+
+::::exercise{level=2 title="Tolerance"}
+What adversarial share does a longest-chain protocol tolerate when the delay is half the block interval?
+
+:::solution
+$a^*(0.5) = (2.5 - \sqrt{4.25})/1 = 0.438$.
+:::
+::::
+
+::::exercise{level=3 title="Trilemma"}
+Why does raising throughput on the base chain trade off against decentralization even if security is unaffected?
+
+:::solution
+Larger or faster blocks raise the bandwidth, computation and storage needed to run a full node, so fewer participants can verify the chain themselves, and more must trust others, which concentrates verification even if the consensus threshold is unchanged.
+:::
+::::
+
+## History {layer=A}
+
+The block size dispute began in 2015 and ended with SegWit's activation and the Bitcoin Cash fork in 2017. Croman and coauthors (2016) measured scaling limits, and Abadi and Brunnermeier (2018) formalized the blockchain trilemma in economic terms.

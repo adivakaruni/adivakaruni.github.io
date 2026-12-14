@@ -18,12 +18,142 @@ A pool coordinates its members on a common block template and measures their wor
 
 Schrijvers, Bonneau, Boneh and Roughgarden (2016) asked which schemes are incentive compatible in the sense that a member does best by reporting each share and each full solution as soon as it is found. They showed that the proportional rule fails, since a member can gain by delaying the report of a full solution, and they constructed an incentive-compatible rule. Eyal (2015) showed a different vulnerability: a pool can send some of its hash power to mine in a rival pool, submit shares there and withhold any full solutions, which lowers the rival's revenue while still collecting its payouts. Every pool gains by attacking if others do not, and all lose if all attack, the structure of a prisoner's dilemma.
 
+@fig:hopping shows the flaw in proportional rewards that Rosenfeld identified. A share submitted early in a round is worth more than its fair value, because the round's reward is likely to be divided among few shares, and a share submitted late is worth less, so a miner who mines in a proportional pool only early in each round and elsewhere afterward, a pool hopper, earns more than its fair share at the expense of loyal members.
+
+:::figure{src="III-1-4-hopping" #fig:hopping}
+Expected value of a share in a [proportional pool]{.orange}, relative to its fair value, against the number of shares already submitted in the round as a multiple of the difficulty. Early shares are worth more than fair value, and a hopper leaves once the round has run 0.435 times the difficulty.
+:::
+
+@fig:withholding illustrates Eyal's miner's dilemma for a pool with 20 percent of hash power that infiltrates a pool with 30 percent: by mining for the victim but never submitting full solutions, the attacker receives a share of the victim's rewards without contributing blocks.
+
+:::figure{src="III-1-4-withholding" #fig:withholding}
+Revenue per unit of hash power in Eyal's (2015) block-withholding attack, relative to honest mining. The [attacking pool]{.orange} gains for small infiltration, the [victim pool]{.blue} loses, and [other miners]{.teal} gain because total effective hash power falls.
+:::
+
 ## Does pooling centralize mining? {layer=B}
 
 Cong, He and Li (2021) model competition among pools. Pooling reduces risk, which would favor a single giant pool, but a miner can obtain the same diversification by spreading hash power across several pools, so the risk-sharing benefit does not require any one pool to be large. In equilibrium, larger pools charge higher fees and grow more slowly, which limits concentration, while pooling raises the total hash power that miners are willing to supply and so intensifies the arms race in computation [[III.1.5]].
 
 In practice a handful of pools produce most Bitcoin blocks. Concentration of pools is not the same as concentration of hash power, since members can leave a pool that misbehaves, and in 2014 the pool GHash.io lost members after its share approached one-half. But pool operators choose the block templates their members work on, and so decide which transactions are included and which chain is extended, which makes them the relevant decision makers for censorship [[VI.1.4]] and for majority attacks [[IV.1.2]].
 
+@fig:diversify makes Cong, He and Li's point numerically. Income risk falls with the square root of the hash share a miner's income depends on, so joining a pool with 5 percent of hash power already brings the coefficient of variation of monthly income to 0.07, and spreading across several smaller pools achieves the same.
+
+:::figure{src="III-1-4-diversify" #fig:diversify}
+[Coefficient of variation of monthly income]{.blue} for a miner whose income is proportional to the blocks found by pools with a combined share of hash power on the horizontal axis, from @eq:solo, both axes logarithmic. Most of the reduction in risk is achieved at modest pool sizes.
+:::
+
+## Environment {layer=B}
+
+The incentive problems of pools can be analyzed under assumptions on how shares are produced and how rewards are divided.
+
+:::assumptions
+- **PL1 (Shares).** Each hash produces a share with fixed probability, and each share is a full solution with probability $1/D$, independently, so the number of shares in a round is approximately exponential with mean $D$.
+- **PL2 (Proportional rule).** Each block's reward is divided equally among the shares submitted since the previous block.
+- **PL3 (Withholding).** A pool can direct part of its hash power to mine in another pool, submitting shares but discarding full solutions; total hash power is normalized to one.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:hopping title="the value of a share in a proportional pool"}
+Under PL1–PL2, a share submitted when $xD$ shares have already been submitted in the round has expected value, relative to the fair value $B/D$,
+$$v(x) = e^{x} E_1(x), \qquad E_1(x) = \int_x^\infty \frac{e^{-u}}{u}\,du,$$ {#eq:hop}
+which exceeds one for $x < 0.435$ and falls below it afterward.
+:::
+
+:::derivation{title="memoryless rounds"}
+$$N = xD + Y, \qquad Y \sim \text{Exponential}(\text{mean } D)$$
+> The number of further shares until a full solution is memoryless, whatever has been submitted so far.
+$$E\Big[\frac{B}{N}\Big] = \int_0^\infty \frac{B}{xD + y}\,\frac{e^{-y/D}}{D}\,dy = \frac{B}{D}\,e^{x}\int_x^\infty \frac{e^{-u}}{u}\,du$$
+> Each share receives $B/N$, and the substitution $u = x + y/D$ gives @eq:hop.
+:::
+
+:::proposition{#prop:dilemma title="the miner's dilemma"}
+Under PL3, if pool 1 with share $m_1$ infiltrates pool 2 with share $m_2$ using hash power $x$, pool 1's revenue per unit of hash power is
+$$r_1(x) = \frac{1}{m_1}\Big[\frac{m_1 - x}{1 - x} + \frac{x}{m_2 + x}\cdot\frac{m_2}{1 - x}\Big],$$ {#eq:eyal}
+and $r_1'(0) = 1 > 0$ in units of $1/m_1$, so some infiltration is profitable for any pool: no pool attacking is not an equilibrium.
+:::
+
+:::derivation{title="attacking pays at the margin"}
+$$\frac{m_1 - x}{1 - x} \text{ and } \frac{m_2}{1 - x}$$
+> The infiltrating hash power finds no blocks, so the remaining hash power $1 - x$ finds all of them; these are the shares of blocks found directly by pool 1 and by pool 2.
+$$\frac{x}{m_2 + x}$$
+> Pool 2 divides its revenue among all who submit shares, so the infiltrators receive this fraction of it.
+$$\frac{d}{dx}\big[m_1 r_1(x)\big]_{x = 0} = (m_1 - 1) + 1 = m_1 > 0$$
+> Differentiating @eq:eyal at zero shows that a small infiltration raises pool 1's revenue.
+:::
+
 :::keyresult
 Pools exist because solo mining is a lottery that small miners cannot afford. They turn mining into a steady income at the cost of concentrating the choice of blocks in a few operators, while competition among pools and diversification across them limit, but do not remove, the tendency toward concentration.
 :::
+
+## Computation {layer=B}
+
+The code checks @eq:hop by simulation, finds the hopping point, and computes the optimal infiltration in the miner's dilemma.
+
+```python
+import numpy as np
+from scipy.special import exp1
+from scipy.optimize import brentq
+rng = np.random.default_rng(0)
+for x in (0.1, 0.435, 1.0):
+    sim = np.mean(1 / (x + rng.exponential(1, 1_000_000)))          # value per share in units of B / D
+    print(f"x={x}: simulated {sim:.4f}, formula {np.exp(x) * exp1(x):.4f}")
+print(f"hop when v(x) = 1: x = {brentq(lambda x: np.exp(x) * exp1(x) - 1, 0.1, 1):.3f}")
+x = np.linspace(0, 0.2, 20_001)
+for m1, m2 in ((0.1, 0.3), (0.2, 0.3), (0.3, 0.3)):
+    r1 = ((m1 - x) / (1 - x) + x * m2 / ((m2 + x) * (1 - x))) / m1; i = r1.argmax()
+    print(f"m1={m1}, m2={m2}: best infiltration {x[i]:.3f}, attacker revenue {r1[i]:.4f}, victim revenue {m2 / (1 - x[i]) / (m2 + x[i]):.4f}")
+```
+
+## Evidence {layer=B}
+
+Proportional schemes were abandoned after pool hopping became common, in favor of pay-per-last-N-shares and pay-per-share schemes, and most large Bitcoin pools now use variants of full pay-per-share, under which the operator pays members a fixed amount per share, including expected fees, and bears the variance itself. Block withholding has occurred in practice: the Eligius pool lost about 300 bitcoin in 2014 to members who submitted shares but withheld full solutions. Concentration remains high, with two pools producing around half of Bitcoin's blocks in recent years, and the Stratum V2 protocol, which lets members construct their own block templates, is an attempt to separate pooling of risk from control of transaction selection.
+
+:::validation
+**Data needed:** blocks attributed to pools, pools' fee schedules and reward schemes, miners' movements between pools. **Tests:** relate pool fees to size, as Cong, He and Li predict; measure how quickly members leave pools that approach large shares or misbehave.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Memoryless rounds | Value of shares depends on round progress | Schemes with decaying weights remove hopping | @prop:hopping |
+| Pool cannot detect withholding | Infiltration is profitable | Detection or cryptographic deterrents | @prop:dilemma |
+| Miners can diversify | Risk sharing without concentration | Switching costs make large pools sticky | [[IV.1.4]] |
+| Operators choose templates | Pools control transaction selection | Templates chosen by members | [[VI.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Incentive-compatible reward schemes"}
+Schrijvers, Bonneau, Boneh and Roughgarden (2016) show that a reward scheme is incentive compatible in their sense only if a share's reward does not depend on when in the round it is submitted relative to full solutions, and construct such a scheme. Pay-per-share achieves incentive compatibility by having the operator absorb all risk, which in turn requires operators to hold reserves and makes them vulnerable to withholding.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Late shares"}
+What is a share worth, relative to fair value, after a round has run for as many shares as the difficulty?
+
+:::solution
+$v(1) = e\,E_1(1) = 0.596$, about 40 percent below fair value.
+:::
+::::
+
+::::exercise{level=2 title="Risk"}
+A miner joins a pool with 5 percent of hash power. What is the coefficient of variation of its monthly income?
+
+:::solution
+$1/\sqrt{4{,}320 \times 0.05} = 0.068$.
+:::
+::::
+
+::::exercise{level=3 title="Dilemma"}
+Explain why the miner's dilemma resembles a prisoner's dilemma.
+
+:::solution
+Each pool gains by infiltrating others whatever they do, as @prop:dilemma shows, but if all pools infiltrate each other, effective hash power is wasted and every pool earns less than if none attacked, so the dominant strategy leads to a worse outcome for all.
+:::
+::::
+
+## History {layer=A}
+
+Slush's pool, the first Bitcoin mining pool, started in 2010. Rosenfeld (2011) analyzed reward schemes and pool hopping, Eyal (2015) the miner's dilemma, Schrijvers and coauthors (2016) incentive-compatible schemes, and Cong, He and Li (2021) competition among pools.

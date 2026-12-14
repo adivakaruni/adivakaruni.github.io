@@ -12,6 +12,18 @@ With an annual volatility of 80 percent, a constant-product pool loses $0.64/8 =
 
 The authors call @eq:lvr a Black–Scholes formula for automated market makers, since it prices the pool's cost once market risk is hedged, and it has several readings: the profit of arbitrageurs trading against the pool, the cost of the pool's commitment to quote prices without knowing the market price, and the floating leg of a variance swap whose notional is the marginal liquidity $|x^{*\prime}|$. It is the market-microstructure cost familiar from Glosten and Milgrom (1985), here paid to traders who are informed only in the sense that they observe the outside price before the pool does.
 
+@fig:rate shows how the loss scales. It rises with the square of volatility, and a concentrated position, whose marginal liquidity per unit of capital is many times that of a full-range position [[VII.1.3]], loses proportionally more per unit of capital while its price stays in range.
+
+:::figure{src="VII-1-2-rate" #fig:rate}
+Annual loss-versus-rebalancing as a percentage of capital, from @eq:lvrcp, against volatility, for a [full-range]{.blue} constant-product position and for concentrated positions in ranges of [plus or minus 25 percent]{.orange} and [a factor of two]{.gold}, while the price stays in range. Logarithmic scale.
+:::
+
+@fig:breakeven translates the loss into the trading volume a pool needs. Fee income per year is the fee times annual volume, so a pool breaks even when daily volume as a share of its value equals $\sigma^2/(8 \times 365 \times f)$.
+
+:::figure{src="VII-1-2-breakeven" #fig:breakeven}
+Daily trading volume, as a percentage of the pool's value, at which fee income equals loss-versus-rebalancing for a full-range constant-product pool, against volatility, for fees of [0.05]{.orange}, [0.30]{.blue} and [1 percent]{.teal}. Logarithmic scale.
+:::
+
 ## Impermanent loss is something else {layer=A}
 
 Practitioners often measure a provider's cost as impermanent loss, the shortfall of the pool's value relative to simply holding the initial tokens. Impermanent loss depends only on the starting and ending prices and vanishes if the price returns to where it started, whereas loss-versus-rebalancing accumulates along the path and never reverses. @fig:paths shows three simulated price paths that end at their starting price: impermanent loss is zero for all three, while the loss to arbitrageurs differs across them and is positive for each.
@@ -31,6 +43,116 @@ The formula assumes that arbitrage is continuous and costless. With a fee $\gamm
 
 The analysis points to remedies. Since loss-versus-rebalancing is captured by whoever trades first after the price moves, a pool could auction the right to make that trade and return the proceeds to its providers, and several designs, including auction-managed pools and Uniswap's version 4 hooks, try to recapture part of it. Shorter block times reduce it directly, which ties the economics of decentralized exchange to the consensus parameters of the chain it runs on [[II.2.2]] and to the MEV supply chain [[VI.1.2]].
 
+@fig:ptrade plots the share of loss-versus-rebalancing that arbitrageurs capture once fees and discrete blocks are taken into account, from the result below. With 12-second blocks, a 0.3 percent fee and 80 percent volatility, arbitrageurs trade in only about one block in ten and capture about a tenth of the loss; the rest is returned to providers as fees.
+
+:::figure{src="VII-1-2-ptrade" #fig:ptrade}
+Arbitrage profit as a share of loss-versus-rebalancing, from @eq:ptrade, against the average block time, with 80 percent annual volatility and fees of [0.05]{.orange} or [0.30 percent]{.blue}. Faster blocks let arbitrageurs trade more often after smaller moves, so they capture more of the loss.
+:::
+
+## Environment {layer=B}
+
+The loss-versus-rebalancing results follow from continuous-time assumptions on prices and arbitrage.
+
+:::assumptions
+- **LV1 (Prices).** The market price follows a geometric Brownian motion with volatility $\sigma$.
+- **LV2 (Pool).** The pool's holdings of the risky token are $x^*(p)$, decreasing in its price, as for any CFMM.
+- **LV3 (Arbitrage).** Without fees, arbitrageurs keep the pool's price equal to the market price at all times; with a fee $\gamma$, blocks arrive as a Poisson process with rate $\lambda$ and arbitrageurs trade at block times when the mispricing exceeds the fee.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:lvr title="loss-versus-rebalancing"}
+Under LV1–LV3 without fees, the difference between a rebalancing strategy that holds $x^*(p_t)$ at market prices and the pool accumulates at the rate @eq:lvr, which for the constant product is @eq:lvrcp.
+:::
+
+:::derivation{title="Itô's lemma on the pool's value"}
+$$dR_t = x^*(p_t)\,dp_t$$
+> The rebalancing strategy holds the pool's tokens and trades at market prices, so its gains come only from price changes.
+$$dV_t = x^*(p_t)\,dp_t + \tfrac12 V''(p_t)\,\sigma^2 p_t^2\,dt, \qquad V'(p) = x^*(p)$$
+> The pool's value $V(p) = p x^*(p) + y^*(p)$ has $V' = x^*$ by the envelope property of the trading curve, and Itô's lemma adds the curvature term.
+$$d\,\mathrm{LVR}_t = dR_t - dV_t = -\tfrac12 V''(p_t)\,\sigma^2 p_t^2\,dt = \tfrac12\sigma^2 p_t^2 \big|x^{*\prime}(p_t)\big|\,dt$$
+> With $V'' = x^{*\prime} < 0$, the difference is the curvature term, which is @eq:lvr; for $x^* = L/\sqrt{p}$, it equals $\sigma^2 V/8$.
+:::
+
+:::proposition{#prop:ptrade title="arbitrage with fees and discrete blocks"}
+Under LV1–LV3 with fees, Milionis, Moallemi and Roughgarden (2024) show that arbitrage profits equal loss-versus-rebalancing times the probability that an arbitrageur trades in a given block,
+$$P_{\text{trade}} = \frac{1}{1 + \gamma\sqrt{2\lambda}/\sigma},$$ {#eq:ptrade}
+with the remainder accruing to liquidity providers as fees.
+:::
+
+The intuition for @eq:ptrade is that the mispricing between pool and market wanders within the fee band, where no one trades, and arbitrage occurs only in the tails beyond it. Faster blocks, lower fees or higher volatility put more of the time in the tails, so arbitrageurs capture more of the loss.
+
 :::keyresult
 Once market risk is hedged, a liquidity provider in an automated market maker loses to arbitrageurs at a rate proportional to variance and to the pool's marginal liquidity, one-eighth of variance times value for the constant product. The loss accumulates along the price path, unlike impermanent loss, and fees, faster blocks or auctions of the first trade must offset it.
 :::
+
+## Computation {layer=B}
+
+The code simulates the mispricing between a pool and the market with Poisson blocks and compares the frequency of arbitrage with @eq:ptrade.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0); sigma = 0.8 / np.sqrt(365 * 24 * 3600)      # 80% a year, per second
+def simulate(fee, block_time, n=400_000):
+    z, trades = 0.0, 0
+    for gap in rng.exponential(block_time, n):
+        z += sigma * np.sqrt(gap) * rng.standard_normal()
+        if abs(z) > fee: z, trades = np.sign(z) * fee, trades + 1
+    return trades / n
+for fee in (0.0005, 0.003):
+    print(f"fee {fee:.2%}, 12 s blocks: simulated P_trade {simulate(fee, 12):.3f}, formula {1 / (1 + fee * np.sqrt(2 / 12) / sigma):.3f}")
+print(f"LVR at 80% volatility: {0.8**2 / 8:.1%} of pool value a year")
+```
+
+## Evidence {layer=B}
+
+Empirical studies that compute loss-versus-rebalancing for major Uniswap pools find that, for many pairs, fees fall short of the loss, so that liquidity providers would have done better holding a rebalancing portfolio, while for stable and highly traded pairs fees exceed it. Arbitrage between centralized exchanges and Ethereum pools is concentrated among a few specialized firms, whose profits track the loss-versus-rebalancing predicted by price volatility and block times.
+
+:::validation
+**Data needed:** pool states and trades, fees earned, centralized exchange prices. **Tests:** compute realized loss-versus-rebalancing and compare it with fees by pool; test whether arbitrage frequency matches @eq:ptrade across pools with different fees and chains with different block times.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Continuous market prices | Diffusion formula | Jumps add larger losses at each jump | [[IX.1.1]] |
+| Competitive arbitrage | Loss paid to arbitrageurs | Producers capture it as MEV | [[VI.1.1]] |
+| No informed order flow besides arbitrage | Loss from stale prices only | Informed traders add adverse selection | [[VII.1.3]] |
+| Constant volatility | Steady loss rate | Loss concentrates in volatile periods | @fig:paths |
+
+## Extensions {layer=C}
+
+:::details{title="Returning arbitrage profits to providers"}
+Since the loss is captured by whoever trades first after a price move, designs that auction this right or charge dynamic fees that rise with volatility can return part of it to providers. Hooks in Uniswap version 4 make such designs possible within a pool, and auction-managed automated market makers propose selling the right to set the pool's fee to an arbitrageur who pays providers in return.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Annual loss"}
+What is the annual loss-versus-rebalancing of a constant-product pool at 60 percent volatility?
+
+:::solution
+$0.36/8 = 4.5$ percent of its value.
+:::
+::::
+
+::::exercise{level=2 title="Break-even volume"}
+With a 0.3 percent fee and 80 percent volatility, what daily volume, as a share of pool value, makes fee income equal the loss?
+
+:::solution
+$0.08/(365 \times 0.003) = 7.3$ percent of the pool's value a day.
+:::
+::::
+
+::::exercise{level=3 title="Block time"}
+Use @eq:ptrade to find the share of the loss captured by arbitrageurs with a 0.05 percent fee and 2-second blocks at 80 percent volatility.
+
+:::solution
+$\gamma\sqrt{2\lambda}/\sigma = 0.0005 \times 1/(1.425 \times 10^{-4}) = 3.5$, so $P_{\text{trade}} = 1/4.5 = 0.22$.
+:::
+::::
+
+## History {layer=A}
+
+Milionis, Moallemi, Roughgarden and Zhang introduced loss-versus-rebalancing in 2022, published in 2024, and Milionis, Moallemi and Roughgarden (2024) added fees and discrete blocks.

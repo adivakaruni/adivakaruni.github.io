@@ -27,12 +27,127 @@ The interactive figure computes the double-spend success probability of [[II.2.2
 :::widget{type="blockchain-security"}
 :::
 
+@fig:deter applies @eq:budish to Bitcoin with its payment per block after the 2024 halving, about 3.2 bitcoin including fees. In a deep rental market, the payment deters only attacks worth less than about 19 bitcoin if they last an hour, and 461 bitcoin if they last a day, which is why exchanges wait for many confirmations before crediting large deposits.
+
+:::figure{src="IV-1-1-deter" #fig:deter}
+The largest attack value that Bitcoin's payment of about 3.2 bitcoin per block deters under @eq:budish, against the duration of the attack, for an attacker who pays [no premium]{.blue} for computing power and for one who pays a premium of [3]{.gold} or [10]{.orange} times the cost of honest mining. Both axes are logarithmic.
+:::
+
 ## What softens the constraint {layer=B}
 
 Budish identifies conditions under which the flow constraint becomes a constraint between stocks. If the capital used for mining is specialized and cannot be repurposed, and an attack would make the coin worthless, then an attacker who owns mining equipment destroys the value of that equipment by attacking, so the relevant cost is the value of the capital rather than the rental cost of computation. Bitcoin's specialized hardware [[III.1.5]] satisfies the first condition, but the second, that an attack collapses the coin's value, is a hope rather than a guarantee, and an attacker who shorts the coin or attacks an unrelated application gains from the collapse. Proof of stake offers a different route to a stock constraint, through slashing, which is the subject of [[IV.1.3]].
 
 Auer (2019) adds that as the block subsidy declines [[III.1.3]], fees must pay for security, and a fee market may not generate enough revenue, since users pay for inclusion, not for security, which benefits all users jointly. Chiu and Koeppl (2019) study blockchain-based settlement of asset trades and show that the system can trade off delay against cost: requiring more confirmations raises the attack duration $t$ in @eq:budish and lowers the payment needed, at the price of slower settlement, and they compute the combination that minimizes the cost of settling a given value.
 
+@fig:stock compares the two regimes using the stylized stock condition derived below. If attackers must own specialized hardware that loses its value when the attack collapses the coin, the deterrence threshold rises from a few block payments to tens of thousands, which is the margin on which Bitcoin's security actually rests.
+
+:::figure{src="IV-1-1-stock" #fig:stock}
+The largest attack value deterred, in multiples of the payment per block, when the attacker rents computing power and pays the [flow cost]{.orange} of @eq:budish, and when it must own specialized hardware whose value an attack destroys, so that it loses the [stock of capital]{.blue}, for different shares of capital in mining costs and lifetimes of machines.
+:::
+
+## Environment {layer=B}
+
+Budish's argument can be stated with a small set of assumptions, which make clear what each part of the conclusion depends on.
+
+:::assumptions
+- **FC1 (Free entry).** Honest computing power $N$ adjusts until its cost per block equals the payment $P$, so that $Nc = P$.
+- **FC2 (Majority attack).** An attack that lasts $t$ blocks requires more computing power than $N$ for its duration and yields $V_{\text{attack}}$, for instance a double spend.
+- **FC3 (Acquisition).** The attacker obtains computing power at $A \ge 1$ times the cost of honest mining, either by renting it or by building it.
+- **FC4 (Capital).** In the stock regime, a share $\kappa$ of mining costs is the rental value of specialized machines that last $L$ blocks and become worthless if an attack collapses the coin.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:flow title="the flow constraint"}
+Under FC1–FC3, an attack is unprofitable only if @eq:budish holds, so the payment per block must rise in proportion to the value at risk, and annual spending on security equals $52{,}560\,P > 52{,}560\,V_{\text{attack}}/(A t)$.
+:::
+
+:::proposition{#prop:stock title="the stock condition, stylized"}
+Under FC1–FC4, an attacker who must own the machines it attacks with, and whose attack makes the coin worthless, loses the value of its capital, approximately $\kappa P L$ for an attacker matching the honest network, so the attack is unprofitable if
+$$V_{\text{attack}} < \kappa P L + A N c\,t.$$ {#eq:stock}
+With $\kappa = 0.5$ and three-year machines, the threshold is about 79,000 block payments, against six for a one-hour attack in the flow regime.
+:::
+
+:::derivation{title="from rental cost to capital value"}
+$$Nc = \kappa P + (1 - \kappa)P$$
+> At the zero-profit point, the payment covers the rental value of machines, a share $\kappa$, and operating costs, mostly electricity.
+$$K = \kappa P \times L$$
+> The value of a machine is the rental income it would earn over its remaining life; ignoring discounting and depreciation within the life, matching the honest network requires capital worth $\kappa P L$.
+$$\text{cost of attack} = K + A N c\,t$$
+> If the attack collapses the coin, the machines can earn nothing afterward, so the attacker loses their value in addition to the operating cost of the attack, which gives @eq:stock.
+:::
+
+The stock condition depends on two things that the protocol does not control. The hardware must be specialized, which is true for Bitcoin's ASICs but not for chains whose algorithm is shared with a larger chain or can be mined with general-purpose hardware, and the attack must collapse the coin's value, which is plausible for a large public attack on Bitcoin but not for a small double spend that the market might overlook. Where either fails, the flow constraint governs [[IV.1.2]].
+
 :::keyresult
 Permissionless proof-of-work security must be bought every block, and deterring an attack requires the payment per block to exceed the attack's value divided by its duration. This flow cost scales linearly with the value at risk, unlike traditional trust whose deterrence is a fixed cost, which is why Budish argues that the economic usefulness of such blockchains is limited.
 :::
+
+## Computation {layer=B}
+
+The code computes the payment per block needed to deter attacks of given value and duration, and the thresholds of the flow and stock regimes for Bitcoin's current payment.
+
+```python
+blocks_per_year = 52_560
+for V, t in ((1e8, 6), (1e9, 6), (1e9, 144)):
+    P = V / t
+    print(f"deter ${V / 1e6:,.0f}M over {t} blocks: P > ${P / 1e6:,.1f}M per block = ${P * blocks_per_year / 1e12:,.2f}T a year")
+P_btc = 3.2
+for t in (6, 144, 1008):
+    print(f"flow regime, {t:4d}-block attack: deters attacks worth < {P_btc * t:,.0f} BTC")
+for kappa, years in ((0.3, 1), (0.5, 3), (0.7, 4)):
+    print(f"stock regime, capital share {kappa}, {years}-year machines: threshold {kappa * years * blocks_per_year:,.0f} block payments")
+```
+
+## Evidence {layer=B}
+
+No majority attack on Bitcoin has occurred, despite payments per block that deter only small attacks in the flow regime, which is consistent with the stock condition: Bitcoin's hash power runs on specialized machines with no other use, and a visible attack would likely destroy much of the value of the coins and machines. Smaller chains without these protections have been attacked repeatedly [[IV.1.2]]. Exchanges' confirmation requirements, which rise with the size of deposits and fall with the hash power of the chain, are the market's practical response to @eq:budish.
+
+:::validation
+**Data needed:** miners' revenue per block, rental prices for hash power, exchange confirmation policies, attacks on small chains. **Tests:** relate confirmation requirements to chains' security budgets and rental market depth; test whether attacks occur where rentable hash power exceeds a chain's own.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Free entry | Spending equals payment | Rents to low-cost miners | [[III.1.5]] |
+| Rentable hardware | Flow cost governs | Stock condition raises the threshold | @prop:stock |
+| Attack does not collapse value | Attacker keeps its gains | Collapse makes capital worthless | @eq:stock |
+| Attack value is a stock | Linear scaling | Repeated small attacks | [[IV.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Delay as a substitute for payment"}
+Chiu and Koeppl (2019) show that settlement can be made secure by waiting: the longer the delay before a trade settles, the longer an attack must last, so @eq:budish is satisfied with a lower payment per block at the cost of slower settlement. Their calibration suggests that a blockchain settling securities would need either large payments or delays measured in hours, which compares poorly with conventional settlement.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Payment per block"}
+What payment per block deters a 100-million-dollar attack that lasts six blocks, with $A = 1$?
+
+:::solution
+More than $10^8/6 = 16.7$ million dollars per block, about 876 billion dollars a year.
+:::
+::::
+
+::::exercise{level=2 title="Confirmations"}
+An exchange receives a deposit worth 300 bitcoin. If its only protection is the flow constraint with $P = 3.2$ bitcoin and $A = 1$, how many confirmations should it require?
+
+:::solution
+It needs $t > 300/3.2 = 94$ blocks, about 16 hours.
+:::
+::::
+
+::::exercise{level=3 title="Stock regime"}
+Why does the stock condition not protect a small chain that shares its algorithm with a much larger chain?
+
+:::solution
+Attackers can redirect or rent hardware from the larger chain, use it for the attack and return it to mining the larger chain afterward, so the attack does not destroy the hardware's value; the attacker pays only the flow cost, which is small for a chain with little hash power.
+:::
+::::
+
+## History {layer=A}
+
+Budish circulated his analysis in 2018 and published it in the Quarterly Journal of Economics in 2025. Auer (2019) studied the decline of the subsidy, and Chiu and Koeppl (2019) settlement with delay.

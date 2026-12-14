@@ -6,6 +6,12 @@ The collapses of 2022, from the algorithmic stablecoin TerraUSD in May to the ex
 
 The crypto market lost about two-thirds of its value in 2022 through a chain of failures. TerraUSD, an algorithmic stablecoin, lost its peg in May in a run analyzed in the [Stablecoins](/stablecoins/#III-2-1) material, wiping out about 40 billion dollars of value. The losses bankrupted the hedge fund Three Arrows Capital, which had borrowed from crypto lenders such as Celsius and Voyager, and they failed in turn as depositors ran. In November 2022 the exchange FTX collapsed after it emerged that customer assets had been transferred to its affiliated trading firm; its founder was convicted of fraud in 2023. The episode followed the logic of a banking crisis: leverage built up against volatile collateral, intermediaries transformed maturity and liquidity without capital or insurance, and conflicts of interest within combined exchanges, brokers and lenders went unchecked [[IX.2.1]].
 
+@fig:run shows why the exchange failures of 2022 took the form of runs. In a stylized exchange that keeps a fifth of customer assets liquid, withdrawals up to that fifth leave those who wait whole, but withdrawals beyond it force fire sales that make waiting worse, so both a run and no run are equilibria; if a share of the assets is missing, waiting is worse than withdrawing whatever others do, and the run is the only equilibrium, as at FTX.
+
+:::figure{src="XI-1-2-run" #fig:run}
+Payoff per unit of claims to customers who wait, against the share withdrawing, for an exchange holding 20 percent of assets liquid, with fire-sale discounts of [30]{.blue} and [60 percent]{.gold}, and with [30 percent of assets missing]{.orange}, from @eq:runpay. Customers who withdraw early receive one.
+:::
+
 ## Spillovers {layer=A}
 
 Spillovers to the traditional system were limited because banks held little crypto. The channel that did operate was deposits: Silvergate Bank, which served crypto firms, saw deposits flee after FTX's failure and announced its liquidation in March 2023, and Signature Bank, with a large share of crypto deposits, was closed on 12 March 2023 in the same week as Silicon Valley Bank, whose failure briefly broke the peg of the stablecoin USDC. Correlation between crypto and equity prices also rose after 2020, making crypto a channel for shocks to risk appetite. Aramonte, Huang and Schrimpf (2021) argued that decentralized finance is less decentralized than it claims, with governance concentrated in a few holders and dependence on stablecoins and centralized exchanges, which gives regulators points of control but also concentrates risk. The DeFi mechanisms of Part VII, overcollateralized lending with automatic liquidations [[VII.2.2]] and leverage built on liquid staking [[III.2.3]], are procyclical in the same way as margin lending.
@@ -16,6 +22,109 @@ The Financial Stability Board's recommendations of July 2023 apply the principle
 
 U.S. policy changed direction in 2025: the Securities and Exchange Commission rescinded accounting guidance that had discouraged banks from holding crypto for customers, banking regulators withdrew guidance restricting banks' crypto activities, and an executive order in March 2025 created a strategic bitcoin reserve from forfeited coins. Integration brings crypto's risks inside the regulated system, through banks' custody and lending, exchange-traded funds and listed companies that issue debt and equity to buy crypto, so that the stability questions of the next downturn are likely to involve regulated institutions more than those of 2022 did.
 
+@fig:capital shows what the Basel Committee's standard means for banks. Exposures to unbacked crypto assets that fail the standard's conditions carry a risk weight of 1,250 percent, so a bank must hold a dollar of capital for every dollar of exposure, against 8 dollars per 100 for an ordinary corporate loan.
+
+:::figure{src="XI-1-2-capital" #fig:capital}
+Minimum capital per 100 dollars of exposure, at an 8 percent capital ratio, for a [corporate loan]{.blue}, a [bank's equity holding]{.gold} under the standardized approach, and an exposure to [unbacked crypto assets in Group 2b]{.orange} of the Basel cryptoasset standard.
+:::
+
+## Environment {layer=B}
+
+The run dynamics of crypto intermediaries can be analyzed in a version of the Diamond–Dybvig model.
+
+:::assumptions
+- **FS1 (Assets).** An exchange owes each customer one unit and holds assets worth $1 - m$ per unit of claims, a share $\lambda$ of them liquid and the rest illiquid; $m$ is the share of assets missing.
+- **FS2 (Fire sales).** Illiquid assets sold early fetch $1 - \delta$ per unit, and are worth one if held.
+- **FS3 (Withdrawals).** A share $w$ of customers withdraw early and receive one each while assets last; the rest share what remains.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:run title="runs on exchanges"}
+Under FS1–FS3 with $m = 0$, customers who wait receive
+$$v(w) = \begin{cases} 1 & w \le \lambda, \\[1mm] \dfrac{1 - \lambda - (w - \lambda)/(1 - \delta)}{1 - w} & w > \lambda, \end{cases}$$ {#eq:runpay}
+so no run and a run are both equilibria when $\delta > 0$; with $m > 0$, $v(w) < 1$ for every $w$, and running is the unique equilibrium.
+:::
+
+:::derivation{title="who bears the fire-sale losses"}
+$$w \le \lambda(1 - m): \quad v = \frac{(1 - m) - w}{1 - w}$$
+> Early withdrawals are paid from liquid assets, and stayers share the rest; with $m = 0$ this equals one.
+$$w > \lambda: \quad \text{sold} = \frac{w - \lambda}{1 - \delta}, \qquad v = \frac{1 - \lambda - \text{sold}}{1 - w} < 1$$
+> Beyond the liquid buffer, each unit paid out costs $1/(1 - \delta)$ of illiquid assets, so stayers lose, and each customer prefers to withdraw if others do.
+$$m > 0: \quad v(0) = 1 - m < 1$$
+> If assets are missing, those who wait receive less than one even if no one runs, so everyone withdraws.
+:::
+
+The proposition explains the speed of FTX's collapse: once customers suspected that assets were missing, withdrawing was optimal whatever others did, so no liquidity support short of covering the hole could have stopped the run, unlike a solvent intermediary facing a panic.
+
 :::keyresult
 Crypto markets reproduced the fragilities of banking, leverage, runs and conflicted intermediaries, and their 2022 collapse spilled over mainly through banks' crypto deposits. Standard setters apply same activity, same risk, same regulation; as crypto is integrated into regulated finance, its risks will increasingly pass through regulated institutions.
 :::
+
+## Computation {layer=B}
+
+The code computes payoffs to customers who wait for several withdrawal shares.
+
+```python
+def stay(w, lam=0.2, d=0.3, m=0.0):
+    A = 1 - m; liquid, illiquid = lam * A, (1 - lam) * A
+    if w <= liquid: return (liquid - w + illiquid) / (1 - w)
+    sold = (w - liquid) / (1 - d)
+    return max(illiquid - sold, 0) / (1 - w)
+for m in (0.0, 0.3):
+    print(f"missing {m:.0%}: payoff to waiting at w = 0, 0.2, 0.4, 0.6: " + ", ".join(f"{stay(w, m=m):.3f}" for w in (0, 0.2, 0.4, 0.6)))
+print(f"capital per $100 of Group 2b exposure: ${100 * 12.5 * 0.08:.0f}")
+```
+
+## Evidence {layer=B}
+
+The 2022 collapses followed the pattern of @prop:run. Lenders such as Celsius and Voyager, which promised customers withdrawals on demand while investing in illiquid and risky assets, halted withdrawals in June and July, and FTX faced withdrawal requests of billions of dollars in days in November after reports raised doubts about its assets, revealing a shortfall caused by the transfer of customer funds to an affiliated trading firm. Spillovers to banks came through crypto-focused deposit bases, contributing to the failures of Silvergate and Signature in 2023. The Basel Committee's cryptoasset standard took effect on 1 January 2026 and is under targeted review, with an update due in 2027.
+
+:::validation
+**Data needed:** on-chain flows from exchange wallets, proof-of-reserves data, bank deposit data. **Tests:** relate withdrawal speed to news about solvency; test whether exchanges that publish verifiable reserves suffer smaller outflows in stress.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Demand claims on illiquid assets | Run equilibrium | Segregated customer assets | [[XI.1.1]] |
+| Sequential service | First withdrawers paid in full | Pro rata suspension | Diamond and Dybvig (1983) |
+| Observable solvency | Runs on bad news | Proof of reserves and audits | [[I.2.1]] |
+| No lender of last resort | Fire sales | Liquidity support for solvent firms | [[XI.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Proof of reserves"}
+Exchanges can publish Merkle commitments to customer balances [[I.2.1]] and prove control of on-chain assets, letting customers verify that their balances are included and that assets exceed liabilities at a point in time. Such proofs do not show liabilities outside the commitment or assets borrowed for the snapshot, so they complement rather than replace audits and segregation rules.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Waiting payoff"}
+With $\lambda = 0.2$, $\delta = 0.3$ and no missing assets, what do stayers receive if 40 percent withdraw?
+
+:::solution
+$[0.8 - 0.2/0.7]/0.6 = 0.857$.
+:::
+::::
+
+::::exercise{level=2 title="Missing assets"}
+With 30 percent of assets missing, what do stayers receive if no one withdraws?
+
+:::solution
+$0.7$, so withdrawing is better whatever others do.
+:::
+::::
+
+::::exercise{level=3 title="Capital"}
+How much capital must a bank hold against a 50-million-dollar exposure to unbacked crypto assets in Group 2b?
+
+:::solution
+$50 \times 12.5 \times 0.08 = 50$ million dollars, the full exposure.
+:::
+::::
+
+## History {layer=A}
+
+Diamond and Dybvig (1983) modeled bank runs. The collapses of Terra, Celsius and FTX in 2022 prompted the Financial Stability Board's recommendations of 2023 and the Basel Committee's cryptoasset standard, finalized in 2022 and amended in 2024.

@@ -22,12 +22,137 @@ The impossibility for $n = 3$ and $f = 1$ captures the logic. A loyal lieutenant
 
 These results assume that the set of parties is fixed and known and that messages arrive within a known time. Part II.1.2 relaxes the timing assumption and Part II.2 the assumption that the parties are known, and each relaxation changes the fraction of faulty parties that can be tolerated.
 
+@fig:generals shows why three generals cannot tolerate one traitor without signatures. Lieutenant 1 receives "attack" from the commander and "the commander told me to retreat" from lieutenant 2 in both scenarios, so it cannot tell whether lieutenant 2 or the commander is lying; whatever it decides, there is a scenario in which it disagrees with a loyal colleague or disobeys a loyal commander.
+
+:::figure{src="II-1-1-generals" #fig:generals}
+The indistinguishable scenarios behind the bound $n \ge 3f + 1$. In scenario A a [loyal commander]{.blue} orders an attack and a [traitorous lieutenant]{.gold} misreports it; in scenario B a [traitorous commander]{.gold} sends conflicting orders and a [loyal lieutenant]{.blue} reports truthfully. [Lieutenant 1]{.teal} receives the same messages in both.
+:::
+
+@fig:thresholds summarizes how the tolerable share of faulty parties depends on signatures and timing, which [[II.1.2]] develops.
+
+:::figure{src="II-1-1-thresholds" #fig:thresholds}
+The largest share of faulty parties that consensus can tolerate. Without signatures, under synchrony, the bound is [one-third]{.orange}; with signatures, [broadcast]{.blue} tolerates any number short of all, while agreement needs an honest majority; under [partial synchrony]{.teal} the bound is one-third with or without signatures; and under [asynchrony]{.pink} no deterministic protocol tolerates even one crash.
+:::
+
 ## Faulty versus rational {layer=B}
 
 The classical model divides parties into honest ones, who follow the protocol, and Byzantine ones, who do anything. An economist would ask why the honest parties follow the protocol and what the Byzantine ones want. Aiyer and coauthors (2005) introduced the BAR model, with Byzantine, altruistic and rational participants, in which rational participants deviate whenever it pays, so that the protocol must make following it a best response for them while still surviving the Byzantine ones. Abraham, Dolev, Gonen and Halpern (2006) defined $(k, t)$-robust equilibria, in which no coalition of up to $k$ rational players gains by deviating even when up to $t$ other players behave arbitrarily, and showed how robust mechanisms can be built with the tools of secure computation.
 
 Permissionless blockchains force the two traditions together, since their participants are anonymous, paid, and free to deviate. The guarantees of Part II say what an honest majority of resources can achieve; Part III asks whether rational participants will in fact behave honestly, and Part IV asks what it costs to make dishonesty unprofitable.
 
+## Environment {layer=B}
+
+Dolev and Strong's protocol shows how signatures defeat the scenario of @fig:generals. It is the cleanest example of a protocol whose correctness rests on counting rounds and signatures, an argument that reappears in every Byzantine fault-tolerant blockchain.
+
+:::assumptions
+- **BA1 (Network).** Communication proceeds in synchronous rounds; a message sent in one round arrives at the start of the next.
+- **BA2 (Signatures).** Messages are signed, and no party can forge an honest party's signature [[I.2.2]].
+- **BA3 (Faults).** At most $f$ of the $n$ parties, possibly including the designated sender, are Byzantine and coordinate.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:ds title="Dolev–Strong broadcast"}
+Under BA1–BA3, the following protocol achieves Byzantine broadcast for any $f < n$ in $f + 1$ rounds. In round 1 the sender signs its value and sends it to all. In round $r$, an honest party that receives a value it has not yet accepted, carrying $r$ distinct signatures beginning with the sender's, accepts it, adds its own signature and sends it to all. After round $f + 1$, a party outputs the value it accepted if it accepted exactly one, and a default otherwise.
+:::
+
+:::derivation{title="why f + 1 rounds suffice"}
+$$\text{honest } i \text{ accepts } v \text{ in round } r \le f \;\Longrightarrow\; \text{all honest accept } v \text{ by round } r + 1$$
+> An honest party relays every value it accepts with $r + 1$ signatures, which every other honest party accepts in the next round unless it already has.
+$$\text{honest } i \text{ accepts } v \text{ in round } f + 1 \;\Longrightarrow\; \text{the chain has } f + 1 \text{ signers, one of them honest}$$
+> At most $f$ signers are faulty, so some honest party signed the chain earlier, accepted $v$ then, and relayed it to everyone.
+$$\Longrightarrow\; \text{all honest parties accept the same set of values and output the same value}$$
+> Agreement follows; if the sender is honest, it sends only one value and no forged chain carrying another exists, which gives validity.
+:::
+
+@fig:chain illustrates the signature chains. The argument also shows why $f$ rounds are not enough: a coalition of $f$ faulty parties can build a chain of $f$ signatures and deliver it in round $f$ to a single honest party, which accepts the value with no round left to relay it, so honest parties end with different sets of accepted values.
+
+:::figure{src="II-1-1-chain" #fig:chain}
+Signature chains in the Dolev–Strong protocol. The [sender's signed value]{.orange} is relayed by honest parties, each adding a signature, and a chain with $r$ signatures counts only in round $r$, so a value that first reaches an honest party late still reaches every honest party by round $f + 1$.
+:::
+
 :::keyresult
 Byzantine fault tolerance is the guarantee that honest parties agree whatever the faulty ones do. Without signatures it requires more than two-thirds honest parties; with signatures and synchronous communication, broadcast works with any number of faults and agreement with an honest majority. The classical model takes honesty as given, which blockchains, whose participants respond to incentives, cannot do.
 :::
+
+## Computation {layer=B}
+
+The code simulates the protocol with a faulty sender who equivocates and faulty relays who deliver chains of faulty signatures to random honest parties, and counts how often honest parties disagree with $f$ rounds and with $f + 1$.
+
+```python
+import random
+def run(n, f, rounds, rng):
+    faulty = set(range(f)); honest = [i for i in range(n) if i not in faulty]   # node 0 is the faulty sender
+    ext = {i: set() for i in honest}
+    inbox = {i: ([(rng.choice("AB"), (0,))] if rng.random() < 0.5 else []) for i in honest}
+    for r in range(1, rounds + 1):
+        nxt = {i: [] for i in honest}
+        for i in honest:
+            for v, chain in inbox[i]:
+                if len(chain) == r and chain[0] == 0 and len(set(chain)) == r and v not in ext[i]:
+                    ext[i].add(v)
+                    for j in honest: nxt[j].append((v, chain + (i,)))
+        if r < rounds and r + 1 <= f:                          # faulty parties inject chains of faulty signers
+            for i in honest:
+                if rng.random() < 0.3: nxt[i].append((rng.choice("AB"), tuple(range(r + 1))))
+        inbox = nxt
+    outputs = {i: (min(ext[i]) if len(ext[i]) == 1 else "default") for i in honest}
+    return len(set(outputs.values())) == 1
+rng = random.Random(7)
+for rounds in (3, 4):
+    agree = sum(run(10, 3, rounds, rng) for _ in range(5000))
+    print(f"n=10, f=3, {rounds} rounds: honest parties agree in {agree / 50:.1f}% of runs")
+```
+
+## Evidence {layer=B}
+
+Byzantine fault tolerance moved from aircraft control systems, its original application, to blockchains. Permissioned ledgers for banks and supply chains use Byzantine fault-tolerant protocols with known validators, and proof-of-stake blockchains such as those built with Tendermint and HotStuff [[II.1.3]] run agreement among a hundred to a few thousand validators. Synchronous protocols such as Dolev–Strong are rarely used in practice because a single slow message breaks them, which is why practical systems assume partial synchrony and accept the one-third bound [[II.1.2]].
+
+:::validation
+**Data needed:** validator sets, votes and timing of messages in a Byzantine fault-tolerant chain. **Tests:** measure how often rounds fail to reach agreement and why; relate the frequency of timeouts to network conditions and validator geography.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Synchronous rounds | Counting rounds proves agreement | Delays make slow and silent parties indistinguishable | [[II.1.2]] |
+| Unforgeable signatures | Any number of faults in broadcast | One-third bound with oral messages | @fig:thresholds |
+| Known set of parties | Signatures identify participants | Sybil identities in open networks | [[II.2.1]] |
+| Byzantine faults are arbitrary | Worst-case guarantees | Rational parties respond to incentives | [[III.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Rational and Byzantine participants together"}
+The BAR model and the robust equilibria of Abraham, Dolev, Gonen and Halpern ask that a protocol survive both arbitrary faults and profitable deviations. Blockchains impose the requirement in practice: the honest majority of Part II is a statement about resources, and Part III asks whether the holders of those resources find honesty optimal.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How many generals"}
+Without signatures, how many parties are needed to tolerate two traitors?
+
+:::solution
+$n \ge 3f + 1 = 7$.
+:::
+::::
+
+::::exercise{level=2 title="Rounds"}
+With signatures and three possibly faulty parties, how many rounds does Dolev–Strong need, and why would one fewer fail?
+
+:::solution
+Four. With three rounds, the three faulty parties can deliver a chain of their three signatures in round three to a single honest party, which accepts a value that the other honest parties never see.
+:::
+::::
+
+::::exercise{level=3 title="Agreement with signatures"}
+Why does Byzantine agreement, unlike broadcast, require an honest majority even with signatures?
+
+:::solution
+Validity requires that if all honest parties start with the same value they output it. If faulty parties are at least half, they can behave exactly like honest parties holding the opposite value, and no protocol can tell which group is honest, so it cannot guarantee to output the honest parties' common value.
+:::
+::::
+
+## History {layer=A}
+
+Pease, Shostak and Lamport (1980) and Lamport, Shostak and Pease (1982) posed and solved the problem, motivated by fault-tolerant flight control. Dolev and Strong (1983) gave the authenticated protocol and the lower bound on rounds, and Fischer and Lynch (1982) the corresponding lower bound for crash faults. Aiyer and coauthors (2005) and Abraham and coauthors (2006) brought rational participants into the model.
