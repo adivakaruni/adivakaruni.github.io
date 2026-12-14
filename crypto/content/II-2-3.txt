@@ -2,6 +2,10 @@
 Proof of stake replaces the computing race with selection in proportion to deposited tokens. Longest-chain designs such as Ouroboros pick one leader per time slot; committee designs such as Algorand run a Byzantine agreement among randomly chosen stakeholders; Ethereum combines a fork-choice rule that keeps producing blocks with a voting layer that finalizes them. Because stake is recorded on chain, the protocol can identify validators and confiscate the deposits of those who misbehave.
 :::
 
+## Motivation {layer=A}
+
+Proof of stake replaces the electricity of proof of work with capital deposited in the protocol, so that the right to propose and vote on blocks is bought with tokens rather than computation. The change removes the largest real cost of proof of work [[IV.1.1]], but it raises design questions that proof of work answers implicitly: how to select proposers fairly when the selection itself can be gamed, how to keep the protocol live when many validators go offline, and how to prevent validators from costlessly supporting several histories. This entry describes the answers given by the three most studied designs, Ouroboros, Algorand and Ethereum's Gasper, and quantifies two of their mechanisms, random committees and the inactivity leak, that recur in the economics of staking in Part III.
+
 ## Selecting by stake {layer=A}
 
 A proof-of-stake protocol must choose, at each step, who may propose a block and whose votes count, in proportion to stake and in a way that an adversary cannot predict or bias in advance. Ouroboros (Kiayias, Russell, David and Oliynykov 2017) divides time into slots and epochs; at the start of each epoch, stakeholders run a coin-tossing protocol whose output seeds a lottery that assigns each slot a leader with probability proportional to stake, and the leaders extend the longest chain much as Bitcoin's miners do. Its security proof requires an honest majority of stake and synchrony. Ouroboros Praos (David, Gaži, Kiayias and Russell 2018) lets each stakeholder privately check whether it leads a slot with a verifiable random function, so that leaders are revealed only when they publish and cannot be targeted beforehand; Cardano runs this protocol.
@@ -12,6 +16,12 @@ Algorand (Gilad et al. 2017) takes the Byzantine fault-tolerant route [[II.1.3]]
 
 :::figure{src="II-2-3-sortition" #fig:sortition}
 Probability that an adversary holding [20]{.blue}, [25]{.gold} or [30 percent]{.orange} of stake obtains at least a third of the seats on a committee selected by sortition, against the committee's expected size, on a logarithmic scale. With a 20 percent adversary, a committee of about a thousand makes the event less likely than one in $10^{17}$.
+:::
+
+@fig:committee quantifies the committee approach. Sampling a committee by stake lets a protocol run Byzantine agreement among a few thousand seats instead of every holder, at the cost of a small probability that the adversary wins a third of the seats by luck, a probability that falls exponentially in the committee's size when the adversary's stake share is comfortably below one-third.
+
+:::figure{src="II-2-3-committee" #fig:committee}
+The probability that an adversary with [20]{.blue}, [25]{.teal} or [30 percent]{.orange} of stake wins at least a third of the seats on a committee sampled in proportion to stake, against the expected committee size, on a logarithmic scale, with seats Poisson as in Algorand. With 20 percent of stake and 1,000 seats the probability is $3.5 \times 10^{-18}$; with 25 percent it is $2.4 \times 10^{-7}$, and with 30 percent it remains above 1 percent, so committee sampling is safe only against adversaries well below the one-third bound.
 :::
 
 ## Ethereum's Gasper {layer=A}
@@ -71,6 +81,12 @@ $$t^* = \sqrt{2^{25}\ln\frac{2o}{1 - o}} \text{ epochs},$$ {#eq:leak}
 about 3,100 epochs, or 14 days, when 40 percent of stake is offline.
 :::
 
+@fig:leakpath follows the active share of stake after a large group of validators goes offline. The offline validators' balances shrink slowly at first and then faster, so the time until the active validators again hold two-thirds and finality resumes rises steeply with the share offline, from four days at 34 percent to three weeks at half.
+
+:::figure{src="II-2-3-leakpath" #fig:leakpath}
+The active share of stake over epochs after [34]{.blue}, [40]{.teal} or [50 percent]{.orange} of stake goes offline, when offline balances decay as $e^{-t^2/2^{25}}$ in the stylized form of @prop:leak. Finality resumes when the active share reaches two-thirds, after 1,001, 3,107 and 4,823 epochs, about 4.4, 13.8 and 21.4 days. The leak restores liveness without anyone's intervention but transfers value from offline validators to the protocol, which is the price of tolerating the outage.
+:::
+
 :::derivation{title="from scores to balances"}
 $$\text{score}_t = 4t, \qquad \frac{B_{t+1} - B_t}{B_t} = -\frac{4t}{4 \times 2^{24}} = -\frac{t}{2^{24}}$$
 > The penalty fraction grows linearly with the time spent offline.
@@ -99,6 +115,12 @@ for o in (0.34, 0.4, 0.5):
     print(f"{o:.0%} offline: finality resumes after {t:,.0f} epochs = {t * 6.4 / 60 / 24:.1f} days")
 ```
 
+:::widget{type="cr-committee"}
+The panel plots the probability distribution of the number of seats an adversary wins on a stake-sampled committee, for a chosen stake share and committee size, with the one-third threshold marked. The readout reports the expected seats, the probability of reaching one-third and the committee size needed to push that probability below one in a billion.
+:::
+
+The output puts magnitudes on both mechanisms. An adversary with a fifth of the stake wins a third of a 200-seat committee with probability $6 \times 10^{-5}$, of a 1,000-seat committee with probability $3.5 \times 10^{-18}$ and of a 2,000-seat committee with probability $2.7 \times 10^{-34}$; at a quarter of the stake the same probabilities are a hundred billion times larger at 2,000 seats. The leak restores finality after 4.4 days when 34 percent of stake is offline and after three weeks when half is, which defines the longest outage that Ethereum's finality can absorb without manual intervention.
+
 ## Evidence {layer=B}
 
 Ethereum's finality stopped twice in May 2023 for about 25 minutes and an hour when a bug in consensus clients took many validators offline, and recovered without a leak long enough to cut balances materially, since the outages were short compared with @eq:leak. Cardano has run Ouroboros Praos since 2020 and Algorand its committee protocol since 2019 without consensus failures attributed to their designs.
@@ -106,6 +128,8 @@ Ethereum's finality stopped twice in May 2023 for about 25 minutes and an hour w
 :::validation
 **Data needed:** validator participation per epoch, finality delays, balances of inactive validators during leaks. **Tests:** compare observed balance losses during outages with the quadratic leak; relate committee sizes to the stake distribution and estimated adversarial shares.
 :::
+
+Ethereum's beacon chain has experienced short losses of finality but never a prolonged leak: in May 2023, finality stopped twice for about 25 minutes and about an hour when client bugs took many validators offline, and resumed without the leak becoming material. The concentration of client software is the main risk to this record, since a bug in a client used by more than a third of validators would stop finality, and one used by more than two-thirds could finalize an invalid chain, which is why the community tracks client shares and encourages diversity [[IV.1.4]].
 
 ## Role of the assumptions {layer=B}
 
@@ -120,6 +144,10 @@ Ethereum's finality stopped twice in May 2023 for about 25 minutes and an hour w
 
 :::details{title="Single-slot finality and smaller validator sets"}
 Ethereum's research agenda aims to finalize blocks within a single slot rather than two epochs, which requires aggregating votes from many validators quickly; the increase in the maximum effective balance in 2025 lets large operators consolidate validators, reducing the number of signatures per slot. Other chains reach fast finality by limiting the active validator set, trading openness for speed.
+:::
+
+:::details{title="Single-slot finality and the size of the validator set"}
+Gasper finalizes blocks after two epochs, about thirteen minutes, because aggregating votes from hundreds of thousands of validators takes time. Proposals for single-slot finality would finalize every block within its slot, which requires either fewer validators, through higher minimum deposits or committees, or faster signature aggregation, a trade-off between the speed of finality and the number of participants that echoes the communication costs of [[II.1.3]].
 :::
 
 ## Exercises {layer=B}

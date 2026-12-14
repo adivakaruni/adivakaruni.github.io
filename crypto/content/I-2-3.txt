@@ -2,6 +2,10 @@
 A zero-knowledge proof convinces a verifier that a statement is true without revealing anything beyond its truth. Modern succinct proofs add a second property that matters even more for blockchains: checking the proof costs far less than redoing the computation it certifies. Verification, which every node of a blockchain must repeat, becomes cheap, while proving becomes expensive and is done once by specialists, which changes who bears the cost of scaling and privacy.
 :::
 
+## Motivation {layer=A}
+
+A public ledger makes verification cheap by making everything visible, which is a problem for any economic activity that depends on privacy, from payrolls to trading strategies. Zero-knowledge proofs resolve the tension by separating verification from disclosure: a prover convinces a verifier that a statement is true without revealing why. Succinct proofs add a second economic property, since checking a proof can cost far less than redoing the computation it certifies. This entry explains both ideas with the simplest example, Schnorr's protocol for proving knowledge of a secret key, and the accounting that makes succinct proofs the basis of the validity rollups of [[X.1.3]] and of privacy tools discussed in [[IX.2.2]].
+
 ## Proving without revealing {layer=A}
 
 Goldwasser, Micali and Rackoff (1989) defined an interactive proof as a conversation in which a prover tries to convince a verifier that a statement is true. The proof is complete if an honest prover convinces the verifier of a true statement, sound if no prover can convince the verifier of a false one except with negligible probability, and zero-knowledge if the verifier learns nothing except that the statement is true. The last property is defined by simulation: whatever the verifier sees could have been produced by the verifier alone, knowing only that the statement is true, so the conversation carries no further information.
@@ -50,6 +54,12 @@ The properties of zero-knowledge proofs can be seen in a toy version of Schnorr'
 Under ZK1–ZK3, Schnorr's protocol is complete, since an honest prover always passes; specially sound, since any two accepting transcripts $(R, c, s)$ and $(R, c', s')$ with $c \ne c'$ reveal $x = (s - s')/(c - c') \bmod q$, so a prover without $x$ passes with probability at most $1/q$ per round; and honest-verifier zero-knowledge, since transcripts with the same distribution can be produced without $x$.
 :::
 
+@fig:simulator illustrates the zero-knowledge part of the proposition. In real runs of the protocol, the response $s = r + cx$ is uniformly distributed because the commitment's randomness $r$ is, so a simulator who does not know $x$ can produce transcripts with exactly the same distribution by drawing $s$ and $c$ first and solving for the commitment; since an observer cannot distinguish real transcripts from simulated ones, the real ones cannot reveal anything the simulator did not know.
+
+:::figure{src="I-2-3-simulator" #fig:simulator}
+Distribution of the response $s$ in 40,000 runs of Schnorr's protocol with the secret $x$ = 777, in a group of order 1,019: [real proofs]{.blue} against [transcripts produced by a simulator]{.orange} that never uses $x$. Both are uniform over the 1,019 possible values, which is the formal content of zero knowledge. Soundness holds for a different reason: a prover who could answer two different challenges for the same commitment would reveal $x = (s_1 - s_2)/(c_1 - c_2)$, which the computation exploits to extract the key.
+:::
+
 :::derivation{title="three properties from one equation"}
 $$g^s = g^{r + cx} = g^r (g^x)^c = R\,y^c$$
 > Completeness: the honest response satisfies the verification equation.
@@ -90,6 +100,12 @@ sim = collections.Counter(pow(g, random.randrange(q), p) * pow(y, -random.randra
 print("commitments mod 10, real vs simulated:", [real[d] // 500 for d in range(10)], [sim[d] // 500 for d in range(10)])
 ```
 
+:::widget{type="cr-zkcost"}
+The panel plots the total cost of verifying a computation by re-execution and by a succinct proof against the number of verifiers, for a chosen proving overhead and cost of checking a proof. The readout reports the number of verifiers at which proving becomes cheaper and the saving at a chosen number of verifiers.
+:::
+
+The output demonstrates the three properties of @prop:schnorr in a toy group. Honest proofs always verify. Two accepted responses to different challenges for the same commitment let the computation solve for the secret key, 777, which is why a prover who could cheat with non-negligible probability would effectively know the key. Real and simulated transcripts have the same distribution of commitments, here counted in ten bins of residues, which is the sense in which the proof reveals nothing about the key.
+
 ## Evidence {layer=B}
 
 Succinct proofs moved from theory to production within a decade. Zcash launched in 2016 with shielded transactions based on Zerocash, validity rollups began operating on Ethereum in 2020 and 2021, and the time to generate proofs of whole Ethereum blocks fell during 2024 and 2025 from hours to seconds on specialized hardware clusters, which brought within reach the idea of verifying the base chain itself by proofs [[X.1.3]]. Proof generation remains concentrated among a few operators, which raises questions about the market for proving similar to those about block building [[VI.1.2]].
@@ -97,6 +113,8 @@ Succinct proofs moved from theory to production within a decade. Zcash launched 
 :::validation
 **Data needed:** proof generation times and costs by system, the fees validity rollups pay for verification on Ethereum, usage of shielded transactions. **Tests:** relate rollup fees to proving costs over time; measure the share of transactions using privacy features where they are optional.
 :::
+
+Zero-knowledge proofs moved from theory to deployment over a decade. Zcash launched in 2016 with succinct proofs that hide the sender, recipient and amount of shielded transactions, and validity rollups on Ethereum post succinct proofs that thousands of transactions were executed correctly, so that the base chain verifies a single proof instead of re-executing them [[X.1.3]]. The cost of proving has fallen by orders of magnitude through better proof systems and specialized hardware, which shifts the break-even of @fig:cost toward fewer verifiers.
 
 ## Role of the assumptions {layer=B}
 
@@ -111,6 +129,10 @@ Succinct proofs moved from theory to production within a decade. Zcash launched 
 
 :::details{title="Recursion and proof markets"}
 A proof can certify the verification of other proofs, so that a single proof attests to a long chain of computations. Recursion lets a blockchain's entire history be compressed into one proof that a new node checks in milliseconds. It also turns proving into a market in which operators compete to supply proofs quickly and cheaply, with questions of concentration and of how to price latency that parallel those of block building.
+:::
+
+:::details{title="Trusted setup and transparency"}
+Some succinct proof systems require a one-time setup that generates public parameters from secret randomness, which must be destroyed; anyone who kept it could forge proofs. Zcash's launch used a multiparty ceremony in which the parameters are safe if any one participant destroyed their share, and Ethereum's ceremony for data blobs drew more than 140,000 contributions. Transparent systems avoid the setup at the cost of larger proofs, a trade-off between trust assumptions and verification cost of the kind that recurs throughout this material.
 :::
 
 ## Exercises {layer=B}

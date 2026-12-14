@@ -2,6 +2,10 @@
 A digital token is a string of bits, and anyone who holds it can copy it, so a payment system built on such tokens must record which ones have been spent. Before 2008 every working design solved this double-spending problem by trusting someone, usually a bank, to keep that record. Nakamoto replaced the trusted record keeper with a lottery whose tickets cost computing power, paid the winners in the system's own currency, and chained the records together so that rewriting history would require redoing the work.
 :::
 
+## Motivation {layer=A}
+
+Every payment system must answer one question before any other, namely who keeps the record of who owns what. For digital money the question is acute, because the object being transferred is information and information can be copied at no cost. This entry explains why every working digital payment system before 2008 answered the question by appointing a trusted record keeper, which pieces of computer science Nakamoto combined to remove that keeper, and what the combination costs. The merchant's problem developed below, deciding how long to wait before trusting a payment, is the simplest place to see that a blockchain sells security for time and that the price depends on the payment and on the strength of a potential attacker. The answer frames the rest of this material: consensus without a keeper in Part II, the incentives that sustain it in Part III and its cost in Part IV.
+
 ## The double-spending problem {layer=A}
 
 Physical cash cannot be spent twice because handing over a banknote removes it from the payer's pocket. Digital information has no such property, since sending a file leaves a copy behind, and so a payee who receives a digital coin cannot tell from the coin alone whether the payer has already given it to someone else. The payee needs a record of which coins have been spent, and the double-spending problem is therefore the problem of maintaining a ledger that all users accept as authoritative.
@@ -44,6 +48,12 @@ The last step is what turns a protocol into an economy. Earlier designs assumed 
 The first block of Bitcoin was mined on 3 January 2009 and contains the headline of that day's Times of London on a second bailout for banks. The software was released the same month, and the first transaction between two people followed within days. Nakamoto's identity has never been established, and the coins mined in the first year, which most observers attribute to Nakamoto, have not moved.
 :::
 
+@fig:components summarizes the combination. Each of the first three elements existed before 2008; the fourth, paying the winners of the puzzle in the currency that the ledger records, is what makes the others self-financing and self-enforcing.
+
+:::figure{src="I-1-1-components" #fig:components}
+The four elements of Nakamoto's design. [Hash-linked blocks]{.teal} make history tamper-evident, a [costly puzzle]{.orange} makes influence expensive to acquire, the [longest-chain rule]{.blue} makes rewriting history require redoing the work, and the [reward in the native coin]{.gold} pays for the work out of the system itself. None of the first three needs the fourth to function as a protocol, but without it nobody would supply the computing power that the second and third require.
+:::
+
 ## Why the design matters for economists {layer=B}
 
 The double-spending problem is a problem of commitment and enforcement, which economists know in other forms. A bank's ledger is credible because the bank is regulated, because its franchise value would be lost if it cheated, and because courts enforce its contracts. Nakamoto's ledger is credible only if the cost of rewriting it exceeds the gain, which makes security a quantity that can be priced and compared with the value at stake [[IV.1.1]]. It also makes the ledger's currency the means of paying for its own security, so that the price of the coin, the security of the chain and the demand for its services are determined together [[VIII.1.2]].
@@ -64,6 +74,12 @@ The economics of the double-spending problem can be stated as a decision by a me
 Under DS1–DS3 the merchant chooses $z$ to minimize the expected cost $cz + V\,P(q, z)$. For large $z$, $P(q, z)$ falls geometrically at the rate $4pq$, with $p = 1 - q$, so the optimal number of confirmations is approximately
 $$z^* \approx \frac{1}{\lambda}\ln\frac{\lambda V}{c}, \qquad \lambda = -\ln(4pq).$$ {#eq:zstar}
 Each tenfold increase in the payment adds about $\ln 10/\lambda$ confirmations; the approximation slightly overstates the exact optimum because it ignores the factor $1/\sqrt z$ in the decay.
+:::
+
+@fig:tradeoff draws the merchant's problem for a payment of 100,000 dollars against an attacker with 10 percent of computing power. Waiting costs one dollar per block, so the cost of delay is a straight line, while the expected loss from a double spend falls by a factor of almost three with each additional block. The total is minimized at ten blocks, where the merchant's expected cost is about 11 dollars, almost all of it the cost of waiting, since the expected loss has fallen below one dollar.
+
+:::figure{src="I-1-1-tradeoff" #fig:tradeoff}
+The merchant's expected cost, @eq:zstar's objective $cz + V\,P(q, z)$, for a payment of $V$ = 100,000 dollars, a delay cost of one dollar per block and an attacker with 10 percent of computing power, on a logarithmic scale. The [expected loss]{.orange} falls geometrically while the [cost of waiting]{.teal} rises linearly, so their [sum]{.blue} has a minimum at $z^* = 10$, where waiting one more block would save less than a dollar of expected loss. Below six blocks the expected loss dominates; above about fourteen, the merchant pays for safety it does not need.
 :::
 
 :::derivation{title="the merchant's trade-off"}
@@ -109,6 +125,12 @@ for q in (0.10, 0.25):
         print(f"   V={V:>12,.0f}: exact z*={z_opt:3d}, approximation {log(lam * V) / lam:5.1f}")
 ```
 
+:::widget{type="cr-confirm"}
+The panel plots the merchant's expected cost against the number of confirmations, using the exact double-spend probability of [[II.2.2]], for a chosen payment, attacker share and delay cost. The readout reports the optimal wait, the remaining probability of a successful double spend and the expected cost at the optimum.
+:::
+
+The output confirms both parts of the proposition. Against an attacker with 10 percent of computing power, the probability of a successful double spend after six blocks is 0.06 percent, and the ratio of successive probabilities at forty blocks, 0.356, is already close to the limit $4pq = 0.360$. The optimal wait rises from 6 to 10 to 14 blocks as the payment rises from a thousand to ten million dollars, two blocks per hundredfold increase, whereas against an attacker with 25 percent it rises from 15 to 46 blocks. The logarithmic approximation of @eq:zstar overstates the exact optimum by one to six blocks because it ignores the factor $1/\sqrt{z}$, an error that matters little against small attackers and more against large ones.
+
 ## Evidence {layer=B}
 
 Double spends of confirmed payments on Bitcoin have been rare, and the main documented case arose from an accident rather than an attack: in March 2013, incompatible versions of the software split the chain for several hours, and at least one payment was reversed while the network reconciled. Successful attacks have instead hit smaller chains whose computing power could be rented [[IV.1.2]], which is the case in which @prop:confirm says long waits are needed. Exchanges respond in the way the proposition predicts, requiring many more confirmations for deposits of coins with little computing power behind them than for bitcoin.
@@ -116,6 +138,8 @@ Double spends of confirmed payments on Bitcoin have been rare, and the main docu
 :::validation
 **Data needed:** block headers and orphaned blocks, exchanges' published confirmation requirements by coin, the hash rate of each chain and the depth of the market for renting it. **Tests:** relate required confirmations to the cost of renting a majority of each chain's hash power; check that reorganizations deeper than common requirements occur only on chains with rentable hash power.
 :::
+
+The conventions of the industry follow the proposition's logic. Large exchanges have required one to six confirmations for bitcoin deposits, depending on the period and the exchange, but dozens to thousands for coins whose computing power is small and can be rented, and several raised their requirements for such coins after the attacks of 2019 and 2020 [[IV.1.2]]. Merchants who accept small payments often accept them with no confirmation at all, which is optimal when the payment is small relative to the cost of delay and the merchant can refuse further service to a customer who double-spends.
 
 ## Role of the assumptions {layer=B}
 
@@ -131,6 +155,10 @@ Double spends of confirmed payments on Bitcoin have been rare, and the main docu
 
 :::details{title="Finality without waiting"}
 Protocols with deterministic finality [[II.1.3]] replace the merchant's probabilistic wait with a fixed one, after which reversal requires signatures from validators holding a third of stake, whose deposits can be destroyed [[II.2.4]]. Payment channels [[X.1.2]] remove the wait for repeated payments by settling off chain against collateral already locked on it.
+:::
+
+:::details{title="Money as memory"}
+Kocherlakota (1998) shows that in environments with limited commitment, money can be replaced by a complete public record of past transactions, which lets agents condition their behavior on others' histories. A blockchain is such a record, but it is costly to keep, and its currency does double duty, both as the token whose transfers are recorded and as the payment to those who keep the record. Economies that use a blockchain therefore pay twice for memory: once in the resources consumed by verification and once in the volatility of a currency whose value finances its own record.
 :::
 
 ## Exercises {layer=B}

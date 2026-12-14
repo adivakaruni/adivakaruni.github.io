@@ -34,6 +34,90 @@ Full backing in safe assets removes the liquidity mismatch of a bank but not run
 Reserves per remaining coin when an issuer that starts with exactly one dollar of reserves per coin pays redemptions at par by selling bills at an illustrative [selling cost]{.gold} of 0.5, 1 or 2 percent. Because each early redeemer receives a full dollar, the cost of the sales falls on those who wait, so that after half the coins are redeemed at a 1 percent cost each remaining coin is backed by 99 cents. Holders who expect others to redeem therefore gain by redeeming first, which is how full backing leaves room for a run.
 :::
 
+## Environment {layer=B}
+
+The run risk of a fully backed issuer can be stated for holders who may redeem today at par or wait, when the issuer must sell assets to pay those who redeem.
+
+:::assumptions
+- **NB1 (Full backing).** The issuer holds reserves worth one dollar per coin, a share $\alpha$ as deposits at a commercial bank and the rest in Treasury bills, and makes no loans.
+- **NB2 (Redemption at par).** Holders who redeem receive one dollar per coin in the order they arrive, until reserves run out.
+- **NB3 (Liquidation cost).** To pay redemptions the issuer sells bills, receiving $1 - \kappa$ per dollar of bills sold.
+- **NB4 (Custody).** Deposits above the insurance limit are lost in proportion $L$ if the bank that holds them fails.
+:::
+
+The assumptions describe a payment stablecoin under current United States and European rules, which require one-for-one backing in cash, deposits and short bills [[VIII.1.1]]. They leave out the issuer's equity, which in practice is small relative to the coins outstanding, and the possibility of borrowing against bills, which reduces the liquidation cost in calm markets.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:firstmover title="full backing leaves a first-mover advantage"}
+Under NB1 to NB3 with $\alpha = 0$, after a share $f$ of coins has been redeemed at par, the reserves per remaining coin are
+$$ b(f) \;=\; \frac{1 - f/(1 - \kappa)}{1 - f}, $$ {#eq:backingleft}
+which equals one when $\kappa = 0$ and otherwise falls with $f$, reaching zero when $f = 1 - \kappa$. A holder who expects others to redeem therefore gains $1 - b(f)$ by redeeming first, and a run is an equilibrium whenever this exceeds the cost of redeeming.
+:::
+
+:::derivation{title="reserves after redemptions at par"}
+$$ \text{bills sold} = \frac{f}{1 - \kappa} $$
+> Paying $f$ dollars of redemptions per original coin requires selling $f/(1-\kappa)$ dollars of bills at the proceeds rate of NB3.
+$$ b(f) = \frac{1 - f/(1-\kappa)}{1 - f}, \qquad b(f) - 1 = -\frac{f\,\kappa}{(1-\kappa)(1-f)} \le 0 $$
+> Reserves left are divided among the $1 - f$ coins still outstanding; the gap from par is zero only if $\kappa = 0$ and grows with both the cost and the share redeemed.
+:::
+
+The proposition makes precise the claim in the Analysis section that full backing removes the liquidity mismatch of a bank but not the incentive to run. The first-mover advantage arises because redemptions are paid at par while their cost is borne by those who stay, the same feature that makes money market funds with stable net asset values run-prone [[III.1.4]], and it disappears if redemptions are paid at the value of the reserves net of the cost of selling them. With a selling cost of 1 percent, half the coins can be redeemed before each remaining coin is backed by 99 cents, as @fig:firesale shows, and three-quarters before it is backed by 97 cents.
+
+:::proposition{#prop:custody title="the custody channel"}
+Under NB1 and NB4, if the bank that holds the issuer's deposits fails, the backing per coin falls to $1 - \alpha L$. A coin's value is therefore exposed to the risk of its custodian bank in proportion to the share of reserves held as uninsured deposits.
+:::
+
+@fig:custody applies @prop:custody to USDC in March 2023, when Circle disclosed that 3.3 billion dollars of its reserves, about 8 percent, were held at Silicon Valley Bank. Even a total loss on that deposit would have left about 92 cents of backing per coin, and a loss of a tenth would have left 99 cents, yet USDC fell below 90 cents on secondary markets over the weekend, when redemptions were closed, which suggests that holders priced uncertainty about the size of the loss and about access to the remaining reserves as well as the expected loss itself [[III.2.2]].
+
+:::figure{src="I-1-4-custody" #fig:custody}
+Backing per coin, $1 - \alpha L$ from @prop:custody, against the share of reserves held as uninsured deposits at a bank that fails, for losses on the deposit of [100]{.orange}, [50]{.gold} and [10 percent]{.blue}. The dashed line marks USDC in March 2023, with about 8 percent of its reserves at Silicon Valley Bank: a total loss would have left 91.75 cents per coin, a 10 percent loss 99.2 cents. The coin's secondary price fell further than even the total-loss line while redemptions were suspended over the weekend.
+:::
+
+## Computation {layer=C}
+
+The code evaluates the first-mover advantage of @prop:firstmover and the custody channel of @prop:custody.
+
+```python
+def backing_left(f, cost):
+    """Reserves per remaining coin after a share f is redeemed at par by selling bills at a proportional cost."""
+    return (1 - f / (1 - cost)) / (1 - f)
+
+for cost in (0.005, 0.01, 0.02):
+    print(f"selling cost {cost:.1%}: backing after 25/50/75% redeemed",
+          ", ".join(f"{backing_left(f, cost):.4f}" for f in (0.25, 0.5, 0.75)))
+# selling cost 0.5%: 0.9983, 0.9950, 0.9849
+# selling cost 1.0%: 0.9966, 0.9899, 0.9697
+# selling cost 2.0%: 0.9932, 0.9796, 0.9388
+
+# A run is self-fulfilling when waiters expect to lose more than the cost of redeeming early
+f, cost, redeem_fee = 0.5, 0.01, 0.001
+loss_wait = 1 - backing_left(f, cost)
+print(f"expected loss from waiting {100*loss_wait:.2f} cents vs redemption fee {100*redeem_fee:.2f}: run if {loss_wait > redeem_fee}")
+# expected loss from waiting 1.01 cents vs redemption fee 0.10: run if True
+
+# Custody channel: a share of reserves held as uninsured deposits at a bank that fails
+for share, lgd in ((0.0825, 1.0), (0.0825, 0.5), (0.0825, 0.1)):
+    print(f"deposit share {share:.2%}, loss given failure {lgd:.0%}: backing per coin {1 - share * lgd:.4f}")
+# deposit share 8.25%: loss 100% -> 0.9175; loss 50% -> 0.9587; loss 10% -> 0.9918
+```
+
+The first block shows that the cost of liquidating safe assets is small but not negligible once redemptions are large: at a 2 percent selling cost, which is plausible for bills sold in volume in a stressed market, coins left after three-quarters have been redeemed are backed by 94 cents. The second block shows why this matters for behavior, since a holder who expects half the coins to be redeemed loses about a cent by waiting, ten times a typical redemption fee of 0.1 percent, so redeeming early is the best response and the run becomes self-fulfilling. The third block reproduces @fig:custody, in which the backing of USDC would have fallen to between 92 and 99 cents depending on the loss on its deposit at Silicon Valley Bank.
+
+:::widget{type="sc-narrow"}
+The panel plots the reserves per remaining coin against the share of coins already redeemed at par, for a chosen cost of selling bills and a chosen share of reserves lost at a failed custodian bank. The readout reports the backing after half the coins are redeemed, the gain from redeeming first and the backing after the custodian fails.
+:::
+
+## Evidence {layer=B}
+
+The record of fully backed money is mixed in the way the propositions predict. The Bank of Amsterdam's bank money held a premium over coin for most of the seventeenth and eighteenth centuries while it was backed by coin and bullion, and lost it in the 1780s once lending to the Dutch East India Company had become a large share of its assets (Quinn and Roberds, 2016). Modern payment stablecoins have not suffered losses on their bill holdings, but USDC's de-peg in March 2023 showed the custody channel at work, and the large redemptions from Tether in May 2022, about 10 billion dollars within two weeks, showed that issuers can meet heavy redemptions from liquid reserves without a fire sale [[III.2.1]].
+
+:::validation
+- **Prediction.** Fully backed money should keep its value while its backing is untouched and lose it when governance diverts the backing. **Evidence.** The Bank of Amsterdam's agio collapsed after it lent heavily to the Dutch East India Company and the city (Frost, Shin and Wierts, 2020; Quinn and Roberds, 2016).
+- **Prediction.** Run risk should rise with reserves held as uninsured deposits at weak banks. **Evidence.** USDC lost its peg when its exposure to Silicon Valley Bank became known and recovered once deposits were guaranteed [[III.2.2]].
+- **Prediction.** Narrow structures should push lending out of the institutions that hold payment balances. **Evidence.** Lee and Tou (2026) find that banks holding stablecoin reserves lend less [[VI.1.2]].
+:::
+
 ## Debates {layer=B}
 
 Huang and Keister (2026) revisit the narrow banking debate for stablecoins and tokenized deposits and show that whether a narrow structure improves welfare depends on how large bank regulatory costs are relative to the risk-shifting incentives created by deposit insurance [[VIII.1.3]]. Lee and Tou (2026) show a further consequence of narrowness: banks that hold stablecoin reserves operate more narrowly themselves and lend less [[VI.1.2]]. @fig:migration shows where lending goes once payment balances move into a narrow structure, as Pennacchi (2012) describes and as Lee and Tou find for the banks that hold stablecoin reserves.
@@ -41,3 +125,53 @@ Huang and Keister (2026) revisit the narrow banking debate for stablecoins and t
 :::figure{src="I-1-4-migration" #fig:migration}
 Funding of loans with and without narrow banking. In a bank, [deposits]{.teal} fund [loans]{.orange} and the maturity transformation stays inside a regulated institution, whereas a stablecoin issuer places the [dollars]{.teal} it receives in [bills and bank deposits]{.blue}, so the banks that hold those reserves lend less and lending moves to less regulated intermediaries.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Full backing in safe assets | No liquidity mismatch | Loans or risky assets reintroduce bank-like fragility | [[I.1.3]] |
+| Redemption at par | First-mover advantage | Redemption at net asset value removes the incentive to run | [[III.1.4]] |
+| Positive selling cost | Remaining holders bear the cost | Costless liquidation makes a run harmless | [[VI.1.1]] |
+| Uninsured deposits | Custody channel | Reserves at the central bank remove bank risk | [[VIII.1.3]] |
+| No lending of reserves | Backing stays safe | The Bank of Amsterdam's fate | [[II.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Chicago Plan and the narrow bank debate"}
+Fisher (1935) and the economists of the Chicago Plan of 1933 proposed 100 percent reserves against demand deposits, so that money creation would be separated from lending. Pennacchi (2012) argues that such separation moves maturity transformation to less regulated intermediaries, and Cochrane (2014) proposes that runs could be ended by requiring demandable claims to be backed by Treasury securities. Payment stablecoins are the first large-scale implementation of the idea in private hands, and @prop:firstmover identifies the residual fragility that remains when the backing must be sold to pay redemptions.
+:::
+
+:::details{title="Access to central bank accounts"}
+The custody channel of @prop:custody vanishes if reserves are held at the central bank, as in the narrow bank proposals that the Federal Reserve declined to accommodate in the case of The Narrow Bank in 2019. Whether stablecoin issuers should have access to central bank accounts is therefore a question about the custody channel as much as about competition with banks, and it links this entry to the debate on tokenized deposits and central bank digital currency [[VIII.1.3]] [[VIII.1.4]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Backing after a run"}
+An issuer sells bills at a cost of 1.5 percent. What is the backing per remaining coin after 60 percent of coins have been redeemed at par?
+
+:::solution
+By @eq:backingleft, $b = (1 - 0.6/0.985)/0.4 = (1 - 0.6091)/0.4 = 0.977$, so each remaining coin is backed by about 97.7 cents.
+:::
+::::
+
+::::exercise{level=2 title="Redemption at net value"}
+Suppose the issuer pays each redeeming holder the current reserves per coin net of the cost of selling the bills needed to pay them. Show that the backing per remaining coin is then unaffected by redemptions.
+
+:::solution
+A redeeming holder receives $b(1-\kappa)$ dollars per coin, which requires selling $b$ dollars of bills, so reserves fall by exactly $b$ per coin redeemed and the remaining coins keep backing $b$ each. The holder who redeems bears the cost of selling, so there is no first-mover advantage, which is the logic of floating net asset values for money market funds [[III.1.4]].
+:::
+::::
+
+::::exercise{level=3 title="Diversifying custody"}
+An issuer holds 10 percent of reserves as uninsured deposits and can spread them across one, two or five banks, each failing independently with probability 2 percent and losing half the deposit on failure. Compute the expected loss per coin and the probability of any loss in each case, and interpret.
+
+:::solution
+The expected loss is $0.10 \times 0.02 \times 0.5 = 0.1$ cents per coin in every case. The probability of some loss rises from 2 to about 4 and 9.6 percent as the deposits are spread over more banks, while the loss from any single failure falls from 5 to 2.5 and 1 cent. Diversification does not change the expected loss but makes a loss large enough to trigger a run, as in @prop:custody, much less likely.
+:::
+::::
+
+## History {layer=A}
+
+The Bank of Amsterdam was founded in 1609 to provide a reliable money for settling bills of exchange in a city awash with coins of uneven quality. Its bank money became a unit of account in its own right, traded at a premium over coin and served as a reserve currency for European trade, which Quinn and Roberds (2014) describe as an early instance of fiat-like money managed by a public bank. Lending to the Dutch East India Company and the city in the 1780s undermined it, the premium collapsed during the Fourth Anglo-Dutch War and its aftermath (Quinn and Roberds, 2016), and the bank was wound up in 1820. Frost, Shin and Wierts (2020) drew the lesson for stablecoins that full backing is a governance commitment as much as a balance-sheet fact. The modern narrow bank debate runs from the Chicago Plan of 1933 through Pennacchi (2012) and Cochrane (2014) to the reserve rules of the GENIUS Act and MiCA.

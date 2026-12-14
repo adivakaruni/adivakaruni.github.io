@@ -2,6 +2,10 @@
 In an open network anyone can create many identities, so a protocol that counts votes by identity can be captured by one participant posing as many. Permissionless protocols instead weight participants by a scarce resource, computing power in proof of work and deposited tokens in proof of stake. Lewis-Pye and Roughgarden classify protocols by how much they know about participation and show that the less a protocol knows, the weaker the guarantees it can provide.
 :::
 
+## Motivation {layer=A}
+
+The classical protocols count votes, one per known participant, which works for a consortium of banks but not for an open network in which anyone can join under any number of names. Permissionless consensus must therefore answer a prior question: what is a vote? Bitcoin's answer, a unit of computing power, and proof of stake's answer, a unit of deposited tokens, both turn influence into something that must be bought, so that the security of the ledger becomes a question about the cost of acquiring a resource. This entry explains the Sybil problem that forces this choice, the classification of permissionless settings by Lewis-Pye and Roughgarden, and the impossibility results that tie each degree of openness to a guarantee that must be given up, which frames the economics of attack costs in Part IV.
+
 ## Sybil attacks {layer=A}
 
 Douceur (2002) showed that in a peer-to-peer system without a central authority to certify identities, a single entity can present any number of identities and so outvote everyone else. Since the classical protocols of [[II.1.1]] assume a fixed and known set of parties and count their votes, they cannot be used directly in an open network. Douceur's conclusion was that Sybil attacks can be prevented only by a trusted certifying authority or by tying identities to resources that an attacker cannot multiply cheaply.
@@ -33,6 +37,12 @@ The distinction between external and on-chain resources drives the results. Hash
 The settings of Lewis-Pye and Roughgarden (2024), from the [fully permissionless]{.orange} outer setting through the [dynamically available]{.gold} and [quasi-permissionless]{.teal} settings to the [permissioned]{.blue} inner one. Moving inward, the protocol knows more about who participates, and stronger guarantees become possible.
 :::
 
+@fig:guarantees summarizes the trade-off that the classification implies. Each step toward openness gives up a guarantee, and the last row shows what is gained in exchange: the ability of participants to join and leave without anyone's permission or coordination.
+
+:::figure{src="II-2-1-guarantees" #fig:guarantees}
+Guarantees available in each setting of Lewis-Pye and Roughgarden (2024). Deterministic finality, consistency when the network is only partially synchronous, and accountability, the ability to identify and punish validators who violate the protocol, are possible only when the protocol knows the distribution of resources and can assume their holders participate, the [quasi-permissionless]{.teal} and [permissioned]{.blue} settings. The [fully permissionless]{.orange} and [dynamically available]{.gold} settings offer free entry and exit instead; quasi-permissionless chains allow entry, but only through the protocol's own staking process.
+:::
+
 ## Impossibility results {layer=B}
 
 The framework yields results that echo the classical ones but bind more tightly. Lewis-Pye and Roughgarden (2023) show that no deterministic protocol solves consensus in the fully permissionless setting, so that every proof-of-work protocol must accept some probability of failure, which in Bitcoin appears as probabilistic finality [[II.2.2]]. In partial synchrony, no protocol in the dynamically available setting, and hence none in the fully permissionless setting, can guarantee consistency, because a protocol that must keep running when participants disappear cannot distinguish an absent majority from a delayed one; this is the CAP theorem [[II.1.2]] restated for resource pools. And in the quasi-permissionless synchronous setting, every proof-of-stake protocol that relies only on standard cryptography is vulnerable to long-range attacks, in which keys that held stake in the past are used to write an alternative history [[II.2.4]].
@@ -55,6 +65,12 @@ The economic content of Sybil resistance is that an attacker's influence must be
 Under SY1–SY3, an attacker's share is $s = R_a/(R_a + R_h)$ regardless of how many identities it uses, so reaching a share $\tau$ requires
 $$R_a = \frac{\tau}{1 - \tau}\,R_h, \qquad \text{cost} = c\,\frac{\tau}{1 - \tau}\,R_h.$$ {#eq:sybil}
 Reaching one-third costs half of the honest resources, and reaching one-half costs all of them.
+:::
+
+@fig:rentbuy shows why the price $c$ in @eq:sybil is not a constant. An attacker who rents an external resource such as computing power may pay a roughly fixed price per unit, whereas an attacker who must buy a protocol's own token pushes up its price, so the cost of reaching a majority is higher than the proposition's linear formula suggests, a point developed for proof of stake in [[IV.1.3]].
+
+:::figure{src="II-2-1-rentbuy" #fig:rentbuy}
+Cost of reaching a share of the validating resource, per 100 units held by honest participants at a price of one per unit, when the attacker [rents an external resource at a fixed price]{.blue} and when it [buys stake whose price rises]{.orange} by half a percent for each unit bought. Reaching one-third costs 50 in the first case and 62.5 in the second, and reaching one-half costs 100 and 150. The convexity of the second curve is one reason why proof of stake is thought to raise the cost of attack, although an attacker who already holds stake, or who can borrow it, faces a different calculation.
 :::
 
 :::derivation{title="from identities to resources"}
@@ -88,6 +104,12 @@ for tau in (1 / 3, 1 / 2):
     print(f"to reach {tau:.0%}: attacker needs {tau / (1 - tau) * R_h:,.0f} units vs honest {R_h:,.0f}")
 ```
 
+:::widget{type="cr-sybil"}
+The panel plots an attacker's share of influence against the number of identities it creates under identity voting and under resource weighting, for a chosen number of honest participants and a chosen share of resources. The readout reports both shares at a chosen number of identities and the resources needed to reach one-third and one-half.
+:::
+
+The output shows the contrast that motivates resource weighting. An attacker holding a tenth of all resources obtains half the votes with a hundred identities and 91 percent with a thousand when votes are counted by identity, but keeps exactly 10 percent of influence under resource weighting however many identities it creates. Under resource weighting, reaching a third of influence requires 450 units against honest holdings of 900, half of the honest total, and reaching a majority requires 900, all of it, as @eq:sybil predicts.
+
 ## Evidence {layer=B}
 
 Open peer-to-peer networks without Sybil resistance have repeatedly been captured: researchers have shown that inexpensive fake nodes can surround and isolate victims in Bitcoin's peer network, an eclipse attack, which is why node software limits the number of connections from any one range of addresses. In consensus, resource weighting has held: no major chain has been captured by fake identities, and the attacks that have succeeded did so by acquiring the resource itself [[IV.1.2]].
@@ -95,6 +117,8 @@ Open peer-to-peer networks without Sybil resistance have repeatedly been capture
 :::validation
 **Data needed:** distributions of hash power and stake across identities, peer-network topology. **Tests:** check that influence tracks resources rather than identities; measure the cost of acquiring each threshold share on different chains from rental prices or market depth.
 :::
+
+The distinction between renting and buying matters empirically. Hash power for smaller proof-of-work coins can be rented by the hour from marketplaces, and the attacks on Ethereum Classic and Bitcoin Gold in 2018–2020 used such rentals [[IV.1.2]], whereas no successful majority attack on a large proof-of-stake chain has been recorded. On the other hand, stake is concentrated in a few liquid staking protocols and exchanges, so the relevant question for proof of stake is less the cost of buying a third of the stake than the governance of the entities that already control it [[IV.1.4]].
 
 ## Role of the assumptions {layer=B}
 
@@ -109,6 +133,10 @@ Open peer-to-peer networks without Sybil resistance have repeatedly been capture
 
 :::details{title="Proof of personhood"}
 Some applications, such as quadratic voting [[X.2.2]] or universal basic income schemes, need one vote per person rather than per unit of resource. Proposals for proof of personhood use biometric devices, social graphs or in-person ceremonies to issue one credential per human, each with its own trust assumptions and privacy costs.
+:::
+
+:::details{title="Costly identities and the economics of sybil resistance"}
+Resource weighting is one way to make identities costly; others charge for identity creation directly, through deposits, fees or verified credentials. The economic question is which cost is cheapest for honest participants relative to attackers: computing power wastes resources for everyone, deposits tie up capital at its opportunity cost [[III.2.1]], and verified credentials depend on a trusted issuer. Each choice locates the trust assumption somewhere different, which is the sense in which permissionless consensus moves trust rather than removing it.
 :::
 
 ## Exercises {layer=B}

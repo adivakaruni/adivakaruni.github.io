@@ -2,6 +2,10 @@
 A cryptographic hash function maps any input to a short fixed-length output in a way that is easy to compute but practically impossible to invert or to collide. These properties make hashes act as fingerprints, which lets a single short value commit to an arbitrarily large record. Hash chains make the history tamper-evident, Merkle trees let anyone prove that an item belongs to a large set with a handful of hashes, and the randomness of hash outputs turns proof of work into a fair lottery.
 :::
 
+## Motivation {layer=A}
+
+Almost everything that makes a blockchain trustworthy rests on one cryptographic primitive, the hash function. It turns arbitrarily large records into short fingerprints, which lets a single 32-byte value in a block header commit to every transaction in the block and, through the chain of headers, to the entire history. It also supplies the randomness that turns proof of work into a lottery whose odds equal a miner's share of computing power, the starting point for the incentive analysis of Part III. This entry explains the three properties that hash functions are assumed to have, the two data structures built from them, chains and Merkle trees, and the statistical law of block arrivals that follows, since economists who model mining use that law constantly, often without stating it.
+
 ## Hash functions as fingerprints {layer=A}
 
 A hash function $H$ maps strings of any length to strings of fixed length, 256 bits in the case of SHA-256, which Bitcoin uses, and Keccak-256, which Ethereum uses. Three properties make such a function useful. It is preimage resistant if, given an output $y$, finding any $x$ with $H(x) = y$ is infeasible; collision resistant if finding two distinct inputs with the same output is infeasible; and its outputs look random, so that changing one bit of the input changes about half the bits of the output in an unpredictable way. With 256-bit outputs, a brute-force search for a collision needs on the order of $2^{128}$ evaluations, far beyond any feasible computation.
@@ -17,7 +21,7 @@ The avalanche property of SHA-256. Each of 4,000 random 32-byte messages was has
 Collision resistance rests on the birthday bound: among $k$ hashes with $b$-bit outputs, the probability that some pair collides is approximately $1 - e^{-k^2/2^{b+1}}$, so collisions become likely only after about $2^{b/2}$ hashes. @fig:birthday shows why 256 bits suffice and 64 do not.
 
 :::figure{src="I-2-1-birthday" #fig:birthday}
-Probability of at least one collision among $k$ hashes, $1 - e^{-k^2/2^{b+1}}$, for [64-bit]{.orange}, [128-bit]{.gold} and [256-bit]{.blue} outputs, both axes logarithmic. A 64-bit hash collides with even odds after about four billion hashes, a few seconds of work for modern hardware; a 256-bit hash stays safe beyond any feasible computation.
+Probability of at least one collision among $k$ hashes, $1 - e^{-k^2/2^{b+1}}$, for [64-bit]{.orange}, [128-bit]{.gold} and [256-bit]{.blue} outputs, against $k$ on a logarithmic scale; the dots mark even odds, at $k \approx 1.18 \times 2^{b/2}$. A 64-bit hash collides with even odds after about five billion hashes, a few seconds of work for modern hardware. Doubling the output length squares the work needed, so a 256-bit hash needs about $4 \times 10^{38}$ hashes, more than the Bitcoin network would compute in billions of years at its current rate.
 :::
 
 ## Hash chains and Merkle trees {layer=A}
@@ -31,6 +35,12 @@ A Merkle tree over eight transactions. Each internal node is the hash of its two
 :::
 
 The size of such a proof grows with the logarithm of the number of items: a block with 4,096 transactions needs 12 hashes, about 384 bytes. This is what allows a light client to verify a payment without downloading the block [[I.1.2]], and Ethereum applies the same idea to its entire state with a variant called a Merkle–Patricia trie, so that the header of each block commits to every account balance.
+
+@fig:chain shows why a hash chain is tamper-evident rather than tamper-proof. Nothing stops a forger from editing an old block, but the edit changes that block's hash, which no longer matches the copy stored in the next block, and so on down the chain, so the forger must rebuild every later block, and under proof of work redo all the work that went into them.
+
+:::figure{src="I-2-1-chain" #fig:chain}
+Tamper evidence in a hash chain. Each block stores the hash of its predecessor. A forger who [edits block 2]{.pink} changes its hash, so the stored link in block 3 no longer matches, and the mismatch propagates to [every later block]{.orange}. Anyone who knows the latest hash can detect the edit by recomputing the chain; to make it undetectable, the forger must recompute every later block, which under proof of work means redoing their work faster than the honest network extends the chain [[II.2.2]].
+:::
 
 ## Hashes as a lottery {layer=B}
 
@@ -46,6 +56,12 @@ After the collapse of the exchange FTX in November 2022, several exchanges began
 
 :::figure{src="I-2-1-blocktimes" #fig:blocktimes}
 Simulated intervals between 100,000 blocks when each hash succeeds independently and the network finds a block every ten minutes on average, against the [exponential density]{.orange} with mean ten minutes. Short intervals are the most common, which is why near-simultaneous blocks and temporary forks occur [[II.2.2]].
+:::
+
+@fig:lottery shows what the lottery means for a single miner. With 10 percent of hash power, a miner expects to find 201.6 of the 2,016 blocks in a difficulty period, but the number it actually finds varies by about 13 percent either way in one period out of twenty, which is the income risk that drives miners into pools [[III.1.4]].
+
+:::figure{src="I-2-1-lottery" #fig:lottery}
+The distribution of blocks found in one difficulty period of 2,016 blocks, about two weeks, by a miner with 10 percent of hash power, from the binomial law implied by @prop:exp. The [central 95 percent]{.blue} of outcomes lies between 176 and 228 blocks; [the tails]{.orange} hold periods in which the miner is unusually unlucky or lucky. Because past effort confers no advantage, the variation is pure luck, and a smaller miner faces proportionally more of it: with 0.1 percent of hash power, the probability of finding no block at all in a period is 13 percent.
 :::
 
 ## Environment {layer=B}
@@ -80,7 +96,7 @@ Under HF1 and HF3, a proof that a transaction is in a block consists of $\lceil\
 @fig:proofsize compares the size of a Merkle proof with that of the full list it certifies. The gap, from kilobytes to gigabytes, is what lets light clients, rollups and bridges rely on commitments to data they do not hold [[X.1.3]].
 
 :::figure{src="I-2-1-proofsize" #fig:proofsize}
-Bytes needed to prove that one item belongs to a set of $n$ items: the [whole list]{.orange} of 32-byte hashes against a [Merkle proof]{.blue} of $\lceil\log_2 n\rceil$ hashes, both axes logarithmic. For a billion items the list takes 32 gigabytes and the proof under a kilobyte.
+Bytes needed to prove that one item belongs to a set of $n$ items: the [whole list]{.orange} of 32-byte hashes against a [Merkle proof]{.blue} of $\lceil\log_2 n\rceil$ hashes, both axes logarithmic. For a Bitcoin block of 4,096 transactions the proof is 12 hashes, 384 bytes; for a billion items, roughly the number of accounts a large exchange might commit to in a proof of reserves, the list takes 32 gigabytes and the proof 30 hashes, under a kilobyte. Each doubling of the set adds one hash to the proof.
 :::
 
 :::keyresult
@@ -113,6 +129,12 @@ t = np.random.default_rng(0).exponential(10, 1_000_000)
 print(f"share under 1 min {np.mean(t < 1):.3f} (theory {1 - np.exp(-0.1):.3f}); over 60 min {np.mean(t > 60):.4f} (theory {np.exp(-6):.4f})")
 ```
 
+:::widget{type="cr-lottery"}
+The panel plots the probability distribution of the number of blocks a miner finds over a chosen period, for a chosen share of hash power, from the Poisson law of @prop:exp. The readout reports the expected number of blocks, the probability of finding none and the coefficient of variation of the miner's revenue.
+:::
+
+The output confirms both propositions. The Merkle proof for the third of eight transactions has three hashes and verifies against the root, while a proof for a forged transaction fails. In the simulated block times, 9.5 percent of intervals are shorter than a minute and 0.25 percent longer than an hour, matching the exponential probabilities $1 - e^{-0.1}$ and $e^{-6}$ to the third decimal, which is what memorylessness predicts.
+
 ## Evidence {layer=B}
 
 Bitcoin's block intervals are close to exponential, with deviations that reflect changes in hash power between difficulty adjustments: when hash power grows, blocks come faster than ten minutes until the next adjustment, which is why the halvings arrived earlier than a strict schedule implies [[VIII.1.2]]. No collision has been found for SHA-256 or Keccak-256, while the older hash functions MD5 and SHA-1 have been broken, a reminder that the random-oracle assumption is a hypothesis about specific functions that must be revisited as cryptanalysis advances.
@@ -120,6 +142,8 @@ Bitcoin's block intervals are close to exponential, with deviations that reflect
 :::validation
 **Data needed:** block timestamps and difficulty for each retarget period. **Tests:** fit an exponential distribution to intervals within each period; relate the mean interval to the growth of hash power since the last adjustment.
 :::
+
+The randomness of block discovery is visible in miners' revenue. Small miners who mined alone in Bitcoin's early years experienced long stretches without a block, and pools that pay members per unit of work emerged by 2010 to smooth this income, so that by the mid-2010s nearly all hash power was organized in pools [[III.1.4]]. The same memorylessness produces clusters of quick blocks: intervals of under a minute between consecutive Bitcoin blocks occur several times a day, as the exponential law predicts.
 
 ## Role of the assumptions {layer=B}
 
@@ -134,6 +158,10 @@ Bitcoin's block intervals are close to exponential, with deviations that reflect
 
 :::details{title="Vector commitments and polynomial commitments"}
 Merkle trees are one kind of vector commitment. Polynomial commitments, used in Ethereum's data blobs and in many succinct proof systems, commit to a whole vector with one short value and open any position with a constant-size proof, at the price of more expensive computation and, in some schemes, a trusted setup [[I.2.3]].
+:::
+
+:::details{title="Verifiable delay functions and randomness beacons"}
+Proof of work yields randomness that miners can bias by discarding blocks whose hash they dislike, at the cost of the block reward. Proof-of-stake protocols need unbiasable randomness to select proposers and committees [[II.2.3]], and use combinations of validators' committed secrets and verifiable delay functions, computations that take a fixed time to perform but can be checked quickly, so that no participant can see the outcome early enough to manipulate it.
 :::
 
 ## Exercises {layer=B}

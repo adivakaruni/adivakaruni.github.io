@@ -92,3 +92,283 @@
     });
   }
 }
+
+/* ---------- Second-generation widgets: one per entry, built on W.__line ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const num = (x, d = 0) => Number.isFinite(x) ? x.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d }) : '–';
+  const g2 = v => Number(v.toPrecision(2)).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  const pow10 = v => { const x = Math.pow(10, v); return x >= 1e9 ? g2(x / 1e9) + 'B' : x >= 1e6 ? g2(x / 1e6) + 'M' : x >= 1e3 ? g2(x / 1e3) + 'k' : x >= 1e-4 ? g2(x) : x.toExponential(0); };
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  W.__mk = mk; W.__u = { pct, num, pow10, lin };
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', C5 = 'var(--series5)', INK2 = 'var(--ink2)';
+
+  /* I.1.1 Optimal confirmations: delay cost c·z against expected loss V·P(q, z) (Rosenfeld 2014). */
+  const dsP = (q, z) => { const p = 1 - q; if (q >= p) return 1; let s = 0, c = 1; for (let k = 0; k <= z; k++) { if (k > 0) c *= (k + z - 1) / k; s += c * (Math.pow(p, z) * Math.pow(q, k) - Math.pow(q, z) * Math.pow(p, k)); } return Math.min(1, Math.max(0, 1 - s)); };
+  W.__dsP = dsP;
+  mk('cr-confirm', {
+    title: 'How long should a merchant wait?',
+    sub: 'Expected cost of accepting a payment after z confirmations: the cost of waiting c·z plus the expected loss V·P(q, z) from a double spend by an attacker with share q of computing power, using the exact probability of Rosenfeld (2014). The vertical axis is logarithmic.',
+    legend: [['Total expected cost', C1], ['Expected loss V·P(q, z)', C2], ['Cost of waiting c·z', C3]],
+    sliders: [{ key: 'q', label: 'Attacker share q', min: 0.01, max: 0.45, step: 0.01, value: 0.1, fmt: v => pct(v, 0) },
+              { key: 'v', label: 'Payment V (log10 dollars)', min: 2, max: 8, step: 0.1, value: 5, fmt: v => '$' + pow10(v) },
+              { key: 'c', label: 'Delay cost c ($ per block)', min: 0.1, max: 20, step: 0.1, value: 1, fmt: v => '$' + v.toFixed(1) }],
+    x: () => [0, 60], xl: 'Confirmations z', yl: 'Dollars', xf: v => v.toFixed(0), yf: v => '$' + pow10(v), ylim: () => [-2, 8.5],
+    series: p => { const V = Math.pow(10, p.v), a = [], b = [], d = []; for (let z = 1; z <= 60; z++) { const L = V * dsP(p.q, z); a.push([z, Math.log10(L + p.c * z)]); b.push([z, Math.log10(Math.max(L, 1e-3))]); d.push([z, Math.log10(p.c * z)]); } return [{ pts: d, color: C3 }, { pts: b, color: C2 }, { pts: a, color: C1, width: 2.6 }]; },
+    marks: p => { const V = Math.pow(10, p.v); let best = 1, bv = Infinity; for (let z = 1; z <= 200; z++) { const t = p.c * z + V * dsP(p.q, z); if (t < bv) { bv = t; best = z; } } return best <= 60 ? [{ x: best, y: Math.log10(bv), color: C1, label: 'z* = ' + best }] : []; },
+    readout: p => { const V = Math.pow(10, p.v); let best = 1, bv = Infinity; for (let z = 1; z <= 400; z++) { const t = p.c * z + V * dsP(p.q, z); if (t < bv) { bv = t; best = z; } } return [['Optimal wait z*', best + ' blocks', true], ['Double-spend probability at z*', dsP(p.q, best).toExponential(2)], ['Expected cost at z*', '$' + num(bv, 2)], ['Probability at six blocks', dsP(p.q, 6).toExponential(2)]]; },
+    tip: (p, x) => { const z = Math.max(1, Math.round(x)), V = Math.pow(10, p.v); return `z = <b>${z}</b><br>P = ${dsP(p.q, z).toExponential(2)} · total $${num(p.c * z + V * dsP(p.q, z), 2)}`; }
+  });
+
+  /* I.1.2 Verification costs of full nodes and light clients. */
+  mk('cr-nodecost', {
+    title: 'What a full node and a light client must store',
+    sub: 'Cumulative data held by a full node, which keeps every block, and by a light client, which keeps only 80-byte headers, for a chosen block size and interval. The vertical axis is logarithmic, in gigabytes.',
+    legend: [['Full node', C2], ['Light client (headers)', C1]],
+    sliders: [{ key: 'b', label: 'Block size (MB)', min: 0.1, max: 8, step: 0.1, value: 1, fmt: v => v.toFixed(1) + ' MB' },
+              { key: 'i', label: 'Block interval (seconds)', min: 2, max: 600, step: 1, value: 600, fmt: v => v.toFixed(0) + ' s' },
+              { key: 'y', label: 'Years', min: 1, max: 20, step: 1, value: 15, fmt: v => v.toFixed(0) }],
+    x: p => [0, p.y], xl: 'Years of operation', yl: 'Data stored', xf: v => v.toFixed(0), yf: v => pow10(v) + ' GB', ylim: () => [-3.5, 5.5],
+    series: p => { const bpy = 365.25 * 86400 / p.i, a = [], b = []; for (const t of lin(0.02, p.y, 120)) { a.push([t, Math.log10(t * bpy * p.b * 1e6 / 1e9)]); b.push([t, Math.log10(t * bpy * 80 / 1e9)]); } return [{ pts: a, color: C2 }, { pts: b, color: C1 }]; },
+    readout: p => { const bpy = 365.25 * 86400 / p.i, n = Math.max(2, p.b * 1e6 / 250); return [['Full node after ' + p.y + ' years', num(p.y * bpy * p.b * 1e6 / 1e9, 0) + ' GB', true], ['Light client', num(p.y * bpy * 80 / 1e6, 0) + ' MB'], ['Ratio', num(p.b * 1e6 / 80, 0) + '×'], ['Merkle proof for a block of ' + num(n, 0) + ' transactions', Math.ceil(Math.log2(n)) + ' hashes']]; },
+    tip: (p, x) => { const bpy = 365.25 * 86400 / p.i; return `year <b>${x.toFixed(1)}</b><br>full ${num(x * bpy * p.b / 1e3, 1)} GB · light ${num(x * bpy * 80 / 1e6, 1)} MB`; }
+  });
+
+  /* I.1.3 When a blockchain is cheaper than a trusted intermediary. */
+  mk('cr-ledger', {
+    title: 'Blockchain or trusted intermediary?',
+    sub: 'Cost per dollar transferred of a blockchain, n·c/v + s, against an intermediary charging a markup μ, for transaction value v. Both axes are logarithmic. The blockchain wins to the right of the crossover v* = n·c/(μ − s), and never if security spending s exceeds μ.',
+    legend: [['Blockchain', C1], ['Intermediary markup μ', C2]],
+    sliders: [{ key: 'n', label: 'Verifying nodes (log10)', min: 2, max: 6, step: 0.1, value: 4, fmt: v => pow10(v) },
+              { key: 'c', label: 'Cost per node per transaction (cents)', min: 0.0005, max: 0.02, step: 0.0005, value: 0.002, fmt: v => v.toFixed(4) + '¢' },
+              { key: 's', label: 'Security spending s (% of value)', min: 0, max: 2, step: 0.05, value: 0.2, fmt: v => v.toFixed(2) + '%' },
+              { key: 'm', label: 'Intermediary markup μ (%)', min: 0.1, max: 5, step: 0.05, value: 1, fmt: v => v.toFixed(2) + '%' }],
+    x: () => [0, 6], xl: 'Transaction value v', yl: 'Cost per dollar', xf: v => '$' + pow10(v), yf: v => pow10(v) + '%', ylim: () => [-1.5, 2.5],
+    series: p => { const n = Math.pow(10, p.n), a = [], b = []; for (const lv of lin(0, 6, 150)) { const v = Math.pow(10, lv); a.push([lv, Math.log10(100 * (n * p.c / 100 / v + p.s / 100))]); b.push([lv, Math.log10(p.m)]); } return [{ pts: b, color: C2 }, { pts: a, color: C1, width: 2.5 }]; },
+    marks: p => { const n = Math.pow(10, p.n); if (p.s >= p.m) return []; const vs = n * p.c / 100 / ((p.m - p.s) / 100); return vs > 1 && vs < 1e6 ? [{ x: Math.log10(vs), y: Math.log10(p.m), color: INK2, label: 'v*' }] : []; },
+    readout: p => { const n = Math.pow(10, p.n); const vs = p.s < p.m ? n * p.c / 100 / ((p.m - p.s) / 100) : Infinity; return [['Crossover value v*', Number.isFinite(vs) ? '$' + num(vs, vs < 10 ? 2 : 0) : 'never cheaper', true], ['Blockchain cost at $100', pct(n * p.c / 100 / 100 + p.s / 100, 2)], ['Blockchain cost at $1', pct(n * p.c / 100 + p.s / 100, 1)]]; },
+    tip: (p, x) => { const n = Math.pow(10, p.n), v = Math.pow(10, x); return `v = <b>$${num(v, v < 10 ? 2 : 0)}</b><br>blockchain ${pct(n * p.c / 100 / v + p.s / 100, 2)} · intermediary ${p.m.toFixed(2)}%`; }
+  });
+
+  /* I.2.1 The mining lottery: blocks found by a miner over a period (Poisson). */
+  const pois = (k, l) => { let lp = -l + k * Math.log(l); for (let j = 2; j <= k; j++) lp -= Math.log(j); return Math.exp(lp); };
+  mk('cr-lottery', {
+    title: 'Mining as a lottery',
+    sub: 'Probability distribution of the number of blocks found by a miner with a chosen share of hash power over a chosen period, when the network finds six blocks an hour and each hash is an independent trial, so that the count is Poisson. Smaller miners face proportionally more luck.',
+    legend: [['Probability of finding k blocks', C1]],
+    sliders: [{ key: 'h', label: 'Share of hash power (%)', min: 0.1, max: 30, step: 0.1, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 't', label: 'Period (hours)', min: 1, max: 336, step: 1, value: 24, fmt: v => v.toFixed(0) + ' h' }],
+    x: p => { const l = 6 * p.t * p.h / 100; return [0, Math.max(5, Math.ceil(l + 5 * Math.sqrt(l) + 2))]; }, xl: 'Blocks found k', yl: 'Probability', xf: v => v.toFixed(0), yf: v => pct(v, 0), zero: true,
+    series: p => { const l = 6 * p.t * p.h / 100, hi = Math.max(5, Math.ceil(l + 5 * Math.sqrt(l) + 2)), pts = []; for (let k = 0; k <= hi; k++) pts.push([k, pois(k, l)]); return [{ pts, color: C1, width: 2.4 }]; },
+    readout: p => { const l = 6 * p.t * p.h / 100; return [['Expected blocks', num(l, 1), true], ['Probability of finding none', pct(Math.exp(-l), 1)], ['Revenue volatility (sd / mean)', pct(1 / Math.sqrt(l), 0)]]; },
+    tip: (p, x) => { const k = Math.max(0, Math.round(x)), l = 6 * p.t * p.h / 100; return `k = <b>${k}</b><br>probability ${pct(pois(k, l), 2)}`; }
+  });
+
+  /* I.2.2 Threshold custody: loss and theft against the signing threshold. */
+  const bsf = (m, n, p) => { let s = 0; for (let j = m; j <= n; j++) { let c = 1; for (let i = 0; i < j; i++) c = c * (n - i) / (i + 1); s += c * Math.pow(p, j) * Math.pow(1 - p, n - j); } return s; };
+  mk('cr-multisig', {
+    title: 'The custody trade-off of k-of-n keys',
+    sub: 'Probability that funds are lost (more than n − k keys lost) and stolen (at least k keys compromised) for every signing threshold k with n keys, each lost and compromised independently. The vertical axis is logarithmic.',
+    legend: [['Loss', C2], ['Theft', C1], ['Loss + theft', INK2, 1]],
+    sliders: [{ key: 'n', label: 'Number of keys n', min: 1, max: 9, step: 1, value: 5, fmt: v => v.toFixed(0) },
+              { key: 'l', label: 'Loss probability per key (%)', min: 0.5, max: 30, step: 0.5, value: 5, fmt: v => v.toFixed(1) + '%' },
+              { key: 'th', label: 'Compromise probability per key (%)', min: 0.1, max: 20, step: 0.1, value: 2, fmt: v => v.toFixed(1) + '%' }],
+    x: p => [1, Math.max(2, p.n)], xl: 'Signing threshold k', yl: 'Probability', xf: v => v.toFixed(0), yf: v => pow10(v), ylim: () => [-12, 0.2],
+    series: p => { const a = [], b = [], c = []; for (let k = 1; k <= p.n; k++) { const L = bsf(p.n - k + 1, p.n, p.l / 100), T = bsf(k, p.n, p.th / 100); a.push([k, Math.log10(Math.max(L, 1e-12))]); b.push([k, Math.log10(Math.max(T, 1e-12))]); c.push([k, Math.log10(Math.max(L + T, 1e-12))]); } return [{ pts: c, color: INK2, dash: '4 3', width: 1.4 }, { pts: a, color: C2 }, { pts: b, color: C1 }]; },
+    marks: p => { let best = 1, bv = 9; for (let k = 1; k <= p.n; k++) { const t = bsf(p.n - k + 1, p.n, p.l / 100) + bsf(k, p.n, p.th / 100); if (t < bv) { bv = t; best = k; } } return [{ x: best, y: Math.log10(bv), color: INK2, label: best + '-of-' + p.n }]; },
+    readout: p => { let best = 1, bv = 9; for (let k = 1; k <= p.n; k++) { const t = bsf(p.n - k + 1, p.n, p.l / 100) + bsf(k, p.n, p.th / 100); if (t < bv) { bv = t; best = k; } } return [['Threshold minimizing total risk', best + '-of-' + p.n, true], ['Loss at that threshold', pct(bsf(p.n - best + 1, p.n, p.l / 100), 3)], ['Theft at that threshold', pct(bsf(best, p.n, p.th / 100), 4)], ['Single key: loss, theft', pct(p.l / 100, 1) + ', ' + pct(p.th / 100, 1)]]; },
+    tip: (p, x) => { const k = Math.min(p.n, Math.max(1, Math.round(x))); return `<b>${k}-of-${p.n}</b><br>loss ${pct(bsf(p.n - k + 1, p.n, p.l / 100), 3)} · theft ${pct(bsf(k, p.n, p.th / 100), 4)}`; }
+  });
+
+  /* I.2.3 Re-execution against succinct proofs. */
+  mk('cr-zkcost', {
+    title: 'When does a succinct proof pay?',
+    sub: 'Total cost of verifying a computation, in multiples of one execution, when n verifiers each re-execute it, against proving it once at overhead κ and having each verifier check the proof at a small cost. Both axes are logarithmic.',
+    legend: [['Re-execution n·T', C2], ['Proof: κ·T + n·(check cost)', C1]],
+    sliders: [{ key: 'k', label: 'Proving overhead κ (log10)', min: 1, max: 6, step: 0.1, value: 3, fmt: v => pow10(v) + '×' },
+              { key: 'v', label: 'Cost of checking a proof (share of one execution)', min: 0.0001, max: 0.2, step: 0.0001, value: 0.01, fmt: v => v.toFixed(4) },
+              { key: 'n', label: 'Verifiers (log10, marker)', min: 0, max: 7, step: 0.1, value: 4, fmt: v => pow10(v) }],
+    x: () => [0, 7], xl: 'Number of verifiers n', yl: 'Total cost', xf: v => pow10(v), yf: v => pow10(v), ylim: () => [-0.5, 7.5],
+    series: p => { const a = [], b = []; for (const ln of lin(0, 7, 140)) { const n = Math.pow(10, ln); a.push([ln, ln]); b.push([ln, Math.log10(Math.pow(10, p.k) + n * p.v)]); } return [{ pts: a, color: C2 }, { pts: b, color: C1, width: 2.5 }]; },
+    marks: p => { const n = Math.pow(10, p.n); return [{ x: p.n, y: Math.log10(Math.pow(10, p.k) + n * p.v), color: C1 }]; },
+    readout: p => { const K = Math.pow(10, p.k), be = p.v < 1 ? K / (1 - p.v) : Infinity, n = Math.pow(10, p.n), pr = K + n * p.v; return [['Break-even number of verifiers', Number.isFinite(be) ? num(be, 0) : 'never', true], ['Cost with proofs at the marker', num(pr, 0) + '×'], ['Saving against re-execution', n > pr ? pct(1 - pr / n, 1) : 'none']]; },
+    tip: (p, x) => { const n = Math.pow(10, x); return `n = <b>${num(n, 0)}</b><br>re-execution ${num(n, 0)} · proof ${num(Math.pow(10, p.k) + n * p.v, 0)}`; }
+  });
+}
+
+/* ---------- Part II widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', C5 = 'var(--series5)', INK2 = 'var(--ink2)';
+
+  /* II.1.1 Fault tolerance under the classical regimes. */
+  mk('cr-bft', {
+    title: 'How many faulty parties can consensus tolerate?',
+    sub: 'Largest number of Byzantine parties f against the number of parties n: without signatures (f < n/3), with signatures for agreement (f < n/2) and for broadcast (f < n), all under synchronous communication.',
+    legend: [['Signed broadcast: f ≤ n − 1', C1], ['Signed agreement: f < n/2', C3], ['No signatures: f < n/3', C2]],
+    sliders: [{ key: 'n', label: 'Number of parties n', min: 3, max: 40, step: 1, value: 10, fmt: v => v.toFixed(0) },
+              { key: 'f', label: 'Faulty parties f', min: 0, max: 39, step: 1, value: 3, fmt: v => v.toFixed(0) }],
+    x: () => [3, 40], xl: 'Number of parties n', yl: 'Largest tolerable f', xf: v => v.toFixed(0), yf: v => v.toFixed(0), zero: true,
+    series: () => { const a = [], b = [], c = []; for (let n = 3; n <= 40; n++) { a.push([n, n - 1]); b.push([n, Math.floor((n - 1) / 2)]); c.push([n, Math.floor((n - 1) / 3)]); } return [{ pts: a, color: C1 }, { pts: b, color: C3 }, { pts: c, color: C2, width: 2.5 }]; },
+    marks: p => [{ x: p.n, y: Math.min(p.f, p.n), color: INK2, label: 'f = ' + Math.min(p.f, p.n) }],
+    readout: p => { const n = p.n, f = Math.min(p.f, n), ok = b => b ? 'tolerated' : 'not tolerated'; return [['No signatures (max ' + Math.floor((n - 1) / 3) + ')', ok(f <= Math.floor((n - 1) / 3)), true], ['Signed agreement (max ' + Math.floor((n - 1) / 2) + ')', ok(f <= Math.floor((n - 1) / 2))], ['Signed broadcast (max ' + (n - 1) + ')', ok(f <= n - 1)], ['Rounds needed by Dolev–Strong', (f + 1).toFixed(0)]]; },
+    tip: (p, x) => { const n = Math.round(x); return `n = <b>${n}</b><br>max f: ${Math.floor((n - 1) / 3)} · ${Math.floor((n - 1) / 2)} · ${n - 1}`; }
+  });
+
+  /* II.1.2 Quorum intersection. */
+  mk('cr-quorum', {
+    title: 'Do two quorums always share an honest party?',
+    sub: 'With n parties of which f may be faulty, a partially synchronous protocol acts on quorums of n − f. Two quorums overlap in at least n − 2f parties, and safety needs at least f + 1 of them so that one is honest.',
+    legend: [['Smallest overlap n − 2f', C1], ['Needed f + 1', C2]],
+    sliders: [{ key: 'n', label: 'Number of parties n', min: 4, max: 100, step: 1, value: 10, fmt: v => v.toFixed(0) },
+              { key: 'f', label: 'Faulty parties f (marker)', min: 0, max: 50, step: 1, value: 3, fmt: v => v.toFixed(0) }],
+    x: p => [0, Math.floor(p.n / 2)], xl: 'Faulty parties tolerated f', yl: 'Parties', xf: v => v.toFixed(0), yf: v => v.toFixed(0), zero: true,
+    series: p => { const a = [], b = []; for (let f = 0; f <= Math.floor(p.n / 2); f++) { a.push([f, p.n - 2 * f]); b.push([f, f + 1]); } return [{ pts: a, color: C1, width: 2.5 }, { pts: b, color: C2, width: 2.5 }]; },
+    marks: p => { const f = Math.min(p.f, Math.floor(p.n / 2)); return [{ x: f, y: p.n - 2 * f, color: p.n - 2 * f >= f + 1 ? C3 : C5, label: p.n - 2 * f >= f + 1 ? 'safe' : 'unsafe' }]; },
+    readout: p => { const f = Math.min(p.f, Math.floor(p.n / 2)); return [['Quorum size n − f', (p.n - f).toFixed(0), true], ['Smallest overlap', (p.n - 2 * f).toFixed(0)], ['Largest tolerable f', Math.floor((p.n - 1) / 3).toFixed(0)], ['Chosen f', p.n - 2 * f >= f + 1 ? 'safe' : 'unsafe: conflicting decisions possible']]; },
+    tip: (p, x) => { const f = Math.round(x); return `f = <b>${f}</b><br>overlap ${p.n - 2 * f} · needed ${f + 1}`; }
+  });
+
+  /* II.1.3 Views until an honest leader, and latency. */
+  mk('cr-views', {
+    title: 'Faulty leaders and the latency of Byzantine consensus',
+    sub: 'Probability that deciding a block takes k views when each view\'s leader is faulty or offline with probability β; each failed view costs a timeout and the successful one a normal block time.',
+    legend: [['Probability of k views', C1]],
+    sliders: [{ key: 'b', label: 'Faulty-leader share β', min: 0, max: 0.33, step: 0.01, value: 0.2, fmt: v => pct(v, 0) },
+              { key: 't', label: 'View timeout (seconds)', min: 1, max: 30, step: 0.5, value: 6, fmt: v => v.toFixed(1) + ' s' },
+              { key: 'bt', label: 'Normal block time (seconds)', min: 0.4, max: 12, step: 0.1, value: 2, fmt: v => v.toFixed(1) + ' s' }],
+    x: () => [1, 10], xl: 'Views needed', yl: 'Probability', xf: v => v.toFixed(0), yf: v => pct(v, 0), zero: true,
+    series: p => [{ pts: Array.from({ length: 10 }, (_, i) => [i + 1, (1 - p.b) * Math.pow(p.b, i)]), color: C1, width: 2.5 }],
+    readout: p => { const m = 1 / (1 - p.b), q99 = p.b > 0 ? Math.max(1, Math.ceil(Math.log(0.01) / Math.log(p.b))) : 1; return [['Mean views', m.toFixed(3), true], ['99th percentile', q99 + ' views'], ['Expected latency', ((m - 1) * p.t + p.bt).toFixed(1) + ' s'], ['99th-percentile latency', ((q99 - 1) * p.t + p.bt).toFixed(1) + ' s']]; },
+    tip: (p, x) => { const k = Math.max(1, Math.round(x)); return `<b>${k}</b> views<br>probability ${pct((1 - p.b) * Math.pow(p.b, k - 1), 2)}`; }
+  });
+
+  /* II.2.1 Identity voting versus resource weighting. */
+  mk('cr-sybil', {
+    title: 'Why permissionless protocols weight resources, not identities',
+    sub: 'An attacker\'s share of influence against the number of identities it creates, when honest participants each have one identity, under identity voting and under weighting by a scarce resource. The horizontal axis is logarithmic.',
+    legend: [['Identity voting', C2], ['Resource weighting', C1]],
+    sliders: [{ key: 'h', label: 'Honest participants', min: 10, max: 1000, step: 10, value: 100, fmt: v => v.toFixed(0) },
+              { key: 'r', label: 'Attacker share of resources (%)', min: 1, max: 60, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { key: 'k', label: 'Identities created (log10, marker)', min: 0, max: 4, step: 0.1, value: 2, fmt: v => pow10(v) }],
+    x: () => [0, 4], xl: 'Identities created by the attacker', yl: 'Attacker share of influence', xf: v => pow10(v), yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => [{ pts: lin(0, 4).map(l => [l, Math.pow(10, l) / (Math.pow(10, l) + p.h)]), color: C2, width: 2.5 }, { pts: [[0, p.r / 100], [4, p.r / 100]], color: C1, width: 2.5 }],
+    marks: p => [{ x: p.k, y: Math.pow(10, p.k) / (Math.pow(10, p.k) + p.h), color: C2 }],
+    readout: p => { const k = Math.pow(10, p.k), Rh = 100 - p.r; return [['Share under identity voting', pct(k / (k + p.h), 1), true], ['Share under resource weighting', pct(p.r / 100, 1)], ['Resources to reach one-third', num(0.5 * Rh, 0) + ' units (honest ' + num(Rh, 0) + ')'], ['Resources to reach one-half', num(Rh, 0) + ' units']]; },
+    tip: (p, x) => { const k = Math.pow(10, x); return `<b>${num(k, 0)}</b> identities<br>identity share ${pct(k / (k + p.h), 1)}`; }
+  });
+
+  /* II.2.2 Network delay, orphan rate and the security threshold. */
+  const bstar = v => { let a = 1e-9, b = 0.5; for (let i = 0; i < 60; i++) { const c = (a + b) / 2; if (c - (1 - c) / (1 + (1 - c) * v) < 0) a = c; else b = c; } return (a + b) / 2; };
+  mk('cr-delay', {
+    title: 'Block speed, forks and the security threshold of the longest chain',
+    sub: 'The largest attacker share the longest-chain rule tolerates, β < (1 − β)/(1 + (1 − β)λΔ) (Dembo et al. 2020), and the orphan rate 1 − exp(−Δ/T), against the average block interval T for a chosen propagation delay Δ. The horizontal axis is logarithmic.',
+    legend: [['Tolerable attacker share', C1], ['Orphan rate', C2]],
+    sliders: [{ key: 'd', label: 'Propagation delay Δ (seconds)', min: 0.5, max: 20, step: 0.5, value: 6, fmt: v => v.toFixed(1) + ' s' },
+              { key: 'T', label: 'Block interval (log10 seconds, marker)', min: 0, max: 3, step: 0.05, value: Math.log10(600), fmt: v => num(Math.pow(10, v), 0) + ' s' }],
+    x: () => [0, 3], xl: 'Average block interval T', yl: 'Share', xf: v => num(Math.pow(10, v), 0) + ' s', yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => [{ pts: lin(0, 3, 120).map(l => [l, bstar(p.d / Math.pow(10, l))]), color: C1, width: 2.5 }, { pts: lin(0, 3, 120).map(l => [l, 1 - Math.exp(-p.d / Math.pow(10, l))]), color: C2, width: 2.2 }],
+    marks: p => [{ x: p.T, y: bstar(p.d / Math.pow(10, p.T)), color: C1 }],
+    readout: p => { const T = Math.pow(10, p.T), b = bstar(p.d / T); return [['Tolerable attacker share', pct(b, 1), true], ['Orphan rate', pct(1 - Math.exp(-p.d / T), 2)], ['Blocks per day', num(86400 / T, 0)], ['Orphaned blocks per day', num(86400 / T * (1 - Math.exp(-p.d / T)), 1)]]; },
+    tip: (p, x) => { const T = Math.pow(10, x); return `T = <b>${num(T, 0)} s</b><br>threshold ${pct(bstar(p.d / T), 1)} · orphans ${pct(1 - Math.exp(-p.d / T), 1)}`; }
+  });
+
+  /* II.2.3 Committee sampling by stake. */
+  const pois = (k, l) => { let lp = -l + k * Math.log(l); for (let j = 2; j <= k; j++) lp -= Math.log(j); return Math.exp(lp); };
+  const psf = (m, l) => { let s = 0, t = pois(m, l); for (let k = m; k < m + 5000 && t > 1e-320; k++) { s += t; t *= l / (k + 1); } return s; };
+  mk('cr-committee', {
+    title: 'How safe is a committee sampled by stake?',
+    sub: 'Distribution of the number of seats won by an adversary with a given share of stake on a committee whose seats are Poisson with the chosen mean, as in Algorand. The protocol fails if the adversary wins a third of the seats (dashed line).',
+    legend: [['Probability of k adversarial seats', C1], ['One-third of seats', C2, '4 3']],
+    sliders: [{ key: 'b', label: 'Adversary stake share', min: 0.05, max: 0.4, step: 0.01, value: 0.25, fmt: v => pct(v, 0) },
+              { key: 't', label: 'Committee size (expected seats)', min: 20, max: 3000, step: 10, value: 1000, fmt: v => num(v, 0) }],
+    x: p => [Math.max(0, p.b * p.t - 6 * Math.sqrt(p.b * p.t)), Math.max(p.t / 3 * 1.1, p.b * p.t + 6 * Math.sqrt(p.b * p.t))], xl: 'Adversarial seats', yl: 'Probability', xf: v => num(v, 0), yf: v => pct(v, 1), zero: true,
+    series: p => { const l = p.b * p.t, lo = Math.max(0, Math.floor(l - 6 * Math.sqrt(l))), hi = Math.ceil(Math.max(p.t / 3 * 1.1, l + 6 * Math.sqrt(l))), pts = []; let mx = 0; for (let k = lo; k <= hi; k++) { const v = pois(k, l); pts.push([k, v]); mx = Math.max(mx, v); } return [{ pts, color: C1, width: 2.3 }, { pts: [[p.t / 3, 0], [p.t / 3, mx]], color: C2, dash: '4 3', width: 1.6 }]; },
+    readout: p => { const l = p.b * p.t, pr = psf(Math.ceil(p.t / 3), l); let need = NaN; if (p.b < 1 / 3) for (let t = 20; t <= 200000; t = Math.ceil(t * 1.05)) { if (psf(Math.ceil(t / 3), p.b * t) < 1e-9) { need = t; break; } } return [['Expected adversarial seats', num(l, 0), true], ['Probability of ≥ 1/3 of seats', pr < 1e-300 ? '< 1e-300' : pr.toExponential(2)], ['Committee size for < 1e-9', Number.isFinite(need) ? num(need, 0) + ' seats' : 'unattainable']]; },
+    tip: (p, x) => { const k = Math.round(x); return `<b>${k}</b> seats<br>probability ${pois(k, p.b * p.t).toExponential(2)}`; }
+  });
+
+  /* II.2.4 Slashing as the economic cost of a safety violation. */
+  mk('cr-slash', {
+    title: 'What a safety violation costs under accountable safety',
+    sub: 'Minimum value destroyed by slashing when conflicting blocks are finalized, a share of the value staked, against the fall in the token price by the time the penalty is applied, compared with an attacker\'s gain.',
+    legend: [['Value slashed', C1], ['Attacker\'s gain', C2, '4 3']],
+    sliders: [{ key: 's', label: 'Value staked ($ billion)', min: 1, max: 200, step: 1, value: 102, fmt: v => '$' + v.toFixed(0) + 'bn' },
+              { key: 'sh', label: 'Share of stake slashed', min: 0.05, max: 1, step: 0.01, value: 0.34, fmt: v => pct(v, 0) },
+              { key: 'g', label: 'Attacker\'s gain ($ billion)', min: 0.1, max: 50, step: 0.1, value: 5, fmt: v => '$' + v.toFixed(1) + 'bn' },
+              { key: 'f', label: 'Price fall (marker, %)', min: 0, max: 100, step: 1, value: 50, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 100], xl: 'Fall in the token price (%)', yl: '$ billion', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(0), zero: true,
+    series: p => [{ pts: [[0, p.s * p.sh], [100, 0]], color: C1, width: 2.5 }, { pts: [[0, p.g], [100, p.g]], color: C2, dash: '4 3', width: 1.6 }],
+    marks: p => [{ x: p.f, y: p.s * p.sh * (1 - p.f / 100), color: C1 }],
+    readout: p => { const v = p.s * p.sh, fx = 100 * (1 - p.g / v); return [['Value slashed at the chosen fall', '$' + (v * (1 - p.f / 100)).toFixed(1) + 'bn', true], ['Value slashed if the price holds', '$' + v.toFixed(1) + 'bn'], ['Deterrence fails beyond a fall of', fx > 0 ? fx.toFixed(0) + '%' : 'any price: gain exceeds penalty']]; },
+    tip: (p, x) => `fall <b>${x.toFixed(0)}%</b><br>slashed $${(p.s * p.sh * (1 - x / 100)).toFixed(1)}bn`
+  });
+}
+
+/* ---------- Part III.1 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', C5 = 'var(--series5)', INK2 = 'var(--ink2)';
+
+  /* III.1.1 Fork races and the coordination game. */
+  const Pd = (s, d) => Math.pow(s, d) / (Math.pow(s, d) + Math.pow(1 - s, d));
+  mk('cr-race', {
+    title: 'Fork races and the pull of the majority',
+    sub: 'Probability that branch A wins a fork race, s^d / (s^d + (1 − s)^d), against the share s of hash power on A, when a lead of d blocks settles the race. A small miner\'s expected reward on each branch is proportional to that branch\'s probability of winning.',
+    legend: [['A wins (reward on A)', C1], ['B wins (reward on B)', C2]],
+    sliders: [{ key: 'd', label: 'Lead that settles the race d', min: 1, max: 10, step: 1, value: 2, fmt: v => v.toFixed(0) + ' blocks' },
+              { key: 's', label: 'Share on A (marker)', min: 0.01, max: 0.99, step: 0.01, value: 0.6, fmt: v => pct(v, 0) }],
+    x: () => [0, 1], xl: 'Share of hash power on branch A', yl: 'Probability', xf: v => pct(v, 0), yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => [{ pts: lin(0.001, 0.999).map(s => [s, Pd(s, p.d)]), color: C1, width: 2.5 }, { pts: lin(0.001, 0.999).map(s => [s, 1 - Pd(s, p.d)]), color: C2, width: 2.2 }],
+    marks: p => [{ x: p.s, y: Pd(p.s, p.d), color: C1 }],
+    readout: p => { const a = Pd(p.s, p.d); return [['Probability A wins', pct(a, 1), true], ['Small miner: reward on A vs B', (a / Math.max(1 - a, 1e-9)).toFixed(2) + '× as much'], ['Best response', a > 0.5 ? 'mine on A' : a < 0.5 ? 'mine on B' : 'indifferent']]; },
+    tip: (p, x) => `s = <b>${pct(x, 0)}</b><br>A wins ${pct(Pd(x, p.d), 1)}`
+  });
+
+  /* III.1.3 The security budget as the subsidy halves. */
+  const subsidyAt = y => 50 / Math.pow(2, Math.floor((y - 2009) * 52560 / 210000));
+  mk('cr-budget', {
+    title: 'Who pays for Bitcoin\'s security after the subsidy?',
+    sub: 'Annual dollar value of miners\' revenue from the block subsidy and from fees, for a chosen growth rate of the bitcoin price from $100,000 in 2025 and a chosen level and growth of fees per block. The vertical axis is logarithmic.',
+    legend: [['Subsidy', C1], ['Fees', C2], ['Total', INK2, '4 3']],
+    sliders: [{ key: 'g', label: 'Price growth (% a year)', min: -10, max: 30, step: 0.5, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 'f', label: 'Fees per block in 2025 (BTC)', min: 0.01, max: 2, step: 0.01, value: 0.05, fmt: v => v.toFixed(2) },
+              { key: 'fg', label: 'Growth of fees in BTC (% a year)', min: -5, max: 20, step: 0.5, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { key: 'y', label: 'Year (marker)', min: 2025, max: 2100, step: 1, value: 2040, fmt: v => v.toFixed(0) }],
+    x: () => [2025, 2100], xl: 'Year', yl: 'Dollars a year', xf: v => v.toFixed(0), yf: v => '$' + pow10(v), ylim: () => [6, 14],
+    series: p => { const P = y => 1e5 * Math.pow(1 + p.g / 100, y - 2025), F = y => p.f * Math.pow(1 + p.fg / 100, y - 2025); const a = [], b = [], c = []; for (let y = 2025; y <= 2100; y += 0.25) { const S = subsidyAt(y) * 52560 * P(y), Fe = F(y) * 52560 * P(y); a.push([y, Math.log10(Math.max(S, 1))]); b.push([y, Math.log10(Math.max(Fe, 1))]); c.push([y, Math.log10(S + Fe)]); } return [{ pts: c, color: INK2, dash: '4 3', width: 1.4 }, { pts: a, color: C1, width: 2.3 }, { pts: b, color: C2, width: 2.3 }]; },
+    readout: p => { const y = p.y, P = 1e5 * Math.pow(1 + p.g / 100, y - 2025), S = subsidyAt(y) * 52560 * P, Fe = p.f * Math.pow(1 + p.fg / 100, y - 2025) * 52560 * P; return [['Subsidy per block in ' + y, subsidyAt(y).toPrecision(3) + ' BTC', true], ['Subsidy, $ a year', '$' + pow10(Math.log10(S))], ['Total miner revenue', '$' + pow10(Math.log10(S + Fe))], ['Share from fees', pct(Fe / (S + Fe), 1)]]; },
+    tip: (p, x) => `year <b>${Math.round(x)}</b><br>subsidy ${subsidyAt(x).toPrecision(3)} BTC per block`
+  });
+
+  /* III.1.4 Income risk of mining alone or in a pool. */
+  mk('cr-pool', {
+    title: 'Why miners pool: the variability of mining income',
+    sub: 'Coefficient of variation of a miner\'s monthly revenue, 1/√(blocks expected), against its share of hash power, when it mines alone and when it shares the rewards of a pool of the chosen size in proportion to its work (4,380 blocks a month network-wide).',
+    legend: [['Mining alone', C2], ['In the pool', C1]],
+    sliders: [{ key: 'P', label: 'Pool size (% of hash power)', min: 1, max: 40, step: 1, value: 20, fmt: v => v.toFixed(0) + '%' },
+              { key: 'h', label: 'Miner\'s share (log10 %, marker)', min: -4, max: 1, step: 0.05, value: -2, fmt: v => pow10(v) + '%' }],
+    x: () => [-4, 1], xl: 'Miner\'s share of hash power (%)', yl: 'Coefficient of variation', xf: v => pow10(v) + '%', yf: v => pow10(v), ylim: () => [-2, 2.5],
+    series: p => [{ pts: lin(-4, 1).map(l => [l, Math.log10(1 / Math.sqrt(4380 * Math.pow(10, l) / 100))]), color: C2, width: 2.5 }, { pts: [[-4, Math.log10(1 / Math.sqrt(4380 * p.P / 100))], [1, Math.log10(1 / Math.sqrt(4380 * p.P / 100))]], color: C1, width: 2.5 }],
+    marks: p => [{ x: p.h, y: Math.log10(1 / Math.sqrt(4380 * Math.pow(10, p.h) / 100)), color: C2 }],
+    readout: p => { const lam = 4380 * Math.pow(10, p.h) / 100, lp = 4380 * p.P / 100; return [['Blocks expected per month alone', lam < 0.1 ? lam.toExponential(1) : num(lam, 2), true], ['Probability of no block in a month', pct(Math.exp(-lam), 1)], ['Variability alone', pct(1 / Math.sqrt(lam), 0)], ['Variability in the pool', pct(1 / Math.sqrt(lp), 1)]]; },
+    tip: (p, x) => { const lam = 4380 * Math.pow(10, x) / 100; return `share <b>${pow10(x)}%</b><br>alone ${pct(1 / Math.sqrt(lam), 0)} · pool ${pct(1 / Math.sqrt(4380 * p.P / 100), 1)}`; }
+  });
+
+  /* III.1.5 Tullock contest with one low-cost miner. */
+  const tul = (a, n) => { const sumc = n - a, X = (n - 1) / sumc, s1 = Math.max(0, 1 - (1 - a) * X), s = Math.max(0, 1 - X), prof1 = s1 * s1, prof = s * s; return { s1, s, ps: prof1 / (prof1 + (n - 1) * prof), dis: X * ((1 - a) * s1 + (n - 1) * s) }; };
+  mk('cr-tullock', {
+    title: 'Mining as a contest: cost advantages and dissipation',
+    sub: 'Equilibrium hash shares in a Tullock contest for a fixed reward between one miner with lower unit costs and n − 1 identical rivals, against the low-cost miner\'s advantage, with the share of the reward spent on mining.',
+    legend: [['Low-cost miner\'s share', C1], ['Each rival\'s share', C2], ['Reward dissipated', INK2, '4 3']],
+    sliders: [{ key: 'n', label: 'Number of miners n', min: 2, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) },
+              { key: 'a', label: 'Cost advantage (marker, %)', min: 0, max: 60, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 60], xl: 'Low-cost miner\'s cost advantage (%)', yl: 'Share', xf: v => v.toFixed(0) + '%', yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => { const a = [], b = [], c = []; for (const x of lin(0, 60, 120)) { const t = tul(x / 100, p.n); a.push([x, t.s1]); b.push([x, t.s]); c.push([x, t.dis]); } return [{ pts: c, color: INK2, dash: '4 3', width: 1.4 }, { pts: a, color: C1, width: 2.5 }, { pts: b, color: C2, width: 2.3 }]; },
+    marks: p => [{ x: p.a, y: tul(p.a / 100, p.n).s1, color: C1 }],
+    readout: p => { const t = tul(p.a / 100, p.n); return [['Low-cost miner\'s hash share', pct(t.s1, 1), true], ['Each rival\'s share', pct(t.s, 1)], ['Low-cost miner\'s share of profits', pct(t.ps, 1)], ['Reward dissipated', pct(t.dis, 1)]]; },
+    tip: (p, x) => { const t = tul(x / 100, p.n); return `advantage <b>${x.toFixed(0)}%</b><br>shares ${pct(t.s1, 1)} vs ${pct(t.s, 1)}`; }
+  });
+}

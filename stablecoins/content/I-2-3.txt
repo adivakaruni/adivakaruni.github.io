@@ -41,3 +41,131 @@ Illustrative transfers of a [stablecoin]{.orange} between pseudonymous addresses
 :::keyresult
 Singleness requires settlement in central bank money, which stablecoins lack and tokenized deposits retain. Stablecoins also cannot expand elastically with payment needs, because each coin must be prefunded.
 :::
+
+## Environment {layer=B}
+
+The singleness argument can be stated as a pricing problem for two coins that meet only in a market.
+
+:::assumptions
+- **SG1 (Claims).** Coins X and Y are claims on different issuers, redeemable at one dollar, with expected losses $\ell_X$ and $\ell_Y$ from default or delay.
+- **SG2 (Access).** Converting a coin into dollars costs $q_X$ or $q_Y$ per dollar, the fees, delays and minimums of the primary market [[I.2.2]].
+- **SG3 (Pricing).** Each coin trades at its expected redemption value net of the cost of converting it, and the exchange rate is the ratio of the two prices.
+- **SG4 (Deposits).** Bank deposits settle in central bank reserves, and supervision and deposit insurance make expected losses on small deposits negligible.
+:::
+
+SG1 to SG3 describe the market in which stablecoins of different issuers meet; SG4 describes the mechanism that gives bank deposits singleness, so that the comparison between the two isolates what settlement in central bank money contributes.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:xrate title="exchange rates between private monies"}
+Under SG1 to SG3, one coin X buys
+$$ e_{XY} \;=\; \frac{1 - \ell_X - q_X}{1 - \ell_Y - q_Y} $$ {#eq:xrate}
+coins Y, which equals one if and only if $\ell_X + q_X = \ell_Y + q_Y$. Under SG4 the corresponding rate between deposits at two banks is exactly one, whatever the banks' identities.
+:::
+
+:::derivation{title="pricing two claims against the dollar"}
+$$ p_X = 1 - \ell_X - q_X, \qquad p_Y = 1 - \ell_Y - q_Y $$
+> By SG3 each coin's dollar price is its expected redemption value net of the cost of turning it into dollars.
+$$ e_{XY} = \frac{p_X}{p_Y} $$
+> Absent arbitrage between the two dollar markets, the cross rate is the ratio of the dollar prices, which gives @eq:xrate.
+$$ e^{\text{dep}}_{AB} = \frac{1 - 0 - 0}{1 - 0 - 0} = 1 $$
+> Under SG4, deposits at banks A and B are both converted at par through settlement in reserves, so the cross rate is one by construction.
+:::
+
+The proposition shows that singleness is not a property that sound issuers achieve automatically by being sound. Two coins backed by identical Treasury bills still trade away from par against each other if one is harder to redeem, and a coin whose issuer is doubted trades at a discount to every other coin, as @fig:xrate shows. Bank deposits avoid both effects because the conversion into central bank money happens inside the payment system at par, and because supervision and insurance remove the doubt that would otherwise create an expected loss.
+
+:::figure{src="I-2-3-xrate" #fig:xrate}
+Coins Y per coin X, from @eq:xrate, against the expected loss on coin X, when converting X into dollars costs 0.1 percent and converting Y costs [the same]{.blue} or [0.4 percent]{.orange}. A doubt about X equivalent to a 3 percent expected loss makes one coin X worth 0.97 coins Y, and if Y is harder to redeem, X trades above par against Y even when both are sound. Deposits at different banks always exchange at [exactly one]{.gold}, because they settle in central bank money.
+:::
+
+:::proposition{#prop:prefund title="the cost of prefunding"}
+A firm that must settle payments of $P$ dollars a day in a coin that pays no interest must hold $P$ in coins for the time between funding and settlement, at an annual cost of $r P h$ for a holding period of $h$ days expressed as a fraction of a year. A bank that settles in reserves can instead use intraday credit from the central bank, which for collateralized overdrafts is free or nearly so.
+:::
+
+The second proposition restates the BIS's elasticity test as a cost. With bills at 4.5 percent, a firm that keeps one day's worth of payments of a billion dollars in non-interest-bearing coins forgoes 45 million dollars a year, a cost that banks avoid because central bank intraday credit lets them settle before they are funded. The cost falls with interest rates and disappears if coins pay interest, which links the elasticity debate to the prohibition on interest discussed in [[I.1.2]].
+
+## Computation {layer=C}
+
+The code evaluates @eq:xrate for three pairs of coins and the cost of prefunding at different bill rates.
+
+```python
+def exchange_rate(loss_x, liq_x, loss_y, liq_y):
+    """Units of coin Y per coin X when each trades at its expected redemption value net of the cost of redeeming."""
+    return (1 - loss_x - liq_x) / (1 - loss_y - liq_y)
+
+for lx, qx, ly, qy, label in ((0, 0.001, 0, 0.001, "two sound coins, same access"),
+                              (0, 0.001, 0, 0.003, "Y harder to redeem"),
+                              (0.03, 0.001, 0, 0.001, "doubt about X: 3% expected loss")):
+    print(f"{label:32s}: e = {exchange_rate(lx, qx, ly, qy):.4f}")
+# two sound coins, same access: e = 1.0000; Y harder to redeem: e = 1.0020; doubt about X: e = 0.9700
+
+# Prefunding: a firm that settles 1 billion dollars a day in coins must hold them in advance
+for rate in (0.0, 0.025, 0.045):
+    print(f"bill rate {rate:.1%}: annual cost of holding $1bn of non-interest coins {1e9 * rate / 1e6:,.0f} million dollars")
+# bill rate 0.0%: 0; 2.5%: 25 million; 4.5%: 45 million dollars a year
+```
+
+The three cases separate the two sources of deviations from singleness. Two coins with the same backing and the same access trade at par; a difference of 0.2 percentage points in the cost of redemption moves the cross rate by the same amount, and a doubt about one issuer equivalent to an expected loss of 3 percent moves it by 3 percent. The cost of prefunding is zero when bills pay nothing and 45 million dollars a year per billion dollars of daily payments at 4.5 percent, which is why the elasticity concern is sharper in high-rate environments.
+
+:::widget{type="sc-single"}
+The panel plots the exchange rate between two coins against the expected loss on the first, for chosen costs of converting each coin into dollars and a chosen expected loss on the second. The readout reports the exchange rate, its deviation from par in cents and the annual cost of prefunding a chosen volume of payments at a chosen bill rate.
+:::
+
+## Evidence {layer=B}
+
+Exchange rates between major stablecoins have usually stayed within a few hundredths of a cent of par in deep pools, which supports the view that regulated coins backed by bills come close to singleness in calm markets. The exceptions coincide with doubts about issuers: in March 2023 USDC traded at times more than ten cents below USDT over a weekend, and in the Terra collapse of May 2022 USDT itself traded briefly below 96 cents against other dollar coins [[III.2.1]] [[III.2.2]].
+
+:::validation
+- **Prediction.** Cross rates between coins should deviate from par when one issuer is doubted. **Evidence.** USDC traded at a deep discount to USDT during the March 2023 weekend and returned to par when deposits were guaranteed [[III.2.2]].
+- **Prediction.** Differences in access to redemption should show up as small persistent deviations. **Evidence.** Ma, Zeng and Zhang (2025) find larger and longer deviations from par for Tether, whose primary market is narrower [[I.2.2]].
+- **Prediction.** Deposits at different banks should exchange at par even in stress. **Evidence.** Deposits at Silicon Valley Bank were paid at par after the guarantee of March 2023, whereas USDC's exposure to them was priced at a discount until then.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Separate issuers | Claims priced individually | A common settlement asset restores par | [[VIII.1.3]] |
+| Costly conversion | Access differences move the rate | Free conversion leaves only credit risk | [[I.2.2]] |
+| Market pricing | Rates reflect doubts at once | Fixed conversion rates hide risk until they break | [[I.1.3]] |
+| Settlement in reserves | Deposits trade at par | Bank money too would float | [[I.1.4]] |
+
+## Extensions {layer=C}
+
+:::details{title="Interoperability and a common settlement layer"}
+Several proposals aim to give stablecoins singleness without bank charters: shared liquidity pools that convert between regulated coins at par, issuers' access to central bank accounts, and settlement platforms on which tokenized deposits and coins meet central bank money, such as the BIS's Project Agorá. Each places a settlement asset common to all issuers beneath the coins, which is the mechanism of SG4, and each raises the question of who may access it [[VIII.1.3]].
+:::
+
+:::details{title="Singleness across currencies"}
+Singleness is a statement about one currency. Dollar stablecoins used abroad compete with local currencies and raise the separate concern of digital dollarization, which matters most for countries with high inflation or capital controls [[VII.1.2]]. The two concerns interact, since a coin that is not at par with other dollar coins is a weaker substitute for local currency as well.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A cross rate"}
+Coin X has an expected loss of 0.5 percent and a conversion cost of 0.1 percent; coin Y has no expected loss and a conversion cost of 0.3 percent. What is the exchange rate?
+
+:::solution
+By @eq:xrate, $e = (1 - 0.005 - 0.001)/(1 - 0 - 0.003) = 0.994/0.997 = 0.997$, so one coin X buys 0.997 coins Y.
+:::
+::::
+
+::::exercise{level=2 title="Prefunding a payment business"}
+A payment firm settles 200 million dollars a day in a non-interest coin and must hold each day's payments for two days. What does prefunding cost a year with bills at 4 percent, and how would interest-bearing tokenized deposits change the answer?
+
+:::solution
+The firm holds 400 million dollars of coins on average, so it forgoes $0.04 \times 400 = 16$ million dollars a year. Tokenized deposits that pay interest would cut the cost by the interest received, and if they settle with intraday credit from a bank, the firm need not prefund at all [[VIII.1.3]].
+:::
+::::
+
+::::exercise{level=3 title="Is singleness a free lunch?"}
+Explain what makes bank deposits trade at par with one another and who bears the cost of that guarantee.
+
+:::solution
+Deposits trade at par because payments between banks settle in central bank reserves and because supervision, capital requirements and deposit insurance make the expected loss on small deposits close to zero. The cost is borne by banks through regulation and insurance premiums and, in a crisis, by the public through the lender of last resort and guarantees, so singleness is purchased with public backing, which is why extending it to stablecoins raises the question of what they should pay for it [[VIII.1.1]].
+:::
+::::
+
+## History {layer=A}
+
+The term singleness of money comes from central banking, where it describes the commitment that all forms of a currency trade at par. In the United States, par clearing of checks was established by the Federal Reserve in the early twentieth century after decades in which banks charged fees for clearing checks drawn on distant banks, a modern echo of the banknote discounts of [[I.1.3]]. Garratt and Shin (2023) applied the concept to stablecoins, and the BIS's 2025 Annual Economic Report set out the three tests of singleness, elasticity and integrity, which have since framed the policy debate.

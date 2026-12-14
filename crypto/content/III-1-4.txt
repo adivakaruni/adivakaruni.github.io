@@ -2,6 +2,10 @@
 A small miner who mines alone finds a block on average once every few years, so its income is extremely risky, and miners therefore join pools that share rewards in proportion to work. Pools turn mining into a steady income but give their operators control over which blocks their members build. Theory suggests that pools do not grow without limit, since miners can diversify across pools and large pools charge higher fees, but the largest few pools still produce most blocks.
 :::
 
+## Motivation {layer=A}
+
+A miner with a small share of hash power faces a lottery whose prize arrives rarely and at random, which is an income risk that a firm with fixed electricity bills and debt cannot easily bear. Mining pools solve the problem by sharing rewards among members in proportion to their work, and they now account for nearly all Bitcoin mining. Pooling raises three economic questions that this entry addresses: how a pool should share rewards so that members have no incentive to game the scheme, whether pools can attack one another, and whether pooling concentrates control of the protocol in a few operators, a central concern for the decentralization measures of [[IV.1.4]].
+
 ## The risk of mining alone {layer=A}
 
 A miner with share $\alpha$ of total hash power finds blocks as a Poisson process [[I.2.1]]. Bitcoin produces about 144 blocks a day, or about 4,320 in a 30-day month, so the miner's number of blocks in a month is Poisson with mean $4{,}320\,\alpha$. The probability of finding no block in a month and the coefficient of variation of monthly income are
@@ -73,6 +77,12 @@ $$r_1(x) = \frac{1}{m_1}\Big[\frac{m_1 - x}{1 - x} + \frac{x}{m_2 + x}\cdot\frac
 and $r_1'(0) = 1 > 0$ in units of $1/m_1$, so some infiltration is profitable for any pool: no pool attacking is not an equilibrium.
 :::
 
+@fig:dilemma writes the proposition as a two-by-two game for two pools of equal size. Each pool gains by infiltrating the other when the other does not, but when both infiltrate, both earn less than if neither had, so mutual attack is the equilibrium of a prisoner's dilemma.
+
+:::figure{src="III-1-4-dilemma" #fig:dilemma}
+Revenue per unit of hash power of [pool 1]{.blue} and [pool 2]{.pink}, relative to honest mining, when two pools of 30 percent each choose whether to infiltrate the other by submitting shares but withholding full solutions. Attacking a pool that does not attack raises the attacker's revenue to 1.028 and lowers the victim's to 0.885; when both attack, each infiltrating with its best response of 5.7 percent of hash power, both earn 0.915. Mutual attack is the equilibrium, although [neither attacking]{.teal} leaves both better off, as Eyal (2015) showed.
+:::
+
 :::derivation{title="attacking pays at the margin"}
 $$\frac{m_1 - x}{1 - x} \text{ and } \frac{m_2}{1 - x}$$
 > The infiltrating hash power finds no blocks, so the remaining hash power $1 - x$ finds all of them; these are the shares of blocks found directly by pool 1 and by pool 2.
@@ -105,6 +115,12 @@ for m1, m2 in ((0.1, 0.3), (0.2, 0.3), (0.3, 0.3)):
     print(f"m1={m1}, m2={m2}: best infiltration {x[i]:.3f}, attacker revenue {r1[i]:.4f}, victim revenue {m2 / (1 - x[i]) / (m2 + x[i]):.4f}")
 ```
 
+:::widget{type="cr-pool"}
+The panel plots the coefficient of variation of a miner's monthly revenue against its share of hash power when mining alone and when mining through a pool of a chosen size. The readout reports, for a chosen share, the probability of finding no block in a month when mining alone, the expected number of blocks and the variability of revenue in each case.
+:::
+
+The output reproduces the two propositions. Under proportional payouts, the expected reward per share falls from about twice its fair value early in a round to about 0.6 of it once the round has lasted as long as an average block, and the simulation matches the formula at each point, so a miner who mines in the pool only until the round reaches 43.5 percent of the expected duration, and elsewhere afterwards, earns more than its fair share. In the miner's dilemma, a pool of 30 percent attacking a pool of the same size gains 2.8 percent and costs the victim 11.5 percent, and the best infiltration rises with the attacker's size, from 1.6 to 6.1 percent of hash power.
+
 ## Evidence {layer=B}
 
 Proportional schemes were abandoned after pool hopping became common, in favor of pay-per-last-N-shares and pay-per-share schemes, and most large Bitcoin pools now use variants of full pay-per-share, under which the operator pays members a fixed amount per share, including expected fees, and bears the variance itself. Block withholding has occurred in practice: the Eligius pool lost about 300 bitcoin in 2014 to members who submitted shares but withheld full solutions. Concentration remains high, with two pools producing around half of Bitcoin's blocks in recent years, and the Stratum V2 protocol, which lets members construct their own block templates, is an attempt to separate pooling of risk from control of transaction selection.
@@ -112,6 +128,8 @@ Proportional schemes were abandoned after pool hopping became common, in favor o
 :::validation
 **Data needed:** blocks attributed to pools, pools' fee schedules and reward schemes, miners' movements between pools. **Tests:** relate pool fees to size, as Cong, He and Li predict; measure how quickly members leave pools that approach large shares or misbehave.
 :::
+
+Block-withholding attacks between pools have occurred. The Eligius pool lost about 300 bitcoin to a withholding miner in 2014, and most large pools now require identification of large members and monitor the ratio of shares to blocks, which detects withholding by any miner large enough to matter. The concentration of pools is visible in public data: since the mid-2010s the largest few Bitcoin pools have together found more than half of all blocks, although individual miners can and do switch pools quickly.
 
 ## Role of the assumptions {layer=B}
 
@@ -126,6 +144,10 @@ Proportional schemes were abandoned after pool hopping became common, in favor o
 
 :::details{title="Incentive-compatible reward schemes"}
 Schrijvers, Bonneau, Boneh and Roughgarden (2016) show that a reward scheme is incentive compatible in their sense only if a share's reward does not depend on when in the round it is submitted relative to full solutions, and construct such a scheme. Pay-per-share achieves incentive compatibility by having the operator absorb all risk, which in turn requires operators to hold reserves and makes them vulnerable to withholding.
+:::
+
+:::details{title="Decentralized pools and Stratum V2"}
+Pool operators choose which transactions go into the blocks their members mine, which concentrates the power to censor or order transactions even when hash power is dispersed. Peer-to-peer pools such as P2Pool and protocols such as Stratum V2, which lets miners build their own block templates while still sharing rewards, separate risk sharing from block construction, so that the income-smoothing benefit of pooling no longer requires delegating control over the contents of blocks [[VI.1.4]].
 :::
 
 ## Exercises {layer=B}

@@ -2,6 +2,10 @@
 Under Nakamoto's rule, miners extend the chain with the most accumulated work, and a transaction is considered settled once enough blocks have been added after it. An attacker with less than half the computing power can still reverse a transaction, but the probability falls geometrically with the number of confirmations. The guarantee requires that blocks be found slowly relative to the time it takes them to cross the network, which is why Bitcoin's blocks are ten minutes apart.
 :::
 
+## Motivation {layer=A}
+
+Nakamoto's longest-chain rule is the protocol that made permissionless money possible, and its security analysis is the bridge between the computer science of consensus and the economics of attacks. The rule is simple to state, but what it guarantees is subtle: a transaction is never final in the classical sense, only increasingly unlikely to be reversed, and the rate at which the risk falls depends on the attacker's share of computing power and on how fast blocks travel through the network. This entry derives the exact probability of a double spend, explains the formal properties that Garay, Kiayias and Leonardos identified, and shows how network delay lowers the threshold below one-half, results that underlie the confirmation rules of exchanges and the cost-of-attack calculations of [[IV.1.1]].
+
 ## The longest-chain rule {layer=A}
 
 Each miner works on extending the chain with the most cumulative proof of work that it knows, broadcasts any block it finds, and switches to a longer chain as soon as it learns of one. Since a block is found by a memoryless lottery [[I.2.1]], two miners occasionally find blocks at nearly the same time, the network temporarily disagrees, and the tie is broken when the next block extends one of the branches. Blocks on the abandoned branch are orphaned, and their transactions return to the pool of pending transactions. The protocol retargets the puzzle's difficulty every 2,016 blocks so that blocks arrive every ten minutes on average.
@@ -12,7 +16,7 @@ The attacker also mines privately while the merchant waits for $z$ confirmations
 $$P(q, z) = 1 - \sum_{k=0}^{z} \binom{k + z - 1}{k}\left(p^z q^k - q^z p^k\right).$$ {#eq:rosenfeld}
 
 :::figure{src="II-2-2-doublespend" #fig:doublespend}
-Probability that a double spend succeeds against the number of confirmations $z$, on a logarithmic scale, from @eq:rosenfeld for an attacker with [10 percent]{.blue}, [25 percent]{.teal} and [40 percent]{.orange} of computing power; dashed lines are Nakamoto's Poisson approximation, which understates the risk from small attackers. With $z = 6$ the exact probabilities are 0.06, 6.9 and 49.3 percent.
+Probability that a double spend succeeds against the number of confirmations $z$, on a logarithmic scale, from @eq:rosenfeld for an attacker with [10 percent]{.blue}, [25 percent]{.teal} and [40 percent]{.orange} of computing power; dashed lines are Nakamoto's Poisson approximation. At the conventional six confirmations the probabilities are 0.06, 6.9 and 49 percent, so the same rule that makes a small attacker's success negligible leaves a large one close to a coin flip, and the line for 40 percent needs about a hundred confirmations to fall below one in a million. With $z = 6$ the exact probabilities are 0.06, 6.9 and 49.3 percent.
 :::
 
 @fig:doublespend shows that confirmations give strong protection against small attackers and little against large ones. Six confirmations, the common convention, reduce the success probability of an attacker with 10 percent of computing power to 0.06 percent, but leave an attacker with 40 percent close to an even chance. The interactive figure in the entry on [the flow cost of trust](#IV-1-1) adds what such an attack costs [[IV.1.1]].
@@ -76,6 +80,12 @@ $$P(q, z) = \sum_{k \ge 0} \Pr(k \mid z)\,\Pr(\text{overtake} \mid k)$$
 Under NC1–NC2, the longest-chain protocol is secure, in the sense that common prefix and chain quality hold with probability approaching one, if and only if @eq:delay holds; with orphan rate $1 - e^{-\lambda_h\Delta}$, honest work lost to forks lowers the adversarial share the protocol tolerates below one-half.
 :::
 
+@fig:threshold expresses @eq:delay as the largest attacker share the protocol tolerates, against the number of blocks produced per network delay. Bitcoin, with ten-minute blocks and delays of seconds, sits on the flat part of the curve, near one-half; Ethereum's proof-of-work chain, with blocks every thirteen seconds, tolerated about 44 percent if blocks took six seconds to propagate; a longest-chain protocol with one-second blocks and two-second delays would tolerate only 29 percent.
+
+:::figure{src="II-2-2-threshold" #fig:threshold}
+The largest attacker share $\beta$ that satisfies @eq:delay, $\beta < (1-\beta)/(1 + (1-\beta)\lambda\Delta)$, against $\lambda\Delta$, the number of blocks produced per network delay, on a logarithmic scale. With [ten-minute blocks]{.blue} the threshold is 49.9 percent, essentially an honest majority; with [thirteen-second blocks]{.orange} and a six-second delay it is 44.3 percent; with [one-second blocks]{.pink} and a two-second delay it is 29.3 percent. The curve is the formal reason why fast longest-chain protocols need either slower blocks or a different consensus mechanism.
+:::
+
 :::keyresult
 The longest-chain rule achieves agreement among anonymous miners by making them race to extend the heaviest chain. Confirmations protect transactions with a probability that rises geometrically in their number if the attacker holds less than half the computing power, and the guarantee requires block intervals long relative to network delay.
 :::
@@ -99,6 +109,12 @@ for T in (600, 60, 12):
     print(f"interval {T:3d}s, delay 6s: orphan rate {1 - np.exp(-6 / T):.2%}")
 ```
 
+:::widget{type="cr-delay"}
+The panel plots the largest tolerable attacker share from @eq:delay and the orphan rate against the average block interval, for a chosen propagation delay. The readout reports both at a chosen interval, together with the number of blocks produced and orphaned each day.
+:::
+
+The output confirms both propositions. The exact formula and the simulation agree to the fourth decimal, 0.06 percent for an attacker with 10 percent of computing power and 15.6 percent for one with 30 percent against six confirmations, so Rosenfeld's negative binomial race describes the attack exactly. With a six-second delay, the orphan rate rises from 1 percent at ten-minute blocks to 9.5 percent at one-minute blocks and 39 percent at twelve-second blocks, the honest work lost to forks that lowers the tolerable share in @fig:threshold.
+
 ## Evidence {layer=B}
 
 Bitcoin's orphan rate fell over time as block propagation improved through compact block relay and dedicated relay networks, and stale blocks have become rare, consistent with a small $\lambda\Delta$. Ethereum's proof-of-work chain, with blocks every 13 seconds or so, had uncle rates of several percent and adopted a GHOST-like rule that rewarded orphaned blocks, which is the regime where @eq:delay binds [[X.1.1]].
@@ -106,6 +122,8 @@ Bitcoin's orphan rate fell over time as block propagation improved through compa
 :::validation
 **Data needed:** timestamps of block arrivals at many nodes, stale and orphaned blocks, hash rates by pool. **Tests:** estimate propagation delay and relate the orphan rate to $\Delta/T$; check that reorganization depths match the race model given pool sizes.
 :::
+
+Orphan rates fell as Bitcoin's network matured, from between one and two percent around 2013 (Decker and Wattenhofer, 2013) to well under one percent after relay networks and compact block propagation cut delays to seconds, which moved the protocol further along the flat part of @fig:threshold. Ethereum's proof-of-work chain, with blocks every thirteen seconds, accepted orphans as "uncles" and paid partial rewards for them precisely because forks were frequent, and its move to proof of stake in 2022 replaced the longest-chain rule with Byzantine fault-tolerant finality [[II.2.3]].
 
 ## Role of the assumptions {layer=B}
 
@@ -120,6 +138,10 @@ Bitcoin's orphan rate fell over time as block propagation improved through compa
 
 :::details{title="Fork-choice rules beyond the longest chain"}
 GHOST counts the work in the subtree below each block, so blocks orphaned by delay still contribute to the security of their ancestors. Later designs organize blocks into directed acyclic graphs and order them afterward, raising throughput without the security loss of @eq:delay, at the price of more complex ordering rules.
+:::
+
+:::details{title="Beyond the longest chain: GHOST and DAG-based protocols"}
+Sompolinsky and Zohar (2015) proposed GHOST, which chooses the heaviest subtree rather than the longest chain, so that work spent on orphaned blocks still counts toward the branch they support, and the threshold of @eq:delay is restored toward one-half at high block rates. Directed-acyclic-graph protocols such as PHANTOM and GhostDAG generalize the idea by keeping all blocks and ordering them afterward, which allows high throughput without the security loss of fast longest-chain protocols.
 :::
 
 ## Exercises {layer=B}

@@ -2,6 +2,10 @@
 The Byzantine generals problem asks how honest parties can agree on a value when some parties lie arbitrarily and can coordinate their lies. Lamport, Shostak and Pease showed that without signatures agreement requires more than two-thirds of the parties to be honest, while with signatures broadcast is possible whatever the number of liars. Blockchains inherit these results but add something the classical literature left out: participants who respond to incentives.
 :::
 
+## Motivation {layer=A}
+
+A ledger kept by many computers is useful only if they agree on its contents, and agreement is hard when some of them may be faulty or hostile. The Byzantine generals problem is the canonical statement of that difficulty, and its solutions supply the vocabulary of every later protocol: consistency and liveness, the one-third threshold, quorums and rounds of voting. For economists the problem has a second interest, because its classical treatment assumes that honest parties follow the protocol whatever it costs them and that faulty ones behave arbitrarily, whereas the participants in a blockchain are paid and can deviate when deviation pays. This entry sets out the classical problem and its two foundational results, explains the protocol by which signatures defeat any number of liars, and identifies where incentives must enter, which Parts III and IV take up.
+
 ## The problem {layer=A}
 
 Lamport, Shostak and Pease (1982) told the problem as a story. Several divisions of an army surround a city, each led by a general, and the generals communicate only by messenger. They must agree on a common plan, attack or retreat, but some generals are traitors who will send different messages to different colleagues in order to split the loyal ones. A Byzantine fault, named after the story, is a fault in which a component behaves arbitrarily, including maliciously and in coordination with other faulty components, which is the worst case a protocol designer can face.
@@ -13,6 +17,12 @@ A state machine replication protocol is consistent (or safe) if any two honest n
 :::
 
 Consistency says nothing bad happens, so that confirmed transactions are never reversed. Liveness says something good eventually happens, so that the ledger keeps growing and no one can be excluded forever. For a payment system, a violation of consistency is a double spend and a violation of liveness is a payment that never settles or a user who is censored [[VI.1.4]].
+
+@fig:logs illustrates the two properties with the logs of three nodes. Lagging logs are harmless as long as each is a prefix of the longest, whereas two logs that disagree at the same position are a double spend and a transaction that never enters any log is censorship.
+
+:::figure{src="II-1-1-logs" #fig:logs}
+Consistency and liveness in terms of nodes' logs. On the left, [the three logs]{.blue} have different lengths but each is a prefix of the next, so the nodes merely lag one another. On the right, two nodes record different fourth transactions, [a safety violation]{.orange} that allows a double spend, and a submitted transaction that is never confirmed is [a liveness violation]{.pink}, which in a payment system is censorship [[VI.1.4]].
+:::
 
 ## Classical results {layer=A}
 
@@ -54,6 +64,12 @@ Dolev and Strong's protocol shows how signatures defeat the scenario of @fig:gen
 
 :::proposition{#prop:ds title="Dolev–Strong broadcast"}
 Under BA1–BA3, the following protocol achieves Byzantine broadcast for any $f < n$ in $f + 1$ rounds. In round 1 the sender signs its value and sends it to all. In round $r$, an honest party that receives a value it has not yet accepted, carrying $r$ distinct signatures beginning with the sender's, accepts it, adds its own signature and sends it to all. After round $f + 1$, a party outputs the value it accepted if it accepted exactly one, and a default otherwise.
+:::
+
+@fig:attack makes the counting argument concrete for $f = 3$. The faulty parties build a chain of three signatures and hand it to one honest party at the start of round 3; with only three rounds, that party accepts the value but has no round left in which to relay it, while with a fourth round it relays the chain with its own signature and every honest party accepts the same value.
+
+:::figure{src="II-1-1-attack" #fig:attack}
+Why Dolev–Strong needs $f + 1$ rounds, for $f = 3$. A faulty sender S and faulty relays F1 and F2 build a [signature chain]{.orange} one signature per round and deliver it to a single [honest party]{.blue} in round 3 ①. If the protocol stopped after round 3, only that party would hold the value; in round 4 it [relays the chain]{.blue} with a fourth signature ②, and every [other honest party]{.teal} accepts it. The simulation in the Computation section finds disagreement in about 5 percent of runs with three rounds and none with four.
 :::
 
 :::derivation{title="why f + 1 rounds suffice"}
@@ -104,6 +120,12 @@ for rounds in (3, 4):
     print(f"n=10, f=3, {rounds} rounds: honest parties agree in {agree / 50:.1f}% of runs")
 ```
 
+:::widget{type="cr-bft"}
+The panel plots the largest number of faulty parties that can be tolerated against the number of parties, under the three classical regimes: no signatures, signed agreement and signed broadcast. The readout reports the limits for a chosen number of parties and whether a chosen number of faults is tolerable in each regime.
+:::
+
+The simulation confirms the round bound. With ten parties of whom three are faulty, honest parties disagree in 5.4 percent of runs when the protocol stops after three rounds, the cases in which the coalition delivers a three-signature chain to a single honest party in the last round, and agree in every run when the protocol runs a fourth round. The failure rate with $f$ rounds depends on the coalition's strategy, but the agreement with $f + 1$ rounds holds for every strategy, which is the content of @prop:ds.
+
 ## Evidence {layer=B}
 
 Byzantine fault tolerance moved from aircraft control systems, its original application, to blockchains. Permissioned ledgers for banks and supply chains use Byzantine fault-tolerant protocols with known validators, and proof-of-stake blockchains such as those built with Tendermint and HotStuff [[II.1.3]] run agreement among a hundred to a few thousand validators. Synchronous protocols such as Dolev–Strong are rarely used in practice because a single slow message breaks them, which is why practical systems assume partial synchrony and accept the one-third bound [[II.1.2]].
@@ -111,6 +133,8 @@ Byzantine fault tolerance moved from aircraft control systems, its original appl
 :::validation
 **Data needed:** validator sets, votes and timing of messages in a Byzantine fault-tolerant chain. **Tests:** measure how often rounds fail to reach agreement and why; relate the frequency of timeouts to network conditions and validator geography.
 :::
+
+The economic relevance of the classical results lies in how systems fail rather than in the protocols themselves. Validator sets of Byzantine fault-tolerant chains concentrate in a few cloud providers and jurisdictions, so an outage or legal order that silences a third of voting power halts the chain even though no validator is malicious, and studies of validator geography report that a single provider hosts a large share of nodes on several major chains. The one-third threshold is therefore a statement about correlated failure as much as about attackers [[IV.1.4]].
 
 ## Role of the assumptions {layer=B}
 
@@ -125,6 +149,10 @@ Byzantine fault tolerance moved from aircraft control systems, its original appl
 
 :::details{title="Rational and Byzantine participants together"}
 The BAR model and the robust equilibria of Abraham, Dolev, Gonen and Halpern ask that a protocol survive both arbitrary faults and profitable deviations. Blockchains impose the requirement in practice: the honest majority of Part II is a statement about resources, and Part III asks whether the holders of those resources find honesty optimal.
+:::
+
+:::details{title="Byzantine agreement with rational validators"}
+Halpern and Vilaça (2016) and later work ask when a consensus protocol is an equilibrium for participants who care about payoffs, and find that the answer depends on what they gain from disagreement and on whether deviations are detectable. Proof-of-stake chains answer the second question with slashing, which turns detectable deviations into losses of deposited stake [[II.2.4]], so that the honest behavior assumed by the classical model becomes, under conditions developed in [[III.1.1]] and [[IV.1.3]], a best response.
 :::
 
 ## Exercises {layer=B}

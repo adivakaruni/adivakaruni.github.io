@@ -2,6 +2,10 @@
 Nakamoto's design assumes that miners extend the longest chain, but a miner will do so only if that is its best response to what others do. When miners are small and expect others to follow the longest chain, following it too is optimal, because blocks off that chain earn nothing. The same coordination logic supports other equilibria, including persistent forks, so that the protocol selects an equilibrium rather than enforcing one.
 :::
 
+## Motivation {layer=A}
+
+The security results of Part II assume that a majority of participants follow the protocol. Economics asks the prior question: why would they? A miner is a profit-maximizing firm, and extending the longest chain is worth doing only if others extend it too, since a block on an abandoned branch earns nothing. This entry shows that following the protocol is an equilibrium of a coordination game rather than a dominant strategy, which explains both why the protocol works in normal times and why it can split when miners disagree about software or rules. The incentive problems of the following entries, selfish mining, fee-only security and pooling, are all ways in which the equilibrium described here can be disturbed.
+
 ## Mining as a coordination game {layer=A}
 
 A miner earns the block reward only if its block ends up on the chain that everyone else eventually accepts, since rewards on an abandoned branch are worthless. Its payoff from mining on a branch therefore depends on where the others mine. Consider two branches and miners with hash shares $\alpha_i$ summing to one, and let $s$ be the share of hash power on branch A. If the branch with more hash power eventually wins and the reward is $R$, a miner on branch A earns in expectation
@@ -48,6 +52,12 @@ The coordination game of @eq:coord leaves open what determines $\Pr(A \text{ win
 Under CG3, starting from a tie, branch A wins with probability
 $$P_d(s) = \frac{s^d}{s^d + (1 - s)^d}.$$ {#eq:race}
 Under CG1–CG2, everyone mining on A and everyone mining on B are strict Nash equilibria for any $d \ge 1$, and the even split $s = 1/2$ is an equilibrium that is unstable under any dynamics in which miners move toward the branch that pays more.
+:::
+
+@fig:race shows how the fork-resolution rule shapes the coordination game. The longer the lead required to settle a race, the more decisively the branch with more hash power wins, so a modest majority becomes a near certainty of victory, and a small miner's incentive to join the majority becomes correspondingly strong.
+
+:::figure{src="III-1-1-race" #fig:race}
+The probability that branch A wins a fork race, $P_d(s)$ from @eq:race, against the share of hash power on A, when a lead of $d$ = 1, [2]{.teal}, [3]{.blue} or [6]{.orange} blocks settles the race. At an even split every rule gives one-half, but with 60 percent of hash power branch A wins 69 percent of races at $d = 2$, 77 percent at $d = 3$ and 92 percent at $d = 6$. The steeper the curve, the stronger the pull toward the majority branch, which is why accidental forks resolve within a few blocks.
 :::
 
 :::derivation{title="a gambler's ruin"}
@@ -97,6 +107,12 @@ for s0 in (0.45, 0.55):
     print(f"start {s0}: share on A converges to {s:.4f}")
 ```
 
+:::widget{type="cr-race"}
+The panel plots the probability that a branch wins a fork race against its share of hash power for a chosen lead that settles the race, together with a small miner's expected reward from mining on each branch. The readout reports the probability at a chosen share and the gain from joining the majority.
+:::
+
+The simulations confirm @eq:race to within simulation error: with 60 percent of hash power on a branch, the simulated probability of winning is 0.692 when a two-block lead decides the race, against 0.692 from the formula, and 0.773 against 0.771 with a three-block lead. The best-response dynamics converge to the corners from either side of one-half, to 0.1 percent of hash power on A from a start of 45 percent and to 99.9 percent from 55 percent, which shows the instability of the even split stated in the proposition.
+
 ## Evidence {layer=B}
 
 Bitcoin's history contains episodes in which miners chose between branches. In March 2013, a block produced by a new version of the software was rejected by older versions, and the network split into two chains; large pools deliberately moved back to the chain accepted by older software, which then overtook the other within hours, an instance of coordination on a focal branch rather than of the protocol resolving the fork automatically. Contentious forks, such as the split of Ethereum and Ethereum Classic in 2016 and of Bitcoin and Bitcoin Cash in 2017, produced persistent separate chains, the multiple equilibria of @fig:payoff realized as separate currencies [[X.2.1]].
@@ -104,6 +120,14 @@ Bitcoin's history contains episodes in which miners chose between branches. In M
 :::validation
 **Data needed:** fork events, timestamps of blocks on each branch, pools' announced choices. **Tests:** measure how quickly hash power concentrates on one branch after an accidental fork; relate the speed to communication among large pools and to the size of the initial imbalance.
 :::
+
+@fig:fork2013 traces the March 2013 episode. The split was resolved not by the protocol's rule, which favored the longer chain produced by the new software, but by a coordinated decision of large pools to mine on the shorter chain that all nodes accepted, an instance of the focal-point selection that @prop:race leaves open; during the split, at least one merchant accepted a payment that was later reversed.
+
+:::figure{src="III-1-1-fork2013" #fig:fork2013}
+The Bitcoin fork of 11–12 March 2013. ① A block accepted by version 0.8 of the software but rejected by version 0.7 split the chain, and most hash power, running 0.8, followed the [new branch]{.orange}. ② Large pools, coordinating through developers' channels, switched to the [branch that older nodes accepted]{.teal}. ③ That branch overtook the other within hours and the 0.8 branch was abandoned, although it had been longer for most of the episode.
+:::
+
+Persistent splits occur when miners and users disagree about value rather than software. When Ethereum's community split over the reversal of the DAO hack in 2016, the minority chain, Ethereum Classic, survived because enough users and exchanges valued it, and the creation of Bitcoin Cash in 2017 likewise produced two chains with separate prices. In both cases hash power was split in proportion to the coins' values, as the coordination game predicts once branches can carry different currencies.
 
 ## Role of the assumptions {layer=B}
 
@@ -118,6 +142,10 @@ Bitcoin's history contains episodes in which miners chose between branches. In M
 
 :::details{title="Markov perfect equilibria with forks"}
 Biais, Bisière, Bouvard and Casamatta (2019) show that when coin values differ across branches, for instance because some miners hold more coins on one branch, equilibria with persistent forks arise naturally, and that the possibility of forks reduces coin values even when it is not realized. Their analysis relates the incentive to fork to the private benefits of an upgrade, which is the economic content of governance disputes [[X.2.1]].
+:::
+
+:::details{title="User-activated forks and the limits of miners' power"}
+In 2017 a group of Bitcoin users threatened to reject, from a set date, blocks that did not signal support for the SegWit upgrade, a user-activated soft fork known as BIP 148. Miners adopted the upgrade before the date, which illustrates the third kind of consensus in @fig:consensus: miners' revenue depends on the value users place on the coins of a branch, so users who coordinate on the rules can determine which branch miners find profitable to extend.
 :::
 
 ## Exercises {layer=B}

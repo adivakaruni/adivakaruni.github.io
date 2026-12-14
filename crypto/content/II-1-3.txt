@@ -2,6 +2,10 @@
 Practical Byzantine fault-tolerant protocols run in rounds in which a leader proposes a block and validators vote, and a block is final once two rounds of votes from two-thirds of the validators confirm it. Any two such supermajorities share an honest validator, so conflicting blocks can never both be final. These protocols give immediate, deterministic finality but require a known set of validators and stop when more than a third of them are offline.
 :::
 
+## Motivation {layer=A}
+
+The impossibility results of [[II.1.2]] say what consensus cannot do; the protocols of this entry show what it can do at the speed that real systems require. Practical Byzantine fault tolerance turned a theoretical result into software that a bank or a blockchain can run, and its descendants, Tendermint, HotStuff and the finality gadget of Ethereum, secure assets worth hundreds of billions of dollars. Economists need the mechanics because they determine the economic properties of these chains: who proposes blocks and therefore who can extract value from ordering them [[VI.1.1]], how many validators a chain can afford before communication becomes the bottleneck, and why such chains stop rather than fork when too many validators fail.
+
 ## Votes and quorums {layer=A}
 
 Castro and Liskov (1999) showed that Byzantine agreement could be fast enough for real systems. Their protocol, PBFT, runs with $n = 3f + 1$ replicas. A leader assigns a sequence number to a client request and broadcasts it (pre-prepare). Each replica that accepts the assignment broadcasts a prepare message, and a replica that receives $2f + 1$ matching prepares knows that no conflicting request can gather the same support for that sequence number. It then broadcasts a commit message, and once it has $2f + 1$ commits it executes the request. If the leader is faulty or slow, replicas time out and run a view change that installs the next leader and carries forward any request that might have been committed.
@@ -34,6 +38,12 @@ Tendermint (Buchman, Kwon and Milosevic 2018) adapted the design to a blockchain
 Messages per decision against the number of validators, both axes logarithmic: [all-to-all voting]{.orange}, as in PBFT and Tendermint, grows with $n^2$, while [HotStuff]{.blue}, which routes votes through the leader and aggregates them with threshold signatures, grows with $n$.
 :::
 
+@fig:scaling shows why communication drove the evolution from PBFT to its descendants. In PBFT every validator sends each vote to every other, so messages grow with the square of the number of validators, whereas protocols in which votes are collected by the leader and aggregated grow linearly, which is what makes validator sets of hundreds or thousands feasible.
+
+:::figure{src="II-1-3-scaling" #fig:scaling}
+Messages per decided block against the number of validators, both axes logarithmic, for [all-to-all voting]{.orange} as in PBFT, about $2n^2$, and for a [linear protocol]{.blue} in the style of HotStuff, about $8n$. With 100 validators PBFT needs about 20,000 messages a block against 800; with 1,000 validators, two million against 8,000. The ratio is $n/4$, so the advantage of linear communication grows with the size of the validator set.
+:::
+
 ## What economists should take from it {layer=B}
 
 These protocols give a guarantee that matters for financial settlement: once a transaction is final it cannot be reversed unless more than a third of validators sign conflicting messages, and those signatures are themselves evidence of misbehavior [[II.2.4]]. The cost is that the validator set must be known, which in a permissionless system requires a way to select validators in proportion to a scarce resource. Proof of stake does exactly this, by making the validator set the set of accounts that have deposited the native token [[II.2.3]], and the economic security of the resulting systems rests on what those deposits can be made to lose [[IV.1.3]].
@@ -52,6 +62,12 @@ Liveness in leader-based protocols depends on how quickly an honest leader takes
 
 :::proposition{#prop:views title="safety always, liveness after an honest leader"}
 Under BF1–BF3, no two conflicting blocks are ever committed, by quorum intersection [[II.1.2]], and after the stabilization time the number of views until a block is committed is geometric with success probability $1 - \beta$, so its expectation is $1/(1 - \beta) \le 3/2$.
+:::
+
+@fig:viewdist turns the proposition into a distribution. Even with a faulty share just below one-third, most blocks are decided in the first view, but the tail is long enough to matter for latency: one block in a hundred needs five or more views, each lasting a timeout.
+
+:::figure{src="II-1-3-viewdist" #fig:viewdist}
+The probability that a block needs $k$ views, $(1-\beta)\beta^{k-1}$, when each view's leader is faulty with probability $\beta$ equal to [0.10]{.blue}, [0.20]{.teal} or [0.32]{.orange}, on a logarithmic scale. Mean views are 1.11, 1.25 and 1.47, matching @prop:views. With $\beta = 0.32$ the 99th percentile is five views, so a chain whose timeout is a few seconds sees occasional delays of ten seconds or more even when nothing is wrong beyond a minority of slow or faulty leaders.
 :::
 
 :::derivation{title="safety from votes, liveness from rotation"}
@@ -87,6 +103,12 @@ for beta in (0.1, 0.2, 0.32):
     print(f"faulty share {beta:.2f}: mean views {views.mean():.3f} (theory {1 / (1 - beta):.3f}), 99th percentile {np.percentile(views, 99):.0f}")
 ```
 
+:::widget{type="cr-views"}
+The panel plots the distribution of the number of views needed to decide a block for a chosen share of faulty leaders, and translates views into seconds using a chosen view timeout and normal block time. The readout reports the mean number of views, the 99th percentile and the expected and 99th-percentile latency.
+:::
+
+The output separates the two costs of Byzantine fault tolerance. Communication grows from 32 messages a block with four validators to 20,000 with a hundred and two million with a thousand under all-to-all voting, against 800 and 8,000 with linear protocols, which is why chains with large validator sets aggregate signatures. Faulty leaders add latency rather than risk: the simulated mean number of views, 1.11, 1.25 and 1.47 for faulty shares of 10, 20 and 32 percent, matches the geometric formula, and the 99th percentile rises from three to five views.
+
 ## Evidence {layer=B}
 
 Tendermint-based chains typically run with about one to two hundred validators and confirm blocks in seconds, a scale consistent with quadratic communication, while Ethereum's Gasper [[II.2.3]] supports hundreds of thousands of validator identities by aggregating signatures and spreading votes over committees and slots. Halts of Tendermint-based chains have occurred when upgrades left more than a third of voting power on old software, the predicted failure mode.
@@ -94,6 +116,8 @@ Tendermint-based chains typically run with about one to two hundred validators a
 :::validation
 **Data needed:** validator counts, block times and views per height for Byzantine fault-tolerant chains. **Tests:** relate confirmation time to the number of validators and to their geographic spread; measure the distribution of views per height and compare it with the geometric benchmark.
 :::
+
+Leader rotation creates economic as well as technical effects. Because the leader of each view chooses which transactions to include and in what order, a validator's expected revenue from ordering is proportional to how often it leads, and chains that rotate leaders round-robin or by stake-weighted lottery distribute this value in proportion to stake. Validators who are frequently offline lose their turns, so the geometric delays of @fig:viewdist also measure the revenue that unreliable validators forgo, which gives operators an incentive to invest in uptime.
 
 ## Role of the assumptions {layer=B}
 
@@ -108,6 +132,10 @@ Tendermint-based chains typically run with about one to two hundred validators a
 
 :::details{title="Responsiveness, pipelining and leaderless designs"}
 HotStuff is optimistically responsive: once an honest leader is in place, it moves at the speed of the network rather than at a fixed timeout. Pipelining lets each round of votes advance several blocks. Newer designs based on directed acyclic graphs of messages let all validators propose in parallel and order the resulting graph afterward, raising throughput further.
+:::
+
+:::details{title="Leader-based versus leaderless ordering"}
+Directed-acyclic-graph protocols such as Narwhal (Danezis, Kokoris-Kogias, Sonnino and Spiegelman, 2022) and Bullshark (Spiegelman, Giridharan, Sonnino and Kokoris-Kogias, 2022) separate the dissemination of transactions, which all validators do in parallel, from their ordering, which follows deterministically from the graph. Removing the single leader of each view reduces both the latency caused by faulty leaders and the leader's power over ordering, which changes the economics of transaction ordering discussed in [[VI.1.1]].
 :::
 
 ## Exercises {layer=B}

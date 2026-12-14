@@ -14,6 +14,19 @@ The paper summarizes the moneyness of a private money with one variable, its dis
 A stylized relation between the distance $d$ to the no-questions-asked standard and the yield from holding a money, which is a [convenience yield]{.teal} above zero and an [inconvenience yield]{.gold} below it. The paper gives the relation no functional form, so the curve and the positions on it are illustrative. Technology and reputation move a private money up the curve, which brought banknotes toward a positive convenience yield, whereas stablecoins in the paper's sample remained below zero. Only government money sits at $d = 0$, in line with the paper's conclusion about who can produce money that is fully no-questions-asked.
 :::
 
+## Environment {layer=B}
+
+The pricing problem of a private money can be stated for a coin that pays no interest and is held for one period by investors who value its monetary services.
+
+:::assumptions
+- **MM1 (Payoff).** A coin redeems one dollar next period with probability $1 - \pi$ and $\rho < 1$ dollars otherwise, and pays no interest.
+- **MM2 (Services).** Holders value the coin's monetary services at a convenience yield $\lambda(d)$ per period that falls with the distance $d$ to the no-questions-asked standard.
+- **MM3 (Pricing).** Holders are risk-neutral and discount at the Treasury bill rate $r^f$ less the convenience yield.
+- **MM4 (Issuer).** The issuer invests the proceeds of each coin in Treasury bills, earns $r^f$, and may pass a share $s$ of that rate to holders.
+:::
+
+Assumption MM2 is the paper's central construct, since the distance $d$ summarizes everything that makes a private money less than perfectly acceptable, and assumption MM4 makes explicit that the issuer's revenue and the holder's services are two sides of the same pricing condition.
+
 ## Model {layer=B}
 
 A simple pricing condition shows what a positive convenience yield requires of a coin that pays no interest. Let a coin redeem one dollar next period with probability $1-\pi$ and recover $\rho$ otherwise, and let holders value its monetary services at a convenience yield $\lambda(d)$ that falls with the distance $d$. @fig:flows follows a dollar through this arrangement, in which the issuer holds the reserves and keeps their interest while the holder is paid only in monetary services.
@@ -39,12 +52,80 @@ The convenience yield a coin must provide to trade at par, by the Treasury bill 
 A private money trades at par only if its convenience yield covers the interest forgone plus the expected loss. Technology and reputation raise the convenience yield by shortening the distance to no-questions-asked, but the historical and modern evidence suggests that private money approaches the standard without reaching it.
 :::
 
+## Derivations and results {layer=B}
+
+The par condition of @eq:parcond divides the return on reserves between issuer and holders and shows what the issuer must offer when the convenience yield falls short.
+
+:::proposition{#prop:split title="who earns the bill rate"}
+Under MM1 to MM4, a coin that passes a share $s$ of the bill rate to holders trades at par if and only if
+$$ \lambda(d) \;=\; (1 - s)\,r^f + \pi(1 - \rho), $$ {#eq:parshare}
+and the issuer's seigniorage per dollar of coins is $(1 - s)\,r^f$. When the convenience yield is below this level, the one-period price is approximately $1 - \big[(1-s)r^f + \pi(1-\rho) - \lambda(d)\big]$, and when it is above, the price exceeds par.
+:::
+
+:::derivation{title="the par condition with interest passed to holders"}
+$$ p \;=\; \frac{(1-\pi) + \pi\rho + s\,r^f}{1 + r^f - \lambda(d)} $$
+> A holder receives the expected redemption value plus the share $s$ of the bill rate, and discounts at $r^f - \lambda(d)$ by MM3.
+$$ p = 1 \;\Longleftrightarrow\; 1 - \pi(1-\rho) + s\,r^f = 1 + r^f - \lambda(d) \;\Longleftrightarrow\; \lambda(d) = (1-s)\,r^f + \pi(1-\rho) $$
+> Setting the price to par and rearranging gives @eq:parshare; with $s = 0$ it is @eq:parcond.
+$$ p - 1 \;\approx\; \lambda(d) - (1-s)\,r^f - \pi(1-\rho) $$
+> For small rates the denominator is close to one, so the price gap is the shortfall in the convenience yield.
+:::
+
+The proposition explains the arithmetic that has shaped the industry since 2022. A coin that pays nothing needs a convenience yield equal to the full bill rate, so the issuer of a coin with 150 billion dollars outstanding, earning 4.5 percent on bills and spending 0.2 percent on operations, earns about 6.5 billion dollars a year, and holders accept this only if the coin's services are worth as much to them. Passing half the bill rate to holders halves the required convenience yield, which is why yield-bearing designs [[II.3.3]] and exchange rewards programs grew when rates rose, and why regulators who prohibit issuers from paying interest [[VIII.1.2]] are in effect requiring that holders be compensated entirely in monetary services.
+
+@fig:price draws the price implied by @eq:pricemoney against the convenience yield for three bill rates. In practice a reserve-backed coin rarely trades far from par, because the issuer sells new coins at one dollar whenever the price is above par and redeems at one dollar when it is below [[II.1.1]], so the price gap of the proposition shows up mainly in quantities: coins are issued when the convenience yield exceeds the required level and redeemed when it falls short.
+
+:::figure{src="I-1-2-price" #fig:price}
+The one-period price of a coin that pays no interest, from @eq:pricemoney, against the convenience yield, for bill rates of [0]{.teal}, [2]{.gold} and [5 percent]{.blue}, with a 1 percent chance of default and 50 percent recovery. The dots mark the convenience yield needed for par, 0.5, 2.5 and 5.5 percent, the bill rate plus the expected loss. With bills at 5 percent, a convenience yield of 3 percent implies a price of 97.6 cents; because issuance and redemption at one dollar hold the price near par, the gap appears instead as redemptions, the region shaded [below par]{.orange}.
+:::
+
+## Computation {layer=C}
+
+The code evaluates the par condition for different bill rates and interest-sharing rules and computes the issuer's seigniorage.
+
+```python
+def price(rf, pi, rho, lam):
+    """One-period price of a coin paying no interest: expected payoff over 1 + rf - lambda."""
+    return ((1 - pi) + pi * rho) / (1 + rf - lam)
+
+def required_yield(rf, pi, rho, share_passed=0.0):
+    """Convenience yield needed for par when the issuer passes a share of the bill rate to holders."""
+    return (1 - share_passed) * rf + pi * (1 - rho)
+
+pi, rho = 0.01, 0.5                      # 1% chance of default with 50% recovery: expected loss 0.5%
+for rf in (0.00, 0.02, 0.05):
+    print(f"bill rate {rf:.0%}: required convenience yield {required_yield(rf, pi, rho):.2%},"
+          f" price with a 3% yield {price(rf, pi, rho, 0.03):.4f}")
+# bill rate 0%: required 0.50%, price 1.0258; 2%: required 2.50%, price 1.0051; 5%: required 5.50%, price 0.9755
+
+# Passing interest to holders lowers the yield needed for par one for one with the share passed
+for s in (0.0, 0.5, 0.9):
+    print(f"share of bill rate passed {s:.0%}: required yield at 5% bills {required_yield(0.05, pi, rho, s):.2%}")
+# share passed 0%: 5.50%; 50%: 3.00%; 90%: 1.00%
+
+# Issuer's seigniorage on 150 billion dollars of coins at 4.5% bills, 0.2% operating cost
+print(f"annual seigniorage on $150bn: ${150e9 * (0.045 - 0.002) / 1e9:.2f}bn")
+# annual seigniorage on $150bn: $6.45bn
+```
+
+The output quantifies how the rise in rates changed the economics of private money. With bills at zero, a coin worth 3 percent a year in monetary services would trade above par, at 102.6 cents, which in practice means that issuers could expand supply freely; with bills at 5 percent the same services imply a price of 97.6 cents, so holders redeem unless the coin's services rise or the issuer shares its income. Passing half the bill rate to holders lowers the required convenience yield from 5.5 to 3 percent, and passing 90 percent lowers it to 1 percent, which is why the prohibition on paying interest is the single most consequential design rule in current regulation.
+
+:::widget{type="sc-parcond"}
+The panel plots the price of a coin against the convenience yield for a chosen bill rate, expected loss and share of the bill rate passed to holders, with par marked. The readout reports the convenience yield needed for par, the price at the chosen convenience yield and the issuer's seigniorage per hundred dollars of coins.
+:::
+
 ## Evidence {layer=B}
 
 For banknotes, the paper builds on Gorton (1996, 1999), who showed that note discounts priced the risk of the issuing bank and that new banks' notes traded at larger discounts until they established a record of redemption. For stablecoins, the authors measure the distance to no-questions-asked from secondary-market prices and compare the return holders require on stablecoins, observed in crypto lending markets, with safe dollar rates. They find that stablecoins carried an inconvenience yield and, in their sample, that the distance to no-questions-asked had not been falling. @fig:measure shows how the comparison reveals the sign of the yield, since holders who require more than the safe dollar rate reveal an [inconvenience yield]{.gold}, whereas a money that holders keep at a lower return carries a [convenience yield]{.teal}. How to measure the convenience yield cleanly is taken up in [[IV.1.1]].
 
 :::figure{src="I-1-2-measure" #fig:measure}
 A stylized number line of annual returns showing how Gorton, Ross and Ross read the yield on stablecoins from crypto lending markets. A required return above the safe dollar rate measures an [inconvenience yield]{.gold}, the extra return holders must be paid, and a return below it would measure a [convenience yield]{.teal}. In the paper's sample, stablecoins sat to the right of the safe rate.
+:::
+
+:::validation
+- **Prediction.** A new private money should start with an inconvenience yield that shrinks as its record of redemption at par lengthens. **Evidence.** Gorton (1996) finds that notes of newly established antebellum banks traded at larger discounts than those of established banks, and that the discounts narrowed with the bank's age.
+- **Prediction.** When the bill rate rises, the demand for coins that pay nothing should fall unless their convenience yield rises. **Evidence.** Stablecoin supply contracted from early 2022 to late 2023 as rates rose, and grew again once rates stabilized and yield-sharing arrangements spread [[IV.1.3]].
+- **Prediction.** Holders in crypto lending markets should require more than the safe dollar rate on stablecoins if they carry an inconvenience yield. **Evidence.** Gorton, Ross and Ross (2022) find stablecoin lending rates above safe dollar rates in their sample [[IV.1.1]].
 :::
 
 ## Debates {layer=B}
@@ -54,3 +135,53 @@ Two things have changed since the paper was written. Federal regulation under th
 :::figure{src="I-1-2-parallel" #fig:parallel}
 The paths of pre-Civil War banknotes and of stablecoins, from Gorton, Ross and Ross (2022) and the later regulation discussed in this section, with time running left to right. Both private monies began with an [inconvenience yield]{.gold}. Note discounts ended only when the National Banking Acts replaced private notes, whereas the GENIUS Act regulates stablecoins without giving them deposit insurance or settlement in central bank money, so whether regulation can do for stablecoins what the Acts did for notes remains open.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Coin pays no interest | Holders paid only in services | Interest substitutes for convenience one for one | [[VIII.1.2]] |
+| Convenience yield falls with distance | Moneyness as a single index | Different users value different services | [[IV.1.3]] |
+| Risk-neutral holders | Linear price in expected loss | Risk aversion raises the required yield in bad times | [[IV.1.2]] |
+| Issuer holds bills | Seigniorage equals the bill rate | Riskier reserves raise both revenue and expected loss | [[II.1.3]] |
+| One-period horizon | Simple discounting | Persistent convenience yields compound into price premia | [[IV.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Convenience yields on Treasuries and on private money"}
+Krishnamurthy and Vissing-Jorgensen (2012) estimate that Treasury securities carry a convenience yield that rises when they are scarce, and Nagel (2016) shows that the premium on near-money assets moves with the level of interest rates because the opportunity cost of holding money rises with rates. @prop:split places stablecoins in the same framework: a coin's convenience yield must keep pace with the bill rate to hold its share of money demand, and the measurement problems of separating convenience from default risk are taken up in [[IV.1.1]].
+:::
+
+:::details{title="Reputation and the distance to par"}
+Gorton (1996) models note discounts as reflecting both the bank's risk and the market's uncertainty about it, so that a new bank's notes trade at a discount that narrows as it builds a record of redemption. The stablecoin analogue is the slow narrowing of the band in which large coins trade, punctuated by episodes in which reputation is tested and the distance $d$ jumps, as for USDC in March 2023 [[III.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Par at 4 percent"}
+With a bill rate of 4 percent, a 0.5 percent chance of default and 60 percent recovery, what convenience yield does a coin that pays no interest need to trade at par?
+
+:::solution
+By @eq:parcond, $\lambda = 0.04 + 0.005 \times 0.4 = 0.042$, a convenience yield of 4.2 percent a year.
+:::
+::::
+
+::::exercise{level=2 title="Sharing to stay at par"}
+Holders value a coin's services at 2 percent a year, the bill rate is 5 percent and the expected loss is 0.5 percent. What share of the bill rate must the issuer pass to holders for the coin to trade at par, and what does the issuer keep?
+
+:::solution
+From @eq:parshare, $0.02 = (1-s)\,0.05 + 0.005$, so $1 - s = 0.3$ and $s = 0.7$. The issuer keeps 30 percent of the bill rate, 1.5 percent a year on each dollar of coins.
+:::
+::::
+
+::::exercise{level=3 title="Why prices stay at par"}
+Explain why a reserve-backed coin whose convenience yield is below the required level in @eq:parshare may still trade at par, and what you would observe instead.
+
+:::solution
+Authorized arbitrageurs can redeem coins with the issuer at one dollar, so the secondary price cannot fall below par by more than the cost of redemption [[II.1.1]]. The shortfall in the convenience yield then shows up as net redemptions, a falling supply of coins, rather than as a lower price; a persistent price below par indicates instead that redemption is costly, limited or doubted.
+:::
+::::
+
+## History {layer=A}
+
+Private monies preceded government monopoly in most countries. In the United States, banknotes issued by state-chartered banks were the main paper currency until the Civil War, and their discounts were tracked by note reporters such as *Van Court's Counterfeit Detector and Bank Note List* [[I.1.3]]. Gorton (1996, 1999) used these records to show that discounts priced issuer risk and reputation. Gorton, Ross and Ross (2022) extended the comparison to stablecoins and coined the phrase "distance to no-questions-asked" for the summary index of moneyness. Their argument that only the government can produce money that is fully no-questions-asked restates, in the language of information, the old conclusion that a uniform currency required public backing.

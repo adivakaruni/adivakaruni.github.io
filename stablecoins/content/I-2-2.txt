@@ -47,3 +47,135 @@ Illustrative prices of the same coin on three venues. A gap of 0.8 cents between
 :::keyresult
 The peg of a fiat-backed coin is held by arbitrage between a closed primary market at par and an open secondary market at a floating price. The issuer controls the strength of that arbitrage by choosing who may redeem, which links price stability to run risk.
 :::
+
+## Environment {layer=B}
+
+The arbitrage that links the two markets can be stated for an issuer that deals only with a few authorized firms and a secondary market of limited depth.
+
+:::assumptions
+- **PS1 (Access).** $N$ authorized firms can create and redeem coins with the issuer at one dollar, paying a fee $\phi$ per coin redeemed.
+- **PS2 (Settlement).** Dollars from a redemption arrive after $\tau$ days, during which the firm forgoes the bill rate $r$ on the capital tied up.
+- **PS3 (Capacity).** Each firm can redeem at most $K$ dollars of coins per business day, because of its balance sheet and the issuer's processing.
+- **PS4 (Depth).** Net selling of $D$ dollars in the secondary market lowers the price by one cent, and buying raises it symmetrically.
+:::
+
+PS1 and PS2 reflect actual terms: Tether, for example, has charged a redemption fee of 0.1 percent with a minimum of 100,000 dollars, and redemptions settle through banks that close at weekends. PS3 and PS4 introduce the quantities on which the speed of correction depends, the arbitrage capacity of the primary market and the depth of the secondary one.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:arbband title="the no-arbitrage band and the speed of correction"}
+Under PS1 and PS2, the secondary price cannot fall below $1 - \phi - r\tau/365$ or rise above $1 + \phi_c$, where $\phi_c$ is the fee for creating coins, without offering authorized firms a riskless profit. Under PS3 and PS4, a sale of $S$ dollars that pushes the price below the band is absorbed after about
+$$ T \;=\; \Big\lceil \frac{S - \bar S}{N K} \Big\rceil \text{ business days}, \qquad \bar S = 100\,D\,(\phi + r\tau/365), $$ {#eq:arbdays}
+where $\bar S$ is the sale that the band itself absorbs, so the time to restore the peg falls in proportion to the number of authorized firms.
+:::
+
+:::derivation{title="the band and the queue of redemptions"}
+$$ \text{profit per coin} = 1 - \phi - p - \frac{r\tau}{365} > 0 \iff p < 1 - \phi - \frac{r\tau}{365} $$
+> A firm buys a coin at $p$, redeems it for one dollar less the fee, and waits $\tau$ days for the dollar; below this price arbitrage is profitable.
+$$ p_t = 1 - \frac{S - \sum_{s \le t} \min(NK,\, \cdot)}{100\,D} $$
+> By PS4 the price falls one cent for each $D$ dollars of selling not yet absorbed by redemptions, and redemptions proceed at most $NK$ dollars a day by PS3.
+$$ p_T \ge 1 - \phi - \frac{r\tau}{365} \iff S - T\,NK \le 100\,D\,\Big(\phi + \frac{r\tau}{365}\Big) = \bar S $$
+> The price re-enters the band once the unabsorbed sale is small enough to be held within it, which gives @eq:arbdays.
+:::
+
+With a fee of 0.1 percent and a bill rate of 4.5 percent, the lower edge of the band is 99.89 cents for a redemption that settles the next day and 99.86 cents for one requested on a Friday evening, which settles three days later. The proposition gives Ma, Zeng and Zhang's trade-off a time dimension, shown in @fig:paths: after a sale of two billion dollars in a market where a billion dollars moves the price by a cent, three authorized firms that can each redeem 100 million dollars a day need seven business days to bring the price back into the band, six firms need four and twenty need one.
+
+:::figure{src="I-2-2-paths" #fig:paths}
+The secondary price after a sale of 2 billion dollars, when net selling of 1 billion dollars moves the price by one cent and each authorized firm can redeem up to 100 million dollars a business day, for [3]{.orange}, [6]{.blue} and [20]{.teal} firms, from @eq:arbdays. The sale pushes the price to 98 cents; redemptions then absorb it at a rate proportional to the number of firms, and the price re-enters the [no-arbitrage band]{.teal} after seven, four and one business days. More firms restore the peg faster but, as Ma, Zeng and Zhang (2025) emphasize, also let holders exit the reserves faster in a run.
+:::
+
+## Computation {layer=C}
+
+The code computes the band on weekdays and over a weekend and the time needed to absorb a large sale with different numbers of authorized firms.
+
+```python
+import numpy as np
+
+def band(fee, settle_days, rate):
+    """No-arbitrage band: redeeming costs the fee plus interest forgone while dollars are in transit."""
+    carry = rate * settle_days / 365
+    return 1 - fee - carry, 1 + fee
+
+for label, days in (("weekday", 1), ("Friday evening", 3)):
+    lo, hi = band(0.001, days, 0.045)
+    print(f"{label:15s}: band {lo:.5f} to {hi:.5f}")
+# weekday: 0.99888 to 1.00100; Friday evening: 0.99863 to 1.00100
+
+def days_to_close(shock, n_arbs, capacity, depth, lower=0.9986):
+    """Days until arbitrage brings the price back inside the band after a sale of `shock` dollars.
+    depth: dollars of net selling that move the secondary price by one cent."""
+    left, day = shock, 0
+    while 1 - 0.01 * left / depth < lower:
+        left -= min(left, n_arbs * capacity); day += 1
+    return day, 1 - 0.01 * shock / depth
+
+for n in (3, 6, 20):
+    d, p0 = days_to_close(2e9, n, 100e6, 1e9)
+    print(f"{n:2d} arbitrageurs: lowest price {p0:.4f}, back inside the band after {d} business days")
+# 3 arbitrageurs: 7 days; 6: 4 days; 20: 1 day (lowest price 0.9800 in each case)
+```
+
+The band is narrow, about a tenth of a cent below par on weekdays, and widens only slightly over weekends because the carry cost of three days at 4.5 percent is under four hundredths of a cent, so the band itself cannot explain deviations of a cent or more. Such deviations arise when a sale exceeds what the primary market can absorb quickly: the same two-billion-dollar sale keeps the price outside the band for seven business days with three authorized firms and for one with twenty. The issuer's choice of how many firms to admit therefore governs how long deviations last more than how large the band is.
+
+:::widget{type="sc-arb"}
+The panel plots the secondary price after a large sale for a chosen number of authorized firms, redemption capacity per firm, depth of the secondary market and redemption fee, together with the no-arbitrage band. The readout reports the lowest price, the business days needed to re-enter the band and the band's lower edge.
+:::
+
+## Evidence {layer=B}
+
+Lyons and Viswanath-Natraj (2023) document that issuance and redemption respond to deviations of the secondary price from par, and Ma, Zeng and Zhang (2025) find that Tether worked with about six redeeming firms in an average month in their sample, far fewer than USDC, and that Tether's price deviations were correspondingly larger and more persistent. Weekend effects appear in March 2023, when USDC's de-peg deepened on Saturday, while banks were closed and Circle could not process redemptions, and reversed after the banks reopened on Monday [[III.2.2]].
+
+:::validation
+- **Prediction.** Deviations below par should trigger net redemptions by authorized firms. **Evidence.** Lyons and Viswanath-Natraj (2023) find that redemptions respond to secondary-market discounts.
+- **Prediction.** Coins with more authorized redeemers should deviate less from par. **Evidence.** Ma, Zeng and Zhang (2025) find smaller deviations for USDC, which has many more redeeming customers than Tether.
+- **Prediction.** Deviations should persist longer when settlement is closed. **Evidence.** USDC's discount in March 2023 deepened over the weekend and closed after banks reopened [[III.2.2]].
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Few authorized firms | Primary market is closed | Open redemption collapses the two markets into one | [[III.1.3]] |
+| Fees and settlement delay | Band around par | Price pinned at par | [[II.1.1]] |
+| Limited capacity | Deviations last for days | Any sale is absorbed at once | [[III.1.2]] |
+| Finite depth | Sales move the price | Sales are absorbed without price changes | [[IV.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Decentralized venues as the secondary market"}
+Much secondary trading takes place in automated market makers such as Curve, whose stablecoin pools are designed to have very low price impact near par and much higher impact away from it [[II.1.1]]. In such pools the depth $D$ of PS4 is a design choice of the pool and depends on the balance of coins in it, so a run on one coin shows up first as an imbalance of the pool, which in March 2023 and in the collapse of TerraUSD served as a public, real-time indicator of stress.
+:::
+
+:::details{title="Direct redemption for everyone"}
+Regulation can open the primary market. The GENIUS Act and MiCA require issuers to redeem coins at par for holders, under conditions, which in principle lets every holder arbitrage and pins the secondary price to par less the redemption cost [[VIII.1.1]]. In the logic of Ma, Zeng and Zhang (2025), universal redemption also gives every holder a direct route to the reserves in a panic, so stronger price stability comes with a higher need for reserves that can be liquidated quickly [[III.1.3]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The band at a lower rate"}
+With a redemption fee of 0.05 percent, a bill rate of 2 percent and next-day settlement, what is the lower edge of the no-arbitrage band?
+
+:::solution
+$1 - 0.0005 - 0.02/365 = 1 - 0.0005 - 0.000055 = 0.99945$, about 99.94 cents.
+:::
+::::
+
+::::exercise{level=2 title="Doubling capacity"}
+In the example of @fig:paths, the issuer can either admit three more firms or double the redemption capacity of the existing three. Which restores the peg faster, and does the answer depend on run risk?
+
+:::solution
+Both double the daily absorption $NK$ to 600 million dollars, so by @eq:arbdays both bring the price back into the band in four business days. They differ in run risk: more firms give more holders a route to the reserves, whereas higher capacity for the same three firms keeps the channel concentrated, which is the trade-off of Ma, Zeng and Zhang (2025).
+:::
+::::
+
+::::exercise{level=3 title="Why deviations are asymmetric"}
+Explain why stablecoins more often trade slightly below par than above it, using the band of @prop:arbband.
+
+:::solution
+Creating coins requires delivering dollars, which settle through banks, but the firm receives coins immediately and can sell them, whereas redeeming requires waiting for dollars, which adds the carry cost $r\tau/365$ to the lower edge of the band only. Redemption fees, minimums and settlement delays also tend to exceed creation costs, so the band is wider below par than above it, and demand shocks that are absorbed within the band leave the price slightly below par more often than above it.
+:::
+::::
+
+## History {layer=A}
+
+The two-tier structure was inherited from exchange-traded funds, in which authorized participants create and redeem shares with the sponsor while investors trade on exchanges. Tether operated with a small set of large customers from its start in 2014, whereas Circle opened USDC minting and redemption to many institutional clients through its platform. Lyons and Viswanath-Natraj (2023) provided the first systematic evidence that primary-market arbitrage keeps the peg, and Ma, Zeng and Zhang (2025) formalized the link between arbitrage access and run risk.

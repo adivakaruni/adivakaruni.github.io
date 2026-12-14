@@ -34,6 +34,87 @@ Asset-backed private notes traded at prices that reflected issuer risk, failed m
 The free-banking era and its end, from the dates in this entry. [Private notes]{.teal} backed by state bonds circulated from 1837, failures followed the [fall in state bonds]{.orange} at the start of the Civil War, and the era ended through law, with the National Banking Acts of 1863 and 1864 creating a uniform national banknote and the federal tax of 1866 driving state banknotes out.
 :::
 
+## Environment {layer=B}
+
+The economics of free-bank notes can be stated for a note holder who receives a note far from the issuing bank and must decide what it is worth.
+
+:::assumptions
+- **FB1 (Collateral).** A bank deposits bonds whose market value is $B$ dollars per dollar of notes, with $B > 1$ required by law in most states.
+- **FB2 (Bond risk).** Bond prices fall by a proportion $s$ over the holding period, with $s$ random and its distribution known to the market.
+- **FB3 (Distance).** A holder who presents the note for redemption bears a cost $c$ per dollar that rises with the distance to the issuing bank and includes the delay.
+- **FB4 (Failure).** The bank fails when its collateral no longer covers its notes, and note holders then receive the collateral's value per dollar of notes.
+:::
+
+The assumptions follow the legal structure of free banking, in which notes were secured by bonds held by a state official who sold them to pay note holders if the bank failed. They abstract from fraud, which Rolnick and Weber (1983) found to be a minor source of losses, and from the clearing arrangements that some regions developed to reduce the distance cost.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:discount title="the note discount"}
+Under FB1 to FB4, the bank fails when bond prices fall by more than $s^* = 1 - 1/B$, and the discount on a note presented at distance cost $c$ is
+$$ \delta \;=\; c \;+\; \mathbb{E}\big[\max(0,\; 1 - B(1 - s))\big]. $$ {#eq:notediscount}
+The risk component rises with the volatility of bond prices and falls with the coverage $B$; the distance component is independent of the bank's soundness.
+:::
+
+:::derivation{title="the failure threshold and the discount"}
+$$ B(1 - s) < 1 \;\Longleftrightarrow\; s > 1 - \frac{1}{B} = s^* $$
+> The collateral covers the notes as long as its value after the fall exceeds the face value.
+$$ \text{payoff per dollar of notes} = \min\big(1,\; B(1 - s)\big) = 1 - \max\big(0,\; 1 - B(1 - s)\big) $$
+> On failure the state official sells the bonds and pays note holders pro rata, so the note is a debt claim on the collateral.
+$$ \delta = 1 - \mathbb{E}[\text{payoff}] + c = c + \mathbb{E}\big[\max(0,\; 1 - B(1-s))\big] $$
+> A risk-neutral holder pays the expected payoff less the cost of presenting the note, which gives @eq:notediscount.
+:::
+
+The proposition separates the two reasons why the same dollar circulated at different prices. With coverage of 110 per 100 of notes, a fall of 9.1 percent in bond prices exhausts the margin, and the fall of a quarter in many state bonds at the outbreak of the Civil War left a shortfall of 17.5 per 100 of notes, as @fig:balance shows. @fig:coverage traces the loss for three coverage ratios and shows that a margin over the face value delays losses but does not prevent them when the collateral itself is risky: what protects note holders against large shocks is the volatility of the collateral, not the size of the margin.
+
+:::figure{src="I-1-3-coverage" #fig:coverage}
+Loss per 100 of notes against the fall in the price of the backing bonds, for bond coverage of [100]{.orange}, [110]{.blue} and [125]{.teal} per 100 of notes, from @eq:notediscount. Losses begin when the fall exceeds $1 - 1/B$, at 0, 9 and 20 percent, and then rise by $B$ cents for every additional point of decline. A fall of a quarter, of the size that state bonds suffered in 1861, costs note holders 17.5 per 100 under the common 110 requirement and 6.25 per 100 with coverage of 125.
+:::
+
+The same arithmetic applies to a stablecoin with a reserve margin. Under the GENIUS Act and MiCA, coins must be backed one for one by cash, deposits and short Treasury bills, whose prices hardly move, so the risk component of @eq:notediscount is close to zero and the remaining discount reflects redemption costs and doubts about custody [[I.1.4]]. The free-banking era therefore supports the regulatory choice to fix the composition of reserves rather than to require a large margin of risky collateral.
+
+## Computation {layer=C}
+
+The code computes the failure threshold and simulates the note discount for state bonds at two coverage ratios and for Treasury bills.
+
+```python
+import numpy as np
+coverage = 1.10                                   # bonds worth 110 per 100 of notes
+print(f"bank fails if bond prices fall by more than {1 - 1/coverage:.1%}")
+# bank fails if bond prices fall by more than 9.1%
+print(f"shortfall per 100 of notes after a 25% fall: {100 * max(0, 1 - coverage * 0.75):.1f}")
+# shortfall per 100 of notes after a 25% fall: 17.5
+
+def note_discount(coverage, vol, distance_cost, n=1_000_000, seed=0):
+    """Discount = cost of returning the note + expected shortfall of the bond collateral."""
+    s = np.random.default_rng(seed).normal(0.0, vol, n)          # proportional fall in bond prices
+    loss = np.maximum(0.0, 1 - coverage * (1 - s))
+    return distance_cost + loss.mean(), (loss > 0).mean()
+
+for cov, vol, label in ((1.10, 0.10, 'state bonds, 10% coverage'), (1.25, 0.10, 'state bonds, 25% coverage'),
+                        (1.01, 0.002, 'Treasury bills, 1% margin')):
+    d, pf = note_discount(cov, vol, 0.005)
+    print(f"{label:28s} failure probability {pf:.1%}, discount {100*d:.2f} cents per dollar")
+# state bonds, 10% coverage    failure probability 18.2%, discount 1.59 cents per dollar
+# state bonds, 25% coverage    failure probability 2.3%, discount 0.61 cents per dollar
+# Treasury bills, 1% margin    failure probability 0.0%, discount 0.50 cents per dollar
+```
+
+With a distance cost of half a cent and bond prices whose annual fall has a standard deviation of 10 percent, a note backed at 110 percent fails in almost one year in five and trades at a discount of 1.6 cents per dollar, of which 1.1 cents is the risk component. Raising coverage to 125 percent cuts the failure probability to 2.3 percent and the discount to 0.6 cents, while backing the note with Treasury bills and a margin of only 1 percent removes the risk component entirely, leaving the half-cent distance cost. The comparison makes the regulatory lesson quantitative: safe collateral with a thin margin dominates risky collateral with a thick one.
+
+:::widget{type="sc-freebank"}
+The panel plots the loss per dollar of notes against the fall in the price of the backing bonds for a chosen coverage ratio, and marks the failure threshold. The readout reports the threshold, the probability of failure and the note discount for a chosen volatility of bond prices and distance cost.
+:::
+
+## Evidence {layer=B}
+
+Rolnick and Weber (1984) examined the failures of free banks in New York, Wisconsin, Indiana and Minnesota and found that most coincided with sharp falls in the prices of the bonds that backed their notes, notably the southern state bonds held by Wisconsin and Illinois banks in 1861. Gorton (1999) estimated that note discounts priced the risk of the issuing bank, so that the market functioned as a pricing mechanism rather than a lottery, and Gorton (1996) found that the notes of new banks traded at larger discounts that narrowed as the banks built reputations.
+
+:::validation
+- **Prediction.** Failures should cluster when the price of eligible collateral falls. **Evidence.** Rolnick and Weber (1984) trace most free-bank failures to declines in state bond prices, especially in 1861.
+- **Prediction.** Discounts should rise with distance and with issuer risk. **Evidence.** Note reporters quoted larger discounts for distant and newer banks, and Gorton (1999) finds that discounts priced bank risk.
+- **Prediction.** Safer collateral should reduce the risk component of discounts. **Evidence.** Notes of the national banks created in 1863, backed by federal bonds, traded at par across the country [[I.1.2]].
+:::
+
 ## Debates {layer=B}
 
 Gorton and Zhang (2023) propose two remedies: require issuers to be insured banks subject to bank regulation, or issue a central bank digital currency and tax private stablecoins out of existence as Congress did with state banknotes. The GENIUS Act took a third path, licensing non-bank issuers subject to reserve, disclosure and redemption rules without deposit insurance [[VIII.1.1]]. Whether that regime brings stablecoins close enough to par to end the analogy with wildcat notes is the central empirical question for the coming years, and the evidence on peg deviations in [[IV.1.2]] and on runs in [[III.2.2]] is the place to look. @fig:remedies lays out the three paths and marks the one that the GENIUS Act took.
@@ -41,3 +122,53 @@ Gorton and Zhang (2023) propose two remedies: require issuers to be insured bank
 :::figure{src="I-1-3-remedies" #fig:remedies}
 The remedies for private stablecoins discussed in this section. Gorton and Zhang (2023) propose making issuers insured banks or replacing private coins with a central bank digital currency and taxing them out, as Congress did with state banknotes in 1866, while the GENIUS Act took [the third path]{.pink} of licensing non-bank issuers under reserve, disclosure and redemption rules without deposit insurance. Whether that path brings stablecoins close enough to par is the open empirical question of this section.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Bonds deposited with the state | Note holders have a claim on collateral | Holders are unsecured creditors of the bank | [[I.1.4]] |
+| Coverage above one | Margin before losses | Any fall in bond prices costs holders | [[II.1.2]] |
+| Risky collateral | Failures driven by bond prices | Safe collateral leaves only distance costs | [[VIII.1.1]] |
+| Costly redemption | Discounts even for sound banks | Notes of sound banks trade at par everywhere | [[II.1.1]] |
+| Known risk distribution | Discounts price risk accurately | Uncertainty about issuers adds a reputation premium | [[I.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="The Suffolk system and private clearing"}
+In New England, the Suffolk Bank of Boston ran a clearing system from the 1820s to 1858 under which member banks kept deposits at Suffolk and their notes were redeemed at par in Boston, which largely removed the distance component of note discounts in the region. The arrangement is an early example of a private solution to the singleness problem [[I.2.3]], and its stablecoin analogues are the interoperability arrangements through which issuers and exchanges convert one coin into another at par.
+:::
+
+:::details{title="Discounts as information"}
+Because note reporters published discounts weekly, prices aggregated information about distant banks that individual holders could not collect, which is the opposite of the no-questions-asked regime of [[I.1.1]]. Free-bank notes were therefore information-sensitive money, accepted only at a price, and the National Banking Acts replaced them with notes that nobody needed to examine. A stablecoin whose secondary price fluctuates visibly around par is in the same position, and the distance of its price from one dollar is the modern counterpart of the note reporter's discount.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The failure threshold"}
+A free bank's bonds are worth 120 per 100 of notes. By how much must bond prices fall before note holders lose, and what is the loss after a fall of 30 percent?
+
+:::solution
+The threshold is $1 - 1/1.2 = 16.7$ percent. After a 30 percent fall the bonds are worth $120 \times 0.7 = 84$, so note holders lose 16 per 100 of notes.
+:::
+::::
+
+::::exercise{level=2 title="Coverage against collateral quality"}
+Compare the risk component of the discount for bonds with a 10 percent annual volatility at coverage of 125 percent and for bonds with a 5 percent volatility at coverage of 110 percent. Which arrangement protects note holders better?
+
+:::solution
+Simulating @eq:notediscount gives an expected shortfall of about 0.10 cents per dollar at 125 percent coverage with 10 percent volatility and about 0.07 cents at 110 percent coverage with 5 percent volatility, so halving the volatility of the collateral protects holders as well as more than doubling the margin. The comparison anticipates the rule that stablecoin reserves be held in short, safe instruments.
+:::
+::::
+
+::::exercise{level=3 title="Wildcat coins"}
+Gorton and Zhang (2023) call stablecoins wildcat money. Using @prop:discount, identify which component of the discount a reserve rule in short Treasury bills removes, which component remains, and what in the stablecoin market plays the role of distance.
+
+:::solution
+A rule requiring reserves in short bills removes the risk component, since bill prices barely move. The distance component remains, now as the cost and delay of redeeming coins with the issuer, which only authorized arbitrageurs can do directly, so for most holders the cost of reaching the redemption window plays the role of distance [[I.2.2]]; doubts about custody of the reserves add a residual risk component [[I.1.4]].
+:::
+::::
+
+## History {layer=A}
+
+Michigan passed the first free-banking law in 1837 and New York followed in 1838; by the Civil War about eighteen states allowed anyone who deposited eligible bonds with the state to open a bank and issue notes. The image of the era as one of wildcat banks, so called because they were said to locate where only wildcats could find them to redeem notes, persisted until Rolnick and Weber (1983, 1984) showed that losses were smaller than believed and were driven mainly by the prices of collateral. Gorton (1996, 1999) used note reporters to show that discounts priced risk and reputation. The National Banking Acts of 1863 and 1864 created nationally chartered banks whose notes were backed by federal bonds, and the 10 percent tax on state banknotes, effective in 1866, ended private note issue. Gorton and Zhang (2023) drew the parallel with stablecoins and proposed the same two remedies, bank regulation or a public alternative.

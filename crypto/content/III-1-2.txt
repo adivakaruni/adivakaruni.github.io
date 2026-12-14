@@ -2,6 +2,10 @@
 A selfish miner keeps the blocks it finds secret and releases them strategically to make honest miners waste work on blocks that will be orphaned. Its share of blocks on the final chain then exceeds its share of computing power once that share passes a threshold, which is one-third if honest miners always prefer the public block in a tie and lower if some prefer the selfish one. The result shows that Nakamoto consensus is not incentive compatible for large miners.
 :::
 
+## Motivation {layer=A}
+
+Before 2013 it was widely believed that Bitcoin was incentive-compatible for any miner with less than half the computing power, so that only a majority could profit from deviating. Eyal and Sirer showed that this is false: a pool that withholds its blocks and releases them strategically can earn more than its share of rewards with as little as a quarter, or even less, of the hash power. The result changed how economists and computer scientists think about blockchain security, because it showed that the protocol's honest majority assumption is not self-enforcing, and it is the starting point for the analysis of strategic behavior in the remaining entries of this chapter.
+
 ## The strategy {layer=A}
 
 Eyal and Sirer (2014) described a strategy for a pool with share $\alpha$ of computing power. When the pool finds a block, it keeps it private and mines on top of it. If the honest network then finds a block, the pool publishes its own, creating a tie between two branches of equal length; a fraction $\gamma$ of honest miners mines on the pool's branch, depending on whose block reached them first. If the pool gets two blocks ahead, it publishes its private chain when the honest network comes within one block, orphaning the honest blocks. Throughout, honest miners spend some of their work on blocks that end up orphaned, while the pool's work is rarely wasted.
@@ -56,6 +60,12 @@ $$p_1 = \frac{\alpha - 2\alpha^2}{2\alpha^3 - 4\alpha^2 + 1}, \quad p_0 = \frac{
 and the pool's share of blocks on the final chain is @eq:selfish, which exceeds $\alpha$ if and only if @eq:threshold holds.
 :::
 
+@fig:orphans shows the trace that selfish mining leaves. Because the pool's withheld blocks displace honest blocks when they are released, the share of blocks that end up orphaned rises steeply with the pool's size, far above the background rate caused by network delay, which is why the absence of such patterns in the data is evidence against systematic selfish mining.
+
+:::figure{src="III-1-2-orphans" #fig:orphans}
+Share of all blocks found that are orphaned when one pool mines selfishly, from simulations of the strategy, against the pool's share of hash power, for $\gamma = 0$ and $\gamma = 1/2$. A selfish pool with 30 percent of hash power and $\gamma = 1/2$ causes about 21 percent of blocks to be orphaned, against a [background rate]{.teal} from network delay below one percent on Bitcoin in recent years. Orphaned blocks are publicly visible to anyone who runs a node, so a strategy that raises their frequency twentyfold cannot be hidden for long.
+:::
+
 :::derivation{title="from states to revenue"}
 $$p_0 = (1 - \alpha)p_0 + p_{0'} + (1 - \alpha)p_2, \qquad p_{0'} = (1 - \alpha)p_1, \qquad p_{k+1} = \frac{\alpha}{1 - \alpha}\,p_k \;(k \ge 1)$$
 > Balance equations for @fig:states: state 0 is reached by an honest block from 0, by the resolution of a race, and by the pool publishing a two-block lead; leads above one change by one block at a time.
@@ -105,6 +115,8 @@ for a, g in ((0.3, 0.5), (0.35, 0.0), (0.4, 0.5)):
     print(f"alpha={a}, gamma={g}: simulated share {share:.4f}, formula {R(a, g):.4f}, chain blocks per found block {kept:.3f}")
 ```
 
+The simulations reproduce the closed form to the third decimal in each case: a pool with 30 percent of hash power and $\gamma = 1/2$ earns 32.6 percent of the blocks on the final chain, a pool with 35 percent and $\gamma = 0$ earns 36.6 percent, and a pool with 40 percent and $\gamma = 1/2$ earns more than half. The cost of the strategy shows in the last column, since only 79, 75 and 70 percent of blocks found end up on the chain, so the gain in relative share comes with a loss of absolute blocks until difficulty adjusts, as @fig:absolute shows.
+
 ## Evidence {layer=B}
 
 There is no convincing evidence that large Bitcoin pools have mined selfishly. Withheld blocks would show up as unusual patterns of orphaned blocks and of consecutive blocks from one pool, and searches of block data have not found them at a systematic level. Several features of practice explain this: the gain accrues only after a difficulty adjustment, which in Bitcoin takes two weeks; pool members can see and leave a pool that withholds; and a visible attack would reduce the value of the coins that the pool is paid in [[IV.1.1]]. The threat nonetheless shaped protocol design, since it shows that a chain needs more than an honest majority.
@@ -112,6 +124,8 @@ There is no convincing evidence that large Bitcoin pools have mined selfishly. W
 :::validation
 **Data needed:** blocks and orphans with the pool that found each, arrival times at monitoring nodes. **Tests:** test for runs of blocks from one pool beyond what its hash share predicts; compare orphan rates with the prediction of the race model for honest mining.
 :::
+
+The theoretical literature has since mapped the boundaries of the result. Sapirshtein, Sompolinsky and Zohar (2016) computed optimal withholding strategies by Markov decision processes and found that the profitability threshold with $\gamma = 0$ falls from one-third to about 23 percent when the pool's strategy is optimized, while Grunspan and Pérez-Marco (2020) showed that the gain appears only after the difficulty adjusts, which can take weeks, so that a pool must be willing to accept losses in the meantime. Ethereum's proof-of-work rules, which rewarded uncle blocks, lowered the threshold further, as Ritz and Zugenmaier (2018) and others showed.
 
 ## Role of the assumptions {layer=B}
 
@@ -126,6 +140,10 @@ There is no convincing evidence that large Bitcoin pools have mined selfishly. W
 
 :::details{title="Stubborn mining, eclipse attacks and proof of stake"}
 Nayak, Kumar, Miller and Shi (2016) show that combining withholding with network attacks that isolate honest miners raises gains further. In proof of stake, proposers who know their future slots can withhold blocks or votes to reorganize recent blocks, and Ethereum's fork-choice rule has been changed several times to limit such ex-ante and ex-post reorganizations.
+:::
+
+:::details{title="Selfish mining under proof of stake"}
+Proof-of-stake protocols do not have a lottery that a withholding proposer can keep winning, since proposers are assigned to slots in advance, but related deviations exist: a proposer can withhold a block to see what the next proposer does, or reorganize a block it dislikes if it controls consecutive slots. Ethereum's proposer boost and attestation rules are designed to limit such ex ante reorganizations, and their analysis follows the same logic of comparing relative and absolute rewards developed here.
 :::
 
 ## Exercises {layer=B}

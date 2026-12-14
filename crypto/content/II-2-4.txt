@@ -2,6 +2,10 @@
 A protocol that keeps confirming transactions when many participants vanish cannot also guarantee, under realistic network conditions, that confirmed transactions are never reversed. Ebb-and-flow designs resolve the dilemma by maintaining two ledgers, an available one that always grows and a finalized prefix that is always safe. Accountability adds an economic layer: when safety fails, the validators who caused it can be identified and their stake destroyed, while long-range attacks with old keys require separate defenses.
 :::
 
+## Motivation {layer=A}
+
+The two families of consensus protocols fail in opposite ways: longest-chain protocols keep going when participation falls but can reverse transactions, while Byzantine fault-tolerant protocols never reverse confirmed transactions but stop when too many validators are offline. Users would like both properties, a ledger that always grows and a confirmed history that never changes, and this entry explains why no single ledger can deliver both and how modern designs deliver them as two ledgers, one nested inside the other. It also explains accountability, the property that makes proof of stake economically distinctive: a violation of safety leaves cryptographic evidence that identifies the validators responsible, so that their deposits can be destroyed, which turns the security of the chain into a quantity measured in dollars.
+
 ## The availability–finality dilemma {layer=A}
 
 A blockchain whose validators may come and go faces a version of the CAP theorem [[II.1.2]]. If a large share of validators stops responding, the protocol cannot tell whether they have gone offline or whether their messages are delayed by a partition. A protocol that keeps confirming blocks with whoever is present, which Neu, Tas and Tse (2021) call dynamically available, risks confirming conflicting blocks on both sides of a partition. A protocol that waits for a supermajority never confirms conflicting blocks but stops when the supermajority is absent. Lewis-Pye and Roughgarden (2024) prove the general form: no dynamically available protocol can be consistent in the partially synchronous setting [[II.2.1]].
@@ -13,6 +17,12 @@ Schematic of an ebb-and-flow protocol over time. While [participation]{.teal} st
 :::
 
 The design is not free of attacks. Schwarz-Schilling and coauthors (2022) showed that an adversary with a small share of stake could, by timing the release of blocks and attestations, cause honest validators' blocks to be orphaned from the available chain, which would let a proposer steal the transactions and their value from the previous slot. Ethereum responded by giving the current proposer's block a temporary boost in the fork choice, an example of how incentive problems in the available ledger [[VI.1.2]] interact with its consensus rules.
+
+@fig:outage follows the two ledgers through an outage like Ethereum's in May 2023. The available chain keeps growing because proposers keep producing blocks, whereas the finalized prefix stops when fewer than two-thirds of validators vote, and catches up all at once when they return.
+
+:::figure{src="II-2-4-outage" #fig:outage}
+The two ledgers of an ebb-and-flow protocol during an outage in which [a third of validators]{.pink} stop voting for twelve minutes. The [available chain]{.orange} keeps growing, so users who accept unfinalized blocks see no interruption, while the [finalized prefix]{.blue} stops and the gap between them widens; when votes return, the whole gap is finalized at once. The blocks in the gap are the ones a user relying on finality treats as reversible, which is the sense in which the protocol offers each user a choice between availability and finality.
+:::
 
 ## Accountability and slashing {layer=A}
 
@@ -60,6 +70,12 @@ Accountable safety is a quorum argument with stake weights. The assumptions belo
 Under AC1–AC3, if two conflicting checkpoints are finalized, validators holding at least one-third of stake have violated a slashing condition, and the violations can be proved from their signed votes.
 :::
 
+@fig:slashprice turns accountable safety into money. If a third of the stake must be slashed to finalize conflicting blocks, the cost of a safety violation is a third of the value staked, measured at the price the token has when the penalty bites, and an attack that also crashes the token reduces the penalty in proportion.
+
+:::figure{src="II-2-4-slashprice" #fig:slashprice}
+The minimum value slashed for a safety violation, one-third of the stake, against the fall in the token's price by the time the penalty is applied, for [102 billion dollars]{.blue} staked and for [half that amount]{.teal}. At the larger figure the penalty is at least 34 billion dollars if the price holds and 17 billion if it halves; against an [attacker's gain]{.orange} of five billion dollars, deterrence fails only if the token loses 85 percent of its value, whereas with half as much staked it fails at a 71 percent fall. The calculation is the basis of the stake-based cost of attack in [[IV.1.3]].
+:::
+
 :::derivation{title="overlapping supermajorities"}
 $$w(V_A) \ge \tfrac23, \quad w(V_B) \ge \tfrac23 \;\Longrightarrow\; w(V_A \cap V_B) \ge \tfrac23 + \tfrac23 - 1 = \tfrac13$$
 > The stake-weighted overlap of two supermajorities is at least a third.
@@ -95,6 +111,12 @@ for fall in (0, 0.5, 0.9, 1.0):
     print(f"price falls {fall:.0%}: slashed value at least ${staked / 3 * price * (1 - fall) / 1e9:,.1f} billion")
 ```
 
+:::widget{type="cr-slash"}
+The panel plots the value slashed for a safety violation against the fall in the token's price, for a chosen value staked and share of stake that must be slashed, together with a chosen attacker's gain. The readout reports the penalty at a chosen price fall and the fall at which the penalty no longer exceeds the gain.
+:::
+
+The output confirms the two parts of the argument. In 20,000 random draws of two quorums, each holding two-thirds of the stake, the smallest overlap was 33.6 percent of the stake, just above the bound of one-third, so any two conflicting finalized checkpoints implicate at least a third of validators. Valued at a stake of 102 billion dollars, that third is worth 34 billion dollars if the token price holds, 17 billion if it halves and 3.4 billion if it falls by 90 percent, which shows that accountable safety deters attacks only as long as the attack does not destroy the value of the stake it puts at risk.
+
 ## Evidence {layer=B}
 
 Slashing on Ethereum has so far punished operators who ran the same keys on two machines by mistake, signing duplicate votes, rather than attackers; hundreds of validators have been slashed this way, including a few dozen at once when one operator's setup failed. No finalized checkpoint has been reverted. Defenses against long-range attacks have also not been tested by a real attack, which is consistent with the attack requiring the cooperation of holders of old keys who no longer have stake at risk but who also gain little from rewriting history that no node will accept.
@@ -102,6 +124,8 @@ Slashing on Ethereum has so far punished operators who ran the same keys on two 
 :::validation
 **Data needed:** slashing events and their causes, finality delays, client diversity. **Tests:** classify slashings as accidental or adversarial; relate the risk of correlated slashing to operators' shares of stake.
 :::
+
+Slashing has so far punished mistakes rather than attacks. Most of the few hundred Ethereum validators slashed since 2020 ran the same signing keys on two machines at once, often through misconfigured redundancy, and the penalties were small because few validators were involved; the correlation penalty, which scales the punishment with the number of validators slashed at the same time, is designed to make coordinated violations far more costly than isolated errors. No safety violation of the kind @prop:accountable addresses has occurred on a large proof-of-stake chain.
 
 ## Role of the assumptions {layer=B}
 
@@ -116,6 +140,10 @@ Slashing on Ethereum has so far punished operators who ran the same keys on two 
 
 :::details{title="Forensics for other protocols"}
 Sheng and coauthors show that the forensic support of a protocol, how many culprits it can identify after a safety violation, depends on details such as whether votes are broadcast or aggregated. Protocols can be designed to maximize forensic support, which matters for any chain that relies on slashing as its deterrent.
+:::
+
+:::details{title="Weak subjectivity and social consensus"}
+Because old validators can sign alternative histories once they have withdrawn their stake, nodes that join a proof-of-stake network after a long absence must obtain a recent checkpoint from a trusted source, a requirement Buterin called weak subjectivity. The long-range attacks of this entry are prevented not by the protocol alone but by social consensus on recent history, which is a trust assumption that proof of work avoids at the cost of energy, and a reminder that the economic security of a chain includes the coordination of its users.
 :::
 
 ## Exercises {layer=B}

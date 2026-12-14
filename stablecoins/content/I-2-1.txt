@@ -48,3 +48,127 @@ The three features that govern stability, drawn as the links a holder relies on 
 :::keyresult
 Fiat-backed coins concentrate risk in reserves and custody, crypto-collateralized coins in collateral prices, algorithmic coins in expectations and synthetic coins in derivatives markets. Liquidity of the backing, access to redemption and the issuer's commitment determine each design's stability.
 :::
+
+## Environment {layer=B}
+
+The four designs can be compared within one model, in which a coin is a claim to one dollar backed by assets whose value moves while the issuer, a vault or a protocol, has time to act.
+
+:::assumptions
+- **TX1 (Backing).** Each coin is backed by assets worth $c$ dollars per coin, the collateral ratio, whose value follows a lognormal process with annual volatility $\sigma$.
+- **TX2 (Liquidation).** When the backing approaches one dollar per coin, the holder of the backing sells it to repay coins, but the sale takes a horizon of $\tau$ years, during which the value keeps moving.
+- **TX3 (Tolerance).** The designer chooses $c$ so that the probability of a shortfall, backing below one dollar per coin at the end of the horizon, is at most $\varepsilon$.
+- **TX4 (Exogenous backing).** The volatility of the backing does not depend on the coin's own fortunes.
+:::
+
+TX1 and TX2 describe both a fiat-backed issuer, whose bills have low volatility and can be sold within a day, and a crypto-collateralized vault, whose collateral is volatile and whose liquidation can be slowed by congested networks and thin markets. TX4 is the assumption that separates these designs from algorithmic ones, in which the backing is the companion token whose value collapses with the coin itself [[II.3.2]].
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:margin title="the margin of safety scales with volatility over the liquidation horizon"}
+Under TX1 to TX3, the smallest collateral ratio that keeps the probability of a shortfall over the horizon at most $\varepsilon$ is
+$$ c^*(\sigma, \tau, \varepsilon) \;=\; \exp\!\Big(\tfrac{1}{2}\sigma^2\tau \;-\; \Phi^{-1}(\varepsilon)\,\sigma\sqrt{\tau}\Big), $$ {#eq:cstar}
+so to a first approximation the required margin $c^* - 1$ is proportional to $\sigma\sqrt{\tau}$, the volatility of the backing over the time needed to sell it.
+:::
+
+:::derivation{title="a lognormal shortfall probability"}
+$$ \Pr(c\,V_\tau < 1) = \Pr\Big(\sigma\sqrt{\tau}\,Z - \tfrac12 \sigma^2 \tau < -\ln c\Big) = \Phi\!\Big(\frac{-\ln c + \tfrac12\sigma^2\tau}{\sigma\sqrt{\tau}}\Big) $$
+> With $V_0 = 1$ and a martingale price, $\ln V_\tau = \sigma\sqrt\tau Z - \sigma^2\tau/2$ with $Z$ standard normal.
+$$ \Phi\!\Big(\frac{-\ln c + \tfrac12\sigma^2\tau}{\sigma\sqrt{\tau}}\Big) \le \varepsilon \iff \ln c \ge \tfrac12\sigma^2\tau - \Phi^{-1}(\varepsilon)\,\sigma\sqrt{\tau} $$
+> The probability falls in $c$, so the constraint binds at equality, which gives @eq:cstar; since $\Phi^{-1}(\varepsilon) < 0$ for small $\varepsilon$, both terms raise the ratio.
+$$ c^* - 1 \approx -\Phi^{-1}(\varepsilon)\,\sigma\sqrt{\tau} $$
+> For small $\sigma\sqrt\tau$ the exponential is close to one plus its argument, and the quadratic term is of smaller order.
+:::
+
+The proposition explains why the same principle produces a margin of a fraction of a percent for one design and of almost fifty percent for another. Treasury bills with an annual volatility of half a percent, sold within a day, need a ratio of 1.001 for a one-in-a-thousand shortfall, whereas ether with a volatility of 75 percent, which may take a week to liquidate in a stressed market, needs 1.39 under normal shocks. @fig:margin plots the ratio against the liquidation horizon and shows that the time to sell matters as much as volatility, since a congested network that doubles the horizon raises the required margin by about forty percent.
+
+:::figure{src="I-2-1-margin" #fig:margin}
+Collateral per 100 coins needed to keep the probability of a shortfall below one in a thousand, from @eq:cstar, against the days needed to sell the collateral, for backing with the annual volatility of [Treasury bills]{.blue}, [bonds]{.teal}, [bitcoin]{.gold} and [ether]{.orange}. Bills need 100.2 per 100 coins even with a week to sell, whereas ether needs 139 under normal shocks and 185 when shocks have the fat tails of a Student distribution with three degrees of freedom. The dashed line at 150 marks a common minimum for ether vaults, which is generous under normal shocks but not under fat tails.
+:::
+
+The last clause of the proposition's setting matters most for stress episodes. Crypto returns have fat tails and their volatility rises in crashes, which is exactly when networks congest and liquidations slow, so the inputs to @eq:cstar are worst when they matter; in March 2020, ether fell by more than 40 percent in a day while the Ethereum network was congested, and MakerDAO's auctions cleared some collateral for nothing [[II.2.1]]. Algorithmic designs violate TX4 altogether, since their backing is the companion token, so no collateral ratio chosen in advance protects them.
+
+## Computation {layer=C}
+
+The code evaluates @eq:cstar for backing of different volatilities and checks it by simulation, then repeats the check with fat-tailed shocks.
+
+```python
+import numpy as np
+from scipy.stats import norm, t as student
+
+def required_ratio(vol, days, eps):
+    """Collateral per coin that keeps the chance of a shortfall over the liquidation horizon below eps (lognormal)."""
+    s = vol * np.sqrt(days / 365)
+    return np.exp(s**2 / 2 - norm.ppf(eps) * s)
+
+for name, vol in (("Treasury bills", 0.005), ("diversified bonds", 0.06), ("bitcoin", 0.55), ("ether", 0.75)):
+    print(f"{name:18s} vol {vol:5.1%}: ratio for 1 day {required_ratio(vol, 1, 0.001):.3f}, 1 week {required_ratio(vol, 7, 0.001):.3f}")
+# Treasury bills 1.001, 1.002; diversified bonds 1.010, 1.026; bitcoin 1.093, 1.269; ether 1.130, 1.386
+
+# Check by simulation, and the effect of fat tails (Student t with 3 degrees of freedom, same variance)
+rng = np.random.default_rng(0)
+vol, days, c = 0.75, 7, required_ratio(0.75, 7, 0.001)
+s = vol * np.sqrt(days / 365)
+z = rng.standard_normal(2_000_000)
+print(f"normal shocks: shortfall rate at ratio {c:.3f} = {np.mean(c * np.exp(s * z - s**2 / 2) < 1):.4f}")
+# normal shocks: shortfall rate at ratio 1.386 = 0.0010
+tz = student.rvs(3, size=2_000_000, random_state=1) / np.sqrt(3)          # unit variance
+print(f"fat-tailed shocks: shortfall rate at the same ratio = {np.mean(c * np.exp(s * tz - s**2 / 2) < 1):.4f}")
+# fat-tailed shocks: shortfall rate at the same ratio = 0.0064
+q = np.quantile(tz, 0.001); print(f"fat-tailed ratio for 0.1%: {np.exp(s**2 / 2 - q * s):.3f}")
+# fat-tailed ratio for 0.1%: 1.854
+```
+
+The simulated shortfall rate at the ratio given by @eq:cstar is exactly one in a thousand, which confirms the formula under its assumptions. With fat-tailed shocks of the same variance, the same ratio fails six times as often, and the ratio needed to restore a one-in-a-thousand shortfall rises from 1.39 to 1.85. The comparison suggests that the collateral ratios of 150 to 170 percent common for ether-backed vaults are set with fat tails in mind, and that the margin of a fiat-backed coin, a fraction of a percent, is adequate only because its backing is both stable and quick to sell.
+
+:::widget{type="sc-margin"}
+The panel plots the collateral per coin needed to keep the probability of a shortfall below a chosen level against the time needed to sell the collateral, for a chosen volatility of the backing. The readout reports the required ratio at a chosen horizon and the probability of a shortfall at a chosen actual ratio.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Lognormal backing | Closed-form ratio | Fat tails raise the required margin sharply | [[II.2.1]] |
+| Liquidation horizon | Margin grows with time to sell | Instant sales need no margin | [[II.1.2]] |
+| Fixed tolerance | One rule for every design | Issuers may choose looser margins for profit | [[II.1.3]] |
+| Exogenous backing | Collateral ratio is meaningful | Algorithmic backing collapses with the coin | [[II.3.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Hybrid designs and the migration of backing"}
+Designs drift across the taxonomy. DAI began as a coin backed only by ether, added other crypto collateral in 2019 and then held a large share of USDC and later of tokenized Treasury bills, so that by 2022 much of its backing was custodial; Ethena's USDe combines crypto collateral with short derivative positions and holds part of its backing in fiat-backed coins. A coin's place in @fig:map is therefore a property of its current balance sheet, and the risks of a hybrid are those of each design it borrows from [[II.2.2]].
+:::
+
+:::details{title="Endogenous volatility and deleveraging spirals"}
+Klages-Mundt and Minca (2022) model a crypto-collateralized coin in which liquidations sell collateral into a market of limited depth, so that the sales lower collateral prices and trigger further liquidations. In their model stability holds only while demand for the coin and the depth of the collateral market are large relative to outstanding debt, and the transition to a spiral is abrupt, which is the dynamic counterpart of relaxing TX4 for crypto collateral.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Bitcoin over three days"}
+Using @eq:cstar, what collateral ratio keeps the probability of a shortfall below one in a thousand for bitcoin with an annual volatility of 55 percent and three days to sell?
+
+:::solution
+$\sigma\sqrt\tau = 0.55\sqrt{3/365} = 0.0499$, and $\Phi^{-1}(0.001) = -3.09$, so $\ln c^* = 0.0012 + 3.09 \times 0.0499 = 0.155$ and $c^* = 1.17$, collateral of about 117 per 100 coins.
+:::
+::::
+
+::::exercise{level=2 title="Halving the horizon"}
+By how much does halving the liquidation horizon reduce the required margin, and what does this imply for the value of fast liquidation markets?
+
+:::solution
+To a first approximation the margin is proportional to $\sqrt\tau$, so halving the horizon cuts it by a factor of $1/\sqrt2$, about 29 percent; for ether over one week the ratio falls from 1.39 to about 1.26. Deep, fast liquidation markets therefore substitute for collateral, which is why designs invest in keeper networks and auction mechanisms [[II.2.1]].
+:::
+::::
+
+::::exercise{level=3 title="Why no ratio saves an algorithmic coin"}
+Explain, using TX4, why an algorithmic coin backed by its companion token cannot be made safe by raising its collateral ratio, and what happens to $\sigma$ in @eq:cstar during a run.
+
+:::solution
+The companion token's value depends on demand for the coin, so a run that lowers demand for the coin lowers the value of its backing at the same time; volatility rises and the value of the backing falls precisely when redemptions occur. A ratio chosen at calm volatility is then inadequate, and minting more companion tokens to pay redemptions dilutes the backing further, the spiral analyzed in [[II.3.2]].
+:::
+::::
+
+## History {layer=A}
+
+The first stablecoins appeared in 2014: BitUSD, a crypto-collateralized coin on the BitShares blockchain, and Tether, launched as Realcoin and backed by dollars held by its issuer. MakerDAO's DAI, launched in December 2017, made overcollateralized vaults the standard noncustodial design, and USDC, launched by Circle and Coinbase in 2018, became the main regulated fiat-backed alternative to Tether. Algorithmic designs such as Basis, abandoned in 2018, and TerraUSD, which collapsed in May 2022, tested the limits of backing by expectations. Synthetic coins such as Ethena's USDe, launched in 2024, added a fourth design, and the classifications of Bullmann, Klemm and Pinna (2019), Klages-Mundt and coauthors (2020) and Catalini, de Gortari and Shah (2022) organized the field.

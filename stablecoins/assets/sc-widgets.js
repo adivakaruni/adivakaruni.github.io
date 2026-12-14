@@ -68,3 +68,139 @@
     });
   }
 }
+
+/* ---------- Second-generation widgets for the foundations entries, built on W.__line ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const cents = (x, d = 2) => Number.isFinite(x) ? (100 * x).toFixed(d) + '¢' : '–';
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', INK2 = 'var(--ink2)';
+  const pdf = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const cdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = pdf(x), p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; };
+  const put = (m, s) => { const k = (m - 1) / s; return s * (pdf(k) - k * (1 - cdf(k))); };
+  const solve = (f, a, b) => { let fa = f(a); if (fa * f(b) > 0) return NaN; for (let i = 0; i < 80; i++) { const c = (a + b) / 2, fc = f(c); if (fa * fc <= 0) b = c; else { a = c; fa = fc; } } return (a + b) / 2; };
+
+  /* I.1.1 Value of checking a coin's backing against uncertainty. */
+  mk('sc-insens', {
+    title: 'When do holders start checking a coin?',
+    sub: 'The value of learning a coin\'s backing, E[max(0, 1 − V)] for normal backing V, against the standard deviation of V, for a chosen expected backing. Holders check once the value exceeds the cost of checking (dashed).',
+    legend: [['Value of checking', C1], ['Cost of checking γ', INK2, '4 3']],
+    sliders: [{ key: 'm', label: 'Expected backing per coin', min: 0.9, max: 1.6, step: 0.01, value: 1.25, fmt: v => '$' + v.toFixed(2) },
+              { key: 'g', label: 'Cost of checking γ (cents)', min: 0.1, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '¢' },
+              { key: 's', label: 'Uncertainty σ (marker)', min: 0.02, max: 0.6, step: 0.01, value: 0.15, fmt: v => v.toFixed(2) }],
+    x: () => [0.01, 0.6], xl: 'Standard deviation of the backing', yl: 'Cents per coin', xf: v => v.toFixed(1), yf: v => v.toFixed(0), zero: true,
+    series: p => [{ pts: lin(0.01, 0.6).map(s => [s, 100 * put(p.m, s)]), color: C1, width: 2.5 }, { pts: [[0.01, p.g], [0.6, p.g]], color: INK2, dash: '4 3', width: 1.4 }],
+    marks: p => [{ x: p.s, y: 100 * put(p.m, p.s), color: 100 * put(p.m, p.s) > p.g ? C2 : C1 }],
+    readout: p => { const I = put(p.m, p.s), sc = solve(s => 100 * put(p.m, s) - p.g, 0.005, 3); return [['Value of checking', cents(I), true], ['Probability of a shortfall', pct(1 - cdf((p.m - 1) / p.s), 1)], ['Critical uncertainty σ*', Number.isFinite(sc) ? sc.toFixed(3) : (100 * put(p.m, 0.005) > p.g ? 'always checked' : 'above 3')], ['Status', 100 * I > p.g ? 'information-sensitive' : 'information-insensitive']]; },
+    tip: (p, x) => `σ = <b>${x.toFixed(2)}</b><br>value of checking ${cents(put(p.m, x))}`
+  });
+
+  /* I.1.2 Price of a coin that pays (part of) the bill rate, against the convenience yield. */
+  mk('sc-parcond', {
+    title: 'What it takes for a private money to trade at par',
+    sub: 'One-period price of a coin, (1 − expected loss + s·r) / (1 + r − λ), against the convenience yield λ, when the issuer earns the bill rate r and passes a share s to holders. Issuance and redemption at $1 turn any gap from par into flows of coins.',
+    legend: [['Price', C1], ['Par', INK2, '4 3']],
+    sliders: [{ key: 'r', label: 'Bill rate r (%)', min: 0, max: 8, step: 0.1, value: 5, fmt: v => v.toFixed(1) + '%' },
+              { key: 'el', label: 'Expected loss (% a year)', min: 0, max: 3, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) + '%' },
+              { key: 's', label: 'Share of bill rate passed to holders', min: 0, max: 1, step: 0.05, value: 0, fmt: v => pct(v, 0) },
+              { key: 'l', label: 'Convenience yield λ (marker, %)', min: 0, max: 10, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 10], xl: 'Convenience yield λ (% a year)', yl: 'Price (dollars)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(3),
+    series: p => { const P = l => (1 - p.el / 100 + p.s * p.r / 100) / (1 + p.r / 100 - l / 100); return [{ pts: [[0, 1], [10, 1]], color: INK2, dash: '4 3', width: 1.2 }, { pts: lin(0, 10).map(l => [l, P(l)]), color: C1, width: 2.5 }]; },
+    marks: p => { const req = (1 - p.s) * p.r + p.el; const P = l => (1 - p.el / 100 + p.s * p.r / 100) / (1 + p.r / 100 - l / 100); const m = [{ x: p.l, y: P(p.l), color: C1 }]; if (req <= 10) m.push({ x: req, y: 1, color: INK2, label: 'par' }); return m; },
+    readout: p => { const req = (1 - p.s) * p.r + p.el, P = (1 - p.el / 100 + p.s * p.r / 100) / (1 + p.r / 100 - p.l / 100); return [['Convenience yield needed for par', req.toFixed(2) + '%', true], ['Price at the chosen yield', '$' + P.toFixed(4)], ['Issuer keeps per $100 of coins', '$' + ((1 - p.s) * p.r).toFixed(2) + ' a year'], ['Flow of coins', P > 1.0005 ? 'issuance' : P < 0.9995 ? 'redemptions' : 'balanced']]; },
+    tip: (p, x) => `λ = <b>${x.toFixed(1)}%</b><br>price $${((1 - p.el / 100 + p.s * p.r / 100) / (1 + p.r / 100 - x / 100)).toFixed(4)}`
+  });
+
+  /* I.1.3 Free-bank note: loss against the fall in bond prices, and the discount. */
+  mk('sc-freebank', {
+    title: 'Bond coverage and the value of a free-bank note',
+    sub: 'Loss per dollar of notes, max(0, 1 − B(1 − s)), against the fall s in the price of the backing bonds, for bond coverage B. The note discount adds the cost of presenting the note to the expected loss when the fall is normal with the chosen volatility.',
+    legend: [['Loss per dollar of notes', C2]],
+    sliders: [{ key: 'b', label: 'Bond coverage B (per 100 of notes)', min: 100, max: 150, step: 1, value: 110, fmt: v => v.toFixed(0) },
+              { key: 'v', label: 'Volatility of bond prices (%)', min: 0.2, max: 25, step: 0.1, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 'c', label: 'Cost of presenting the note (cents)', min: 0, max: 5, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) + '¢' }],
+    x: () => [0, 60], xl: 'Fall in bond prices (%)', yl: 'Loss (cents per dollar)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(0), zero: true,
+    series: p => [{ pts: lin(0, 60).map(s => [s, 100 * Math.max(0, 1 - p.b / 100 * (1 - s / 100))]), color: C2, width: 2.5 }],
+    marks: p => { const th = 100 * (1 - 100 / p.b); return [{ x: th, y: 0, color: C2, label: 'fails beyond ' + th.toFixed(1) + '%' }]; },
+    readout: p => { const B = p.b / 100, sd = p.v / 100, th = 1 - 1 / B, z = th / sd; const el = B * sd * (pdf(z) - z * (1 - cdf(z))); return [['Failure threshold', pct(th, 1), true], ['Probability of failure', pct(1 - cdf(z), 1)], ['Expected loss', cents(el)], ['Note discount', cents(el + p.c / 100)]]; },
+    tip: (p, x) => `fall <b>${x.toFixed(0)}%</b><br>loss ${(100 * Math.max(0, 1 - p.b / 100 * (1 - x / 100))).toFixed(1)}¢ per dollar`
+  });
+
+  /* I.1.4 Narrow bank: backing per remaining coin after redemptions at par. */
+  mk('sc-narrow', {
+    title: 'Full backing and the first-mover advantage',
+    sub: 'Reserves per remaining coin after a share f of coins has been redeemed at par, when bills are sold at a proportional cost and part of the reserves sits as uninsured deposits at a bank that fails.',
+    legend: [['Backing per remaining coin', C4], ['Full backing', INK2, '4 3']],
+    sliders: [{ key: 'k', label: 'Cost of selling bills (%)', min: 0, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '%' },
+              { key: 'a', label: 'Reserves at a failed bank (%)', min: 0, max: 30, step: 0.25, value: 0, fmt: v => v.toFixed(2) + '%' },
+              { key: 'L', label: 'Loss on those deposits (%)', min: 0, max: 100, step: 1, value: 50, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 90], xl: 'Share of coins already redeemed at $1', yl: 'Backing per coin (dollars)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(3),
+    series: p => { const R0 = 1 - p.a / 100 * p.L / 100, k = p.k / 100, b = f => Math.max(0, (R0 - f / (1 - k)) / (1 - f)); return [{ pts: [[0, 1], [90, 1]], color: INK2, dash: '4 3', width: 1.2 }, { pts: lin(0, 90).map(x => [x, b(x / 100)]), color: C4, width: 2.5 }]; },
+    marks: p => { const R0 = 1 - p.a / 100 * p.L / 100, k = p.k / 100; return [{ x: 50, y: Math.max(0, (R0 - 0.5 / (1 - k)) / 0.5), color: C4, label: 'half redeemed' }]; },
+    readout: p => { const R0 = 1 - p.a / 100 * p.L / 100, k = p.k / 100, b5 = Math.max(0, (R0 - 0.5 / (1 - k)) / 0.5); return [['Backing after half are redeemed', '$' + b5.toFixed(4), true], ['Gain from redeeming first', cents(1 - b5)], ['Backing after the bank fails', '$' + R0.toFixed(4)]]; },
+    tip: (p, x) => { const R0 = 1 - p.a / 100 * p.L / 100, k = p.k / 100; return `redeemed <b>${x.toFixed(0)}%</b><br>backing $${Math.max(0, (R0 - x / 100 / (1 - k)) / (1 - x / 100)).toFixed(4)}`; }
+  });
+}
+
+/* ---------- Widgets for the design entries (I.2) ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', INK2 = 'var(--ink2)';
+  const pdf = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const cdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = pdf(x), p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; };
+  const inv = p => { let a = -10, b = 10; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (cdf(m) < p) a = m; else b = m; } return (a + b) / 2; };
+
+  /* I.2.1 Collateral needed against volatility and liquidation time. */
+  mk('sc-margin', {
+    title: 'How much collateral does a stablecoin need?',
+    sub: 'Collateral per coin that keeps the probability of a shortfall below a chosen level, exp(σ²τ/2 − Φ⁻¹(ε)σ√τ), against the days τ needed to sell the backing, for lognormal backing with annual volatility σ.',
+    legend: [['Required collateral per coin', C1], ['Chosen actual ratio', C2, '4 3']],
+    sliders: [{ key: 'v', label: 'Volatility of the backing σ (% a year)', min: 0.5, max: 120, step: 0.5, value: 75, fmt: v => v.toFixed(1) + '%' },
+              { key: 'e', label: 'Tolerated shortfall probability (log10)', min: -6, max: -1, step: 0.1, value: -3, fmt: v => '1 in ' + Math.round(Math.pow(10, -v)).toLocaleString('en-US') },
+              { key: 'd', label: 'Days to sell (marker)', min: 0.1, max: 30, step: 0.1, value: 7, fmt: v => v.toFixed(1) },
+              { key: 'c', label: 'Actual collateral ratio (%)', min: 100, max: 300, step: 1, value: 150, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 30], xl: 'Days needed to sell the collateral', yl: 'Collateral per 100 coins', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+    series: p => { const z = inv(Math.pow(10, p.e)), r = d => { const s = p.v / 100 * Math.sqrt(d / 365); return 100 * Math.exp(s * s / 2 - z * s); }; return [{ pts: lin(0.05, 30).map(d => [d, r(d)]), color: C1, width: 2.5 }, { pts: [[0, p.c], [30, p.c]], color: C2, dash: '4 3', width: 1.5 }]; },
+    marks: p => { const z = inv(Math.pow(10, p.e)), s = p.v / 100 * Math.sqrt(p.d / 365); return [{ x: p.d, y: 100 * Math.exp(s * s / 2 - z * s), color: C1 }]; },
+    readout: p => { const z = inv(Math.pow(10, p.e)), s = p.v / 100 * Math.sqrt(p.d / 365), req = 100 * Math.exp(s * s / 2 - z * s), pr = cdf((-Math.log(p.c / 100) + s * s / 2) / s); return [['Required ratio at ' + p.d.toFixed(1) + ' days', req.toFixed(1) + '%', true], ['Shortfall probability at the actual ratio', pr < 1e-9 ? '< 1e-9' : pr.toExponential(2)], ['Volatility over the horizon σ√τ', pct(s, 2)]]; },
+    tip: (p, x) => { const z = inv(Math.pow(10, p.e)), s = p.v / 100 * Math.sqrt(x / 365); return `<b>${x.toFixed(1)} days</b><br>required ${(100 * Math.exp(s * s / 2 - z * s)).toFixed(1)}%`; }
+  });
+
+  /* I.2.2 Arbitrage capacity and the speed of correction. */
+  mk('sc-arb', {
+    title: 'How fast does arbitrage restore the peg?',
+    sub: 'Secondary price after a large sale, when net selling of a given depth moves the price by one cent and each authorized firm redeems up to its daily capacity; the shaded band is where arbitrage stops being profitable (fee plus carry of three days at 4.5%).',
+    legend: [['Secondary price', C1], ['Lower edge of the band', C3, '4 3']],
+    sliders: [{ key: 'n', label: 'Authorized firms', min: 1, max: 40, step: 1, value: 6, fmt: v => v.toFixed(0) },
+              { key: 'k', label: 'Capacity per firm ($m a day)', min: 10, max: 1000, step: 10, value: 100, fmt: v => '$' + v.toFixed(0) + 'm' },
+              { key: 's', label: 'Sale ($bn)', min: 0.1, max: 10, step: 0.1, value: 2, fmt: v => '$' + v.toFixed(1) + 'bn' },
+              { key: 'D', label: 'Depth ($bn per cent)', min: 0.1, max: 5, step: 0.1, value: 1, fmt: v => '$' + v.toFixed(1) + 'bn' },
+              { key: 'f', label: 'Redemption fee (%)', min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) + '%' }],
+    x: () => [0, 20], xl: 'Business days after the sale', yl: 'Price (cents)', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+    series: p => { const lo = 100 * (1 - p.f / 100 - 0.045 * 3 / 365); let left = p.s * 1e9; const pts = [[0, 100 - left / (p.D * 1e9)]]; for (let d = 1; d <= 20; d++) { left = Math.max(0, left - p.n * p.k * 1e6); pts.push([d - 1e-6, pts[pts.length - 1][1]]); pts.push([d, 100 - left / (p.D * 1e9)]); } return [{ pts: [[0, lo], [20, lo]], color: C3, dash: '4 3', width: 1.4 }, { pts, color: C1, width: 2.5 }]; },
+    readout: p => { const lo = 1 - p.f / 100 - 0.045 * 3 / 365, Sbar = 100 * p.D * 1e9 * (p.f / 100 + 0.045 * 3 / 365), T = Math.max(0, Math.ceil((p.s * 1e9 - Sbar) / (p.n * p.k * 1e6))); return [['Lowest price', (100 - p.s / p.D).toFixed(2) + '¢', true], ['Business days to re-enter the band', T.toFixed(0)], ['Lower edge of the band', (100 * lo).toFixed(3) + '¢']]; },
+    tip: (p, x) => `day <b>${x.toFixed(0)}</b>`
+  });
+
+  /* I.2.3 Exchange rate between two private monies. */
+  mk('sc-single', {
+    title: 'Do two stablecoins trade at par with each other?',
+    sub: 'Coins Y per coin X, (1 − ℓX − qX)/(1 − ℓY − qY), against the expected loss on X, for chosen costs of converting each coin into dollars and a chosen expected loss on Y. Deposits at two banks always exchange at exactly one (dashed).',
+    legend: [['Coins Y per coin X', C1], ['Bank deposits', C4, '4 3']],
+    sliders: [{ key: 'qx', label: 'Cost of converting X (%)', min: 0, max: 2, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) + '%' },
+              { key: 'qy', label: 'Cost of converting Y (%)', min: 0, max: 2, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) + '%' },
+              { key: 'ly', label: 'Expected loss on Y (%)', min: 0, max: 10, step: 0.1, value: 0, fmt: v => v.toFixed(1) + '%' },
+              { key: 'lx', label: 'Expected loss on X (marker, %)', min: 0, max: 10, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { key: 'P', label: 'Daily payments to prefund ($bn)', min: 0.1, max: 10, step: 0.1, value: 1, fmt: v => '$' + v.toFixed(1) + 'bn' }],
+    x: () => [0, 10], xl: 'Expected loss on X (%)', yl: 'Coins Y per coin X', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(2),
+    series: p => [{ pts: [[0, 1], [10, 1]], color: C4, dash: '4 3', width: 1.4 }, { pts: lin(0, 10).map(l => [l, (1 - l / 100 - p.qx / 100) / (1 - p.ly / 100 - p.qy / 100)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.lx, y: (1 - p.lx / 100 - p.qx / 100) / (1 - p.ly / 100 - p.qy / 100), color: C1 }],
+    readout: p => { const e = (1 - p.lx / 100 - p.qx / 100) / (1 - p.ly / 100 - p.qy / 100); return [['Exchange rate', e.toFixed(4), true], ['Deviation from par', (100 * (e - 1)).toFixed(2) + '¢'], ['Prefunding cost at 4.5% bills', '$' + (p.P * 1000 * 0.045).toFixed(0) + 'm a year']]; },
+    tip: (p, x) => `ℓX = <b>${x.toFixed(1)}%</b><br>rate ${((1 - x / 100 - p.qx / 100) / (1 - p.ly / 100 - p.qy / 100)).toFixed(4)}`
+  });
+}

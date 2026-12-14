@@ -2,6 +2,10 @@
 Whether consensus is possible depends on what is assumed about message delays. With a known bound on delays, signed messages allow an honest majority to agree. With no bound at all, no deterministic protocol can guarantee consensus even if a single party might crash. Between these, under partial synchrony, consensus is possible exactly when fewer than a third of the parties are faulty, and the CAP theorem says that during a network partition a system must give up either consistency or availability.
 :::
 
+## Motivation {layer=A}
+
+Every consensus protocol makes an assumption about how long messages take to arrive, and the assumption decides what the protocol can promise. A designer who assumes a known bound on delays can tolerate many faults but is exposed whenever the network is slower than assumed, while a designer who assumes nothing about delays cannot guarantee that the protocol ever decides. The impossibility theorems of this entry, the one-third bound, the result of Fischer, Lynch and Paterson and the CAP theorem, are the constraints within which every blockchain chooses its design, and they translate directly into economic properties: how much of the validating resource an attacker must control, and whether users face delays or reversals when the network misbehaves.
+
 ## Three network models {layer=A}
 
 A network is synchronous if every message arrives within a known bound $\Delta$, asynchronous if messages arrive eventually but with no bound, and partially synchronous if, in the formulation of Dwork, Lynch and Stockmeyer (1988), there is an unknown global stabilization time after which every message arrives within $\Delta$. Synchrony is the most convenient assumption and the least robust, since a protocol that relies on $\Delta$ can fail when the internet is slow or an attacker delays messages. Asynchrony is the most robust and the most restrictive. Partial synchrony captures a network that behaves badly for a while but not forever, and it is the standard model for protocols that must never violate consistency.
@@ -32,6 +36,12 @@ The one-third bound under partial synchrony has a simple intuition. A protocol m
 Quorum intersection with $n = 10$ and $f = 3$. [Quorum A]{.blue} and [quorum B]{.orange} each contain $n - f = 7$ nodes, so they overlap in at least $2(n - f) - n = 4 = f + 1$ nodes; even if the three [faulty nodes]{.pink} are among them, an honest node lies in both.
 :::
 
+@fig:overlap plots the quorum-intersection condition for ten parties. The overlap of two quorums shrinks by two for each additional faulty party tolerated, while the overlap needed for safety grows by one, so the two lines cross at $f = 3$, the largest number that ten parties can tolerate.
+
+:::figure{src="II-1-2-overlap" #fig:overlap}
+The [smallest overlap]{.blue} of two quorums of $n - f$ parties, $n - 2f$, against the number of faulty parties tolerated, for $n = 10$, together with the [overlap needed]{.orange}, $f + 1$, for the two quorums to share an honest party. The protocol is [safe]{.teal} while the first exceeds the second and [unsafe]{.pink} once $n \le 3f$; at $f = 3$ the overlap is exactly four, so ten parties tolerate three faults and no more.
+:::
+
 ## The CAP theorem {layer=B}
 
 Brewer conjectured in 2000, and Gilbert and Lynch (2002) proved, that a distributed system cannot simultaneously guarantee consistency, availability (every request receives a response) and tolerance of network partitions. When a partition separates the nodes into groups that cannot communicate, each group must either keep serving requests, at the risk that the groups diverge, or stop until the partition heals. Since partitions do occur, the practical choice is between consistency and availability during them.
@@ -42,6 +52,12 @@ The economic meaning for blockchains is a choice between two failure modes. Prot
 
 :::figure{src="II-1-2-cap" #fig:cap}
 A network partition and the CAP choice. When [two groups]{.blue} cannot communicate, a protocol that favors [consistency]{.teal} lets only the side with a quorum continue, while one that favors [availability]{.orange} lets both continue and later discards one side's history.
+:::
+
+@fig:partition traces the two failure modes through a partition that separates the nodes sixty to forty for twelve block intervals. The consistency-first protocol confirms nothing during the partition and resumes when it heals; the availability-first protocol keeps confirming on both sides and then discards the minority side's blocks.
+
+:::figure{src="II-1-2-partition" #fig:partition}
+Confirmed blocks over time through a [network partition]{.pink} that lasts twelve block intervals and separates the nodes sixty to forty. A [consistency-first]{.teal} protocol stops, since neither side holds a two-thirds quorum, and users face delay but no reversal. An [availability-first]{.orange} protocol keeps confirming on both sides; when the partition heals, the larger side's chain wins and the blocks confirmed on the smaller side (dashed) are discarded, so users who relied on them face reversal.
 :::
 
 ## Environment {layer=B}
@@ -95,6 +111,12 @@ for n in range(4, 11):
             print(f"n={n:2d} f={f}: smallest overlap {ov}, contains an honest node: {ov >= f + 1}, n >= 3f+1: {n >= 3 * f + 1}")
 ```
 
+:::widget{type="cr-quorum"}
+The panel plots the smallest overlap of two quorums and the overlap needed for safety against the number of faulty parties, for a chosen number of parties. The readout reports the quorum size, the overlap, the largest number of faults the network tolerates and whether a chosen number of faults is safe.
+:::
+
+The brute-force check reproduces @prop:third in every case. Whenever $n \ge 3f + 1$ the smallest overlap of two quorums contains at least one honest node, as with four nodes and one fault, where the overlap is two, or ten nodes and three faults, where it is four. Whenever $n \le 3f$ the overlap can consist entirely of faulty nodes, as with six nodes and two faults or ten nodes and four, where it is two. The bound is tight: adding one node to a network that fails the condition, from nine to ten with three faults, is enough to restore safety.
+
 ## Evidence {layer=B}
 
 The thresholds govern how blockchains fail in practice. Chains built on Byzantine fault-tolerant consensus have halted when more than a third of voting power went offline, for instance after software upgrades that a third of validators failed to apply in time, which is the consistency side of the CAP choice; longest-chain chains instead keep producing blocks and occasionally reorganize them. Ethereum's finality stalled for about an hour in May 2023 when client bugs took a large share of validators offline, while blocks continued to be produced, which is the ebb-and-flow behavior of [[II.2.4]].
@@ -102,6 +124,8 @@ The thresholds govern how blockchains fail in practice. Chains built on Byzantin
 :::validation
 **Data needed:** voting participation per block or epoch, halts and finality delays, client software versions. **Tests:** relate halts to the share of voting power offline crossing one-third; compare the frequency of halts and reorganizations across consensus families.
 :::
+
+The choice between halting and reversal also shows in how users and exchanges respond. Exchanges credit deposits from Byzantine fault-tolerant chains after a single finalized block, because a confirmed block cannot be reversed without a third of validators violating the protocol, whereas they wait for many blocks on longest-chain chains whose blocks can be reorganized. The cost of halting appears instead in outages: Solana, whose consensus favors consistency, stopped producing blocks for several hours on multiple occasions between 2021 and 2024, during which no transactions settled at all.
 
 ## Role of the assumptions {layer=B}
 
@@ -116,6 +140,10 @@ The thresholds govern how blockchains fail in practice. Chains built on Byzantin
 
 :::details{title="Randomized asynchronous protocols"}
 Ben-Or's protocol and its successors reach agreement with probability one in fully asynchronous networks by having parties flip coins when they disagree, and modern versions use threshold signatures to produce a common coin. They tolerate fewer than a third of faulty parties and are used in some blockchains that want to avoid any timing assumption for liveness.
+:::
+
+:::details{title="Flexible and dynamic quorums"}
+Malkhi, Nayak and Ren (2019) propose flexible Byzantine fault tolerance, in which different users choose different quorum thresholds according to the faults they fear, so that one execution of the protocol can serve users who prefer safety and users who prefer liveness. The idea anticipates the ebb-and-flow designs of [[II.2.4]], in which a single chain offers a ledger that always grows and a finalized prefix that never reverses, and users choose which one to rely on.
 :::
 
 ## Exercises {layer=B}
