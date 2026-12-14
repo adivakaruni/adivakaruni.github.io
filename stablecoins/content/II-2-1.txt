@@ -37,6 +37,75 @@ Each dollar of collateral split between the [coins it can mint]{.pink}, $1/m$, a
 An illustrative position. Liquidation is meant to happen when the [collateral value]{.blue} reaches the [liquidation line]{.gold}, 1.5 times the debt. Coin holders lose only if the collateral falls below the [debt]{.pink} before anyone can liquidate, as in the crash on the right, which crosses the liquidation line between two blocks.
 :::
 
+## Environment {layer=B}
+
+The vault design can be stated as a lending contract between a position owner, who borrows coins against volatile collateral, and coin holders, who are its senior creditors.
+
+:::assumptions
+- **OV1 (Collateral).** Collateral worth $C$ per position follows a lognormal process with annual volatility $\sigma$.
+- **OV2 (Minimum ratio).** A position may mint coins up to $D = C/m$ and is liquidated when $C$ falls below $mD$.
+- **OV3 (Liquidation delay).** Once triggered, liquidation completes only after a delay $\tau$, the time needed for keepers to act and for auctions or sales to clear.
+- **OV4 (Seniority).** Coin holders are repaid in full whenever the collateral recovered covers the debt; the owner keeps any residual.
+:::
+
+OV1 and OV2 describe the contract, OV3 is the friction that makes the margin necessary, and OV4 makes the coin a senior claim and the position leveraged equity, the structure of @fig:payoffs.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:baddebt title="bad debt and the owner's leverage"}
+Under OV1 to OV3, a position at the minimum ratio incurs bad debt, collateral below the debt when liquidation completes, with probability
+$$ \Pr(\text{bad debt}) = \Phi\!\left(\frac{\ln(1/m) + \tfrac12 \sigma^2 \tau}{\sigma\sqrt{\tau}}\right), $$ {#eq:baddebt}
+while an owner who sells minted coins for more collateral and deposits it again can reach exposure of at most $m/(m-1)$ times its own capital.
+:::
+
+:::derivation{title="the shortfall probability and the leverage loop"}
+$$ \Pr\big(C_\tau < D\big) = \Pr\Big(\ln\frac{C_\tau}{C_0} < \ln\frac{1}{m}\Big) $$
+> At the minimum ratio $C_0 = mD$, so bad debt requires the collateral to fall by more than $1 - 1/m$ within the delay, the margin of @eq:gap.
+$$ \ln\frac{C_\tau}{C_0} \sim N\big(-\tfrac12\sigma^2\tau,\; \sigma^2\tau\big) \;\Longrightarrow\; \Pr = \Phi\!\left(\frac{\ln(1/m) + \tfrac12\sigma^2\tau}{\sigma\sqrt\tau}\right) $$
+> Under OV1 the log return over the delay is normal, which gives @eq:baddebt.
+$$ \text{exposure} = 1 + \frac1m + \frac1{m^2} + \cdots = \frac{1}{1 - 1/m} = \frac{m}{m-1} $$
+> Each dollar of collateral supports $1/m$ of coins, which buy $1/m$ more collateral, and the geometric series bounds the loop.
+:::
+
+The proposition shows why the margin that looks generous under normal shocks is set where it is. For ether with a volatility of 75 percent and a minimum ratio of 150 percent, @eq:baddebt gives a probability of bad debt of $3 \times 10^{-25}$ if liquidation takes a day, a number so small that it cannot be what designers protect against. What they protect against are jumps and congestion: ether fell by more than 40 percent within a day in March 2020, a move that breaches every ratio below 1.75, and fat-tailed shocks with the same variance raise the daily probability by more than twenty orders of magnitude, as the computation shows. The leverage clause explains who demands the coins, since a ratio of 1.5 lets owners take a position of up to three times their capital in the collateral.
+
+## Computation {layer=C}
+
+The code evaluates @eq:baddebt for different delays, compares normal with fat-tailed shocks and computes the owner's terms.
+
+```python
+import numpy as np
+from scipy.stats import norm, t as student
+
+def bad_debt_probability(m, vol, hours):
+    """Chance that collateral at the minimum ratio m falls below the debt before liquidation completes (lognormal)."""
+    s = vol * np.sqrt(hours / 8760)
+    return norm.cdf((np.log(1 / m) + s**2 / 2) / s)
+
+for hours, label in ((1, "one hour"), (24, "one day"), (168, "one week")):
+    print(f"ether vol 75%, ratio 1.5, {label:8s}: {bad_debt_probability(1.5, 0.75, hours):.2e}")
+
+# Fat tails: Student t shocks with 3 degrees of freedom scaled to the same variance
+s = 0.75 * np.sqrt(24 / 8760)
+z = student.rvs(3, size=4_000_000, random_state=0) / np.sqrt(3)
+print(f"fat-tailed daily shocks, ratio 1.5: {np.mean(np.exp(s * z - s**2 / 2) < 1 / 1.5):.2e}")
+print(f"a fall like 12 March 2020 (43% in a day) breaches ratios below {1 / (1 - 0.43):.2f}")
+
+# What the owner gets: coins per dollar of collateral and maximum leverage from re-depositing proceeds
+for m in (1.3, 1.5, 2.0):
+    print(f"ratio {m}: coins per dollar {1 / m:.3f}, safety margin {1 - 1 / m:.1%}, maximum leverage {m / (m - 1):.1f}x")
+# ether vol 75%, ratio 1.5: one hour 0.00e+00, one day 3.21e-25, one week 5.86e-05
+# fat-tailed daily shocks, ratio 1.5: 2.01e-04
+# a fall like 12 March 2020 (43% in a day) breaches ratios below 1.75
+# ratio 1.3: 0.769 coins per dollar, margin 23.1%, leverage 4.3x; 1.5: 0.667, 33.3%, 3.0x; 2.0: 0.500, 50.0%, 2.0x
+```
+
+The probability of bad debt rises from zero for practical purposes with a one-hour delay to $6 \times 10^{-5}$ with a week, which shows that the speed of liquidation matters as much as the ratio. Under fat-tailed daily shocks the probability is $2 \times 10^{-4}$, about one day in fourteen years, and a single day like 12 March 2020 breaches every ratio below 1.75, which is why governance raised ratios and added faster liquidation mechanisms after that episode. Each step down in the ratio raises the owner's maximum leverage, from 2 times at a ratio of 2 to 4.3 times at 1.3, so lower ratios make the coin cheaper to mint and riskier to hold.
+
+:::widget{type="sc-vault"}
+The panel plots the probability of bad debt for a position at the minimum ratio against that ratio, for a chosen volatility of the collateral and delay in liquidation, under normal shocks. The readout reports the probability at a chosen ratio, the fall in collateral that the ratio absorbs, the coins minted per dollar and the owner's maximum leverage.
+:::
+
 ## Evidence {layer=B}
 
 The design was tested on 12 March 2020, when the price of ether fell by more than a third within a day, congestion on the Ethereum network delayed bids, and some liquidation auctions cleared at prices near zero, leaving the system short of collateral; the shortfall was covered by issuing and selling the governance token MKR. @fig:march-2020 follows one liquidated position through the four steps of that day, from the price fall to the sale of new MKR.
@@ -60,3 +129,46 @@ How fiat-backed collateral tied DAI to USDC in March 2023. Governance allowed DA
 :::keyresult
 Overcollateralization protects holders against collateral falls smaller than $1-1/m$ between liquidations. The protection fails in sudden crashes with congested networks or illiquid collateral markets, and stabilizing such coins has in practice meant adding fiat-backed collateral, which imports the risks of the coins it borrows from.
 :::
+
+:::validation
+- **Prediction.** Bad debt should arise from jumps and congestion rather than from ordinary volatility. **Evidence.** MakerDAO's losses in March 2020 came from a one-day crash combined with network congestion that let some auctions clear at zero bids.
+- **Prediction.** Faster liquidation should allow lower ratios for the same risk. **Evidence.** After March 2020 MakerDAO redesigned its auctions to settle faster, and lending protocols with on-chain liquidations at fixed discounts accept lower ratios for liquid collateral [[II.2.2]].
+- **Prediction.** Demand for minting should rise with demand for leverage on the collateral. **Evidence.** DAI supply has grown in periods of rising crypto prices, when owners borrow against collateral to buy more of it.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Lognormal collateral | Closed-form bad-debt probability | Fat tails and jumps dominate the risk | [[I.2.1]] |
+| Minimum ratio | Margin and leverage | Unlimited minting against collateral | [[II.2.2]] |
+| Liquidation delay | Reason for a margin | Instant liquidation needs no margin | [[I.2.2]] |
+| Seniority of coins | Coins as safe claims | Losses shared with holders | [[I.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Stability fees as monetary policy"}
+MakerDAO sets the stability fee, the interest rate charged on minted coins, and the rate paid to holders who lock DAI in its savings module, and uses both to move DAI's price toward par: raising the fee discourages minting and lowering it encourages it. The two rates play the role of a central bank's lending and deposit rates, and their effectiveness depends on how elastic owners' demand for leverage is, which is the subject of [[II.2.2]] and of the interest debate in [[VIII.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Leverage and margin"}
+What is the maximum leverage and the margin of safety at a minimum ratio of 175 percent?
+
+:::solution
+The margin is $1 - 1/1.75 = 42.9$ percent and the maximum leverage is $1.75/0.75 = 2.33$ times capital.
+:::
+::::
+
+::::exercise{level=2 title="The value of speed"}
+Using @eq:baddebt, compare a delay of one week at a ratio of 1.5 with a delay of one day, and find the ratio at which a one-week delay gives the same probability as a one-day delay at 1.5, for ether with a volatility of 75 percent.
+
+:::solution
+At 1.5 the probability is $6 \times 10^{-5}$ for a week and $3 \times 10^{-25}$ for a day. Matching the one-day value with a one-week delay requires $\ln m \approx 10.3\,\sigma\sqrt\tau$ with $\sigma\sqrt\tau = 0.75\sqrt{168/8760} = 0.104$, so $\ln m \approx 1.07$ and $m \approx 2.9$: slower liquidation demands almost twice the collateral for the same risk.
+:::
+::::
+
+## History {layer=A}
+
+MakerDAO launched single-collateral DAI, backed only by ether, in December 2017 and multi-collateral DAI in November 2019. Its stress on 12 March 2020, when ether's crash and network congestion let some keepers win auctions with zero bids, left the system with a deficit of about 5.4 million DAI, covered by minting and auctioning its governance token MKR, and led to faster auctions and higher ratios. The protocol later held a large share of its backing in USDC and in tokenized Treasury bills, and was rebranded as Sky in 2024, with USDS as a successor coin.

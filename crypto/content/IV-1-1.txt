@@ -2,6 +2,10 @@
 Budish shows that Nakamoto's form of trust is expensive in a precise sense. Free entry makes miners' spending equal to their rewards, and deterring a majority attack requires that spending over the attack's duration exceed the attack's value, so the payment to miners in every block must be large relative to the value of attacking the chain. Unlike trust backed by law or reputation, which is a fixed cost spread over all activity, this cost recurs every block and rises in proportion to the value at stake.
 :::
 
+## Motivation {layer=A}
+
+Every system of trust has a cost, and the question for economists is how the cost scales with what is being protected. A bank's integrity is backed by its franchise value, its capital and the law, costs that are largely fixed or grow slowly with the value of the assets it holds. Budish's analysis shows that the integrity of a permissionless proof-of-work blockchain must instead be paid for continuously, and in proportion to the value an attacker could steal, because the protocol cannot punish an attacker after the fact. This entry derives that result from three simple conditions, quantifies what it implies for Bitcoin, and identifies the conditions, specialized hardware and the collapse of the coin in an attack, under which the cost becomes a stock rather than a flow; the following entries examine how attackers can lower the cost further and whether proof of stake escapes the constraint.
+
 ## Three equations {layer=A}
 
 Budish (2025) builds his argument from three conditions. Let $P$ be the payment to miners per block, $N$ the amount of honest computing power and $c$ its cost per unit per block. Free entry and competition among miners give the zero-profit condition of [[III.1.5]],
@@ -11,6 +15,12 @@ $$A N c\, t > V_{\text{attack}}.$$ {#eq:ic}
 Substituting the first condition into the second gives Budish's constraint,
 $$P > \frac{V_{\text{attack}}}{A\, t}.$$ {#eq:budish}
 The payment to miners in every block must exceed the value of an attack divided by its duration. The payment is a flow, recurring every block whether or not anyone attacks; the value of an attack is a stock, the amount that can be stolen at one time.
+
+@fig:logic shows how the three conditions combine. Free entry makes miners' spending equal to what they are paid, the attacker must outspend the honest network for the duration of the attack, and together the two imply that the payment per block, not any accumulated stock, is what stands between the ledger and an attacker.
+
+:::figure{src="IV-1-1-logic" #fig:logic}
+The logic of Budish's constraint. ① [Free entry]{.teal} makes honest miners' spending per block equal to the payment $P$; ② an attack is [unprofitable]{.orange} only if matching that spending for $t$ blocks costs more than the attack's value $V$; ③ substituting gives the [constraint]{.blue} $P > V/(At)$, a payment due every block that rises one for one with the value at risk. Nothing in the argument depends on the technology of mining, only on free entry and the absence of a penalty after an attack.
+:::
 
 ## Why this is expensive {layer=A}
 
@@ -31,6 +41,12 @@ The interactive figure computes the double-spend success probability of [[II.2.2
 
 :::figure{src="IV-1-1-deter" #fig:deter}
 The largest attack value that Bitcoin's payment of about 3.2 bitcoin per block deters under @eq:budish, against the duration of the attack, for an attacker who pays [no premium]{.blue} for computing power and for one who pays a premium of [3]{.gold} or [10]{.orange} times the cost of honest mining. Both axes are logarithmic.
+:::
+
+@fig:budget places Bitcoin on the constraint. At an illustrative price of 100,000 dollars, miners receive about 17 billion dollars a year, which in the flow regime deters only one-hour attacks worth less than two million dollars and one-day attacks worth less than about 46 million, whereas if attackers must own machines that an attack would make worthless, the same spending deters attacks worth about 25 billion dollars.
+
+:::figure{src="IV-1-1-budget" #fig:budget}
+Annual payments to miners needed to deter an attack of value $V$, both axes logarithmic, for a [one-hour]{.orange} and a [one-day]{.blue} attack in the flow regime of @eq:budish and for the [stock regime]{.teal} of @eq:stock with a capital share of one-half and three-year machines. The [gold line]{.gold} is Bitcoin's actual payment, about 3.2 bitcoin a block, valued at an illustrative 100,000 dollars. Where it crosses each line is the largest attack deterred: about 1.9 million dollars for a one-hour rented attack, 46 million for a one-day one, and about 25 billion dollars if the attacker must own and then lose specialized machines.
 :::
 
 ## What softens the constraint {layer=B}
@@ -99,6 +115,8 @@ for kappa, years in ((0.3, 1), (0.5, 3), (0.7, 4)):
     print(f"stock regime, capital share {kappa}, {years}-year machines: threshold {kappa * years * blocks_per_year:,.0f} block payments")
 ```
 
+The output makes the scaling concrete. Deterring a one-hour attack worth 100 million dollars requires a payment of 16.7 million dollars per block, 0.9 trillion dollars a year; tenfold the value requires tenfold the payment, and only lengthening the attack the protocol must withstand, from six blocks to a day, lowers the requirement, to 0.36 trillion dollars a year for a billion-dollar attack. Bitcoin's actual payment deters attacks worth 19 bitcoin in an hour, 461 in a day and 3,226 in a week under the flow regime, whereas in the stock regime with three-year machines and a capital share of one-half the threshold rises to 78,840 block payments, about 250,000 bitcoin.
+
 ## Evidence {layer=B}
 
 No majority attack on Bitcoin has occurred, despite payments per block that deter only small attacks in the flow regime, which is consistent with the stock condition: Bitcoin's hash power runs on specialized machines with no other use, and a visible attack would likely destroy much of the value of the coins and machines. Smaller chains without these protections have been attacked repeatedly [[IV.1.2]]. Exchanges' confirmation requirements, which rise with the size of deposits and fall with the hash power of the chain, are the market's practical response to @eq:budish.
@@ -106,6 +124,8 @@ No majority attack on Bitcoin has occurred, despite payments per block that dete
 :::validation
 **Data needed:** miners' revenue per block, rental prices for hash power, exchange confirmation policies, attacks on small chains. **Tests:** relate confirmation requirements to chains' security budgets and rental market depth; test whether attacks occur where rentable hash power exceeds a chain's own.
 :::
+
+The smaller proof-of-work chains illustrate the flow regime, since their hash power is a small share of what can be rented or redirected from larger chains that use the same algorithm. Bitcoin Gold, Ethereum Classic and Vertcoin suffered reorganizations of dozens to thousands of blocks between 2018 and 2020, in each case consistent with an attack whose cost, at prevailing rental prices, was a few hundred thousand dollars or less, small relative to the double spends obtained [[IV.1.2]].
 
 ## Role of the assumptions {layer=B}
 
@@ -120,6 +140,10 @@ No majority attack on Bitcoin has occurred, despite payments per block that dete
 
 :::details{title="Delay as a substitute for payment"}
 Chiu and Koeppl (2019) show that settlement can be made secure by waiting: the longer the delay before a trade settles, the longer an attack must last, so @eq:budish is satisfied with a lower payment per block at the cost of slower settlement. Their calibration suggests that a blockchain settling securities would need either large payments or delays measured in hours, which compares poorly with conventional settlement.
+:::
+
+:::details{title="Checkpoints and social finality"}
+A protocol can sidestep the flow constraint by making old history unchangeable by fiat, through checkpoints hard-coded in client software or agreed among exchanges and users. Such checkpoints reintroduce a trusted party or a coordination mechanism, which is the cost the flow regime avoids, and they protect only history older than the latest checkpoint, so they lower the value at risk in @eq:budish without changing its form.
 :::
 
 ## Exercises {layer=B}

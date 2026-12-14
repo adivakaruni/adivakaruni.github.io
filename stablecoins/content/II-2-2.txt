@@ -43,6 +43,126 @@ The [final price fall]{.blue} in the interactive figure's model against the dept
 Liquidations convert collateral price falls into further sales, and deleveraging converts them into demand for the stablecoin. The amplification depends on the depth of collateral markets relative to leveraged positions, so the stability of a crypto-collateralized coin is a property of the whole market in which its collateral trades.
 :::
 
+## Environment {layer=B}
+
+The cascade of this entry can be stated as a fixed-point problem in the collateral price, in the calibration of the interactive figure.
+
+:::assumptions
+- **DL1 (Positions).** Positions backed by one million ETH have health factors spread around a median, and a position is liquidated once the price falls far enough that its health factor drops below one.
+- **DL2 (Liquidation).** Liquidators seize collateral worth the debt plus a bonus $\beta$ and sell it at once.
+- **DL3 (Market).** Sales go into a constant-product pool holding $x$ ETH, so selling $Q$ ETH lowers the price by the factor $\big(x/(x + Q)\big)^2$.
+- **DL4 (Shock).** An exogenous shock lowers the price by a share $s$ before any liquidation.
+:::
+
+DL1 and DL2 describe the lending side, DL3 the depth of the market that absorbs forced sales, and DL4 the trigger, so that the final price fall depends on the shock, the distribution of health factors and the depth of the pool.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:cascade title="the cascade as a fixed point"}
+Under DL1 to DL4, let $Q(p)$ be the ETH sold by liquidations when the price is $p$, which rises as $p$ falls. The final price solves
+$$ p^* = p_1\left(\frac{x_1}{x_1 + Q(p^*)}\right)^{2}, \qquad p_1 = p_0(1 - s), $$ {#eq:fixedpoint}
+where $x_1$ is the pool's ETH after the shock, and iterating the map from $p_1$ converges to the highest solution. The amplification $p^*$ versus $p_1$ is small when the map is flat near $p_1$ and large when its slope exceeds one there, so that a slightly shallower pool can turn a modest fall into a collapse.
+:::
+
+:::derivation{title="why iteration converges and where amplification jumps"}
+$$ T(p) = p_1\left(\frac{x_1}{x_1 + Q(p)}\right)^2, \qquad Q'(p) \le 0 \;\Rightarrow\; T'(p) \ge 0 $$
+> Lower prices trigger more liquidations and larger sales, so the map from one round's price to the next is increasing.
+$$ p_{k+1} = T(p_k), \quad p_1 \ge T(p_1) \;\Rightarrow\; p_1 \ge p_2 \ge \cdots \ge p^* $$
+> Starting from the post-shock price, an increasing map generates a falling sequence, bounded below, which converges to the highest fixed point.
+$$ \frac{p_k - p^*}{p_{k-1} - p^*} \approx T'(p^*) $$
+> Near the fixed point each round shrinks the remaining gap by the slope of the map; where the slope approaches one the cascade runs on, and where the map crosses the diagonal only far below, the price falls to that distant crossing.
+:::
+
+The proposition explains the abrupt transition of @fig:depth. With a pool of five million ETH the map is flat near the post-shock price, so a 10 percent shock ends in a fall of 12 percent; with two and a half million it becomes steeper and the same shock ends in a fall of 19 percent; and with two million the nearest fixed point disappears, so the price falls to the distant crossing at 57 percent, liquidating almost every position. The same logic applies to a crypto-collateralized coin, whose holders are exposed when the final price lies below the level at which liquidations recover the debt.
+
+## Computation {layer=C}
+
+The code ports the interactive figure's model and computes the final price fall for three pool depths and two shocks.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+LT, P0, C_TOT, SD, H_MIN, J = 0.83, 3000.0, 1e6, 0.25, 1.05, 400
+
+def health_factors(median):
+    """400 positions with lognormal health factors above 1.05, as in the interactive figure."""
+    lo = norm.cdf((np.log(H_MIN) - np.log(median)) / SD)
+    u = lo + (1 - lo) * (np.arange(J) + 0.5) / J
+    return np.exp(np.log(median) + SD * norm.ppf(u))
+
+def cascade(shock, median=1.5, depth=5e6, bonus=0.05):
+    """Final price fall after a shock when liquidators sell seized ETH into a constant-product pool."""
+    H, c = health_factors(median), C_TOT / J
+    p1 = P0 * (1 - shock); x1 = depth * np.sqrt(P0 / p1)        # pool's ETH reserve after the shock
+    def sold(q):                                                  # ETH sold when the price is q
+        hit = q <= P0 / H
+        return np.minimum(c, LT * P0 * c / H * (1 + bonus) / q)[hit].sum()
+    p = p1
+    for _ in range(5000):
+        pn = p1 * (x1 / (x1 + sold(p)))**2
+        if abs(pn - p) < 1e-10: break
+        p = pn
+    return 1 - p / P0, np.mean(p <= P0 / H)
+
+for depth in (5e6, 2.5e6, 2e6):
+    for shock in (0.10, 0.20):
+        fall, share = cascade(shock, depth=depth)
+        print(f"pool {depth/1e6:.1f}M ETH, shock {shock:.0%}: final fall {fall:.1%}, positions liquidated {share:.0%}")
+# pool 5.0M: shock 10% -> fall 11.7% (6% of positions liquidated); shock 20% -> 28.6% (34%)
+# pool 2.5M: shock 10% -> 18.7% (15%); shock 20% -> 55.0% (94%)
+# pool 2.0M: shock 10% -> 57.4% (96%); shock 20% -> 61.4% (98%)
+```
+
+The output reproduces the figures and makes the nonlinearity explicit. Halving the pool from five to two and a half million ETH raises the final fall after a 10 percent shock from 11.7 to 18.7 percent, a moderate change, but a further fall to two million raises it to 57 percent, and with a 20 percent shock the half-depth pool already ends at 55 percent. The share of positions liquidated moves with the fall, from 6 percent to 96 percent, which shows that the cascade is a switch between two regimes rather than a gradual amplification.
+
+## Evidence {layer=B}
+
+Liquidation cascades have occurred on every major crash in decentralized lending. In March 2020 ether's price fell by more than 40 percent within a day while network congestion delayed liquidations and auctions, and in May 2021 and in 2022 large liquidations on lending protocols coincided with sharp falls in collateral prices. Klages-Mundt and Minca (2021) find that the stability of a crypto-collateralized coin depends on the depth of collateral markets relative to outstanding debt, the parameter that drives @prop:cascade.
+
+:::validation
+- **Prediction.** Liquidations should cluster in time and amplify price falls in thin markets. **Evidence.** Liquidation volumes on major lending protocols spike on crash days, with the largest in March 2020 and May 2021.
+- **Prediction.** Coins backed by collateral can trade above par during deleveraging. **Evidence.** DAI traded above par in March 2020 as owners bought it to repay debt [[II.2.1]].
+- **Prediction.** Deeper collateral markets should reduce amplification. **Evidence.** Klages-Mundt and Minca (2021) show that stability depends on collateral market depth relative to debt.
+:::
+
 ## Related work {layer=B}
 
 Chiu, Ozdenoren, Yuan and Zhang (2023) analyze the feedback between collateral prices and DeFi borrowing more generally, and the Financial Economics entry on [liquidity spirals](/compendium/#VIII-4-2) sets out the traditional-finance version of the mechanism.
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Dispersed health factors | Liquidations spread over prices | All positions liquidated at one price | [[II.2.1]] |
+| Immediate sales | Forced selling hits the market | Gradual sales soften the cascade | [[I.2.2]] |
+| Constant-product pool | Price impact rises with sales | Deep order books absorb sales | [[IV.1.2]] |
+| Exogenous shock | Single trigger | Feedback from other markets adds shocks | [[VI.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Circuit breakers and soft liquidations"}
+Some protocols replace one-off liquidations with gradual ones, converting collateral into the debt asset over a price range, as in the soft liquidations of crvUSD, so that a fall in price triggers sales spread across many small steps. In the terms of @prop:cascade this flattens $Q(p)$ near the trigger and so lowers the slope of the map, which makes collapses less likely at the cost of losses for owners whose positions are converted and reconverted as prices move.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Reading the fixed point"}
+In @eq:fixedpoint, what happens to the final price if no position is liquidated after the shock?
+
+:::solution
+If $Q(p_1) = 0$, then $T(p_1) = p_1$, so the post-shock price is already a fixed point and there is no amplification: $p^* = p_1$.
+:::
+::::
+
+::::exercise{level=2 title="Depth as a policy lever"}
+A protocol can either lower the maximum loan-to-value ratio, which raises health factors, or require collateral to have a deep market. Explain which parameter of @prop:cascade each policy changes and why the second may matter more near the threshold.
+
+:::solution
+Lowering the maximum loan-to-value raises the median health factor, shifting $Q(p)$ to lower prices, so liquidations begin later; requiring deeper markets raises $x_1$, which reduces the price impact of every unit sold and flattens the whole map. Near the threshold where the map's slope approaches one, the depth determines whether the nearest fixed point exists, so it can decide between a fall of 19 and one of 57 percent, as in the computation.
+:::
+::::
+
+## History {layer=A}
+
+The analysis of fire sales and liquidity spirals in traditional finance, from Shleifer and Vishny (1992) to Brunnermeier and Pedersen (2009), provides the template for deleveraging in decentralized finance. Klages-Mundt and Minca (2021, 2022) applied it to noncustodial stablecoins, and the crashes of March 2020 and May 2021 supplied the first episodes in which the mechanism could be observed on public ledgers, transaction by transaction.

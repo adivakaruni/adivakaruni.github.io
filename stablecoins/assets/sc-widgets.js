@@ -249,3 +249,27 @@
     tip: (p, x) => `ΔQ = <b>${x.toFixed(0)}</b><br>defending worth ${(p.s / 100 * (100 - x) / (p.rho / 100) - x * (1 - p.p)).toFixed(1)}`
   });
 }
+
+/* ---------- Widget for crypto-collateralized vaults (II.2.1) ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)';
+  const pdf = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const cdf = x => { if (x < -37) return 0; const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = pdf(x), p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; };
+  const bad = (m, v, h) => { const s = v * Math.sqrt(h / 8760); return cdf((Math.log(1 / m) + s * s / 2) / s); };
+  W['sc-vault'] = W.__line({
+    title: 'How safe is an overcollateralized coin?', prefix: 'sc-vault',
+    sub: 'Probability that a position at the minimum collateral ratio m ends with collateral worth less than its debt, when the collateral is lognormal with annual volatility σ and liquidation takes the chosen delay. Normal shocks; jumps and fat tails make the true risk far larger. The vertical axis is logarithmic.',
+    legend: [['Probability of bad debt', C1]],
+    sliders: [{ id: 'sc-vault-v', key: 'v', label: 'Collateral volatility σ (% a year)', min: 10, max: 150, step: 1, value: 75, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-vault-h', key: 'h', label: 'Liquidation delay (hours)', min: 1, max: 336, step: 1, value: 168, fmt: v => v.toFixed(0) + ' h' },
+              { id: 'sc-vault-m', key: 'm', label: 'Minimum ratio (marker)', min: 1.05, max: 3, step: 0.01, value: 1.5, fmt: v => (100 * v).toFixed(0) + '%' }],
+    x: () => [1.05, 3], xl: 'Minimum collateral ratio m', yl: 'Probability of bad debt', xf: v => (100 * v).toFixed(0) + '%', yf: v => '1e' + v.toFixed(0), ylim: () => [-20, 0],
+    series: p => [{ pts: lin(1.05, 3).map(m => [m, Math.log10(Math.max(bad(m, p.v / 100, p.h), 1e-20))]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.m, y: Math.log10(Math.max(bad(p.m, p.v / 100, p.h), 1e-20)), color: C1 }],
+    readout: p => { const pr = bad(p.m, p.v / 100, p.h); return [['Probability of bad debt', pr < 1e-20 ? 'below 1e-20' : pr.toExponential(2), true], ['Fall absorbed', pct(1 - 1 / p.m, 1)], ['Coins per dollar of collateral', (1 / p.m).toFixed(3)], ['Owner\'s maximum leverage', (p.m / (p.m - 1)).toFixed(2) + '×']]; },
+    tip: (p, x) => `m = <b>${(100 * x).toFixed(0)}%</b><br>probability ${bad(x, p.v / 100, p.h).toExponential(2)}`
+  });
+}

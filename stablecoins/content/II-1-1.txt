@@ -46,6 +46,73 @@ The price after a net outflow of 5 percent of supply in one day, against the red
 Redemption fees and settlement delays define a band around par within which the secondary price floats freely, and the capacity of authorized arbitrageurs determines how large a net outflow can be absorbed at the band's edge. A coin with few arbitrageurs, or a primary market closed for the weekend, has a narrow defense against large outflows.
 :::
 
+## Environment {layer=B}
+
+The piecewise price schedule of this entry follows from four assumptions about the two markets in which a coin trades.
+
+:::assumptions
+- **AB1 (Primary market).** Authorized arbitrageurs can redeem coins at one dollar less a fee $f$, receiving the dollars after a delay $\tau$ during which funds earn the rate $r$, and can create coins at par on the same terms.
+- **AB2 (Depth).** Inside the band, dealers and market makers absorb net sales, and the price falls by one cent for every $D$ percent of supply sold in a day.
+- **AB3 (Capacity).** Arbitrageurs together can redeem at most $K$ percent of supply a day.
+- **AB4 (One-day horizon).** Flows within a day are netted, and the price at the end of the day reflects that day's net outflow $x$.
+:::
+
+AB1 gives the band of @eq:band, AB2 and AB3 describe the two sources of liquidity in the secondary market, dealers inside the band and arbitrageurs at its edge, and AB4 makes the schedule a function of a single number, the day's net outflow, which is what holders' behavior in a run determines.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:schedule title="the price schedule after an outflow"}
+Under AB1 to AB4, let $\underline p = 1 - f - r\tau$ be the lower edge of the band and $x_e = 100\,D\,(1 - \underline p)$ the outflow that brings the price to it. The price after a net outflow of $x$ percent of supply is
+$$ p(x) = \begin{cases} 1 - x/(100D) & x \le x_e, \\ \underline p & x_e < x \le x_e + K, \\ \underline p - (x - x_e - K)/(100D) & x > x_e + K, \end{cases} $$ {#eq:schedule}
+so the price breaks below a threshold $\bar p < \underline p$ once the outflow exceeds $x_e + K + 100D(\underline p - \bar p)$.
+:::
+
+:::derivation{title="building the schedule from the two sources of liquidity"}
+$$ x \le x_e:\quad p = 1 - \frac{x}{100D} $$
+> Inside the band only dealers absorb flows, and by AB2 each $D$ percent of supply sold lowers the price by one cent.
+$$ x_e < x \le x_e + K:\quad p = \underline p $$
+> At the edge, arbitrageurs buy every coin offered, since redeeming is profitable by @eq:lower, until their capacity of AB3 is used.
+$$ x > x_e + K:\quad p = \underline p - \frac{x - x_e - K}{100D} $$
+> Beyond capacity, the remaining flow is again absorbed by dealers alone, so the price falls at the rate of AB2 from the edge.
+$$ p(x) = \bar p \iff x = x_e + K + 100D(\underline p - \bar p) $$
+> Inverting the third piece gives the outflow at which the price reaches any threshold below the edge.
+:::
+
+The proposition shows that capacity buys time and fees buy width, but only capacity protects a coin against large outflows. At the default calibration, the price stays within 0.27 cents of par for any outflow up to 3.54 percent of supply in a day; beyond that each additional percent of supply sold costs half a cent. The last clause gives the break-the-buck outflow of Anadu et al. (2025): with depth of 2 percent per cent, the price reaches 99 cents after an outflow of 3 percent of supply when arbitrageurs can absorb 1 percent a day, 5 percent when they can absorb 3 percent, and 8 percent when they can absorb 6 percent, the linear relation drawn in @fig:buck.
+
+## Computation {layer=C}
+
+The code implements @eq:schedule and reproduces the numbers in the figures of this entry.
+
+```python
+def price_after_outflow(x, fee=0.0025, delay_days=2, rate=0.04, depth=2.0, capacity=3.0):
+    """Price after a one-day net outflow of x percent of supply: market makers absorb flows inside the band,
+    arbitrageurs hold the lower edge until their capacity K is used, then the price falls again at 1/D cents per percent."""
+    edge = 1 - fee - rate * delay_days / 365            # lower edge of the no-arbitrage band
+    x_edge = depth * 100 * (1 - edge)                   # outflow that brings the price to the edge
+    if x <= x_edge:
+        return 1 - x / depth / 100
+    if x <= x_edge + capacity:
+        return edge
+    return edge - (x - x_edge - capacity) / depth / 100
+
+print(f"half-width of the band: {100 * (0.0025 + 0.04 * 2 / 365):.3f} cents")
+for x in (0.3, 0.54, 2.0, 3.54, 5.0, 6.5):
+    print(f"outflow {x:4.2f}% of supply: price {100 * price_after_outflow(x):.2f} cents")
+for K in (3, 4, 8):
+    print(f"capacity {K}%: price after a 5% outflow {100 * price_after_outflow(5.0, capacity=K):.2f} cents")
+# Outflow that breaks the buck (99 cents) as a function of capacity
+for K in (1, 3, 6):
+    x99 = 2.0 * 100 * (1 - (1 - 0.0025 - 0.04 * 2 / 365)) + K + 2.0 * 100 * ((1 - 0.0025 - 0.04 * 2 / 365) - 0.99)
+    print(f"capacity {K}%: price reaches 99 cents after an outflow of {x99:.2f}% of supply")
+# half-width of the band: 0.272 cents
+# outflows 0.30, 0.54, 2.00, 3.54, 5.00, 6.50%: prices 99.85, 99.73, 99.73, 99.73, 99.00, 98.25 cents
+# capacity 3, 4, 8%: price after a 5% outflow 99.00, 99.50, 99.73 cents
+# capacity 1, 3, 6%: 99 cents reached after outflows of 3.00, 5.00, 8.00% of supply
+```
+
+The output confirms the shape of the schedule. Small outflows move the price only slightly, 0.15 cents for an outflow of 0.3 percent of supply; between 0.54 and 3.54 percent the price is pinned at 99.73 cents by arbitrage; and a 5 percent outflow, which exceeds dealers' and arbitrageurs' combined capacity, takes it to 99 cents, the threshold at which redemptions accelerate. Raising arbitrage capacity from 3 to 4 percent of supply a day lifts the price after the same outflow by half a cent, and raising it to 8 percent keeps the price at the band's edge, which shows that the number and balance sheets of authorized arbitrageurs, not the fee, determine a coin's resilience to large outflows.
+
 ## Evidence {layer=B}
 
 Lyons and Viswanath-Natraj (2023) show that issuance and redemption respond to deviations from par and that the speed of correction depends on primary-market frictions; they also find that stablecoins can trade above par when demand for a crypto safe haven surges. Ma, Zeng and Zhang (2025) document frequent deviations and highly concentrated arbitrage. Anadu et al. (2025) estimate a discrete break-the-buck threshold of 99 cents, below which redemptions accelerate, which in the figure lies below the edge of the band, at the price reached when net selling runs at about 5 percent a day, where holders begin to doubt the peg rather than the market's liquidity. The trade-off between a wider defense and run risk is the subject of [[III.1.2]]. In the model the price reaches 99 cents when net selling equals $K + D$ percent of supply a day, as long as the band is narrower than one cent, and @fig:buck draws this threshold against capacity, which shows that each point of arbitrage capacity adds one point to the outflow a coin can absorb before redemptions accelerate.
@@ -53,3 +120,58 @@ Lyons and Viswanath-Natraj (2023) show that issuance and redemption respond to d
 :::figure{src="II-1-1-break-the-buck" #fig:buck}
 Net selling in one day that takes the price to [99 cents]{.pink}, the break-the-buck threshold of Anadu et al. (2025), against arbitrage capacity, for [market depth]{.orange} $D$ of 1, 2 and 4 percent of supply per cent; the shading marks prices below 99 cents for $D = 2$. Because the threshold is $K + D$, a primary market closed for the weekend leaves only market depth to absorb outflows, and at the default depth net selling of 2 percent of supply a day breaks the buck.
 :::
+
+:::validation
+- **Prediction.** Deviations within the band should be small and should not trigger net redemptions. **Evidence.** Lyons and Viswanath-Natraj (2023) find that issuance and redemption respond to deviations from par beyond small thresholds.
+- **Prediction.** Coins with concentrated arbitrage should deviate more in large outflows. **Evidence.** Ma, Zeng and Zhang (2025) document highly concentrated arbitrage and larger deviations for Tether than for USDC.
+- **Prediction.** Redemptions should accelerate once the price falls below a threshold beneath the band. **Evidence.** Anadu et al. (2025) estimate a break-the-buck threshold of 99 cents.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Fee and settlement delay | Width of the band | Price pinned at par | [[I.2.2]] |
+| Finite dealer depth | Prices move inside the band | Flows absorbed without price changes | [[IV.1.2]] |
+| Limited arbitrage capacity | Large outflows break the edge | The edge holds for any outflow | [[III.1.3]] |
+| One-day netting | Price depends on the day's outflow | Intraday paths and order of arrival matter | [[III.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Dynamic runs and the feedback from price to outflows"}
+@eq:schedule treats the day's outflow as given, but outflows respond to the price: holders who see a discount fear further falls and redeem or sell, which raises tomorrow's outflow. Anadu et al. (2025) estimate that this feedback strengthens below 99 cents, so a schedule that crosses the threshold can turn a one-day outflow into a run lasting several days, the dynamic analyzed in [[III.1.1]] and [[III.1.3]].
+:::
+
+:::details{title="Dealers' balance sheets"}
+The depth $D$ is not a constant of nature but the willingness of dealers to hold inventory, which falls when volatility rises or when their own funding tightens. In stress the schedule therefore steepens at the same time as outflows grow, which is why liquidity in stablecoin markets, as in other dealer markets, tends to vanish when it is most needed [[IV.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The edge of the band"}
+With a redemption fee of 10 basis points, a one-day delay and a rate of 5 percent, what is the lower edge of the band, and what outflow brings the price to it when $D = 2$?
+
+:::solution
+$\underline p = 1 - 0.001 - 0.05/365 = 0.99886$, so the half-width is 0.114 cents and $x_e = 2 \times 0.114 = 0.23$ percent of supply.
+:::
+::::
+
+::::exercise{level=2 title="Depth or capacity?"}
+Starting from the default calibration, compare the price after a 6 percent outflow when depth doubles to $D = 4$ and when arbitrage capacity doubles to $K = 6$ percent.
+
+:::solution
+At the default, $x_e = 0.54$ and the price after 6 percent is $99.73 - (6 - 0.54 - 3)/2 = 98.50$ cents. With $D = 4$, $x_e = 1.09$ and the price is $99.73 - (6 - 1.09 - 3)/4 = 99.25$ cents; with $K = 6$, it is $99.73 - (6 - 0.54 - 6)/2$, which is above the edge, so the price stays at 99.73 cents. Doubling capacity protects the coin better for this outflow.
+:::
+::::
+
+::::exercise{level=3 title="Why fees can backfire"}
+An issuer raises its redemption fee to discourage redemptions. Using @prop:schedule, explain the effect on the price after small and after large outflows, and why the measure could raise run risk.
+
+:::solution
+A higher fee widens the band, so small outflows move the price further before arbitrage starts, and after large outflows the whole lower part of the schedule shifts down by the increase in the fee. The price therefore reaches the 99-cent threshold after a smaller outflow, and if holders redeem faster below that threshold, the fee makes runs more likely rather than less, as @fig:feecap illustrates.
+:::
+::::
+
+## History {layer=A}
+
+The no-arbitrage band of fiat-backed stablecoins adapts the logic of exchange-traded funds, whose authorized participants keep share prices close to net asset value, and of the gold points of the classical gold standard, between which exchange rates could move before shipping gold became profitable. Lyons and Viswanath-Natraj (2023) first documented that stablecoin prices behave in this way, and Ma, Zeng and Zhang (2025) and Anadu et al. (2025) added the roles of arbitrage concentration and of a break-the-buck threshold.

@@ -24,6 +24,12 @@ Gorton and Zhang (2023) cite such episodes to argue that reserve rules, not comp
 Reserve assets named in this entry, grouped by the GENIUS Act's reserve list; the order within each group is illustrative. Cash, short Treasury bills and Treasury repos give holders little reason to examine the backing, whereas commercial paper, secured loans and other crypto assets give them more, in the sense of the information view of money. Bank deposits are permitted but carry the bank's own [custody risk]{.pink}, the risk that hit USDC in March 2023.
 :::
 
+:::validation
+- **Prediction.** Coins with less liquid reserves should lose more value in runs. **Evidence.** Tether's commercial paper holdings in 2021 and 2022 were a source of concern during the redemptions of May 2022, after which it shifted into Treasury bills [[III.2.1]].
+- **Prediction.** Concentrated deposits should expose coins to their banks' failures. **Evidence.** USDC lost its peg in March 2023 when its deposits at Silicon Valley Bank were frozen [[III.2.2]].
+- **Prediction.** Misreported reserves should be discovered with a lag. **Evidence.** The CFTC's 2021 finding that USDT was fully backed on only about a quarter of days in 2016–2018 came years after the fact.
+:::
+
 ## Disclosure and runs {layer=B}
 
 Disclosure has two effects that pull in opposite directions, and @fig:disclosure traces both from the same report. Reliable information about safe reserves lowers the value of investigating the issuer and supports par, whereas public signals also coordinate holders' actions, which global-games models show can trigger runs when the signal is bad [[III.1.1]]. Ahmed, Aldasoro and Duley (2024) study how public information about issuers shapes stablecoin redemptions, and Zhu (2024) analyzes the optimal disclosure policy of an issuer whose holders include large sellers whose sales move the price. Anadu et al. (2025) show that in stress holders move from coins perceived as riskier to those perceived as safer, which indicates that holders do discriminate between issuers' reserves and that disclosed differences matter.
@@ -34,6 +40,79 @@ The two effects of a public reserve report described in this section. When the r
 
 :::keyresult
 Reserve quality determines how much holders lose in a failure, reserve liquidity determines how costly redemptions are in a run, and disclosure determines what holders believe about both. Public disclosure can stabilize a coin by making its safety common knowledge or destabilize it by coordinating exits on bad news.
+:::
+
+## Environment {layer=B}
+
+The three reserve risks and the role of disclosure can be stated for an issuer that holds a mix of assets and must pay redemptions at par.
+
+:::assumptions
+- **RS1 (Composition).** Reserves of one dollar per coin are held as Treasury bills and cash, commercial paper and bank deposits in shares $b$, $c$ and $d$.
+- **RS2 (Liquidity).** Bills, cash and deposits pay redemptions at face value; commercial paper must be sold before maturity at a discount $\delta$.
+- **RS3 (Custody).** If the bank holding the deposits fails, they are frozen and a fraction $L$ is eventually lost.
+- **RS4 (Disclosure).** Holders observe reserves only on report dates, every $M$ days.
+:::
+
+RS1 to RS3 map the three risks of @fig:risks onto a balance sheet, so that each risk becomes a parameter, and RS4 turns reporting frequency into a lag between a loss and holders' knowledge of it.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:reservemix title="backing after a run and after a custodian fails"}
+Under RS1 to RS3, after a share $\phi$ of coins is redeemed at par and paid first from bills, cash and deposits, the reserves per remaining coin are
+$$ \beta(\phi) = \begin{cases} 1 & \phi \le b + d, \\ 1 - \dfrac{\delta}{1-\delta}\,\dfrac{\phi - b - d}{1 - \phi} & \phi > b + d, \end{cases} $$ {#eq:mixrun}
+while a failure of the custodian bank lowers backing to $1 - dL$ for all holders. With reports every $M$ days and a loss at a random date, holders learn of the loss after $M/2$ days on average.
+:::
+
+:::derivation{title="paying a run from a mixed portfolio"}
+$$ \phi \le b + d:\quad \text{reserves left} = 1 - \phi, \qquad \beta = \frac{1 - \phi}{1 - \phi} = 1 $$
+> Redemptions paid from assets worth their face value leave each remaining coin fully backed.
+$$ \phi > b + d:\quad \text{paper sold} = \frac{\phi - b - d}{1 - \delta}, \qquad \text{reserves left} = 1 - \phi - \frac{\delta(\phi - b - d)}{1 - \delta} $$
+> The shortfall beyond liquid assets is met by selling paper at a discount, so each dollar paid costs $1/(1-\delta)$ of reserves.
+$$ \mathbb{E}[\text{time hidden}] = \int_0^M \frac{M - t}{M}\,dt = \frac{M}{2} $$
+> A loss at a uniform date $t$ within a reporting period stays hidden until the next report, $M - t$ days later.
+:::
+
+The proposition separates what reserve rules and disclosure rules can achieve. Holding only bills and cash makes $\beta = 1$ for any run, which is why the GENIUS Act's reserve list removes liquidity and credit risk almost entirely; deposits at banks keep the custody term $dL$, which is why the Act also limits concentration and why proposals to let issuers hold reserves at the central bank would remove it [[VIII.1.3]]. Reporting frequency does not change backing but changes how long holders price a coin as if nothing had happened, a lag of fifteen days on average with monthly reports and half a day with daily ones.
+
+## Computation {layer=C}
+
+The code applies @eq:mixrun to three reserve portfolios and simulates the lag between a loss and its disclosure.
+
+```python
+import numpy as np
+
+def backing_after_run(run, bills, paper, deposits, paper_discount, deposit_loss, bank_fails):
+    """Reserves per remaining coin after a share `run` is redeemed at par. Redemptions are paid from bills first,
+    then from commercial paper sold at a discount; deposits at a failed bank lose deposit_loss and cannot be used."""
+    lost = deposits * deposit_loss if bank_fails else 0.0
+    usable_deposits = 0.0 if bank_fails else deposits
+    need = run
+    from_cash = min(need, bills + usable_deposits); need -= from_cash
+    paper_sold = min(paper, need / (1 - paper_discount)); need -= paper_sold * (1 - paper_discount)
+    left = (bills + usable_deposits - from_cash) + (paper - paper_sold) + (deposits - lost if bank_fails else 0.0)
+    return (left - max(need, 0)) / (1 - run)
+
+mixes = {"bills only": (1.0, 0.0, 0.0), "half commercial paper": (0.25, 0.50, 0.25), "a quarter at one bank": (0.75, 0.0, 0.25)}
+for name, (b, p, d) in mixes.items():
+    print(f"{name:22s}: 30% run {backing_after_run(0.3, b, p, d, 0.05, 0.0, False):.4f}, "
+          f"60% run {backing_after_run(0.6, b, p, d, 0.05, 0.0, False):.4f}, "
+          f"bank fails (loss 30%) {backing_after_run(0.0, b, p, d, 0.05, 0.3, True):.4f}")
+
+# Reporting frequency: a loss occurring at a random date stays hidden until the next report
+rng = np.random.default_rng(0)
+for period in (1, 7, 30):
+    t = rng.uniform(0, period, 100_000)
+    print(f"reports every {period:2d} days: loss hidden for {np.mean(period - t):.1f} days on average")
+# bills only: 1.0000, 1.0000, 1.0000
+# half commercial paper: 1.0000, 0.9868, 0.9250
+# a quarter at one bank: 1.0000, 1.0000, 0.9250
+# reports every 1, 7, 30 days: loss hidden for 0.5, 3.5, 15.0 days on average
+```
+
+A portfolio of bills alone keeps every remaining coin fully backed through runs of any size. A portfolio with half its reserves in commercial paper withstands a run of 30 percent of coins, because a quarter in bills and a quarter in deposits cover it, but after a run of 60 percent the remaining coins are backed by 98.7 cents, since the last tenth of redemptions requires selling paper at a 5 percent discount. A portfolio with a quarter of its reserves at one bank is immune to runs but loses 7.5 cents of backing per coin if that bank fails and 30 percent of the deposits are lost, the custody channel that USDC's exposure to Silicon Valley Bank illustrated [[III.2.2]].
+
+:::widget{type="sc-reserves"}
+The panel plots the reserves per remaining coin against the share of coins redeemed, for a chosen mix of bills, commercial paper and bank deposits, a chosen discount on paper sold early and a chosen loss on deposits if the bank fails. The readout reports backing after a chosen run, backing if the custodian bank fails and the average number of days a loss stays hidden under a chosen reporting frequency.
 :::
 
 ## Open questions {layer=B}
@@ -49,3 +128,40 @@ Lee and Tou (2026) show that the deposits stablecoin issuers place with partner 
 :::figure{src="II-1-2-banks" #fig:banks}
 Stylized flows between holders, an issuer and its partner bank. Along the upper path, redemptions force the issuer to withdraw its deposits, so the coin's [liquidity]{.gold} needs become the bank's (Lee and Tou 2026); along the lower path, the bank's failure freezes those deposits and pushes the coin below par, the [custody]{.pink} loss USDC suffered in March 2023. Reserves held as bank deposits therefore tie the coin's stability to the bank's and the bank's to the coin's.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Mixed reserves | Three distinct risks | One asset class carries one risk | [[I.1.4]] |
+| Discount on early sale | Liquidity risk in runs | Runs leave remaining holders whole | [[III.1.3]] |
+| Frozen deposits | Custody risk | Bank failures do not touch the coin | [[III.2.2]] |
+| Periodic reports | Losses hidden between reports | Continuous disclosure removes the lag | [[II.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Proof of reserves"}
+Cryptographic proofs of reserves let an issuer or exchange show that it controls assets on a blockchain and, with Merkle trees of customer balances, that its liabilities are covered, without revealing individual accounts [[I.1.1]]. For fiat-backed coins whose reserves are bank deposits and bills, such proofs need a trusted attester for the off-chain assets, so they shorten the reporting lag of @prop:reservemix but do not remove the need to trust the attester, which is why regulation pairs reporting with examination by accountants.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Backing after a run"}
+An issuer holds 40 percent of reserves in bills, 10 percent in deposits and 50 percent in commercial paper that sells at a 4 percent discount. What backs each remaining coin after 70 percent of coins are redeemed?
+
+:::solution
+Bills and deposits pay the first 50 percent. The remaining 20 percent requires selling $0.20/0.96 = 0.2083$ of paper, leaving $0.50 - 0.2083 = 0.2917$ for the 30 percent of coins still outstanding, so each is backed by 97.2 cents, which @eq:mixrun gives as $1 - (0.04/0.96)(0.20/0.30)$.
+:::
+::::
+
+::::exercise{level=2 title="Weekly or monthly reports?"}
+A coin's reserves suffer a loss that holders would price immediately if they knew of it. How much longer does the loss stay hidden on average under monthly reports than under weekly ones, and why might an issuer nonetheless prefer monthly reports?
+
+:::solution
+On average 15 days against 3.5, so 11.5 days longer. An issuer might prefer infrequent reports because, as the disclosure section explains, each report is a public signal that can coordinate runs on noise, and fewer reports mean fewer such occasions; the cost is that real losses accumulate undetected for longer.
+:::
+::::
+
+## History {layer=A}
+
+Tether's reserves were opaque for most of its first decade: the New York Attorney General's settlement and the CFTC's order of 2021 found that its claims of full backing had been false for long periods, and its subsequent attestations showed large holdings of commercial paper, which it replaced with Treasury bills during 2022. Circle published monthly attestations of USDC's reserves from its early years and moved most of them into a registered government money market fund. The GENIUS Act of 2025 and MiCA codified reserve lists and monthly reporting, and the remaining debates concern reporting frequency and the custody of reserves at banks.

@@ -2,6 +2,10 @@
 An attacker need not build mining capacity to control a blockchain: it can rent computing power or pay existing miners to mine on its branch. Rented attacks have repeatedly reversed transactions on smaller proof-of-work chains whose hash power is a small share of what is available for rent. Since a successful attacker also collects the block rewards on its branch, the net cost of an attack can be far below the cost of the computing power it uses.
 :::
 
+## Motivation {layer=A}
+
+Budish's constraint [[IV.1.1]] assumes that an attacker must pay for computing power at roughly the cost honest miners incur. In practice, computing power can be rented by the hour, miners can be paid to switch sides, and an attacker who wins collects the block rewards on its own branch. Each of these lowers the net cost of an attack, in some cases to almost nothing, which is why small proof-of-work chains have repeatedly been attacked while large ones have not. This entry analyzes renting, bribing and the zero-cost attacks of Gans and Halaburda, and the counterattacks and destructive attacks that complete the picture, so that the flow constraint can be read with the right cost of attack.
+
 ## Renting and bribing {layer=A}
 
 The attack cost in Budish's constraint [[IV.1.1]] is $A N c t$: the cost of matching the honest network's computing power $N$ for $t$ blocks. Bonneau (2016) pointed out that an attacker need not buy the hardware. Hash power can be rented in marketplaces, which makes $A$ close to one, and miners can be bribed to work on the attacker's branch, either directly or by transactions that pay high fees only on that branch. If miners are profit-maximizing and do not care about the long-run value of the coin, a bribe slightly above what they earn on the honest chain suffices, so the attack costs the bribe for $t$ blocks.
@@ -12,6 +16,12 @@ Rental is the practical route against chains that share a hashing algorithm with
 
 :::figure{src="IV-1-2-duration" #fig:duration}
 Simulated duration of a double-spend attack against six confirmations, measured in hours of ten-minute honest blocks, when the attacker rents [1.5 times]{.orange} or [3 times]{.blue} the honest network's computing power and mines privately until its chain is longer.
+:::
+
+@fig:bribe shows why bribery is cheap when miners are rational rather than loyal. A miner indifferent between branches except for their rewards switches to the attack branch for any positive bribe if that branch is expected to win, and since the bribe need be paid only when the attack succeeds, the attacker's expected cost can be far below the cost of computation that Budish's formula assumes.
+
+:::figure{src="IV-1-2-bribe" #fig:bribe}
+A bribing attack in the style of Bonneau (2016). ① The [attacker]{.orange} offers a bribe $b$ for every block mined on its branch; ② a [rational miner]{.blue} compares the bribe plus the block reward with the reward on the [honest branch]{.teal}; ③ if the [attack branch]{.pink} is expected to win, its blocks also pay the reward, so any positive bribe tips the miner, and if it loses the bribe is never paid. The attack's cost then depends on miners' beliefs about which branch wins, which creates multiple equilibria, the coordination problem of [[III.1.1]] turned against the protocol.
 :::
 
 ## Zero-cost attacks {layer=A}
@@ -54,6 +64,8 @@ $$\Pi = V + (1 - \delta)R B - A R B = V - (A - 1 + \delta) R B,$$ {#eq:netcost}
 so with rental at cost ($A = 1$) and no effect on price ($\delta = 0$), the attack is profitable for any $V > 0$.
 :::
 
+The proposition reframes the cost of attack as a net quantity. An attacker who rents at cost, mines twelve blocks on its branch and causes no fall in the coin's price recovers all of its rental payments through the block rewards, so a double spend of any size is pure profit; a rental premium of 25 percent or a fall of 30 percent in the coin's price costs it only three to four block rewards, small relative to double spends in the millions of dollars.
+
 :::derivation{title="rewards offset rental"}
 $$\text{rental cost} = A R \times (\text{blocks the rented power mines}) = A R B$$
 > Renting at $A$ times expected revenue means paying $A R$ for each block the rented power is expected to find.
@@ -95,6 +107,12 @@ for A, delta in ((1.0, 0.0), (1.25, 0.0), (1.0, 0.3), (1.25, 0.3)):
     print(f"A={A}, price fall {delta:.0%}: profit {V - (A - 1 + delta) * R * B:.1f} (in block rewards)")
 ```
 
+:::widget{type="cr-rent"}
+The panel plots an attacker's profit, in block rewards, against the fall in the coin's price caused by the attack, for a chosen double spend, number of blocks mined on the attacker's branch and rental premium. The readout reports the profit at a chosen price fall and the smallest double spend that makes the attack worthwhile.
+:::
+
+The simulation and the profit formula give the two halves of the result. An attacker with one and a half times the honest network's hash power needs eight honest block intervals on average to overtake a six-block lead, during which it mines about twelve blocks of its own, and an attacker with three times the hash power finishes in about six intervals with eighteen blocks. With a double spend worth fifty block rewards, the attacker's profit is 50 rewards if it rents at cost and the price holds, 47 with a 25 percent premium, 46.4 if the price falls by 30 percent and 43.4 with both, so neither friction comes close to deterring the attack.
+
 ## Evidence {layer=B}
 
 Rented and redirected attacks have reorganized several proof-of-work chains with small hash rates. Ethereum Classic suffered a double spend through a deep reorganization in January 2019 and three further attacks in August 2020, one of which rewrote thousands of blocks; Bitcoin Gold lost about 18 million dollars to double spends in May 2018 and was attacked again in 2020. The common features are those of @prop:zerocost: an algorithm shared with larger chains or available for rent, low hash power relative to the rentable supply, and exchanges that credited deposits after few confirmations. After the 2020 attacks, Ethereum Classic adopted, for a time, a modified fork-choice rule that penalized deep reorganizations, and exchanges sharply raised their confirmation requirements for the coin.
@@ -102,6 +120,8 @@ Rented and redirected attacks have reorganized several proof-of-work chains with
 :::validation
 **Data needed:** chains' hash rates and algorithms, rental prices and capacity, reorganization events, exchange confirmation requirements. **Tests:** estimate the probability of attack as a function of the ratio of rentable power to a chain's hash rate; measure price reactions to attacks to estimate $\delta$.
 :::
+
+Rental markets have been the attackers' instrument in practice. Marketplaces such as NiceHash offered, at times, more hash power for some algorithms than the entire networks of smaller coins using them, and analyses of the Ethereum Classic attacks of 2019 and 2020 estimated rental costs in the tens to low hundreds of thousands of dollars against double spends worth more than a million dollars. Exchanges responded by raising confirmation requirements for such coins to hundreds or thousands of blocks, which lengthens the attack the protocol must withstand and raises its cost in proportion, as Budish's constraint implies [[IV.1.1]].
 
 ## Role of the assumptions {layer=B}
 
@@ -116,6 +136,10 @@ Rented and redirected attacks have reorganized several proof-of-work chains with
 
 :::details{title="Bribery through fees and smart contracts"}
 Bribes can be paid in band, by attaching large fees to transactions that appear only on the attacker's branch, or through smart contracts that pay miners for producing blocks with specified contents, possibly on another chain. Such contracts make collusion enforceable among anonymous parties, and analyses of them show that bribing a majority can cost far less than its share of rewards when each miner believes that its own refusal will not change the outcome.
+:::
+
+:::details{title="Bribing in proof of stake and through smart contracts"}
+Smart contracts can make bribes credible and conditional: a contract can pay validators automatically if a particular block is reorganized or a transaction is censored, so that the attacker need not be trusted. Studies of such contracts on Ethereum show that the cost of bribing a committee can be small relative to the stake it controls when validators are rational and the bribe is paid only on success, which is one motivation for slashing conditions that punish the observable actions a bribe would buy [[II.2.4]].
 :::
 
 ## Exercises {layer=B}

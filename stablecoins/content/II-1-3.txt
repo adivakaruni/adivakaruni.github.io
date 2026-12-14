@@ -49,3 +49,114 @@ An issuer defends the peg only while doing so preserves more equity value than a
 ## Implications {layer=B}
 
 Capital and liquidity requirements raise the issuer's capacity to satisfy @eq:commit, the prohibition on paying interest raises seigniorage and so the value of continuing [[VIII.1.2]], and algorithmic designs that replace reserves with promises are the case in which commitment fails most visibly [[II.3.2]]. The interest prohibition is the move from the lower line to the upper line in @fig:threshold.
+
+## Environment {layer=B}
+
+The commitment problem can be stated with four assumptions about an issuer's value and the choice it faces after demand falls.
+
+:::assumptions
+- **CM1 (Franchise).** The issuer earns seigniorage $s$ per coin per year on $Q$ coins and discounts at $\rho$, so continuing at par is worth $V(Q) = sQ/\rho$.
+- **CM2 (Shock).** Demand falls by $\Delta Q$ coins, which holders want to sell.
+- **CM3 (Defence).** Defending the peg means buying back the coins at par, at a loss of $1 - p$ per coin relative to the price $p$ at which they would otherwise trade.
+- **CM4 (Abandonment).** If the issuer abandons the peg, it keeps a residual value $V^{\text{depeg}}$.
+:::
+
+CM1 makes the franchise value the issuer's reason to keep its promise, CM2 and CM3 the cost of keeping it, and CM4 the outside option that makes the promise conditional, as in d'Avernas, Maurin and Vandeweyer (2026) and Li and Mayer (2025).
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:threshold title="the largest fall in demand the issuer defends"}
+Under CM1 to CM4, the issuer defends the peg if and only if
+$$ \Delta Q \;\le\; \Delta Q^* = \frac{sQ/\rho - V^{\text{depeg}}}{s/\rho + 1 - p}, $$ {#eq:dqstar}
+which rises with seigniorage per coin and with the price at which coins would otherwise trade, and falls with the discount rate and with the value of abandoning the peg.
+:::
+
+:::derivation{title="solving the commitment condition"}
+$$ \frac{s(Q - \Delta Q)}{\rho} - \Delta Q\,(1 - p) \;\ge\; V^{\text{depeg}} $$
+> @eq:commit with the continuation value of CM1 for the coins that remain.
+$$ \frac{sQ}{\rho} - V^{\text{depeg}} \;\ge\; \Delta Q\Big(\frac{s}{\rho} + 1 - p\Big) $$
+> Collecting the terms in $\Delta Q$: each coin bought back costs both its continuation value and the repurchase loss.
+$$ \Delta Q \le \frac{sQ/\rho - V^{\text{depeg}}}{s/\rho + 1 - p} $$
+> Dividing by the positive coefficient gives @eq:dqstar.
+:::
+
+The threshold makes the commitment problem quantitative. With 100 coins, seigniorage of 5 cents per coin, a 10 percent discount rate, a price of 90 cents without defence and an abandonment value of 5, the issuer defends falls in demand of up to 75 coins; if it pays holders 3 percent and keeps 2 cents per coin, the threshold falls to 50, the two crossings of @fig:threshold. Paying interest to holders, which makes the coin more attractive, therefore also makes the issuer's promise weaker, unless capital or collateral replaces the franchise value as the reason to keep it.
+
+## Computation {layer=C}
+
+The code evaluates the value of defending and the threshold of @eq:dqstar under different seigniorage, prices and discount rates.
+
+```python
+def value_of_defending(dQ, Q=100, s=0.05, rho=0.10, p=0.90):
+    """Equity value after buying back dQ coins at par: continuation value of the remaining coins minus repurchase cost."""
+    return s * (Q - dQ) / rho - dQ * (1 - p)
+
+def defence_threshold(Q=100, s=0.05, rho=0.10, p=0.90, v_depeg=5.0):
+    """Largest fall in demand the issuer is willing to absorb at par."""
+    return (s * Q / rho - v_depeg) / (s / rho + 1 - p)
+
+print(f"value of defending after falls of 20 and 80 coins: {value_of_defending(20):.1f}, {value_of_defending(80):.1f}")
+for s in (0.05, 0.02):
+    print(f"seigniorage {s:.0%} a coin: defends falls up to {defence_threshold(s=s):.1f} of 100 coins")
+for p in (0.95, 0.90, 0.70):
+    print(f"price without defence {p:.2f}: threshold {defence_threshold(p=p):.1f} coins")
+for rho in (0.05, 0.10, 0.20):
+    print(f"discount rate {rho:.0%}: threshold {defence_threshold(rho=rho):.1f} coins")
+# value of defending after falls of 20 and 80 coins: 38.0, 2.0
+# seigniorage 5%: threshold 75.0 coins; 2%: 50.0 coins
+# price without defence 0.95, 0.90, 0.70: thresholds 81.8, 75.0, 56.2 coins
+# discount rate 5%, 10%, 20%: thresholds 86.4, 75.0, 57.1 coins
+```
+
+The output reproduces @fig:waterfall: a fall of 20 coins leaves the issuer with a value of defending of 38, far above the abandonment value, whereas a fall of 80 leaves only 2, below it. The comparative statics show which parameters matter most. A higher discount rate, which an issuer facing regulatory or legal uncertainty may apply to its future, cuts the threshold from 86 coins at 5 percent to 57 at 20 percent, as much as a fall in the price without defence from 95 to 70 cents, which suggests that uncertainty about an issuer's future weakens its peg in the same way as fragile reserves.
+
+:::widget{type="sc-commit"}
+The panel plots the value of defending the peg against the size of the fall in demand, with the value of abandoning it, for chosen seigniorage per coin, discount rate, price without defence and abandonment value. The readout reports the largest fall the issuer defends and the value of defending at a chosen fall.
+:::
+
+## Evidence {layer=B}
+
+The commitment problem is easiest to see where issuers lacked the capital to back their promises. TerraUSD's protocol promised to redeem coins for a dollar's worth of LUNA, a promise whose value depended on the franchise it was meant to protect, and it failed once the fall in demand exceeded what LUNA's value could absorb [[II.3.2]]. Fiat-backed issuers with large equity and reserve buffers have, by contrast, met heavy redemptions at par, as Tether did when about a fifth of its supply was redeemed in the weeks after May 2022.
+
+:::validation
+- **Prediction.** Issuers with larger franchise values should defend larger falls in demand. **Evidence.** Tether met redemptions of about a fifth of its supply in the weeks after May 2022 without lasting loss of par [[III.2.1]].
+- **Prediction.** Promises backed only by the issuer's own future revenue should fail under large shocks. **Evidence.** TerraUSD's redemption mechanism collapsed under the outflows of May 2022 [[II.3.2]].
+- **Prediction.** A legal obligation to redeem from segregated reserves should keep a coin at par even as it winds down. **Evidence.** Binance USD was redeemed at par as its supply shrank after Paxos was ordered to stop minting it in February 2023.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Franchise value | Reason to keep the promise | No reason to defend at a loss | [[II.1.2]] |
+| Discrete fall in demand | Single defence decision | Gradual outflows allow partial defence | [[III.1.1]] |
+| Repurchase at par | Cost of defence | Redemption at net value removes the cost | [[I.1.4]] |
+| Outside option | Promise is conditional | Legal obligation makes defence mandatory | [[VIII.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Legal commitment and capital requirements"}
+Regulation addresses the commitment problem by making redemption at par a legal obligation backed by segregated reserves, so that the issuer cannot choose to abandon the peg while reserves remain, and by requiring capital or liquidity buffers that absorb losses before holders do [[VIII.1.1]]. In the terms of @prop:threshold, these rules remove the outside option $V^{\text{depeg}}$ while reserves last and replace the franchise value with reserves as the source of commitment.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A threshold"}
+An issuer has 200 coins, earns 4 cents per coin, discounts at 8 percent, faces a price of 92 cents without defence and could keep 10 by abandoning the peg. What is the largest fall in demand it defends?
+
+:::solution
+$sQ/\rho = 0.04 \times 200/0.08 = 100$, and the denominator is $0.04/0.08 + 0.08 = 0.58$, so $\Delta Q^* = (100 - 10)/0.58 = 155$ coins.
+:::
+::::
+
+::::exercise{level=2 title="Interest and credibility"}
+Using @eq:dqstar, show that paying holders a larger share of the reserve yield lowers the threshold, and explain the trade-off for an issuer that competes for holders by paying interest.
+
+:::solution
+Paying holders lowers $s$, and $\partial \Delta Q^*/\partial s = [Q/\rho\,(s/\rho + 1 - p) - (sQ/\rho - V^{\text{depeg}})/\rho]/(s/\rho + 1 - p)^2 = [Q(1-p) + V^{\text{depeg}}]/[\rho(s/\rho + 1 - p)^2] > 0$, so the threshold falls. Interest attracts holders but reduces the franchise value that makes the promise to defend credible, so an interest-paying coin needs more capital or collateral to be as credible as one that pays nothing.
+:::
+::::
+
+## History {layer=A}
+
+The question of when an issuer of money keeps its promise to convert at par is as old as convertible currencies: central banks under the gold standard suspended convertibility when defending it became too costly, and fixed exchange rates have broken when the cost of defence exceeded the value of the peg, the logic of second-generation currency-crisis models. Li and Mayer (2025) and d'Avernas, Maurin and Vandeweyer (2026) brought this reasoning to stablecoins, and the IMF's analyses of stablecoin regulation emphasize capital and reserve rules as substitutes for the franchise value on which unregulated issuers rely.

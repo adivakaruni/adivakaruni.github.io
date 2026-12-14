@@ -412,3 +412,54 @@
     tip: (p, x) => `queue <b>${x.toFixed(1)}M</b><br>discount ${pct(1 - Math.exp(-(p.rho - p.y) / 100 * x * 1e6 / (p.e * 1e3) / 365), 2)}`
   });
 }
+
+/* ---------- Part IV widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+
+  /* IV.1.2 Profit of a rented attack (Gans and Halaburda). */
+  mk('cr-rent', {
+    title: 'Is a rented majority attack profitable?',
+    sub: 'Attacker\'s profit, in block rewards, from a double spend V when it rents hash power at a premium A over honest miners\' cost, mines n blocks on its own branch and collects their rewards at a price that has fallen by the chosen share: V − A·n + n·(1 − fall).',
+    legend: [['Profit', C1], ['Break-even', INK2, '4 3']],
+    sliders: [{ key: 'v', label: 'Double spend V (block rewards)', min: 0, max: 200, step: 1, value: 50, fmt: v => v.toFixed(0) },
+              { key: 'n', label: 'Blocks mined on the attack branch', min: 1, max: 100, step: 1, value: 12, fmt: v => v.toFixed(0) },
+              { key: 'a', label: 'Rental premium A', min: 1, max: 5, step: 0.05, value: 1.25, fmt: v => v.toFixed(2) + '×' },
+              { key: 'f', label: 'Price fall (marker, %)', min: 0, max: 100, step: 1, value: 30, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 100], xl: 'Fall in the coin\'s price caused by the attack (%)', yl: 'Profit (block rewards)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(0),
+    series: p => [{ pts: [[0, 0], [100, 0]], color: INK2, dash: '4 3', width: 1.2 }, { pts: lin(0, 100).map(x => [x, p.v - p.a * p.n + p.n * (1 - x / 100)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.f, y: p.v - p.a * p.n + p.n * (1 - p.f / 100), color: C1 }],
+    readout: p => { const pr = p.v - p.a * p.n + p.n * (1 - p.f / 100); return [['Profit at the chosen fall', pr.toFixed(1) + ' rewards', true], ['Net cost of the attack', (p.a * p.n - p.n * (1 - p.f / 100)).toFixed(1) + ' rewards'], ['Smallest double spend worth attacking', Math.max(0, p.a * p.n - p.n * (1 - p.f / 100)).toFixed(1) + ' rewards']]; },
+    tip: (p, x) => `fall <b>${x.toFixed(0)}%</b><br>profit ${(p.v - p.a * p.n + p.n * (1 - x / 100)).toFixed(1)}`
+  });
+
+  /* IV.1.3 Deterrence per dollar of annual security spending. */
+  mk('cr-perdollar', {
+    title: 'What a dollar of security buys: stake versus work',
+    sub: 'Value of attack deterred per dollar of annual security cost. Proof of stake: a slashable share of stake, valued after the price fall, per dollar of the opportunity cost of holding it. Proof of work: the payments made during the attack, t blocks out of 52,560 a year. The vertical axis is logarithmic.',
+    legend: [['Proof of stake', C1], ['Proof of work', C2]],
+    sliders: [{ key: 'sh', label: 'Slashable share of stake', min: 0.05, max: 1, step: 0.01, value: 0.333, fmt: v => pct(v, 0) },
+              { key: 'r', label: 'Opportunity cost of stake (% a year)', min: 0.5, max: 15, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { key: 't', label: 'Attack duration (blocks)', min: 1, max: 1008, step: 1, value: 6, fmt: v => v.toFixed(0) },
+              { key: 'f', label: 'Price fall (marker, %)', min: 0, max: 99.9, step: 0.1, value: 50, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 99.9], xl: 'Fall in the token\'s price caused by the attack (%)', yl: 'Dollars deterred per dollar a year', xf: v => v.toFixed(0) + '%', yf: v => pow10(v), ylim: () => [-6, 2],
+    series: p => [{ pts: lin(0, 99.9).map(x => [x, Math.log10(p.sh * (1 - x / 100) / (p.r / 100))]), color: C1, width: 2.5 }, { pts: [[0, Math.log10(p.t / 52560)], [99.9, Math.log10(p.t / 52560)]], color: C2, width: 2.3 }],
+    marks: p => [{ x: p.f, y: Math.log10(p.sh * (1 - p.f / 100) / (p.r / 100)), color: C1 }],
+    readout: p => { const ps = p.sh * (1 - p.f / 100) / (p.r / 100), pw = p.t / 52560, eq = 100 * (1 - pw * p.r / 100 / p.sh); return [['Proof of stake', '$' + ps.toPrecision(3) + ' per $1', true], ['Proof of work', '$' + pw.toPrecision(3) + ' per $1'], ['Ratio', num(ps / pw, 0) + '×'], ['Price fall that equalizes them', eq.toFixed(4) + '%']]; },
+    tip: (p, x) => `fall <b>${x.toFixed(1)}%</b><br>stake $${(p.sh * (1 - x / 100) / (p.r / 100)).toPrecision(3)}`
+  });
+
+  /* IV.1.4 Nakamoto coefficients and concentration. */
+  mk('cr-nakamoto', {
+    title: 'How many parties does an attack need?',
+    sub: 'Cumulative share of the largest entities when shares decline with rank as k^(−s). The Nakamoto coefficient N(θ) is the number of entities needed to exceed θ; the Herfindahl index gives the lower bound θ²/HHI.',
+    legend: [['Cumulative share', C1]],
+    sliders: [{ key: 'n', label: 'Number of entities', min: 2, max: 200, step: 1, value: 50, fmt: v => v.toFixed(0) },
+              { key: 's', label: 'Steepness s', min: 0, max: 2.5, step: 0.05, value: 1, fmt: v => v.toFixed(2) }],
+    x: p => [0, Math.min(p.n, 60)], xl: 'Largest entities combined', yl: 'Cumulative share', xf: v => v.toFixed(0), yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => { const w = Array.from({ length: p.n }, (_, i) => Math.pow(i + 1, -p.s)), S = w.reduce((a, b) => a + b, 0); let c = 0; const pts = [[0, 0]]; w.slice(0, Math.min(p.n, 60)).forEach((x, i) => { pts.push([i, c]); c += x / S; pts.push([i + 1, c]); }); const xm = Math.min(p.n, 60); return [{ pts: [[0, 1 / 3], [xm, 1 / 3]], color: INK2, dash: '3 3', width: 1 }, { pts: [[0, 0.5], [xm, 0.5]], color: INK2, dash: '3 3', width: 1 }, { pts, color: C1, width: 2.5 }]; },
+    readout: p => { const w = Array.from({ length: p.n }, (_, i) => Math.pow(i + 1, -p.s)), S = w.reduce((a, b) => a + b, 0), sh = w.map(x => x / S), hhi = sh.reduce((a, b) => a + b * b, 0); const N = th => { let c = 0; for (let i = 0; i < sh.length; i++) { c += sh[i]; if (c > th) return i + 1; } return sh.length; }; return [['N(1/3)', N(1 / 3).toFixed(0), true], ['N(1/2)', N(0.5).toFixed(0)], ['Herfindahl index', hhi.toFixed(3)], ['Bound at 1/2: θ²/HHI', (0.25 / hhi).toFixed(2)], ['Largest share', pct(sh[0], 1)]]; },
+    tip: (p, x) => `top <b>${Math.round(x)}</b>`
+  });
+}

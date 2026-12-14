@@ -2,11 +2,21 @@
 Decentralization is not a single property but a set of them: who produces blocks, who runs nodes, which software they run, who writes the rules and who holds the tokens. Each can be measured by concentration statistics such as the Nakamoto coefficient, the smallest number of entities that together control a critical share. Measured this way, the major blockchains are much more concentrated in block production, software and token holdings than the word suggests, and theory suggests that permissionless systems tend toward concentration unless something counteracts it.
 :::
 
+## Motivation {layer=A}
+
+Decentralization is the property that blockchains are supposed to have and banks do not, yet it is rarely defined precisely enough to be measured or tested. The security results of this part give it a meaning: a chain is decentralized to the extent that no small group of identifiable parties can halt it, rewrite its history or censor its users, which makes the number of parties needed for each of these the natural measure. This entry defines the dimensions along which control can concentrate, introduces the Nakamoto coefficient and its relation to standard concentration indices from industrial organization, and reviews what the measures show for the main chains, so that claims about decentralization can be checked rather than asserted.
+
 ## Dimensions of decentralization {layer=A}
 
 A blockchain can be concentrated in several distinct ways. Block production is concentrated if a few mining pools or staking operators propose most blocks [[III.1.4]], [[III.2.3]]. The network is concentrated if most nodes run in a few data centers or cloud providers. Software is concentrated if most nodes run one client implementation, so that a bug in it could split or halt the chain, which is why Ethereum's community has urged validators to diversify away from any client with more than a third of stake. Governance is concentrated if a few developers or foundations decide on upgrades [[X.2.1]]. Token holdings are concentrated if a few addresses or custodians hold most of the supply. Access is concentrated if most users reach the chain through a few wallet providers, interfaces and data services, which can censor or fail.
 
 These dimensions matter for different risks. Concentration of block production matters for censorship [[VI.1.4]] and majority attacks [[IV.1.2]], concentration of software for correlated failures, concentration of governance for the credibility of the rules, and concentration of access for regulation, since regulators can act on interfaces and custodians even when they cannot act on the protocol.
+
+@fig:layers illustrates why a single measure of decentralization can mislead. Control can concentrate at any layer of the system, from block production to software and hosting, and the relevant coefficient for an attack is the smallest across the layers the attack requires.
+
+:::figure{src="IV-1-4-layers" #fig:layers}
+Layers at which control over a blockchain can concentrate, with illustrative Nakamoto coefficients, the number of entities that together control enough of the layer to halt or subvert the system. ① [Block production]{.blue} is the layer usually measured, but ② [software clients]{.teal}, ③ [infrastructure]{.gold}, ④ [governance]{.orange} and ⑤ [custody]{.pink} can each be more concentrated. A chain whose validators are dispersed but whose nodes run two client implementations is only as decentralized as the coefficient of two implies, since a bug or a coerced change in one client affects every node that runs it.
+:::
 
 ## Measuring concentration {layer=A}
 
@@ -44,6 +54,8 @@ For much of Ethereum's history, a single execution client has run on more than h
 **Data needed:** shares of mining pools, staking operators, clients, hosting providers and token holders over time. **Tests:** compute Nakamoto coefficients for each dimension and threshold; relate changes in concentration to protocol changes, such as caps on validator size, and to market events.
 :::
 
+The measures vary sharply across layers and over time. Bitcoin's mining pools have had Nakamoto coefficients for one-half between about two and four for most of the past decade, although the hash power behind the pools is more dispersed and individual miners can switch pools within hours. Ethereum's staking layer, measured by entity, has a coefficient for one-third of two or three when liquid staking protocols are counted as single entities and much higher when their node operators are counted separately, which shows that the choice of unit matters as much as the data.
+
 ## Environment {layer=B}
 
 Concentration measures summarize a distribution of shares; their properties can be derived under minimal assumptions.
@@ -59,6 +71,12 @@ Concentration measures summarize a distribution of shares; their properties can 
 :::proposition{#prop:bound title="bounds on the Nakamoto coefficient"}
 Under DC1 and DC3, with Herfindahl index $H = \sum_i s_i^2$,
 $$N_\tau \ge \max\Big\{\frac{\tau}{s_{(1)}},\; \frac{\tau^2}{H}\Big\}.$$ {#eq:ncbound}
+:::
+
+@fig:zipf shows how the coefficient and the concentration index move together. When entities' shares fall gently with their rank, fifteen are needed to reach one-half and eight to reach one-third, whereas when shares fall steeply the largest entity alone exceeds one-third, and the bound of @prop:bound tracks the change from above.
+
+:::figure{src="IV-1-4-zipf" #fig:zipf}
+Cumulative share held by the largest entities, ranked, for fifty entities whose shares decline with rank as $k^{-s}$, with $s$ = [0.5]{.blue}, [1]{.teal} and [1.5]{.orange}. The Nakamoto coefficient for one-half falls from 15 to 5 to 2, and for one-third from 8 to 2 to 1, as the Herfindahl index rises from 0.028 to 0.080 and 0.221. The bound $N(\theta) \ge \theta^2/\text{HHI}$ gives 9.0, 3.1 and 1.1 at one-half, each below the true coefficient, as @prop:bound requires.
 :::
 
 :::derivation{title="Cauchy–Schwarz"}
@@ -94,6 +112,12 @@ for _ in range(20_000):
 print(f"violations of the bound in 40,000 checks: {violations}")
 ```
 
+:::widget{type="cr-nakamoto"}
+The panel plots the cumulative share of the largest entities for a chosen number of entities and a chosen steepness of the distribution of shares. The readout reports the Nakamoto coefficients for one-third and one-half, the Herfindahl index and the lower bound that the index implies.
+:::
+
+The output confirms @prop:bound on the illustrative distribution and in random checks. For eight entities with the shares in the code, two entities together exceed one-third and three exceed one-half, the Herfindahl index is 0.147, and the bound implies that at least 1.7 entities are needed for one-half, consistent with the true value of three. In 40,000 random distributions the bound was never violated, which is what the Cauchy–Schwarz argument guarantees; its value lies in showing that a regulator or researcher who knows only a concentration index can still bound the number of parties whose cooperation an attack needs.
+
 ## Role of the assumptions {layer=B}
 
 | Assumption | Role | Without it | Discussed in |
@@ -107,6 +131,10 @@ print(f"violations of the bound in 40,000 checks: {violations}")
 
 :::details{title="Decentralization by design"}
 Protocols can cap the voting power of any validator, randomize committees [[II.2.3]], penalize correlated failures more than isolated ones, as Ethereum's slashing does by scaling penalties with the number of validators slashed at the same time, or separate roles so that no single entity both builds and proposes blocks [[VI.1.2]]. Each design targets one dimension of concentration and can shift it to another.
+:::
+
+:::details{title="Decentralization as a legal and regulatory criterion"}
+Securities regulators have used decentralization as a test for whether a token is a security, on the reasoning that a token whose value does not depend on the efforts of an identifiable promoter does not need the disclosure that securities law requires. The measures of this entry give such a test content but also show its difficulty, since a chain can be decentralized in block production while depending on a small development team, which is the layer most relevant to the securities question [[XI.1.1]].
 :::
 
 ## Exercises {layer=B}

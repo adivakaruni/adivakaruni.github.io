@@ -2,6 +2,10 @@
 Proof of stake can destroy the stake of validators who sign conflicting messages, so attacks can be made to cost the attacker a stock of capital rather than a flow of payments. Budish, Lewis-Pye and Roughgarden ask when a protocol can make attacks expensive even if the attack destroys the token's value, so that slashed stake is worthless. They show that this is possible for proof of stake in a synchronous network but impossible for proof of work and for any protocol once network delays are unbounded and the attacker holds a third of stake.
 :::
 
+## Motivation {layer=A}
+
+Proof of stake promises to escape Budish's flow constraint, because its security rests on a stock of deposited capital that the protocol can destroy if validators misbehave, rather than on spending that must be renewed every block. Whether the promise holds depends on what the deposit is worth when the penalty is applied, which in turn depends on what the attack does to the token's price, and on whether the protocol can tell an attack from honest behavior. This entry compares the deterrence that each dollar of security spending buys under the two designs, and explains the result of Budish, Lewis-Pye and Roughgarden that no permissionless protocol can be expensive to attack in every circumstance, since the circumstances in which an attack would collapse the token are exactly those in which the stake loses its value.
+
 ## From flow to stock {layer=A}
 
 Budish's constraint [[IV.1.1]] says that proof-of-work security is a flow cost because an attacker's computing power is not at risk: after the attack, the hardware can keep mining, and the protocol cannot identify or punish whoever produced the conflicting blocks. Proof of stake changes this. Validators are identified by their deposits, a consistency violation requires them to sign conflicting messages, and accountable protocols can identify at least a third of the stake as responsible and destroy it [[II.2.4]]. An attack then costs the attacker a stock, the value of the slashed stake, which is paid only if the attack happens.
@@ -12,6 +16,12 @@ The stock is valuable only if the token keeps its value after the attack. If a s
 
 :::figure{src="IV-1-3-perdollar" #fig:perdollar}
 Attack value deterred per dollar of annual security cost, on a logarithmic scale. In [proof of stake]{.blue}, one-third of the stake is slashed, and the annual cost is a 3 percent opportunity cost of all stake; in proof of work, the flow constraint deters [a one-day attack]{.gold} or [a one-hour attack]{.orange} worth the payment per block times its duration. The advantage of proof of stake disappears as the attack's effect on the price approaches total collapse.
+:::
+
+@fig:stakeneeded turns the comparison into the size of the deposit required. If a third of the stake can be slashed and the attack leaves the token's price intact, deterring an attack worth ten billion dollars requires thirty billion dollars staked; if the attack crashes the token by nine-tenths, the same deterrence requires three hundred billion, so the stock that proof of stake relies on is worth least in the scenario it must deter.
+
+:::figure{src="IV-1-3-stakeneeded" #fig:stakeneeded}
+Value staked needed so that the third of the stake that can be slashed exceeds an attack's value, $3V/(1 - \text{fall})$, against the fall in the token's price caused by the attack, for attacks worth [one]{.blue} and [ten billion dollars]{.orange}, on a logarithmic scale. Without a price fall, thirty billion dollars staked deters a ten-billion-dollar attack; a 90 percent crash raises the requirement to three hundred billion. The [dashed line]{.teal} marks roughly what Ethereum had staked in 2025, enough to deter a ten-billion-dollar attack only if the attack wipes out less than about 70 percent of the token's value.
 :::
 
 ## EAAC: expensive to attack in the absence of collapse {layer=A}
@@ -90,6 +100,12 @@ for t in (6, 144):
 print(f"price fall at which they coincide for a 1-hour attack: {1 - 3 * 0.03 * 6 / 52_560:.5%}")
 ```
 
+:::widget{type="cr-perdollar"}
+The panel plots the value of attacks deterred per dollar of annual security spending against the fall in the token's price, for proof of stake, with a chosen slashable share and opportunity cost of stake, and for proof of work, with a chosen attack duration. Both are on a logarithmic scale; the readout reports both values and their ratio at a chosen price fall.
+:::
+
+The output shows how large the advantage of proof of stake is and how it can disappear. If the price holds, each dollar of annual opportunity cost on staked capital deters more than eleven dollars of attack, against about a hundredth of a cent for proof of work defending against a one-hour attack, a ratio of about a hundred thousand. The advantage shrinks in proportion to the fall in the token's price: it is halved by a 50 percent crash and reduced a hundredfold by a 99 percent crash, and the two designs deter equally only if a one-hour attack wipes out 99.999 percent of the token's value, which shows that the advantage of stake survives all but the most complete collapses.
+
 ## Evidence {layer=B}
 
 The results have shaped debates about protocol design rather than been tested by attacks. Ethereum's combination of a dynamically available chain with an accountable finality gadget [[II.2.4]] matches the theory: blocks keep coming when participation drops, which no EAAC protocol can guarantee, while finalized checkpoints carry accountable safety. The question of collapse has an empirical side. Price reactions to consensus failures on small chains have often been modest, which suggests that the collapse that makes slashed stake worthless is not automatic, but large chains have never suffered a successful attack, so the price effect of one is unknown.
@@ -97,6 +113,8 @@ The results have shaped debates about protocol design rather than been tested by
 :::validation
 **Data needed:** staked value, staking yields, price reactions to consensus failures and slashing events. **Tests:** estimate $d$ from price responses to attacks and outages on chains of different sizes; compute deterrence per dollar for major chains.
 :::
+
+No large proof-of-stake chain has suffered a safety attack, so the evidence on the stock condition is indirect. The concentration of stake in liquid staking protocols and exchanges [[III.2.3]] means that a coalition holding a third of the stake would consist of a few identifiable firms, whose reputations and legal exposure are deterrents outside the protocol, and the fall in staking tokens' prices after unrelated crises, such as the 2022 collapse of FTX, shows that the value of stake can fall sharply for reasons that have nothing to do with the chain's security.
 
 ## Role of the assumptions {layer=B}
 
@@ -111,6 +129,10 @@ The results have shaped debates about protocol design rather than been tested by
 
 :::details{title="Recovering from attacks socially"}
 When a protocol cannot slash automatically, the community can coordinate a fork that removes an attacker's stake, a social slashing that requires agreement on who attacked. Halaburda, He and Li (2021) model the value of such coordination and its limits, and the possibility of social recovery is part of why proof-of-stake designers accept protocols that are not EAAC in every setting.
+:::
+
+:::details{title="Recovery after an attack"}
+A protocol that can recover from an attack, by identifying the culprits and slashing them in a fork that the community adopts, can partly escape the logic of the impossibility result, since the attack need not collapse the token if users trust the recovery. Ethereum's social layer, which can coordinate on a fork that destroys an attacker's stake, is an instance of such recovery, and its credibility is what keeps the price fall in @fig:stakeneeded small.
 :::
 
 ## Exercises {layer=B}
