@@ -2,6 +2,10 @@
 A single gas price charges computation, storage and data at fixed relative rates, so when one resource is scarce and another is not, transactions using the abundant one are rationed by the scarce one's price. Pricing each resource separately, with prices that adjust to each resource's own demand, uses capacity better; the prices are the dual variables of the network's allocation problem. Ethereum took this step in March 2024 by creating a separate market for the data that rollups post, with its own adjusting price.
 :::
 
+## Motivation {layer=A}
+
+A block uses several scarce resources at once, computation, storage, bandwidth and, since 2024, data availability for rollups, yet most blockchains price them all through a single unit of gas. A single price is simple, but it forces every resource to be rationed by the scarcest one and lets users who need little of a congested resource pay for it anyway. This entry, following Diamandis, Evans, Chitra and Angeris, shows that the efficient design prices each resource separately at its shadow price, explains how Ethereum's blobs implemented the idea for data, and uses the first two years of the blob market to show both the efficiency gain and its consequence for revenue.
+
 ## One price for many resources {layer=A}
 
 A transaction consumes several resources: computation by every validating node, bandwidth to propagate it, storage to hold any state it creates, and, for rollups, space to publish data. Ethereum's gas schedule converts all of them into a single unit at fixed rates and caps total gas per block [[I.1.2]]. The binding constraint for the network, however, is resource by resource: the worst-case time to execute a block, the bandwidth to propagate it, the growth of state. If demand shifts toward one resource, a single price rises for everyone, and transactions that use other, slack resources are priced out, while the cap may be loose for the resource that actually matters.
@@ -41,6 +45,8 @@ The separate market worked as the theory predicts: rollup fees fell sharply once
 :::validation
 **Data needed:** blob counts and blob base fees per block, rollup posting behavior, execution base fees. **Tests:** estimate rollups' demand elasticity for blob space; measure how often the blob fee leaves its minimum and the revenue raised; compare rollup fees before and after Dencun.
 :::
+
+The blob market also changed who pays for Ethereum's security. Before Dencun, rollups paid for their data through calldata at the base fee, which contributed substantially to the burn; afterward they paid blob fees close to the minimum for most of 2024 and 2025, because blob demand rarely reached the target, so the data cost of a rollup transaction fell by more than ninety percent while the base layer's fee revenue from rollups almost vanished. The Fusaka upgrade of December 2025 added a reserve price for blobs tied to the execution base fee, an attempt to ensure that data pays at least a minimum share of the cost it imposes.
 
 ## Environment {layer=B}
 
@@ -89,6 +95,12 @@ for share in (0.5, 0.75, 1.0):
 print(f"blob fee change per block at max: +{np.exp(3 * 131072 / 5007716) - 1:.1%}, when empty: {np.exp(-6 * 131072 / 5007716) - 1:.1%}")
 ```
 
+:::widget{type="cr-blob"}
+The panel plots the blob base fee over consecutive blocks when every block carries a chosen number of blobs, under Ethereum's exponential update rule with a chosen target. The readout reports the change in the fee per block and the number of blocks needed for a tenfold change.
+:::
+
+The output separates the two results of the entry. When half the demand comes from transactions heavy in computation and half from transactions heavy in data, separate limits fit two-thirds more transactions into a block than a single gas limit, and the gain disappears only when every transaction is heavy in the same resource. The blob fee rule adjusts quickly: blocks at the maximum of nine blobs raise the fee by 8.2 percent each, a tenfold rise in about 29 blocks or six minutes, and empty blocks lower it by 14.5 percent each, so the fee tracks demand within minutes in either direction.
+
 ## Role of the assumptions {layer=B}
 
 | Assumption | Role | Without it | Discussed in |
@@ -102,6 +114,10 @@ print(f"blob fee change per block at max: +{np.exp(3 * 131072 / 5007716) - 1:.1%
 
 :::details{title="Reserve prices for data"}
 After long periods in which blob fees sat at the minimum, Ethereum's Fusaka upgrade of December 2025 tied the minimum blob price to the execution base fee, so that rollups pay at least a fraction of what the same data would cost on the execution layer. This deviates from the dual prices of @prop:dual, which would be zero for slack capacity, in order to raise revenue and to keep the blob fee from having to rise over a long stretch before it affects demand.
+:::
+
+:::details{title="How many prices?"}
+The logic of separate prices extends to any resource with its own capacity, and proposals for Ethereum include separate prices for state growth, for computation that can run in parallel and for calldata. Each additional price improves allocation but complicates the user's problem of predicting fees and the producer's problem of building blocks, so the design question is which resources are scarce often enough, and independently enough of the others, to justify a market of their own.
 :::
 
 ## Exercises {layer=B}

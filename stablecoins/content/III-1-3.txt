@@ -41,6 +41,69 @@ Illustrative values of the two sides of @eq:lend with a bill rate of 4.5 percent
 Stablecoin holders are compensated for run risk by lending to leveraged crypto traders. Pegs are strong when speculative demand for leverage is high and weaken when it falls, which transmits shocks in crypto speculation to the Treasury and bank-deposit markets that hold stablecoin reserves.
 :::
 
+## Environment {layer=B}
+
+The pricing puzzle can be stated for holders who choose between a coin that can be lent to speculators and safe dollar assets.
+
+:::assumptions
+- **LD1 (Returns).** Holding the coin earns the lending rate $r^L$ paid by leveraged traders plus any convenience yield $\lambda$; safe assets earn the bill rate $r^f$.
+- **LD2 (Run risk).** A run occurs with probability $\pi$ a year and recovers $\rho$ per coin.
+- **LD3 (Feedback).** The run probability falls as the lending rate rises, because a higher return to holding raises the payoff to staying in the global game.
+- **LD4 (Leverage demand).** The lending rate is set by speculators' demand for leverage, which rises in booms and falls in busts.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:pegfeedback title="the lowest lending rate that holds the peg"}
+Under LD1 to LD3, the coin trades at par as long as the lending rate exceeds the smallest $\bar r$ that solves
+$$ \bar r + \lambda = r^f + \pi(\bar r)(1-\rho). $$ {#eq:rbar}
+Because $\pi$ falls in $r^L$, a decline in leverage demand that lowers the lending rate raises the run probability at the same time, so the peg can be lost at a lending rate that would have been sufficient had run risk stayed fixed.
+:::
+
+:::derivation{title="the threshold with endogenous run risk"}
+$$ m(r) = r + \lambda - r^f - \pi(r)(1-\rho) $$
+> The margin of @eq:lend as a function of the lending rate, with $\pi$ depending on $r$ by LD3.
+$$ m'(r) = 1 - \pi'(r)(1-\rho) > 1 $$
+> Since $\pi'(r) < 0$, the margin rises faster than one for one in the lending rate, so it crosses zero once, at $\bar r$, and the peg holds for all $r^L \ge \bar r$.
+$$ \bar r - r^f = \pi(\bar r)(1-\rho) - \lambda $$
+> At the threshold the excess of the lending rate over the bill rate exactly covers the expected run loss net of convenience; because $\pi(\bar r)$ exceeds the run probability at boom-time rates, $\bar r$ lies above the threshold computed with boom-time run risk.
+:::
+
+In the illustrative calibration of @fig:feedback, with a bill rate of 4.5 percent, recovery of 80 cents and a run probability that rises from 2 to 7.5 percent as the lending rate falls from 7 to 5.5 percent, the peg requires a lending rate of at least 5.7 percent, against 4.9 percent if the run probability had stayed at its boom value. A convenience yield of 1 percent lowers the threshold to 5.3 percent, which shows how a coin's use in payments makes it less dependent on demand for leverage.
+
+## Computation {layer=C}
+
+The code parameterizes the feedback of LD3 and solves @eq:rbar.
+
+```python
+import numpy as np
+from scipy.optimize import brentq
+
+rf, rho = 0.045, 0.80
+def run_prob(rL, pi0=0.18, k=88):
+    """Illustrative run probability that falls as the lending rate rises above the bill rate."""
+    return pi0 * np.exp(-k * max(rL - rf, 0))
+
+def margin(rL, lam=0.0):
+    """Lending rate plus convenience yield minus the bill rate and the expected run loss."""
+    return rL + lam - rf - run_prob(rL) * (1 - rho)
+
+for rL in (0.07, 0.055, 0.05):
+    print(f"lending rate {rL:.1%}: run probability {run_prob(rL):.1%}, margin {100 * margin(rL):+.2f} points")
+r_bar = brentq(margin, rf, 0.2)
+print(f"smallest lending rate that holds the peg: {r_bar:.2%}; with a 1% convenience yield: {brentq(lambda r: margin(r, 0.01), rf - 0.01, 0.2):.2%}")
+# lending rate 7.0%: run probability 2.0%, margin +2.10 points
+# lending rate 5.5%: run probability 7.5%, margin -0.49 points
+# lending rate 5.0%: run probability 11.6%, margin -1.82 points
+# smallest lending rate that holds the peg: 5.72%; with a 1% convenience yield: 5.29%
+```
+
+The output reproduces the three panels of @fig:feedback in this calibration. At a lending rate of 7 percent the margin is 2.1 points; at 5.5 percent, which would have left a margin of 0.6 points with the boom's run probability, the probability rises to 7.5 percent and the margin turns negative; at 5 percent it is 1.8 points below zero. The threshold of 5.7 percent is the boom's lending rate minus 1.3 points, so a moderate fall in leverage demand, of the kind seen at the end of each crypto boom, is enough to threaten a coin whose only support is lending income.
+
+:::widget{type="sc-lend"}
+The solid line is the holder's margin when the run probability responds to the lending rate, the dashed line the margin when it stays at its boom value. Lowering the sensitivity to zero makes the two coincide, raising the recovery toward par shrinks the expected run loss and pulls both lines toward the lending rate minus the bill rate, and a convenience yield shifts both upward, lowering the lending rate the coin needs.
+:::
+
 ## Implications and debates {layer=B}
 
 The model makes stablecoin stability procyclical with respect to crypto speculation and predicts that runs are more likely after the end of a speculative boom, consistent with the timing of the 2022 runs [[III.2.1]]. It also gives a reason why the prohibition on issuer-paid interest [[VIII.1.2]] may matter less than it appears, since holders can earn returns by lending, the [interest flow]{.blue} of @fig:flows. A question for research is whether payment use, which has grown since the paper was written, now provides a convenience yield that reduces the dependence of pegs on leverage demand [[IV.1.3]]. @fig:convenience shows how much convenience that would take. The lending rate needed falls one for one with [the convenience yield]{.teal}, and lending becomes unnecessary only once the convenience yield covers the bill rate and the expected run loss together.
@@ -48,3 +111,44 @@ The model makes stablecoin stability procyclical with respect to crypto speculat
 :::figure{src="III-1-3-convenience" #fig:convenience}
 The lending rate needed to keep a coin at par, from @eq:lend, against its convenience yield $\lambda$, with a bill rate of 4.5 percent, recovery of 80 cents and an illustrative run probability of 5 percent a year. With [no convenience yield]{.blue}, as Gorton, Ross and Ross (2022) found, lending must pay 5.5 percent, and [a convenience yield of 1 percent]{.teal}, the case in @fig:lend, lowers that to 4.5 percent. Payment convenience would free the peg from leverage demand only once it reached 5.5 percent, the bill rate plus the expected run loss.
 :::
+
+## Evidence {layer=B}
+
+Rates for lending stablecoins in decentralized markets have tracked crypto leverage demand, rising above 10 percent in the booms of 2021 and early 2024 and falling to a few percent in bear markets, while the major coins held their pegs throughout, which is consistent with lending income covering the run premium in most states. The episodes of stress, in May 2022 and March 2023, coincided with shocks to issuers' reserves rather than with falls in lending rates alone.
+
+:::validation
+- **Prediction.** Stablecoin lending rates should exceed safe rates on average. **Evidence.** Gorton et al. (2025) document lending rates above Treasury yields in their sample.
+- **Prediction.** Lending rates should co-move with leverage demand. **Evidence.** Borrowing rates on decentralized lending protocols rise in crypto booms and fall in busts [[IV.1.1]].
+- **Prediction.** Coins with convenience value should be less sensitive to lending rates. **Evidence.** Coins used heavily in payments and trading pairs have kept par through low-rate periods.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Lending income | Compensates holders | Coin needs convenience or interest | [[I.1.2]] |
+| Run risk | Cost of holding | Coin priced as safe | [[III.1.1]] |
+| Feedback from rates to runs | Fragility when leverage falls | Fixed run risk | [[III.1.2]] |
+| Leverage demand | Drives the lending rate | Constant lending rate | [[IV.1.2]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Fixed run risk"}
+With a bill rate of 4 percent, recovery of 80 cents, a run probability of 5 percent a year and no convenience yield, what lending rate keeps the coin at par if the run probability does not respond to the lending rate?
+
+:::solution
+By @eq:lend, $r^L \ge 0.04 + 0.05 \times 0.2 = 0.05$, a lending rate of 5 percent.
+:::
+::::
+
+::::exercise{level=2 title="Why feedback matters"}
+Explain why the threshold of @eq:rbar lies above the threshold computed with the run probability of a boom, and what this implies for the timing of de-pegs.
+
+:::solution
+At lower lending rates the run probability is higher, so the expected loss that the lending rate must cover is larger than in the boom. A fall in leverage demand therefore lowers the margin twice, through the lending rate and through the run probability, and the peg can fail at a lending rate that looks comfortable by boom-time standards, so de-pegs cluster at the turn of leverage cycles.
+:::
+::::
+
+## History {layer=A}
+
+Gorton, Ross and Ross (2022) documented that stablecoins trade at par without a positive convenience yield, and Gorton, Klee, Ross, Ross and Vardoulakis (2025) explained the puzzle by the income from lending coins to leveraged traders, combining a pricing condition with a global game of runs. The argument recasts stablecoins as instruments whose stability depends on the crypto leverage cycle, a link that regulation weakens by forbidding interest but that exchanges and lending platforms restore through rewards.

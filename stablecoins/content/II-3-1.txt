@@ -27,6 +27,59 @@ The figure, from Financial Economics, shows the timing of an attack in the linea
 The exchange rate in the linear Krugman–Flood–Garber model with the interactive figure's default values (credit growth $\mu = 5\%$ a year, semi-elasticity $\alpha = 2$, initial reserves 0.6), for three attack dates. The heavy line is the rate holders face, which equals the peg until the attack and the [shadow floating rate]{.orange} after it. Only the attack at $T = 10$ years, two years before reserves would have run out gradually, leaves no jump, so it is the only date at which speculators expect neither a loss nor a sure profit.
 :::
 
+## Environment {layer=B}
+
+The first-generation attack model can be stated in four assumptions, in the linear form that the interactive figure uses.
+
+:::assumptions
+- **SA1 (Peg).** The issuer fixes the price of its money at a level $\bar e$ and buys or sells at that price from reserves $R$.
+- **SA2 (Credit).** The issuer's other assets, domestic credit in the original model and the issuance financed by subsidies in the stablecoin analogue, grow at a rate $\mu$, so that reserves fall one for one with credit at a fixed money supply.
+- **SA3 (Money demand).** Demand for the money falls with expected depreciation, with semi-elasticity $\alpha$.
+- **SA4 (Speculators).** Speculators have perfect foresight and buy the remaining reserves whenever doing so yields a profit.
+:::
+
+SA1 and SA2 describe a peg that is unsustainable in the long run, SA3 makes the floating price after abandonment depend on the rate of credit growth, and SA4 turns the gradual depletion of reserves into a sudden attack.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:kfg title="the timing of the attack"}
+Under SA1 to SA4 with linear credit growth, the shadow floating price, the price that would prevail if the peg were abandoned, is the level of credit plus $\alpha\mu$, and the attack occurs at
+$$ T^* = \frac{R_0 - \alpha\mu}{\mu}, $$ {#eq:attackdate}
+when reserves of $\alpha\mu$ remain and are taken in one trade. The attack comes $\alpha$ years before reserves would have run out gradually, earlier when money demand is more sensitive to expected depreciation.
+:::
+
+:::derivation{title="the shadow price reaches the peg"}
+$$ \tilde e(t) = d_0 + \mu t + \alpha\mu $$
+> After abandonment the price floats and depreciates at the rate of credit growth $\mu$, so by SA3 real money demand falls by $\alpha\mu$ and the floating price exceeds credit by that amount.
+$$ \tilde e(T^*) = \bar e = d_0 + R_0 \;\Longrightarrow\; T^* = \frac{R_0 - \alpha\mu}{\mu} $$
+> Under SA4 speculators attack as soon as buying reserves at the peg and selling at the floating price is profitable, which is when the shadow price reaches the peg; earlier the attack would lose money, later it would leave a profit unclaimed.
+$$ R(T^*) = R_0 - \mu T^* = \alpha\mu $$
+> Reserves fall at rate $\mu$ until the attack, which takes the remainder at once.
+:::
+
+The proposition explains why pegs fail abruptly even when their weakness is gradual and public. With reserves of 0.6, credit growth of 5 percent a year and a semi-elasticity of two, the attack comes in year ten, two years before reserves would have run out, and takes the last sixth of them in one day. The stablecoin analogue replaces credit growth with issuance financed by subsidized yields, as with TerraUSD's Anchor protocol, and reserves with the value of the companion token, whose fall during redemptions makes the attack come even earlier than @eq:attackdate suggests [[II.3.2]].
+
+## Computation {layer=C}
+
+The code evaluates @eq:attackdate for three combinations of credit growth and money demand.
+
+```python
+def attack_time(R0, mu, alpha):
+    """Krugman-Flood-Garber with linear credit growth: domestic credit d(t) = d0 + mu*t, peg = d0 + R0.
+    The shadow floating rate is d(t) + alpha*mu; the attack comes when it reaches the peg."""
+    return (R0 - alpha * mu) / mu, R0 / mu, alpha * mu      # attack date, date reserves would run out, reserves taken
+
+for R0, mu, alpha in ((0.6, 0.05, 2), (0.6, 0.10, 2), (0.6, 0.05, 5)):
+    T, T_out, taken = attack_time(R0, mu, alpha)
+    print(f"reserves {R0}, credit growth {mu:.0%}, alpha {alpha}: attack in year {T:.1f} "
+          f"(reserves would last {T_out:.1f}), {taken:.2f} of reserves taken in one day")
+# 0.6, 5%, alpha 2: attack in year 10.0 (reserves would last 12.0), 0.10 taken in one day
+# 0.6, 10%, alpha 2: year 4.0 (6.0), 0.20 taken
+# 0.6, 5%, alpha 5: year 7.0 (12.0), 0.25 taken
+```
+
+Faster credit growth brings the attack forward more than proportionally, from year ten to year four when the growth rate doubles, because both the drain on reserves and the amount taken in the final attack rise with it. A more sensitive money demand, $\alpha = 5$ instead of 2, brings the attack forward by three years at unchanged credit growth and raises the share of reserves taken in the final trade from 0.10 to 0.25, which matches the experience that coins held mainly for yield, whose demand reacts strongly to expected losses, lose their pegs suddenly.
+
 ## Mapping to stablecoins {layer=B}
 
 The analogy fits algorithmic designs best. The "reserves" of TerraUSD were the market value of the LUNA that could be minted to redeem it, and the "credit growth" was the issuance of UST supported by subsidized yields. Unlike a central bank's reserves, LUNA's value fell as redemptions minted more of it, so the reserves shrank with the attack itself, which makes the self-fulfilling channel especially strong [[II.3.2]]. @fig:loop traces this feedback. Each redemption minted new [LUNA]{.gold}, the extra supply lowered its price, and the lower price shrank the backing of the UST still outstanding, which invited further redemptions.
@@ -44,3 +97,50 @@ Illustrative redemption schedules for a coin with 60 cents of safe reserves per 
 :::keyresult
 A stablecoin backed by less than a dollar of safe reserves per coin is a currency peg. It can collapse through a predictable attack when its backing erodes or through a self-fulfilling one when holders coordinate, and redemption terms that respond to the volume of redemptions can remove the second kind.
 :::
+
+## Evidence {layer=B}
+
+The attack models describe the timing and form of stablecoin failures well. TerraUSD lost its peg in May 2022 within days of large withdrawals from the Anchor protocol, whose subsidized yield of about 20 percent had financed much of its growth, and the redemptions that followed consumed the value of LUNA in a single week. Fiat-backed coins that lost their pegs temporarily, such as USDC in March 2023, recovered once the doubts about reserves were resolved, which corresponds to the strong-fundamentals region of @fig:zones, where an attack is futile.
+
+:::validation
+- **Prediction.** Pegs backed by growing claims should fail suddenly rather than gradually. **Evidence.** TerraUSD went from par to below 30 cents within a week in May 2022 [[III.2.1]].
+- **Prediction.** Coins with strong backing should withstand attacks that test them. **Evidence.** USDC returned to par within days in March 2023 once its reserves were secured [[III.2.2]].
+- **Prediction.** Information about fundamentals should coordinate attacks. **Evidence.** Gorton et al. (2025) find that public signals about reserves shape stablecoin runs, consistent with global games [[III.1.3]].
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Finite reserves | The peg can be broken | Unlimited reserves make attacks futile | [[I.1.4]] |
+| Growing credit | Eventual collapse | A stable balance sheet removes the first-generation attack | [[II.1.2]] |
+| Money demand elasticity | Attack before exhaustion | Inelastic demand delays the attack to the last moment | [[IV.1.1]] |
+| Perfect foresight | Attack at a precise date | Uncertainty spreads the attack over time | [[III.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="Second- and third-generation models"}
+Obstfeld (1996) showed that a peg that is sustainable if holders keep it can still be attacked if they expect others to attack, which creates the middle region of @fig:zones, and Morris and Shin (1998) restored a unique outcome by letting holders observe fundamentals with small private errors. Third-generation models add balance-sheet effects, in which a devaluation damages borrowers with debts in the pegged currency, which corresponds to positions in decentralized finance that borrowed stablecoins against collateral that falls with the peg [[II.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="An attack date"}
+Reserves are 0.8, credit grows at 4 percent a year and the semi-elasticity is 3. When does the attack occur, and how much of the reserves does it take?
+
+:::solution
+By @eq:attackdate, $T^* = (0.8 - 0.12)/0.04 = 17$ years, three years before reserves would run out at year 20, and the attack takes $\alpha\mu = 0.12$.
+:::
+::::
+
+::::exercise{level=2 title="Why subsidized yield matters"}
+Using the mapping of this entry, explain why a high subsidized yield on an algorithmic coin raises both the rate of credit growth and the sensitivity of money demand, and what this implies for the timing of an attack.
+
+:::solution
+Subsidized yield attracts holders who hold the coin for its return, which raises issuance, the analogue of $\mu$, and makes demand sensitive to expected losses, the analogue of $\alpha$, since such holders leave as soon as the yield no longer compensates for risk. Both raise $\alpha\mu$ and bring $T^*$ forward, so the attack comes earlier and takes a larger share of the backing at once.
+:::
+::::
+
+## History {layer=A}
+
+Krugman (1979) analyzed the collapse of fixed exchange rates under persistent credit growth, and Flood and Garber (1984) gave the linear model that this entry uses. The European Monetary System crisis of 1992 and the Asian crisis of 1997 prompted second- and third-generation models in which expectations and balance sheets matter, with the global-games approach of Morris and Shin (1998) restoring predictability. Routledge and Zetlin-Jones (2022) applied the framework to stablecoins and argued that the terms on which coins are redeemed, rather than the size of reserves alone, determine whether a peg can be attacked.

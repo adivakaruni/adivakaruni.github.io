@@ -37,6 +37,74 @@ Simulated token price (left) and loop gain $\varphi/(dM)$ (right), where $M$ is 
 A seigniorage-shares coin is backed by the market value of a token whose supply rises with redemptions. The peg is locally stable when that value far exceeds the coins outstanding, but a large shock sets off dilution, price falls and further redemptions that end with the token worthless and the coin far below par.
 :::
 
+## Environment {layer=B}
+
+The feedback in seigniorage-shares designs can be stated in the terms of the interactive figure.
+
+:::assumptions
+- **SS1 (Redemption).** Each coin redeemed is exchanged for one dollar's worth of newly minted token at the token's current price.
+- **SS2 (Price impact).** Selling newly minted tokens worth $x$ per coin outstanding lowers the token's price by the factor $e^{-x/(dM)}$, where $M$ is the token's market value relative to coins outstanding and $d$ the depth of its market.
+- **SS3 (Panic).** The next day's redemptions are a share $\varphi$ of the token's percentage fall, plus a response to any shortfall of the token's value below the coins outstanding.
+- **SS4 (No outside backing).** The protocol holds no reserves other than its ability to mint the token.
+:::
+
+SS1 and SS4 describe TerraUSD's design, SS2 the market for the backing token and SS3 the behavior of holders, which makes redemptions depend on what redemptions have already done to the backing.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:loopgain title="the loop gain"}
+Under SS1 to SS3, as long as the token is worth more than the coins outstanding, redemptions of $x_t$ per coin produce next-day redemptions of approximately
+$$ x_{t+1} \approx \frac{\varphi}{dM_t}\,x_t, $$ {#eq:loopgain}
+so a shock fades geometrically if the loop gain $\varphi/(dM_t)$ stays below one and grows if it exceeds one. Because redemptions lower $M_t$, the gain rises during a run, and a shock that starts below the threshold can cross it.
+:::
+
+:::derivation{title="from a redemption to the next day's redemptions"}
+$$ \frac{P_{t+1}}{P_t} = e^{-x_t/(dM_t)} \;\Longrightarrow\; \text{fall}_t = 1 - e^{-x_t/(dM_t)} \approx \frac{x_t}{dM_t} $$
+> By SS2 the token's percentage fall is approximately the value sold over the depth of its market.
+$$ x_{t+1} = \varphi \cdot \text{fall}_t \approx \frac{\varphi}{dM_t}\,x_t $$
+> By SS3 next-day redemptions are proportional to the fall while backing exceeds coins, which gives @eq:loopgain.
+$$ M_{t+1} = \frac{(N_t + x_t/P_t)\,P_{t+1}}{1 - x_t} < M_t \quad\text{when the price impact exceeds the dilution} $$
+> Minting adds tokens while the sale lowers their price; when the second effect dominates, the token's value per remaining coin falls, so the gain rises.
+:::
+
+The proposition turns the death spiral into a threshold that can be computed. With the token worth 1.6 times the coins, depth of 0.3 and panic sensitivity of 0.4, the gain starts at 0.83, below one, so a small shock fades; a large shock lowers the token's value per coin enough to push the gain above one, after which redemptions accelerate until the token is worthless. The same calibration with the token worth three times the coins starts with a gain of 0.44 and absorbs the large shock, which is why seigniorage-shares designs appear stable in growth phases and fail once the token's value approaches the coins outstanding.
+
+## Computation {layer=C}
+
+The code ports the interactive figure's model and runs it for three shocks and two values of the token.
+
+```python
+import math
+
+def spiral(M=1.6, s=0.08, d=0.3, phi=0.4, days=30):
+    """The interactive figure's model: redeemed coins mint $1 of token at the old price, the minted tokens are
+    sold with price impact exp(-x/(d*M)), and next day's redemptions rise with the token's fall and any shortfall."""
+    S, P, N, x = 1.0, 1.0, M, s
+    for _ in range(days):
+        value = N * P
+        P1 = P * math.exp(-x / (d * value)) if value > 1e-12 else 0.0
+        if P > 0: N += x / P
+        S = max(0.0, S - x)
+        fall = 1 - P1 / P if P > 0 else 0.0
+        cover = N * P1 / S if S > 1e-9 else 1.0
+        P = P1
+        x = min(0.95, phi * fall + 0.5 * max(0.0, 1 - cover)) * S
+    return P, 1 - S
+
+print(f"loop gain phi/(d*M) at the start: {0.4 / (0.3 * 1.6):.2f}")
+for s in (0.02, 0.04, 0.08):
+    P, red = spiral(s=s)
+    print(f"shock {s:.0%}: token price after 30 days {P:.4f}, coins redeemed {red:.0%}")
+for M in (3.0, 1.0):
+    P, red = spiral(M=M, s=0.08)
+    print(f"token worth {M}x coins, 8% shock: token price {P:.4f}, coins redeemed {red:.0%}")
+# loop gain phi/(d*M) at the start: 0.83
+# shock 2%: token price 0.7564, coins redeemed 12%; 4%: 0.4937, 27%; 8%: 0.0000, 100%
+# token worth 3.0x coins: 0.8579, 13%; worth 1.0x coins: 0.0000, 100%
+```
+
+The two smaller shocks leave the token weakened but alive: a 2 percent shock leads to redemptions of 12 percent of coins over thirty days and a 24 percent fall in the token, a 4 percent shock to redemptions of 27 percent and a fall of half. An 8 percent shock pushes the gain above one and ends in the redemption of every coin and a worthless token, the TerraUSD outcome. Raising the token's value to three times the coins turns the same 8 percent shock into a manageable run of 13 percent, whereas a token worth only as much as the coins collapses, which shows that the ratio $M$ is the variable on which the design's survival depends.
+
 ## Theory and evidence {layer=B}
 
 d'Avernas, Maurin and Vandeweyer (2026) characterize this outcome formally: in their model a platform without collateral can sustain a peg that is locally stable and generates seigniorage, but it is vulnerable to large negative demand shocks, and full collateralization is needed for robust stability. @fig:outcomes maps the same pattern in the illustrative simulation. The peg survives small shocks whenever $\varphi/(dM)$ starts below one, the largest shock it survives shrinks as the token's value approaches the coins outstanding, and below $M = \varphi/d$ even a small shock ends in a death spiral. The illustrative simulation abstracts from the yield that drew demand to UST, the subsidized rate of nearly 20 percent paid on the Anchor protocol, whose decline weakened demand before the run. The evidence on the collapse itself is in [[III.2.1]].
@@ -44,3 +112,46 @@ d'Avernas, Maurin and Vandeweyer (2026) characterize this outcome formally: in t
 :::figure{src="II-3-2-outcomes" #fig:outcomes}
 Outcome after 30 days of the illustrative simulation for each token value $M$ and initial shock $s$, with $d = 0.3$ and $\varphi = 0.4$. Following the interactive figure, the [peg survives]{.teal} if the token keeps at least 60 percent of its price, the economy is in [severe stress]{.gold} if it keeps 5 to 60 percent, and a [death spiral]{.pink} leaves less than 5 percent; the dashed line marks $\varphi/(dM) = 1$, the dots are the three shocks of @fig:shocks, and the diamond is the interactive figure's default. The peg absorbs small shocks when the token is worth well above the coins, yet a large enough shock tips it into stress or collapse at every token value, the fragility that d'Avernas, Maurin and Vandeweyer formalize.
 :::
+
+:::validation
+- **Prediction.** Seigniorage-shares coins should fail when the token's value falls toward the coins outstanding. **Evidence.** LUNA's market value fell below the value of UST outstanding during the collapse of May 2022, after which redemptions accelerated (Liu, Makarov and Schoar, 2026).
+- **Prediction.** Redemptions should accelerate during the spiral rather than fade. **Evidence.** Daily redemptions of UST rose through the week of the collapse as LUNA's price fell [[III.2.1]].
+- **Prediction.** Designs whose token is worth many times the coins should withstand moderate shocks. **Evidence.** UST survived smaller de-pegs in May 2021 and earlier, when LUNA's value was several times UST's supply.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Redemption in new tokens | Backing falls as it is used | Reserves paid out leave the rest intact | [[I.1.4]] |
+| Price impact | Minting lowers the token's price | Deep markets absorb minting | [[I.2.2]] |
+| Panic sensitivity | Redemptions feed on falls | Holders ignore the token's price | [[III.1.1]] |
+| No outside reserves | Spiral can reach zero | Reserves put a floor under the coin | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Circuit breakers and partial reserves"}
+Later designs added limits on daily redemptions, fees that rise with the size of redemptions, and partial reserves in other assets, as TerraUSD's backers did with bitcoin shortly before its collapse. In terms of @prop:loopgain, limits cap $x_t$ and fees lower $\varphi$, both reducing the gain, whereas reserves raise $M$; but limits that bind in a run also delay redemptions, which can make holders sell in the secondary market instead and so move the price impact from the token to the coin.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The gain"}
+With the token worth twice the coins, depth 0.3 and panic sensitivity 0.4, what is the loop gain, and at what token value does it reach one?
+
+:::solution
+$\varphi/(dM) = 0.4/(0.3 \times 2) = 0.67$; it reaches one when $M = \varphi/d = 1.33$, the token worth one third more than the coins.
+:::
+::::
+
+::::exercise{level=2 title="Depth or reserves?"}
+A protocol can double the depth of its token's market or hold reserves worth half the coins outstanding. Explain how each affects the loop gain and which protects better when the token's value is falling.
+
+:::solution
+Doubling depth halves the gain at every $M$, but as $M$ falls in a run the gain still rises toward one. Reserves add a floor that does not depend on the token's price, so redemptions paid from reserves do not lower the token's value and the gain stays at zero for the first half of the coins; reserves protect better when the token's own value is the problem.
+:::
+::::
+
+## History {layer=A}
+
+Sams (2014) proposed seigniorage shares, and Basis tried to implement the idea in 2018 before abandoning it for regulatory reasons. Terraform Labs launched TerraUSD in 2020; its supply grew to about 18 billion dollars by May 2022, driven by the Anchor protocol's yield of about 20 percent, before the collapse of that month wiped out roughly 40 billion dollars of value in UST and LUNA. Liu, Makarov and Schoar (2026) analyzed the run with on-chain data, and the episode shaped the treatment of algorithmic designs, which MiCA and the GENIUS Act effectively exclude from the regulated categories of stablecoins.

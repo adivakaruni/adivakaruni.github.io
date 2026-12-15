@@ -16,6 +16,62 @@ Holders who could not redeem over the weekend sold in the secondary market, wher
 A stylized path of the [USDC]{.teal} price from Friday 10 to Tuesday 14 March 2023, drawn through the low of around 87 cents quoted in the text; the shape between those points is illustrative. The shaded weekend marks the hours when banks were closed and [redemptions could not settle]{.pink} while trading continued, and the grey dot marks the announcement of 12 March that all depositors would be protected, after which the price returned to par.
 :::
 
+## Environment {layer=B}
+
+The price of USDC over the weekend can be decomposed with four assumptions.
+
+:::assumptions
+- **SV1 (Reserves at risk).** A share $\omega$ of the coin's reserves sits in uninsured deposits at a failed bank; the rest is safe and worth par.
+- **SV2 (Rescue).** With probability $\pi$ the authorities protect all depositors; otherwise uninsured deposits recover $\rho$ per dollar.
+- **SV3 (Settlement freeze).** Until banks reopen, coins cannot be redeemed, so a buyer must hold them until redemption resumes.
+- **SV4 (Limited arbitrage).** The capital that arbitrageurs can commit until redemption resumes is limited, so heavy selling can push the price below the coin's expected value.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:svb title="fundamental value and the liquidity discount"}
+Under SV1 and SV2, the expected value of a coin when redemption resumes is
+$$ v = 1 - \omega(1-\pi)(1-\rho) \;\ge\; 1 - \omega, $$ {#eq:svbvalue}
+so with $\omega = 3.3/40 = 8.25$ percent, no assumption about recovery or rescue can value the coin below 91.75 cents. Under SV3 and SV4 the secondary price is $p = v - \delta$, where $\delta \ge 0$ is a liquidity discount, and a low of about 87 cents implies $\delta \ge 4.75$ cents.
+:::
+
+:::derivation{title="expected value of the reserves"}
+$$ v = (1-\omega)\cdot 1 + \omega\big[\pi \cdot 1 + (1-\pi)\rho\big] $$
+> The safe reserves pay par; the deposits pay par if depositors are protected and the recovery otherwise.
+$$ v = 1 - \omega(1-\pi)(1-\rho), \qquad \min_{\pi,\rho} v = 1 - \omega $$
+> The value falls with the share at risk and is smallest when there is neither rescue nor recovery.
+$$ \delta = v - p \;\ge\; (1-\omega) - p = 0.9175 - 0.87 = 0.0475 $$
+> Any price below the floor must reflect the cost of holding coins that cannot be redeemed, not the expected loss on reserves.
+:::
+
+The proposition makes the weekend's price informative. Even a holder certain that the bank's uninsured deposits were worthless and that no rescue would come should have paid at least 91.75 cents, so at least 4.75 cents of the discount was the price of immediacy, paid by holders who needed dollars before Monday to buyers who could wait. With more plausible beliefs, a recovery of half the deposits and no rescue, the coin was worth about 95.9 cents and the liquidity discount was almost nine cents, larger than the expected loss on reserves itself.
+
+:::widget{type="sc-svb"}
+The panel plots the coin's expected value from @eq:svbvalue against the probability that all depositors are protected, for a chosen share of reserves at the bank and a chosen recovery, together with the floor at no recovery and the lowest price quoted. The readout reports the liquidity discount implied by that price.
+:::
+
+## Computation {layer=C}
+
+The code evaluates @eq:svbvalue for three sets of beliefs.
+
+```python
+def coin_value(share_at_risk, recovery, p_rescue):
+    """Expected value of a coin when a share of reserves sits in uninsured deposits at a failed bank."""
+    return 1 - share_at_risk * (1 - p_rescue) * (1 - recovery)
+
+omega, low = 3.3 / 40, 0.87                      # share of reserves at the bank; lowest price quoted
+print(f"share at risk {omega:.2%}; value with no rescue and no recovery {coin_value(omega, 0, 0):.4f}")
+for rec, pr in ((0.0, 0.0), (0.5, 0.0), (0.8, 0.5)):
+    v = coin_value(omega, rec, pr)
+    print(f"recovery {rec:.0%}, rescue probability {pr:.0%}: value {v:.4f}, liquidity discount at {low} {100 * (v - low):.2f} cents")
+# share at risk 8.25%; value with no rescue and no recovery 0.9175
+# recovery 0%, rescue probability 0%: value 0.9175, liquidity discount at 0.87 4.75 cents
+# recovery 50%, rescue probability 0%: value 0.9587, liquidity discount at 0.87 8.88 cents
+# recovery 80%, rescue probability 50%: value 0.9918, liquidity discount at 0.87 12.18 cents
+```
+
+The output shows that the liquidity discount was at least as large as the fundamental one in every case. With no recovery and no rescue the coin was worth 91.75 cents, and the price of 87 cents carried a liquidity discount of 4.75 cents; with a recovery of half the deposits the discount rises to 8.9 cents; and with a recovery of 80 percent and an even chance of a rescue, beliefs close to those implied by the swift return to par, the coin was worth 99.2 cents and 12.2 of the 13 cents of discount reflected the settlement freeze rather than the bank's failure.
+
 ## Evidence and interpretation {layer=B}
 
 The episode fits the theory of [[III.1.2]]: Ma, Zeng and Zhang (2025) had identified USDC's concentrated deposit holdings as a source of run risk. Oefele, Baur and Smales (2024) document the joint flight to quality into money market funds and safer stablecoins during the banking turmoil. @fig:contagion traces how the shock spread and where the money went. [DAI]{.gold}, much of which was backed by [USDC]{.teal}, fell with it, while holders moved toward [Tether]{.blue}, which traded above par, and toward money market funds.
@@ -34,6 +90,12 @@ The two directions of risk between stablecoins and their banks, stylized. The ep
 Full backing does not remove custody risk or settlement risk. A stablecoin whose cash sits in uninsured bank deposits inherits the risk of those banks, and a coin that trades around the clock but redeems only when banks are open can lose its peg in the hours between.
 :::
 
+:::validation
+- **Prediction.** The price should return to par once redemption can resume and the reserves are safe. **Evidence.** USDC returned close to par within a day of the announcement of 12 March and the reopening of banks [[III.1.1]].
+- **Prediction.** The price should fall below the floor of $1-\omega$ only while redemption is frozen. **Evidence.** The low of about 87 cents came on Saturday 11 March, with banks closed.
+- **Prediction.** Coins backed by the affected coin should inherit its discount. **Evidence.** DAI, much of which was backed by USDC, fell with it, as @fig:contagion shows.
+:::
+
 ## Lessons for regulation {layer=B}
 
 The episode informed the debate over where reserves should be held, in Treasury bills in custody, in bank deposits or in accounts at the central bank, and it is a central example in the debate over whether stablecoin issuers should have access to central bank accounts [[VIII.1.3]]. @fig:locations sets out what the cash depends on in each case, with bank deposits the channel that failed in March 2023.
@@ -41,3 +103,40 @@ The episode informed the debate over where reserves should be held, in Treasury 
 :::figure{src="III-2-2-reserve-locations" #fig:locations}
 Three places to hold a stablecoin's reserves and what the cash then depends on. Treasury bills in custody rely on a custodian and on a market in which to sell them, deposits at a commercial bank rely on that [bank's solvency]{.orange} beyond the insured limit, the channel that failed in March 2023, and a central bank account removes the commercial bank, although whether issuers should have such accounts is debated.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Reserves at a single bank | Fundamental loss | Diversified or insured reserves | [[I.1.4]] |
+| Possibility of rescue | Expected recovery | Certain loss of uninsured deposits | [[VIII.1.3]] |
+| Settlement freeze | Liquidity discount | Round-the-clock redemption removes it | [[I.2.2]] |
+| Limited arbitrage | Price below value | Deep arbitrage keeps price near value | [[III.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Settlement around the clock"}
+The liquidity discount of @prop:svb exists because coins trade at all hours while the payment systems that settle their redemptions close at weekends. Issuers have since moved reserves into government money market funds and repurchase agreements that can be liquidated quickly, and proposals to give issuers accounts at the central bank or to extend the hours of payment systems would shorten the freeze in SV3, which is the assumption the episode shows to matter most [[VIII.1.3]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A floor"}
+If 15 percent of a coin's reserves were at a failed bank, below what price would the coin trade only because of a liquidity discount?
+
+:::solution
+By @eq:svbvalue, the floor is $1 - 0.15 = 0.85$, so any price below 85 cents reflects a liquidity discount.
+:::
+::::
+
+::::exercise{level=2 title="Implied beliefs"}
+Suppose the coin traded at 95 cents with $\omega = 8.25$ percent, a recovery of 50 percent and no liquidity discount. What probability of a rescue would the price imply?
+
+:::solution
+Solve $1 - 0.0825(1-\pi)(0.5) = 0.95$: $(1-\pi) = 0.05/0.04125 = 1.21$, which exceeds one, so no probability of rescue can explain the price, and part of the discount must be a liquidity discount, as in the proposition.
+:::
+::::
+
+## History {layer=A}
+
+Circle and Coinbase launched USDC in 2018, and by early 2023 it was the second-largest stablecoin, with about 40 billion dollars of reserves held in short Treasury securities and in cash at several banks. Silicon Valley Bank failed on Friday 10 March 2023 after a run by its own depositors, the Federal Reserve, the Treasury and the FDIC announced on Sunday 12 March that all its depositors would be protected, and USDC returned to par as banks reopened. The episode led issuers to hold more of their reserves in government money market funds and shaped the custody and reserve rules of the legislation discussed in [[VIII.1.1]].

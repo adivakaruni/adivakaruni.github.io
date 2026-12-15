@@ -2,6 +2,12 @@
 Concentrated liquidity lets providers place their capital in a chosen price range, which deepens the market near the current price many times over for the same capital but makes providers' positions behave like options that must be actively managed. Because a pool's price impact falls with its liquidity, higher fees that attract more liquidity can lower total trading costs and raise volume. Fixed gas costs fragment liquidity across pools, and decentralized exchanges compete with centralized ones mainly on transparency and availability rather than on cost.
 :::
 
+## Motivation {layer=A}
+
+A constant-product pool spreads its liquidity over every price from zero to infinity, so most of its capital supports trades at prices that will never occur, and its depth near the current price is low for the capital it holds. Market makers on order books do the opposite, concentrating their quotes near the price and moving them as it moves. Concentrated liquidity, introduced by Uniswap's third version in May 2021, lets providers do the same within a pool, and it raised the depth that a given amount of capital supplies by an order of magnitude.
+
+The innovation also changed who provides liquidity and what they earn. A concentrated position is leveraged: it earns more fees per unit of capital while the price stays in its range, but it bears loss-versus-rebalancing [[VII.1.2]] at the same multiple and earns nothing once the price leaves. This entry works out the trade-off, then asks how pools should set fees when liquidity responds to them and how decentralized venues compete with centralized ones.
+
 ## Concentrated liquidity {layer=A}
 
 In a constant-product pool, liquidity is spread over all prices from zero to infinity, so most of it sits at prices that will never trade. Uniswap's version 3 (Adams et al. 2021), launched in May 2021, lets each provider choose a price range $[p_a, p_b]$ and supply liquidity $L$ only within it. Inside the range, the position behaves like a constant-product pool with virtual reserves, its real reserves satisfying
@@ -22,6 +28,16 @@ Depth near the current price per unit of capital of a [concentrated position]{.b
 
 :::figure{src="VII-1-3-payoff" #fig:payoff}
 Value of a [concentrated position]{.orange} in the range from 0.8 to 1.25, against the final price, compared with holding the initial tokens, both before fees. Below the range the position holds only the risky token; above it only the numeraire.
+:::
+
+@fig:inrange shows why the gain from narrowing a range is smaller than its depth suggests. A narrow range is many times as deep while the price stays inside it, but the price leaves a narrow range quickly, so the fees a position earns per unit of capital rise much less than its depth and approach a ceiling set by volatility and the horizon. Since fees and loss-versus-rebalancing both scale with depth while the price is in range, concentration multiplies the provider's margin and the risk of losing it without changing the ratio of fees to loss, so it amounts to leverage on the same trade rather than a better trade.
+
+:::figure{src="VII-1-3-inrange" #fig:inrange}
+Fee income per unit of capital over a 30-day horizon, relative to a full-range position, for a static range $[p_0/\kappa, \kappa p_0]$ that is never moved, against the range's half-width $\kappa - 1$, with annual volatility of [40 percent]{.blue} or [80 percent]{.orange}; both axes logarithmic. The dashed line is the depth per unit of capital from @eq:efficiency, which the position would earn if the price never left the range. A range of plus or minus 10 percent is 21.5 times as deep as a full-range position, but at 80 percent volatility the price spends about half of the month in it, so the position earns about 11 times the fees; narrowing the range further adds little, since income approaches about 14 times at 80 percent volatility and 26 times at 40 percent.
+:::
+
+:::widget{type="cr-range"}
+The panel plots the value of a concentrated position against the price at the end of a chosen horizon, beside a full-range position and the tokens it started with. The readout reports the position's depth, the expected share of the horizon the price spends in range, the fees earned for a chosen fee tier and volume, and loss-versus-rebalancing, both scaled by depth and time in range, so that the ratio of fees to loss can be compared across ranges.
 :::
 
 ## Fees, liquidity and volume {layer=A}
@@ -89,6 +105,8 @@ for f in (0.0005, 0.003, 0.01):
 print(f"cost-minimizing fee {1e4 * np.sqrt(2 * q * c / Q):.1f} bp")
 ```
 
+The output gives the two numbers that matter for providers and for exchanges. A range from $p_0/1.1$ to $1.1p_0$ supplies 21.5 times the depth of a full-range position per unit of capital, a range of 1.25 supplies 9.5 times and a range of 2 supplies 3.4 times, so most of the gain from concentration comes from moving away from the full range rather than from the last few percent of narrowing. In the stylized model of @prop:fee, a fee of 5 basis points attracts 1.4 million dollars of liquidity and leaves the total cost of a 10,000-dollar trade at 147 basis points, a fee of 30 basis points attracts 8.4 million and lowers the cost to 54 basis points, and a fee of 100 basis points attracts 28.1 million but raises the cost to 107 basis points, so the cost is minimized at a fee of about 27 basis points, close to the 30-basis-point tier that dominates trading of volatile pairs.
+
 ## Evidence {layer=B}
 
 Concentrated liquidity has made decentralized exchanges competitive with centralized ones for major pairs, and most liquidity in Uniswap's concentrated pools sits in narrow ranges around the current price. Studies of providers find that many lose money once loss-versus-rebalancing is counted, and that sophisticated providers who adjust their ranges actively earn most of the fees. Hasbrouck, Rivera and Saleh document that pools with higher fees on the same pair can attract more liquidity and volume, as @prop:fee predicts.
@@ -96,6 +114,8 @@ Concentrated liquidity has made decentralized exchanges competitive with central
 :::validation
 **Data needed:** positions by range and provider, fees earned, trades by pool and fee tier. **Tests:** compare liquidity and volume across fee tiers for the same pair; estimate providers' returns net of loss-versus-rebalancing by provider type.
 :::
+
+The losses of passive providers were visible soon after concentrated liquidity launched. Loesch, Hindman, Richardson and Welch (2021) estimate that in the largest pools of Uniswap's third version, providers' impermanent loss in the first months exceeded the fees they earned, and studies of individual positions find that about half of providers did worse than simply holding their tokens, with returns concentrated among those who manage their ranges actively. These findings are what @fig:inrange predicts: a passive provider with a narrow range earns high fees only for as long as the price stays put, whereas the loss of [[VII.1.2]] continues at the same leverage.
 
 ## Role of the assumptions {layer=B}
 
@@ -110,6 +130,10 @@ Concentrated liquidity has made decentralized exchanges competitive with central
 
 :::details{title="Just-in-time liquidity"}
 Some providers add liquidity in a narrow range immediately before a large trade and remove it immediately after, earning most of the fee on that trade. Just-in-time liquidity lowers the trader's impact but reduces fees for passive providers, and it is possible only for parties who see pending trades and control ordering [[VI.1.2]].
+:::
+
+:::details{title="Hooks, dynamic fees and managed ranges"}
+Uniswap's fourth version, launched in January 2025, lets each pool attach hooks, programs that run before and after trades and can, for example, raise the fee when volatility rises so that fees track the loss to arbitrageurs. Managed vaults that recenter providers' ranges automatically address the problem of @fig:inrange from the other side, by keeping positions in range at the cost of realizing losses and paying gas each time they move, and whether either design raises providers' returns net of loss-versus-rebalancing is an open empirical question.
 :::
 
 ## Exercises {layer=B}

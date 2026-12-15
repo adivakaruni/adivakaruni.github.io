@@ -2,6 +2,10 @@
 Since August 2021, every Ethereum block has a base fee per unit of gas that all transactions pay and that is burned, plus an optional tip to the block producer. The base fee rises when blocks are more than half full and falls when they are less, so it tracks demand like a thermostat. When the base fee is not too low, users simply pay it and producers have no reason to deviate, which makes bidding easy; in sudden demand spikes, the mechanism temporarily reverts to a first-price auction in tips.
 :::
 
+## Motivation {layer=A}
+
+EIP-1559 is the most consequential change to a blockchain's fee market so far, and it is a rare case of mechanism design implemented at scale and observable in real time. It replaced Ethereum's first-price auction with a posted base fee that adjusts to demand and is burned, plus a small tip to the producer, and it had two goals: to make fees predictable for users and to remove the producer's incentive to manipulate them. This entry explains how the base fee rule works, why burning is essential to its incentive properties, how quickly it converges after a change in demand, and what the burn implies for the supply of ether, a question that links fee design to the monetary economics of [[VIII.1.2]].
+
 ## The mechanism {layer=A}
 
 EIP-1559 (Buterin et al. 2019), activated in the London upgrade of 5 August 2021, replaced Ethereum's first-price auction. Each block has a target gas use $T$ equal to half its gas limit, so blocks can expand to twice the target when demand surges. Each block $t$ has a base fee $b_t$ per unit of gas, determined by the previous block's gas use $g_{t-1}$ through
@@ -45,6 +49,12 @@ Leonardos and coauthors (2021) studied the stability of the rule and showed that
 
 :::figure{src="V-1-3-converge" #fig:converge}
 Remaining deviation of the log base fee from its steady state after a 30 percent overshoot, on a logarithmic scale, for demand elasticities of [1]{.blue}, [1.5]{.gold} and [3]{.orange}, with the dashed line showing the linear approximation for elasticity 1.5. Higher elasticity means faster convergence.
+:::
+
+@fig:burnsupply connects the base fee to the token's supply. The burn equals the base fee times gas used, so whether ether's supply grows or shrinks depends on whether the average base fee exceeds the level at which the burn offsets issuance, a level that halves when the gas used per block doubles.
+
+:::figure{src="V-1-3-burnsupply" #fig:burnsupply}
+Net annual change in ether's supply against the average base fee, when issuance is 0.97 million ETH a year and blocks use [15]{.blue} or [30 million]{.orange} gas, the target before 2025 and the target after the gas limit was raised to 60 million around the end of 2025. The burn offsets issuance at a base fee of 24.6 gwei with the smaller blocks and 12.3 gwei with the larger ones. With base fees of one or two gwei, common in 2025 as activity moved to rollups, the burn offsets only a small fraction of issuance and the supply grows.
 :::
 
 ## Environment {layer=B}
@@ -100,6 +110,8 @@ for gas in (15e6, 30e6):
     print(f"{gas / 1e6:.0f}M gas per block: burn offsets issuance at a base fee of {issuance / (gas * blocks_per_year) * 1e9:.1f} gwei")
 ```
 
+The output confirms @eq:converge and quantifies the speed of adjustment. With a demand elasticity of 1.5, the log deviation of the base fee from its equilibrium falls to 37 percent of its initial value after five blocks, close to the linear approximation of 35 percent, and halves every 3.3 blocks, about forty seconds; with an elasticity of one it halves every 5.2 blocks and with an elasticity of three every 1.5. Since a doubling of demand moves the equilibrium base fee by a factor that depends on the same elasticity, the base fee catches up with a surge within about a minute, while the blocks in between are full and revert to an auction on tips.
+
 ## Evidence {layer=B}
 
 Empirical studies of EIP-1559, such as Liu and coauthors (2022), find that it made fees more predictable, reduced the dispersion of fees within blocks and shortened waiting times for users who do not overpay, without lowering the average level of fees, which is set by demand and capacity. The burn removed millions of ether from circulation in the years after London, and ether's supply fell during periods of heavy on-chain activity in 2022 and 2023; after activity shifted to rollups and blob data became cheap [[V.1.4]], the burn fell and net supply rose again, as @fig:burn predicts.
@@ -107,6 +119,8 @@ Empirical studies of EIP-1559, such as Liu and coauthors (2022), find that it ma
 :::validation
 **Data needed:** base fees, tips, gas use and inclusion times per transaction, before and after London. **Tests:** measure the share of blocks at the gas limit and the tips paid in those blocks; estimate the elasticity of gas demand from base-fee changes; compare the dispersion of effective fees within blocks across regimes.
 :::
+
+The supply effect of the burn has varied with activity. In periods of heavy use in 2022 and 2023 the burn exceeded issuance and ether's supply fell, whereas after the Dencun upgrade of March 2024 moved rollup data to blobs [[V.1.4]] and the gas limit was raised in 2025, base fees fell to a few gwei and below, and the supply grew again by several hundred thousand ETH a year. The episode shows that the burn is a transfer from users to holders whose size depends on demand for base-layer block space, not a fixed feature of the token's monetary policy.
 
 ## Role of the assumptions {layer=B}
 
@@ -121,6 +135,10 @@ Empirical studies of EIP-1559, such as Liu and coauthors (2022), find that it ma
 
 :::details{title="Manipulating the base fee"}
 A producer who controls many consecutive blocks could keep blocks empty to lower the base fee and then fill later blocks with high-tip transactions. Analyses of such strategies show that they are costly for producers with small shares of blocks, since the benefit of a lower base fee is shared with everyone, but they matter more as producers consolidate [[VI.1.2]].
+:::
+
+:::details{title="Tips, MEV and the limits of the posted price"}
+EIP-1559 governs the price of inclusion but not the value of ordering. Producers still earn tips and, more importantly, the value they can extract by ordering transactions [[VI.1.1]], which they receive through block-building auctions rather than through the fee mechanism. The posted price therefore solved the problem of fee estimation for ordinary users, but the competition for ordering moved to a separate market whose design is the subject of [[VI.1.2]].
 :::
 
 ## Exercises {layer=B}

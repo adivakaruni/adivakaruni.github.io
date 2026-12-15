@@ -22,6 +22,66 @@ The losses spread to crypto lenders and funds, including Celsius and Three Arrow
 The spiral in the illustrative simulation of [[II.3.2]], on log scales, after an 8 percent redemption shock when the token is worth 1.6 times the coins outstanding. Redemptions mint new tokens, so the [token's price]{.blue} slides for two weeks as it is diluted and then collapses once the token is worth less than the coins still outstanding, while its [supply]{.orange} takes off. LUNA followed the same path in May 2022, only within days.
 :::
 
+## Environment {layer=B}
+
+The arithmetic of the collapse follows from four assumptions about how UST was redeemed and how LUNA was valued.
+
+:::assumptions
+- **TR1 (Redemption).** Any holder can burn one coin and receive one dollar's worth of newly minted tokens at the current market price $P$ of the token.
+- **TR2 (Market value).** The token's total market value $V$ depends on confidence in the system, measured by the share of coins still outstanding, and not on the number of tokens, so minting dilutes the price $P = V/S$ without changing $V$ directly.
+- **TR3 (Sales).** Holders who redeem sell the minted tokens at once, so redemptions add to the supply $S$ held by the market.
+- **TR4 (No outside reserve).** Apart from the token, nothing stands behind the coins; reserves such as the bitcoin bought by the Luna Foundation Guard are treated as spent.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:dilution title="the dilution law"}
+Under TR1 to TR3, when coins worth $dR$ dollars are redeemed the token supply grows by $dS = dR/P = S\,dR/V$, so after cumulative redemptions $R$
+$$ \frac{S_R}{S_0} = \exp\!\Big(\int_0^{R}\frac{dR'}{V(R')}\Big), $$ {#eq:dilution}
+and supply grows a thousandfold once cumulative redemptions reach $\ln 1000 \approx 6.9$ times the token's harmonic-mean market value over the run. If $V = c\,(1-R)^{\eta}$ in units of the initial coins, with initial coverage $c$, the token is worth $c(1-R)^{\eta-1}$ per remaining coin, so for $\eta > 1$ coverage falls below one before all coins are redeemed and the remaining coins can no longer be paid at par.
+:::
+
+:::derivation{title="from one redemption to the whole run"}
+$$ dS = \frac{dR}{P} = \frac{S}{V}\,dR \quad\Longrightarrow\quad d\ln S = \frac{dR}{V} $$
+> Each dollar redeemed mints $1/P$ tokens by TR1, and the price is the market value divided by the supply by TR2.
+$$ \ln\frac{S_R}{S_0} = \int_0^R \frac{dR'}{V(R')} = R\,\overline{V^{-1}} $$
+> Integrating gives @eq:dilution; the exponent is the redemptions divided by the harmonic mean of the market value along the run.
+$$ \frac{V}{1-R} = c\,(1-R)^{\eta-1} $$
+> Coverage per remaining coin rises as coins are redeemed if $\eta < 1$ and falls if $\eta > 1$, which separates a contained run from a spiral.
+:::
+
+The proposition shows that the scale of LUNA's dilution was not a sign of exotic mechanics but of a falling market value. With an initial coverage of 1.6 and a market value that stays fixed, redeeming 90 percent of the coins less than doubles the supply. When the market value falls in proportion to the remaining coins, supply grows about fourfold; when it falls with their square, it grows 277-fold; and when it falls with their cube, the multiple exceeds $10^{13}$. LUNA's supply went from under a billion tokens to several trillion within days in May 2022, a multiple in the thousands that lies between the last two cases, so the collapse required a market value that fell faster than the coins were redeemed but no exotic mechanics.
+
+:::widget{type="sc-dilution"}
+The panel plots the growth of the backing token's supply, on a logarithmic scale, against the share of coins redeemed, for a chosen initial coverage and a chosen feedback from redemptions to the token's market value. With no feedback the dilution stays modest; with a feedback above one, coverage per remaining coin falls below one and the multiple explodes.
+:::
+
+## Computation {layer=C}
+
+The code evaluates @eq:dilution for four values of the feedback $\eta$.
+
+```python
+import numpy as np
+from scipy.integrate import quad
+
+def dilution(share_redeemed, coverage, eta):
+    """Growth of the token supply when coins are redeemed for newly minted tokens.
+
+    The token's market value is coverage * (remaining coins)**eta, in units of the initial coins
+    outstanding, so eta = 0 holds it fixed and larger eta lets it fall as coins leave."""
+    integral, _ = quad(lambda R: 1 / (coverage * (1 - R) ** eta), 0, share_redeemed)
+    return np.exp(integral)
+
+for eta in (0, 1, 2, 3):
+    print(f"eta {eta}: supply multiplies by {dilution(0.9, 1.6, eta):,.4g} after 90% of coins are redeemed (coverage 1.6)")
+print(f"thousandfold dilution needs redemptions {np.log(1000):.1f} times the harmonic-mean market value")
+# eta 0: supply multiplies by 1.755 after 90% of coins are redeemed (coverage 1.6)
+# eta 1: 4.217; eta 2: 277.3; eta 3: 2.729e+13
+# thousandfold dilution needs redemptions 6.9 times the harmonic-mean market value
+```
+
+The output separates two runs that look alike at first. With no feedback ($\eta = 0$), redeeming 90 percent of the coins multiplies supply by 1.8, and with proportional feedback ($\eta = 1$) by 4.2, so a coin with ample coverage can survive large redemptions with moderate dilution. With $\eta = 2$ the multiple is 277 and with $\eta = 3$ it is $2.7 \times 10^{13}$, because the market value shrinks faster than the coins and each redemption mints more tokens than the last, which is why the outcome turns on whether confidence in the token falls faster than the coins are redeemed rather than on initial coverage alone.
+
 ## Evidence {layer=B}
 
 Liu, Makarov and Schoar (2026) use data from the Terra blockchain and from exchanges to reconstruct the run. They show that the run occurred across multiple chains and assets, that it was unlikely to have been caused by concentrated market manipulation, and that the subsidies to Anchor, although recorded on the blockchain and in principle observable to all, did not prevent the inflow of less informed investors. Wealthier and more sophisticated investors processed information more efficiently and suffered significantly smaller losses, which highlights the limits of transparency as a substitute for regulation when systems are complex. @fig:sold sketches how the timing of exits turns into losses. Holders who acted early on the signs recorded on the blockchain sold [near par]{.gold}, while [less informed holders]{.pink} sold after the price had collapsed. Briola et al. (2023) identify the trigger events using hourly and transaction data, and Uhlig (2022) offers a model of the crash and its timing.
@@ -34,6 +94,12 @@ A stylized path of the [UST]{.teal} price during the run, with no prices taken f
 An algorithmic stablecoin backed by its own companion token collapsed in a classic run, accelerated by dilution of the backing token. Transparency on the blockchain did not protect less sophisticated holders, who learned and acted later than informed ones.
 :::
 
+:::validation
+- **Prediction.** Dilution should accelerate once the token's market value falls below the coins outstanding. **Evidence.** LUNA's supply grew slowly in the first days of the run and exploded once its market value fell below UST's, as in @fig:spiral.
+- **Prediction.** Visible subsidies should not protect less informed holders. **Evidence.** Liu, Makarov and Schoar (2026) find that sophisticated investors exited earlier and lost much less.
+- **Prediction.** Reserves outside the system should delay but not stop a run when $\eta > 1$. **Evidence.** The bitcoin reserve of about 80,000 coins was sold in the first days of the run without restoring the peg.
+:::
+
 ## Lessons {layer=B}
 
 The episode confirmed the theoretical prediction that uncollateralized pegs are vulnerable to large shocks [[II.1.3]], ended the market for algorithmic coins of this design and shaped regulation, whose reserve requirements a coin of this design could not meet [[VIII.1.1]]. It also showed that flight-to-safety flows benefit the coins perceived as safest, a pattern documented by Anadu et al. (2025) [[III.1.4]]. @fig:flight sketches the direction of those flows, away from the failed design and toward the coins perceived as safest.
@@ -41,3 +107,40 @@ The episode confirmed the theoretical prediction that uncollateralized pegs are 
 :::figure{src="III-2-1-flight-to-safety" #fig:flight}
 Stylized direction of flight-to-safety flows after the collapse, with stablecoins ordered by perceived safety. Money left [UST]{.teal} and the other algorithmic coins, and the coins perceived as safest gained, the pattern documented by Anadu et al. (2025); arrow widths are illustrative.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Redemption for minted tokens | Links coins to dilution | Reserves pay redemptions | [[I.1.4]] |
+| Market value set by confidence | Dilution law | Value that rises with supply would stabilize | [[II.3.2]] |
+| Immediate sales | Supply reaches the market | Holding minted tokens slows the fall in price | [[II.1.3]] |
+| No outside reserve | Coverage only from the token | An exogenous reserve caps the loss | [[II.3.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="What the earlier de-peg concealed"}
+UST had lost its peg once before, in May 2021, and recovered. Kwon later admitted, in his guilty plea of August 2025, that he had misled investors about that recovery, which was due to large purchases by a trading firm rather than to the algorithm, and the SEC's case against the firm, Tai Mo Shan, settled in December 2024. In terms of the model, the episode raised investors' belief that the market value would hold, a low $\eta$, when the mechanism itself offered no reason for it, so the true feedback in May 2022 was far higher than holders had been led to expect.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Fixed market value"}
+A token worth 30 billion dollars backs 18 billion dollars of coins. If its market value stays fixed, how much does its supply grow when all coins are redeemed?
+
+:::solution
+By @eq:dilution, $S_R/S_0 = \exp(18/30) = e^{0.6} = 1.82$, so supply grows by 82 percent.
+:::
+::::
+
+::::exercise{level=2 title="When coverage fails"}
+With $V = c(1-R)^{\eta}$, initial coverage $c = 1.6$ and $\eta = 2$, at what share of redemptions does the token's value per remaining coin fall below one?
+
+:::solution
+Coverage per remaining coin is $1.6(1-R)$, which equals one at $R = 1 - 1/1.6 = 0.375$. After 37.5 percent of coins are redeemed, the remaining coins cannot all be paid at par, which gives holders a reason to redeem first, as in [[III.1.1]].
+:::
+::::
+
+## History {layer=A}
+
+Terraform Labs, founded in 2018 by Do Kwon and Daniel Shin, launched UST in 2020, and the Anchor protocol's yield of nearly 20 percent drew most of its growth in 2021 and early 2022. After the collapse in May 2022, the SEC sued Terraform and Kwon in February 2023, and a jury found them liable for fraud in April 2024, after which they agreed to pay about 4.5 billion dollars. Kwon was arrested in Montenegro in March 2023, extradited to the United States at the turn of 2025, pleaded guilty to fraud in August 2025 and was sentenced to 15 years in prison in December 2025. The collapse ended the market for coins backed only by their own companion token and shaped the reserve requirements of the regulations in [[VIII.1.1]].

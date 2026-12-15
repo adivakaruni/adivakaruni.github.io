@@ -2,6 +2,12 @@
 A blockchain can verify only what is recorded on it, so contracts that depend on prices, interest rates or events must rely on oracles that bring outside data on chain. Whoever controls an oracle's input controls every contract that uses it, which reintroduces the trusted party that blockchains were meant to remove. Oracle designs differ in whom they trust and in how much it costs to corrupt them, a cost that can be computed for prices read from exchange pools.
 :::
 
+## Motivation {layer=A}
+
+A smart contract is only as reliable as the facts it acts on. Consensus guarantees that every node computes the same result from the same inputs, but a lending protocol, a derivative or an insurance contract needs inputs that originate off the chain, above all prices, and whoever supplies them holds power over every contract that uses them. The oracle problem is therefore the point where decentralized finance meets the trust it was meant to remove.
+
+For economists the question is one of incentives rather than technology. An oracle is secure if corrupting it costs more than the value it controls, the same condition that governs the security of the chain itself [[IV.1.1]]. This entry computes that cost for the most common on-chain oracle, a price read from an exchange pool, and shows how protocols can keep the value at stake below it.
+
 ## The oracle problem {layer=A}
 
 Consensus guarantees that every node agrees on the state of the ledger [[II.1.1]], but not that the state reflects the world. A lending protocol needs the price of its collateral, a derivative needs the price of its underlying asset, and an insurance contract needs to know whether the insured event occurred. None of these facts exists on the chain, so someone must report them, and Duley, Gambacorta, Garratt and Koo Wilkens (2023) argue that this oracle problem limits how decentralized finance can be: a contract is only as trustworthy as its least trustworthy input, and the parties who provide inputs are points of control and of failure.
@@ -28,6 +34,12 @@ The formula points to the defenses. Deeper pools raise the cost in proportion to
 
 :::figure{src="VII-2-4-attack" #fig:attack}
 Profit from depositing collateral worth one million dollars, inflating its oracle price and borrowing 75 percent of the inflated value: the gain before manipulation costs, and the net profit when the oracle reads the [spot price of a 5-million-dollar pool]{.orange} or its [average over ten blocks]{.blue}, approximated as ten times the one-block cost.
+:::
+
+@fig:window turns @eq:oracle into a rule for protocol design. For moves of up to 300 percent, the collateral an attacker must post to profit grows in proportion to both the depth of the pool the oracle reads and the number of blocks over which it averages, so a protocol can make attacks unprofitable either by reading deeper pools or by averaging longer, and it can compute in advance how much it may lend against each price.
+
+:::figure{src="VII-2-4-window" #fig:window}
+Smallest collateral with which the attack of @prop:oracle is profitable, for moves of up to 300 percent and a maximum loan-to-value of 75 percent, against the number of blocks the oracle averages over, for pools worth [1]{.orange}, [5]{.blue} and [20 million dollars]{.teal}; logarithmic scale. The requirement equals $N V_0/8$, so a spot price from a 5-million-dollar pool can be attacked with 0.63 million of collateral, whereas averaging over ten blocks raises the requirement to 6.3 million.
 :::
 
 ## Environment {layer=B}
@@ -77,6 +89,12 @@ for N in (1, 10):
 print(f"one-block cost of raising a $1M pool by 50%: ${1e6 / 2 * (np.sqrt(1.5) - 1)**2 / np.sqrt(1.5):,.0f}")
 ```
 
+The output shows why spot prices from shallow pools are dangerous and averages help. With collateral of one million, a maximum loan-to-value of 75 percent and a pool worth five million dollars, the attacker's profit against a one-block oracle is still rising at the largest move considered, 300 percent, where it reaches 750,000 dollars, because the gain from borrowing grows in proportion to the move while the cost of moving the pool grows only with its square root. Averaging over ten blocks multiplies the cost tenfold, and the best the attacker can then do is a loss of about 226,000 dollars, so the attack is not worth attempting.
+
+:::widget{type="cr-oracle"}
+The panel plots the attacker's gain from borrowing, the cost of moving the pool price and the net profit against the size of the move, for a chosen collateral, loan-to-value ratio, pool value and averaging window. The readout reports the best move, the maximum profit and the collateral needed for a profitable attack, the quantity a protocol can cap.
+:::
+
 ## Evidence {layer=B}
 
 Oracle manipulation has been one of the most common causes of losses in decentralized finance, from the bZx attacks of 2020 to the manipulation of the Mango Markets oracle in October 2022, in which a trader raised the price of a thinly traded token and borrowed against the inflated position. Protocols have responded by moving to committee oracles that aggregate prices from many exchanges, by using time-weighted averages, and by capping borrowing against illiquid tokens.
@@ -84,6 +102,8 @@ Oracle manipulation has been one of the most common causes of losses in decentra
 :::validation
 **Data needed:** oracle updates, pool depths, borrowing caps and exploit transactions. **Tests:** compute, for each collateral asset, the ratio of borrowing capacity to the cost of manipulating its oracle; test whether exploits occur where this ratio is high.
 :::
+
+Short averages have proved weaker than the model suggests when attackers can influence several consecutive blocks. In April 2022 an attacker manipulated the price of the INV token in a thinly traded pool that fed Inverse Finance's time-weighted oracle and borrowed about 15 million dollars against the inflated collateral, keeping the pool price away from the market for the few blocks the average covered. Episodes of this kind, together with Mango Markets, explain why the largest protocols now read prices from committee oracles that aggregate many exchanges, while pool-based averages are used mainly for assets without such feeds.
 
 ## Role of the assumptions {layer=B}
 
@@ -98,6 +118,10 @@ Oracle manipulation has been one of the most common causes of losses in decentra
 
 :::details{title="Committee oracles and their incentives"}
 Committee oracles such as Chainlink aggregate reports from independent node operators, staking or reputation giving them incentives to report honestly. Their security depends on the independence of the operators and their data sources, and on the cost of bribing a majority relative to the value of contracts that rely on them, a problem with the same structure as Budish's constraint [[IV.1.1]].
+:::
+
+:::details{title="Consecutive blocks under proof of stake"}
+The defense of averaging assumes that arbitrageurs restore the pool price in the block after a manipulation (OR2). Under proof of stake, proposers know their slots in advance, and a validator or a large staking pool that is assigned consecutive blocks can exclude arbitrage transactions between them and hold a manipulated price at little cost, as Mackinga, Nadahalli and Wattenhofer (2022) show for time-weighted oracles. The cost of manipulation then depends on the distribution of stake across proposers as well as on the depth of the pool, which links the security of oracles to the concentration of staking [[III.2.3]].
 :::
 
 ## Exercises {layer=B}

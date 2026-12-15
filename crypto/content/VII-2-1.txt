@@ -2,6 +2,12 @@
 Lending protocols such as Aave and Compound pool deposits and lend them to anyone who posts collateral worth more than the loan. Since borrowers are anonymous and cannot be pursued for default, the collateral is the only protection, so loans are overcollateralized and positions that fall below a threshold are liquidated. Interest rates are set by a formula in the share of deposits that is borrowed, rising steeply as the pool approaches being fully lent out, so that depositors can always withdraw.
 :::
 
+## Motivation {layer=A}
+
+Credit markets ordinarily rest on information and enforcement: lenders screen borrowers, monitor them and take them to court when they default. A lending protocol has none of these tools, since its borrowers are anonymous addresses that can walk away from any loan at no cost to their reputation, so it must make default unprofitable rather than punishable. The solution, overcollateralized loans that are liquidated automatically, has proved durable, and lending protocols such as Aave and Compound, launched in 2020 and 2018, held tens of billions of dollars of deposits by 2025, which makes them the largest application of decentralized finance after exchanges.
+
+The design raises three economic questions. What do borrowers do with credit that requires more collateral than the loan itself; how does a pool with no auctioneer set an interest rate; and what keeps depositors able to withdraw when their funds are lent out? This entry answers the three in turn, and [[VII.2.2]] takes up what happens when collateral falls in value.
+
 ## Pooled, overcollateralized lending {layer=A}
 
 A lending protocol is a smart contract that holds a pool of each supported token. Depositors add tokens and receive a claim that accrues interest, and borrowers take tokens out against collateral in other tokens. Borrowers are identified only by addresses, there is no credit history and no court to which a defaulting borrower can be taken, so the protocol lends only against collateral it holds and can sell. Each collateral asset has a maximum loan-to-value ratio for new borrowing and a higher liquidation threshold; a position's health factor
@@ -36,6 +42,18 @@ A kinked interest rate rule, @eq:kink, with $r_0 = 0$, $s_1 = 4$ percent, $s_2 =
 
 :::figure{src="VII-2-1-eq" #fig:eq}
 [Borrowing]{.pink} and [deposit rates]{.teal} under the kinked rule of @fig:rates, with an outside deposit rate of 3 percent. Depositors enter or leave until the deposit rate equals the outside rate, which pins down utilization.
+:::
+
+@fig:equtil shows the consequence of the kink for the pool's equilibrium. As long as the outside rate is low, utilization moves with it, but once depositors require a rate near the one the pool pays at the kink, utilization is pinned close to the target over a wide range of outside rates, while the borrowing rate absorbs the difference. The kink therefore works as a soft quantity rule: it keeps about a fifth of deposits free for withdrawals in almost any market condition, and it lets the price of credit, rather than its quantity, respond to demand.
+
+:::figure{src="VII-2-1-equtil" #fig:equtil}
+Utilization at which the deposit rate equals the outside rate, under the kinked rule of @fig:rates, against the outside rate. Below an outside rate of about 2.9 percent, utilization rises steeply with the outside rate; above it, utilization stays [within a point of the 80 percent target]{.orange} while the borrowing rate rises from 4.2 to 6.9 percent as the outside rate goes from 3 to 5 percent, because the [steep segment]{.pink} above the kink makes small changes in utilization produce large changes in rates.
+:::
+
+@fig:carry shows where much of the demand for borrowing comes from. A holder of a liquid staking token who borrows ether against it, stakes the ether and repeats earns the staking yield on the whole looped position and pays the borrowing rate on the debt, so the return on its own capital is a levered bet on the spread between the two rates. With the loan-to-value ratios above 90 percent that protocols allow for such closely correlated assets, the bet is levered ten times or more, so demand for borrowing ether is very elastic at a rate just above the staking yield.
+
+:::figure{src="VII-2-1-carry" #fig:carry}
+Return on own capital from looping a staked-ether position with a staking yield of 3 percent, against the rate for borrowing ether, at leverage of [2]{.blue}, [4]{.teal} and [10 times]{.orange}, corresponding to loan-to-value ratios of 50, 75 and 90 percent. Every loop earns 3 percent when the borrowing rate equals the staking yield; the break-even borrowing rate falls toward the staking yield as leverage rises, and at ten times each point of borrowing rate above the break-even costs nine points of return.
 :::
 
 ## Efficiency {layer=B}
@@ -93,6 +111,12 @@ for r_out in (0.02, 0.03, 0.05):
     print(f"outside rate {r_out:.0%}: equilibrium utilization {U:.1%}, borrowing rate {rb(U):.1%}")
 ```
 
+The output quantifies the three margins of the design. Maximum loan-to-value ratios of 50, 75 and 80 percent allow looped exposure of two, four and five times one's own capital, and with a liquidation threshold of 82.5 percent a loan taken at 30 percent of the collateral's value survives a fall of 64 percent, one taken at 50 percent a fall of 39 percent and one taken at 75 percent a fall of only 9 percent. On the deposit side, an outside rate of 2 percent leaves utilization at 67 percent and the borrowing rate at 3.3 percent, whereas outside rates of 3 and 5 percent put utilization at 80.0 and 80.8 percent with borrowing rates of 4.2 and 6.9 percent, the pinning of @fig:equtil.
+
+:::widget{type="cr-lend"}
+The panel draws the borrowing and deposit rates of a kinked rule against utilization and marks the equilibrium at which the deposit rate equals a chosen outside rate. The readout reports utilization, both rates, the spread kept by the protocol and the share of deposits that remains free for withdrawals.
+:::
+
 ## Evidence {layer=B}
 
 Lending protocols are among the largest applications on Ethereum, with Aave the largest, and a large share of borrowing takes the form of loops in which users borrow ether against liquid staking tokens to earn the spread between staking yields and borrowing rates [[III.2.3]]. Utilization tends to sit near the kink for the most borrowed assets, and borrowing rates on stablecoins move with demand for leverage in crypto markets, rising in booms. Gudgeon and coauthors find that rates for the same asset differ across protocols, which suggests frictions in moving funds between them.
@@ -100,6 +124,8 @@ Lending protocols are among the largest applications on Ethereum, with Aave the 
 :::validation
 **Data needed:** positions, collateral, debt and health factors by account; rates and utilization by pool. **Tests:** measure the share of looped positions; estimate depositors' elasticity to the spread between protocol and outside rates; test whether utilization clusters at kinks.
 :::
+
+The elasticity of looped demand is visible in how protocols set their rates. Since looping staked ether became the largest use of ether borrowing, Aave's risk managers have adjusted the ether rate curve so that borrowing rates at target utilization stay below staking yields, which keeps loops profitable and the pool near its kink. The practice confirms the logic of @fig:carry, since a curve that set the borrowing rate a point above the staking yield would make most looped positions unprofitable at once and empty the market for borrowing ether.
 
 ## Role of the assumptions {layer=B}
 
@@ -114,6 +140,10 @@ Lending protocols are among the largest applications on Ethereum, with Aave the 
 
 :::details{title="Equilibrium rates and the design of rate curves"}
 Rivera, Saleh and Vandeweyer (2023) model rate-setting by formula as a market with a supply curve and show that the kinked rules used in practice can be understood as approximations to an optimal rule that balances the risk that depositors cannot withdraw against the cost of idle funds.
+:::
+
+:::details{title="Isolated markets and risk curators"}
+The pooled design of Aave and Compound puts all depositors behind all collateral assets, so a bad asset can impose losses on everyone. Newer designs such as Morpho split lending into isolated markets, each with one collateral asset, one loan asset and fixed parameters, and let curators build vaults that allocate deposits across markets; risk is then priced market by market, at the cost of fragmenting liquidity, a trade-off that resembles the choice between universal banks and specialized lenders.
 :::
 
 ## Exercises {layer=B}

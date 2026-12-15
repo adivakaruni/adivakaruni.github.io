@@ -463,3 +463,194 @@
     tip: (p, x) => `top <b>${Math.round(x)}</b>`
   });
 }
+
+/* ---------- Part V widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+
+  /* V.1.1 Priority prices in a congested queue (Huberman, Leshno and Moallemi). */
+  const fee = (c, r) => r * c * c / ((1 - r) * Math.pow(1 - r + r * c, 2));
+  const wait = (c, r) => 1 / Math.pow(1 - r * (1 - c), 2);
+  mk('cr-queue', {
+    title: 'Fees as priority prices',
+    sub: 'Equilibrium fee and expected wait, in block intervals, against a user\'s delay cost per block interval, when delay costs are uniform on [0, 1] and blocks arrive at rate one with one transaction each. Utilization ρ is demand over capacity.',
+    legend: [['Fee', C1], ['Expected wait ÷ 10 (block intervals)', C2, '5 3']],
+    sliders: [{ key: 'r', label: 'Utilization ρ', min: 0.1, max: 0.98, step: 0.01, value: 0.8, fmt: v => pct(v, 0) },
+              { key: 'c', label: 'Delay cost (marker)', min: 0, max: 1, step: 0.01, value: 0.5, fmt: v => v.toFixed(2) }],
+    x: () => [0, 1], xl: 'Delay cost c', yl: 'Fee (block intervals of delay cost)', xf: v => v.toFixed(1), yf: v => v.toFixed(1), zero: true,
+    series: p => [{ pts: lin(0, 1).map(c => [c, fee(c, p.r)]), color: C1, width: 2.5 }, { pts: lin(0, 1).map(c => [c, wait(c, p.r) / 10]), color: C2, dash: '5 3', width: 1.8 }],
+    marks: p => [{ x: p.c, y: fee(p.c, p.r), color: C1 }],
+    readout: p => [['Highest fee', fee(1, p.r).toFixed(2), true], ['Fee at the marker', fee(p.c, p.r).toFixed(3)], ['Wait at the marker', wait(p.c, p.r).toFixed(2) + ' blocks'], ['Average wait', (1 / (1 - p.r)).toFixed(2) + ' blocks']],
+    tip: (p, x) => `c = <b>${x.toFixed(2)}</b><br>fee ${fee(x, p.r).toFixed(3)} · wait ${wait(x, p.r).toFixed(2)}`
+  });
+
+  /* V.1.2 Bid shading in a first-price auction for block space. */
+  mk('cr-fpa', {
+    title: 'Why first-price fee auctions make users guess',
+    sub: 'Expected payoff (v − b)·Pr(win) of a user with value v who bids b, when n − 1 rivals with values uniform on [0, 1] bid the equilibrium share (n − 1)/n of their values and one transaction is included.',
+    legend: [['Expected payoff', C1]],
+    sliders: [{ key: 'n', label: 'Bidders n', min: 2, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) },
+              { key: 'v', label: 'User\'s value v', min: 0.05, max: 1, step: 0.01, value: 0.8, fmt: v => v.toFixed(2) }],
+    x: p => [0, p.v], xl: 'Bid b', yl: 'Expected payoff', xf: v => v.toFixed(2), yf: v => v.toFixed(3), zero: true,
+    series: p => { const k = (p.n - 1) / p.n, win = b => Math.pow(Math.min(1, b / k), p.n - 1); return [{ pts: lin(0, p.v).map(b => [b, (p.v - b) * win(b)]), color: C1, width: 2.5 }]; },
+    marks: p => { const b = (p.n - 1) / p.n * p.v, k = (p.n - 1) / p.n; return [{ x: b, y: (p.v - b) * Math.pow(Math.min(1, b / k), p.n - 1), color: C1, label: 'optimal bid' }]; },
+    readout: p => { const k = (p.n - 1) / p.n, b = k * p.v; return [['Optimal bid', b.toFixed(3), true], ['Shading', pct(1 - k, 1) + ' of value'], ['Payoff at the optimum', ((p.v - b) * Math.pow(b / k, p.n - 1)).toFixed(4)], ['Payoff from bidding truthfully', '0']]; },
+    tip: (p, x) => { const k = (p.n - 1) / p.n; return `bid <b>${x.toFixed(3)}</b><br>payoff ${((p.v - x) * Math.pow(Math.min(1, x / k), p.n - 1)).toFixed(4)}`; }
+  });
+
+  /* V.1.4 Blob base fee dynamics (EIP-4844 with Pectra parameters). */
+  mk('cr-blob', {
+    title: 'How fast the blob price reacts',
+    sub: 'Blob base fee relative to its starting level when every block carries the chosen number of blobs, under the exponential rule fee × exp((blobs − target)·131,072 / 5,007,716) per block. The vertical axis is logarithmic.',
+    legend: [['Blob base fee (multiple of start)', C1]],
+    sliders: [{ key: 'u', label: 'Blobs per block', min: 0, max: 15, step: 1, value: 9, fmt: v => v.toFixed(0) },
+              { key: 't', label: 'Target blobs per block', min: 1, max: 14, step: 1, value: 6, fmt: v => v.toFixed(0) },
+              { key: 'n', label: 'Blocks shown', min: 10, max: 300, step: 10, value: 60, fmt: v => v.toFixed(0) }],
+    x: p => [0, p.n], xl: 'Blocks (12 seconds each)', yl: 'Fee multiple', xf: v => v.toFixed(0), yf: v => pow10(v),
+    series: p => { const k = (p.u - p.t) * 131072 / 5007716; return [{ pts: lin(0, p.n, 120).map(b => [b, b * k / Math.LN10]), color: C1, width: 2.5 }]; },
+    readout: p => { const k = (p.u - p.t) * 131072 / 5007716; return [['Change per block', pct(Math.exp(k) - 1, 1), true], ['Blocks for a tenfold change', k === 0 ? '∞' : num(Math.LN10 / Math.abs(k), 1)], ['Minutes for a tenfold change', k === 0 ? '∞' : (Math.LN10 / Math.abs(k) * 12 / 60).toFixed(1)]]; },
+    tip: (p, x) => { const k = (p.u - p.t) * 131072 / 5007716; return `block <b>${x.toFixed(0)}</b><br>fee × ${Math.exp(k * x).toPrecision(3)}`; }
+  });
+}
+
+/* ---------- Part VI widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, num, pow10, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+
+  /* VI.1.2 Exclusive order flow and the block auction (seeded Monte Carlo). */
+  const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; };
+  const auction = (m, n, draws = 4000) => { const r = rng(12345); let win = 0, share = 0; for (let i = 0; i < draws; i++) { const top = 1 - 0.05 * m * Math.log(r()); let b1 = top, b2 = -1, wonTop = true; for (let j = 1; j < n; j++) { const v = 1 - 0.05 * Math.log(r()); if (v > b1) { b2 = b1; b1 = v; wonTop = false; } else if (v > b2) b2 = v; } if (wonTop) win++; share += b2 / b1; } return [win / draws, share / draws]; };
+  mk('cr-builders', {
+    title: 'Exclusive order flow and concentration among builders',
+    sub: 'Simulated block auction: each builder\'s bid is a public value of one plus private order flow drawn from an exponential distribution; the top builder\'s expected private flow is a multiple of each rival\'s. The proposer receives the second-highest bid.',
+    legend: [['Top builder\'s share of blocks', C2], ['Proposer\'s share of block value', C1]],
+    sliders: [{ key: 'n', label: 'Builders', min: 2, max: 20, step: 1, value: 6, fmt: v => v.toFixed(0) },
+              { key: 'm', label: 'Top builder\'s flow multiple (marker)', min: 1, max: 12, step: 0.5, value: 4, fmt: v => v.toFixed(1) + '×' }],
+    x: () => [1, 12], xl: 'Top builder\'s private flow relative to each rival', yl: 'Share', xf: v => v.toFixed(0) + '×', yf: v => pct(v, 0), zero: true, ylim: () => [0, 1],
+    series: p => { const xs = [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12], a = xs.map(m => [m, ...auction(m, p.n, 2000)]); return [{ pts: a.map(r => [r[0], r[1]]), color: C2, width: 2.4 }, { pts: a.map(r => [r[0], r[2]]), color: C1, width: 2.4 }]; },
+    marks: p => [{ x: p.m, y: auction(p.m, p.n)[0], color: C2 }],
+    readout: p => { const [w, s] = auction(p.m, p.n); return [['Top builder\'s share of blocks', pct(w, 1), true], ['Competitive share', pct(1 / p.n, 1)], ['Proposer\'s share of block value', pct(s, 1)]]; },
+    tip: (p, x) => `flow <b>${x.toFixed(1)}×</b>`
+  });
+
+  /* VI.1.3 Threshold encryption committees: leaking versus failing. */
+  const comb = (n, k) => { let c = 1; for (let i = 0; i < k; i++) c = c * (n - i) / (i + 1); return c; };
+  const bsf = (k, n, p) => { let s = 0; for (let j = Math.max(0, k); j <= n; j++) s += comb(n, j) * Math.pow(p, j) * Math.pow(1 - p, n - j); return s; };
+  mk('cr-threshold', {
+    title: 'Choosing the threshold of an encryption committee',
+    sub: 'For a committee of n members, each compromised with probability q and offline with probability o, the probability that transactions are decrypted early (at least t compromised) and that decryption fails (fewer than t online), against the threshold t. The vertical axis is logarithmic.',
+    legend: [['Keys leak early', C2], ['Decryption fails', C1]],
+    sliders: [{ key: 'n', label: 'Committee size n', min: 3, max: 64, step: 1, value: 16, fmt: v => v.toFixed(0) },
+              { key: 'q', label: 'Compromise probability q (%)', min: 1, max: 50, step: 1, value: 20, fmt: v => v.toFixed(0) + '%' },
+              { key: 'o', label: 'Offline probability o (%)', min: 1, max: 50, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { key: 't', label: 'Threshold t (marker)', min: 1, max: 64, step: 1, value: 11, fmt: v => v.toFixed(0) }],
+    x: p => [1, p.n], xl: 'Threshold t', yl: 'Probability', xf: v => v.toFixed(0), yf: v => '1e' + v.toFixed(0), ylim: () => [-16, 0],
+    series: p => { const a = [], b = []; for (let t = 1; t <= p.n; t++) { a.push([t, Math.log10(Math.max(bsf(t, p.n, p.q / 100), 1e-16))]); b.push([t, Math.log10(Math.max(bsf(p.n - t + 1, p.n, p.o / 100), 1e-16))]); } return [{ pts: a, color: C2, width: 2.4 }, { pts: b, color: C1, width: 2.4 }]; },
+    marks: p => { const t = Math.min(p.t, p.n); return [{ x: t, y: Math.log10(Math.max(bsf(t, p.n, p.q / 100), 1e-16)), color: C2 }]; },
+    readout: p => { const t = Math.min(p.t, p.n); let best = 1, bv = 9; for (let k = 1; k <= p.n; k++) { const s = bsf(k, p.n, p.q / 100) + bsf(p.n - k + 1, p.n, p.o / 100); if (s < bv) { bv = s; best = k; } } return [['Leak probability at t = ' + t, bsf(t, p.n, p.q / 100).toExponential(2), true], ['Failure probability at t = ' + t, bsf(p.n - t + 1, p.n, p.o / 100).toExponential(2)], ['Threshold minimizing the sum', best + ' of ' + p.n + ' (' + bv.toExponential(1) + ')']]; },
+    tip: (p, x) => { const t = Math.round(x); return `t = <b>${t}</b><br>leak ${bsf(t, p.n, p.q / 100).toExponential(1)} · fail ${bsf(p.n - t + 1, p.n, p.o / 100).toExponential(1)}`; }
+  });
+}
+
+/* ---------- Part VII widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+  const ncdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI), q = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - q : q; };
+
+  /* VII.1.3 A concentrated position: payoff, time in range, fees and loss-versus-rebalancing. */
+  const rng = p => { const k = 1 + p.w / 100, L = 1 / (2 * (1 - 1 / Math.sqrt(k))); return { k, L, eff: 1 / (1 - 1 / Math.sqrt(k)) }; };
+  const val = (p, P) => { const { k, L } = rng(p), pa = 1 / k, pb = k; if (P <= pa) return P * L * (1 / Math.sqrt(pa) - 1 / Math.sqrt(pb)); if (P >= pb) return L * (Math.sqrt(pb) - Math.sqrt(pa)); return L * (2 * Math.sqrt(P) - Math.sqrt(pa) - P / Math.sqrt(pb)); };
+  const inRange = p => { const h = Math.log(1 + p.w / 100), s = p.s / 100, T = p.d / 365; let a = 0; const n = 200; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * T; a += 2 * ncdf(h / (s * Math.sqrt(t))) - 1; } return a / n; };
+  mk('cr-range', {
+    title: 'Is a narrow range worth it?',
+    sub: 'Value of a concentrated position in the range [p₀/κ, κp₀], with κ = 1 + half-width, against the price at the end of the horizon, compared with a full-range position and with holding the deposited tokens, all before fees and normalized to one at p₀. The readout scales fees and loss-versus-rebalancing by the depth per unit of capital and the expected share of time the price spends in range.',
+    legend: [['Concentrated position', C2], ['Full range', C1], ['Holding the tokens', INK2, '4 3']],
+    sliders: [{ key: 'w', label: 'Half-width of the range (%)', min: 1, max: 200, step: 1, value: 10, fmt: v => '±' + v.toFixed(0) + '%' },
+              { key: 's', label: 'Volatility (% a year)', min: 10, max: 150, step: 5, value: 80, fmt: v => v.toFixed(0) + '%' },
+              { key: 'd', label: 'Horizon (days)', min: 1, max: 365, step: 1, value: 30, fmt: v => v.toFixed(0) },
+              { key: 'f', label: 'Fee tier (bp)', min: 1, max: 100, step: 1, value: 30, fmt: v => v.toFixed(0) },
+              { key: 'v', label: 'Daily volume per unit of full-range liquidity (%)', min: 1, max: 100, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { key: 'P', label: 'Final price relative to p₀ (marker)', min: 0.5, max: 2, step: 0.01, value: 1.2, fmt: v => v.toFixed(2) + '×' }],
+    x: () => [0.5, 2], xl: 'Final price relative to the starting price', yl: 'Value per unit deposited', xf: v => v.toFixed(2) + '×', yf: v => v.toFixed(2),
+    series: p => [{ pts: lin(0.5, 2).map(P => [P, (P + 1) / 2]), color: INK2, dash: '4 3', width: 1.4 },
+                  { pts: lin(0.5, 2).map(P => [P, Math.sqrt(P)]), color: C1, width: 2 },
+                  { pts: lin(0.5, 2, 300).map(P => [P, val(p, P)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: p.P, y: val(p, p.P), color: C2 }],
+    readout: p => { const { eff } = rng(p), fr = inRange(p), fees = p.f / 1e4 * p.v / 100 * p.d * eff * fr, lvr = Math.pow(p.s / 100, 2) / 8 * p.d / 365 * eff * fr; return [['Depth per unit of capital (full range = 1)', eff.toFixed(1) + '×', true], ['Expected share of the horizon in range', pct(fr, 0)], ['Fees over the horizon (% of capital)', pct(fees, 2)], ['Loss-versus-rebalancing (% of capital)', pct(lvr, 2)], ['Fees net of the loss', pct(fees - lvr, 2)], ['Shortfall against holding at the marker', pct(val(p, p.P) - (p.P + 1) / 2, 2)]]; },
+    tip: (p, x) => `price <b>${x.toFixed(2)}×</b><br>concentrated ${val(p, x).toFixed(3)} · full ${Math.sqrt(x).toFixed(3)} · hold ${((x + 1) / 2).toFixed(3)}`
+  });
+}
+
+/* ---------- Part VII.2 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C5 = 'var(--series5)', INK2 = 'var(--ink2)';
+
+  /* VII.2.1 A kinked rate rule and the utilization at which depositors earn the outside rate. */
+  const rb = (p, U) => (U <= p.us / 100 ? p.r0 / 100 + p.s1 / 100 * U / (p.us / 100) : p.r0 / 100 + p.s1 / 100 + p.s2 / 100 * (U - p.us / 100) / (1 - p.us / 100));
+  const rd = (p, U) => U * rb(p, U) * (1 - p.rf / 100);
+  const ueq = p => { if (rd(p, 0.9999) < p.ro / 100) return 1; let a = 0, b = 0.9999; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (rd(p, m) < p.ro / 100) a = m; else b = m; } return (a + b) / 2; };
+  mk('cr-lend', {
+    title: 'Where does a lending pool settle?',
+    sub: 'Borrowing and deposit rates under a kinked rule, against utilization, the share of deposits lent out. Depositors come and go until the deposit rate equals what they can earn elsewhere (dashed), which fixes utilization at the marked point.',
+    legend: [['Borrowing rate', C5], ['Deposit rate', C3], ['Outside rate', INK2, '4 3']],
+    sliders: [{ key: 'r0', label: 'Base rate (%)', min: 0, max: 3, step: 0.1, value: 0, fmt: v => v.toFixed(1) + '%' },
+              { key: 's1', label: 'Slope up to the kink (%)', min: 1, max: 10, step: 0.5, value: 4, fmt: v => v.toFixed(1) + '%' },
+              { key: 's2', label: 'Slope above the kink (%)', min: 10, max: 300, step: 5, value: 75, fmt: v => v.toFixed(0) + '%' },
+              { key: 'us', label: 'Target utilization (%)', min: 50, max: 95, step: 1, value: 80, fmt: v => v.toFixed(0) + '%' },
+              { key: 'rf', label: 'Reserve factor (%)', min: 0, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { key: 'ro', label: 'Outside deposit rate (%)', min: 0, max: 10, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 1], xl: 'Utilization', yl: 'Rate (% a year)', xf: v => (100 * v).toFixed(0) + '%', yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 0.2],
+    series: p => [{ pts: [[0, p.ro / 100], [1, p.ro / 100]], color: INK2, dash: '4 3', width: 1.3 },
+                  { pts: lin(0, 1, 300).map(U => [U, Math.min(rb(p, U), 0.2)]), color: C5, width: 2.3 },
+                  { pts: lin(0, 1, 300).map(U => [U, Math.min(rd(p, U), 0.2)]), color: C3, width: 2.3 }],
+    marks: p => { const U = ueq(p); return [{ x: U, y: Math.min(rd(p, U), 0.2), color: C3 }, { x: U, y: Math.min(rb(p, U), 0.2), color: C5 }]; },
+    readout: p => { const U = ueq(p); return [['Equilibrium utilization', pct(U, 1), true], ['Borrowing rate', pct(rb(p, U), 2)], ['Deposit rate', pct(rd(p, U), 2)], ['Spread kept by the protocol', pct(U * rb(p, U) * p.rf / 100, 2)], ['Deposits free for withdrawal', pct(1 - U, 1)]]; },
+    tip: (p, x) => `utilization <b>${(100 * x).toFixed(1)}%</b><br>borrow ${(100 * rb(p, x)).toFixed(2)}% · deposit ${(100 * rd(p, x)).toFixed(2)}%`
+  });
+
+  /* VII.2.3 Arbitrage between two constant-product pools with limited capital or a flash loan. */
+  const arb = (p, K) => { const L = p.L * 1e6, a = Math.sqrt(1), b = Math.sqrt(1 + p.g / 100), g = 1 - p.fee / 1e4;
+    const sa = a + g * K / L, tokens = L / a - L / sa, sb = L / (L / b + g * tokens); return L * (b - sb) - K; };
+  const kstar = p => { let lo = 0, hi = p.L * 1e6; for (let i = 0; i < 80; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (arb(p, m1) < arb(p, m2)) lo = m1; else hi = m2; } return (lo + hi) / 2; };
+  mk('cr-flash', {
+    title: 'What a flash loan is worth to an arbitrageur',
+    sub: 'Profit from closing a price gap between two constant-product pools with the same liquidity, against the capital committed to the purchase, net of the pools\' fees. The dashed line is the profit with a flash loan for the optimal amount, net of the loan fee and gas, which an arbitrageur with no capital of its own can earn.',
+    legend: [['Profit with own capital only', C1], ['Flash loan for the optimal amount', C2, '4 3']],
+    sliders: [{ key: 'g', label: 'Price gap between the pools (%)', min: 0.5, max: 20, step: 0.5, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 'L', label: 'Liquidity of each pool L (millions)', min: 0.1, max: 10, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+              { key: 'fee', label: 'Pool fee (bp)', min: 0, max: 100, step: 1, value: 0, fmt: v => v.toFixed(0) },
+              { key: 'ff', label: 'Flash-loan fee (bp)', min: 0, max: 30, step: 1, value: 5, fmt: v => v.toFixed(0) },
+              { key: 'gas', label: 'Gas cost ($)', min: 0, max: 500, step: 5, value: 20, fmt: v => '$' + v.toFixed(0) }],
+    x: p => [0, 1.5 * Math.max(kstar(p), 1)], xl: 'Capital committed ($)', yl: 'Profit ($)', xf: v => '$' + Math.round(v).toLocaleString(), yf: v => '$' + Math.round(v).toLocaleString(), zero: true,
+    series: p => { const ks = kstar(p), top = 1.5 * Math.max(ks, 1), fl = arb(p, ks) - p.ff / 1e4 * ks - p.gas;
+      return [{ pts: [[0, fl], [top, fl]], color: C2, dash: '4 3', width: 1.4 }, { pts: lin(0, top, 200).map(K => [K, arb(p, Math.min(K, ks)) - p.gas]), color: C1, width: 2.4 }]; },
+    marks: p => [{ x: kstar(p), y: arb(p, kstar(p)) - p.gas, color: C1 }],
+    readout: p => { const ks = kstar(p), pr = arb(p, ks); return [['Capital that closes the gap', '$' + Math.round(ks).toLocaleString()], ['Profit net of gas, before the loan fee', '$' + Math.round(pr - p.gas).toLocaleString(), true], ['Flash-loan fee', '$' + Math.round(p.ff / 1e4 * ks).toLocaleString()], ['Profit with a flash loan and no capital', '$' + Math.round(pr - p.ff / 1e4 * ks - p.gas).toLocaleString()]]; },
+    tip: (p, x) => `capital <b>$${Math.round(x).toLocaleString()}</b><br>profit $${Math.round(arb(p, Math.min(x, kstar(p))) - p.gas).toLocaleString()}`
+  });
+
+  /* VII.2.4 Profit from inflating an oracle price and borrowing against it. */
+  const mcost = (p, d) => p.N * p.V * 1e6 / 2 * Math.pow(Math.sqrt(1 + d) - 1, 2) / Math.sqrt(1 + d);
+  const oprof = (p, d) => p.C * 1e6 * (p.l / 100 * (1 + d) - 1) - mcost(p, d);
+  mk('cr-oracle', {
+    title: 'When does an oracle attack pay?',
+    sub: 'An attacker posts collateral, raises the oracle price of the collateral by moving a constant-product pool, borrows the maximum against the inflated value and abandons the collateral. The gain from borrowing rises with the move, while the cost of holding the pool price away from the market rises with the pool\'s depth and the number of blocks the oracle averages over.',
+    legend: [['Net profit', C1], ['Gain from borrowing', C3, '4 3'], ['Cost of moving the price', C2, '2 3']],
+    sliders: [{ key: 'C', label: 'Collateral posted (millions)', min: 0.1, max: 10, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+              { key: 'l', label: 'Maximum loan-to-value (%)', min: 30, max: 95, step: 1, value: 75, fmt: v => v.toFixed(0) + '%' },
+              { key: 'V', label: 'Value of the pool the oracle reads (millions)', min: 0.5, max: 50, step: 0.5, value: 5, fmt: v => v.toFixed(1) },
+              { key: 'N', label: 'Blocks in the averaging window', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+    x: () => [0, 3], xl: 'Rise in the oracle price', yl: 'Dollars (millions)', xf: v => (100 * v).toFixed(0) + '%', yf: v => (v / 1e6).toFixed(1), zero: true,
+    series: p => [{ pts: lin(0, 3).map(d => [d, p.C * 1e6 * (p.l / 100 * (1 + d) - 1)]), color: C3, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 3).map(d => [d, mcost(p, d)]), color: C2, dash: '2 3', width: 1.4 },
+                  { pts: lin(0, 3).map(d => [d, oprof(p, d)]), color: C1, width: 2.5 }],
+    marks: p => { let bd = 0, bp = -Infinity; for (let i = 0; i <= 600; i++) { const d = 3 * i / 600, v = oprof(p, d); if (v > bp) { bp = v; bd = d; } } return [{ x: bd, y: bp, color: C1 }]; },
+    readout: p => { let bd = 0, bp = -Infinity; for (let i = 0; i <= 600; i++) { const d = 3 * i / 600, v = oprof(p, d); if (v > bp) { bp = v; bd = d; } }
+      return [['Best move up to 300%', pct(bd, 0)], ['Maximum profit', '$' + Math.round(bp).toLocaleString(), true], ['Smallest move at which borrowing gains', pct((1 - p.l / 100) / (p.l / 100), 1)], ['Collateral needed to profit with a 300% move', '$' + Math.round(p.N * p.V * 1e6 / (4 * (4 * p.l / 100 - 1))).toLocaleString()]]; },
+    tip: (p, x) => `rise <b>${(100 * x).toFixed(0)}%</b><br>profit $${Math.round(oprof(p, x)).toLocaleString()}`
+  });
+}

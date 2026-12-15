@@ -2,6 +2,10 @@
 Whoever orders the transactions in a block can profit from the order: by trading just before and after a large swap, by being first to capture an arbitrage opportunity, or by being first to liquidate an undercollateralized loan. This maximal extractable value, MEV, is a transfer from users and liquidity providers to those who control ordering, and competition to capture it wastes resources and can tempt producers to rewrite recent blocks. Part of MEV, such as arbitrage that aligns prices, is a cost of running markets on a public chain; part, such as sandwiching, is pure extraction.
 :::
 
+## Motivation {layer=A}
+
+Whoever decides the order of transactions in a block can profit from it, by trading just before or after other users, by being first to liquidate a loan, or by capturing an arbitrage that a large trade creates. This value, maximal extractable value or MEV, is the blockchain counterpart of the rents that come from order flow and latency in traditional markets, but it is more visible, since every transaction and its ordering are public. This entry classifies its sources, derives the profit of the two canonical strategies, the arbitrage that realigns prices and the sandwich that exploits a user's slippage tolerance, and discusses which forms of MEV are useful and which are pure transfers, the distinction on which the designs of the following entries rest.
+
 ## Sources of MEV {layer=A}
 
 A public blockchain lets anyone see pending transactions before they are included, and lets the block producer choose their order. Daian and coauthors (2020) named the resulting profit miner extractable value, now called maximal extractable value, and showed that bots competed for it on Ethereum by bidding up fees in priority gas auctions, outbidding each other within seconds to have their transactions placed first. The main sources are four. Arbitrage between decentralized exchanges, or between a decentralized and a centralized exchange, captures price differences created by trades and by moves in outside prices [[VII.1.2]]. Liquidations of undercollateralized loans pay a bonus to whoever repays the debt first [[VII.2.2]]. Sandwich attacks place a purchase just before a user's purchase and a sale just after it, profiting from the price impact of the user's own trade. Back-running places a transaction immediately after one that creates an opportunity, such as a large trade or an oracle update.
@@ -10,6 +14,12 @@ A public blockchain lets anyone see pending transactions before they are include
 
 :::figure{src="VI-1-1-arb" #fig:arb}
 Profit from arbitraging a constant-product pool worth 20 million dollars back to the external price, against the size of the external move: [exact]{.blue}, from @eq:arb, and the [quadratic approximation]{.orange}.
+:::
+
+@fig:types sorts the three main sources by who pays and whether anything useful is produced. Arbitrage and liquidations perform functions a market needs, keeping prices aligned and loans solvent, whereas sandwiches only transfer value from users to whoever orders their transactions.
+
+:::figure{src="VI-1-1-types" #fig:types}
+Three sources of MEV and their economic character. ① [Arbitrage]{.teal} realigns a pool's price with other venues and is paid for by liquidity providers whose quotes were stale [[VII.1.2]]; ② [liquidations]{.blue} repay undercollateralized loans and are paid for by borrowers through the liquidation bonus; ③ [sandwiches]{.orange} trade around a user's order and are paid for by the user through worse execution. All three accrue to whoever controls ordering, and competition among searchers and builders passes most of the value on to the proposer [[VI.1.2]].
 :::
 
 ## The sandwich {layer=A}
@@ -38,6 +48,8 @@ Qin, Zhou and Gervais (2022) measured extractable value on Ethereum from Decembe
 :::validation
 **Data needed:** transactions with their position in blocks, pool states, prices on centralized exchanges, payments to builders and proposers. **Tests:** identify sandwiches and arbitrage from trade patterns; relate sandwich frequency to users' tolerances and to pool fees as @eq:sandwich predicts; estimate the share of MEV paid to proposers.
 :::
+
+The response of users has been to hide their orders. Private transaction channels that send orders directly to builders, some of which rebate part of the value of the order flow to the user, carried a large and growing share of Ethereum transactions by 2024, and studies of these channels find that they reduce sandwich attacks on the users who adopt them while concentrating order flow among a few builders, a trade-off taken up in [[VI.1.2]].
 
 ## Welfare {layer=B}
 
@@ -110,6 +122,8 @@ for v in (1e4, 5e4, 1e5, 3e5):
     print(f"trade ${v:,.0f}: front-run ${a:,.0f}, profit ${profit:,.0f}; approximation ${0.01 * (v - 0.003 * 1e7):,.0f}")
 ```
 
+The output confirms the sandwich's arithmetic. With a slippage tolerance of 1 percent and a pool fee of 0.3 percent, the attacker's profit is negative for a ten-thousand-dollar trade, about 200 dollars for a fifty-thousand-dollar trade, 700 for a hundred thousand and 2,765 for three hundred thousand, close to the approximation $s(v - fL)$, so attacks pay only above a minimum trade size set by the fee and the pool's depth. In every case the attacker trades about fifty thousand dollars before the victim, enough to push the victim's execution to its slippage limit, which shows that the user's tolerance, not the size of the attacker's capital, bounds the transfer.
+
 ## Role of the assumptions {layer=B}
 
 | Assumption | Role | Without it | Discussed in |
@@ -123,6 +137,10 @@ for v in (1e4, 5e4, 1e5, 3e5):
 
 :::details{title="MEV and consensus stability"}
 If a block contains unusually large MEV, other producers may gain by forking it to capture the MEV themselves, the same logic as fee undercutting [[III.1.3]]. Daian and coauthors call this a time-bandit attack; proof-of-stake finality limits it to recent blocks, but reorganizations of one or two blocks to capture MEV remain a concern that shapes fork-choice rules.
+:::
+
+:::details{title="Order flow auctions"}
+An order flow auction sells the right to execute a user's transaction to the searcher who promises the best execution or the largest rebate, so that the value of the user's order returns partly to the user instead of to the block producer. Such auctions resemble payment for order flow in equity markets, and the same questions arise: whether competition among executors is sufficient to pass the value back, and whether the auctioneer's control of the flow creates its own market power.
 :::
 
 ## Exercises {layer=B}

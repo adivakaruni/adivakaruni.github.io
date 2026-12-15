@@ -2,6 +2,10 @@
 On Ethereum, most validators do not assemble their own blocks. Specialized builders compete to construct the most valuable block and bid for the right to have it proposed, relays pass the winning block to the proposer, and the proposer simply signs the highest bid. This proposer–builder separation lets every validator earn the value of a sophisticated block without sophistication, but the builder market itself is highly concentrated, because builders with exclusive access to order flow can outbid the rest.
 :::
 
+## Motivation {layer=A}
+
+When ordering is valuable, the question is who captures the value and how much market power the capture creates. Ethereum's answer has been to separate the proposer, chosen by the protocol, from the builder, chosen by an auction: builders assemble blocks and bid for the right to have them proposed, so that the proposer earns most of the MEV without needing the expertise to extract it. This proposer-builder separation keeps validation open to small validators, but it moves market power to builders, and the auction's outcome depends on the private order flow that each builder receives. This entry describes the supply chain of a block, explains the auction with the tools of auction theory, and shows how exclusive order flow turns a competitive market into a concentrated one.
+
 ## The supply chain of a block {layer=A}
 
 Extracting the full value of a block requires seeing order flow, running searches for arbitrage and liquidations, and solving an optimization over the order of hundreds of transactions [[VI.1.1]]. If each validator had to do this itself, sophisticated validators would earn more per unit of stake, and stake would concentrate on them [[III.2.2]]. Proposer–builder separation addresses this by splitting the roles. Since the Merge in September 2022, most validators have run software called MEV-Boost, which outsources block construction through the chain of parties in @fig:pbs.
@@ -22,6 +26,12 @@ Bahrani, Garimidi and Roughgarden (2024) evaluate what separation achieves. With
 
 :::figure{src="VI-1-2-auction" #fig:auction}
 Simulated auctions among six builders, each of which values a block at a common public value plus exclusive order flow drawn from an exponential distribution. As the [top builder's]{.orange} exclusive flow grows relative to rivals', it wins more often and the [proposer's share]{.blue} of the block's value falls.
+:::
+
+@fig:flowshare traces the mechanism. A builder that receives more exclusive order flow than its rivals can bid more for most blocks, so it wins a share of blocks that rises steeply with its advantage, while competition among the others keeps most of the value flowing to the proposer, at least until the advantage becomes large.
+
+:::figure{src="VI-1-2-flowshare" #fig:flowshare}
+Simulated outcomes of the block auction among six builders, each with public value of one and private order flow drawn from an exponential distribution, against the [top builder's]{.orange} expected private flow relative to each rival's, on a logarithmic scale. With equal flow each builder wins a sixth of blocks; with four times the flow the top builder wins 59 percent and with eight times 76 percent. The [proposer's share]{.blue} of the winning block's value, the second-highest bid over the highest, falls only from 96 to 82 percent, so concentration among builders coexists with a competitive-looking auction.
 :::
 
 ## Timing and enshrinement {layer=B}
@@ -78,6 +88,12 @@ for top in (0.05, 0.1, 0.2, 0.4):
     print(f"top builder flow {top / 0.05:.0f}x rivals: proposer share {np.mean(s[:, -2] / s[:, -1]):.1%}, top builder wins {np.mean(v.argmax(axis=1) == 0):.1%}")
 ```
 
+:::widget{type="cr-builders"}
+The panel simulates the block auction among a chosen number of builders, one of which receives a chosen multiple of its rivals' private order flow. It plots the top builder's share of blocks won and the proposer's share of the winning block's value against that multiple, and reports both at a chosen multiple.
+:::
+
+The output separates two consequences of exclusive order flow. The top builder's share of blocks won rises from 17 percent, the competitive sixth, to 37, 59 and 76 percent as its flow doubles, quadruples and grows eightfold relative to each rival, whereas the proposer's share of the winning block's value falls only from 96 to 82 percent. Order flow therefore concentrates block building long before it erodes the proposer's revenue, which is why market shares among builders, rather than proposers' income, are the better indicator of the market power that exclusive flow confers.
+
 ## Evidence {layer=B}
 
 Since the Merge, around 90 percent of Ethereum blocks have been built through MEV-Boost, the out-of-protocol implementation of separation, and a few builders have built most of them, with two or three accounting for the large majority in 2024 and 2025. Studies of the builder market find that the leading builders' advantage comes from exclusive order flow, including flow from their own trading operations and from wallets that route transactions to them, consistent with @prop:pbs. Enshrined separation, EIP-7732, which moves the auction into the protocol and removes the need to trust relays, is scheduled for the Glamsterdam upgrade.
@@ -85,6 +101,8 @@ Since the Merge, around 90 percent of Ethereum blocks have been built through ME
 :::validation
 **Data needed:** builder bids and winners per slot, payments to proposers, sources of transactions in each block. **Tests:** estimate the share of block value paid to proposers; relate builders' win rates to their exclusive order flow; measure timing games from proposal times.
 :::
+
+The concentration predicted by the model is visible in the data. Since 2023 two or three builders have together built most Ethereum blocks delivered through relays, and studies of the builder market attribute their dominance to exclusive order flow from wallets, trading applications and their own searchers rather than to superior algorithms. Integrated builders that also run searching strategies, and order flow agreements between wallets and builders, have attracted concern because they allow a few firms to see and order a large share of users' transactions [[VI.1.4]].
 
 ## Role of the assumptions {layer=B}
 
@@ -99,6 +117,10 @@ Since the Merge, around 90 percent of Ethereum blocks have been built through ME
 
 :::details{title="Execution tickets and auctions for the right to propose"}
 Proposals for execution tickets would sell the right to build future blocks in advance, separating the allocation of MEV from validators entirely and letting the protocol capture it. Analyses show that such designs trade off revenue against the concentration of building, since the most sophisticated builders would buy most tickets.
+:::
+
+:::details{title="Enshrined proposer-builder separation"}
+Today's separation relies on relays, trusted intermediaries that hold builders' blocks until the proposer commits to the winning bid. Enshrined separation, scheduled for Ethereum's Glamsterdam upgrade (EIP-7732), moves the auction into the protocol so that no trusted relay is needed, which removes a point of failure and censorship but does not change the economics of order flow that drive concentration.
 :::
 
 ## Exercises {layer=B}

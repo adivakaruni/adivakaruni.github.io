@@ -2,6 +2,12 @@
 A liquidity provider in an automated market maker sells the risky token as its price rises and buys as it falls, always at the pool's stale price rather than the market's. Comparing the pool with a strategy that makes the same trades at market prices isolates the cost of trading at stale prices, called loss-versus-rebalancing. For the constant product it accrues at a rate of one-eighth of the variance per unit of time times the pool's value, about 8 percent a year at 80 percent volatility, and fees must exceed it for liquidity provision to pay.
 :::
 
+## Motivation {layer=A}
+
+If the arbitrage of [[VII.1.1]] is profitable, someone must pay for it, and the payer is the liquidity provider whose pool trades at stale prices. Measuring that cost turned out to be harder than it looks, because a provider's position also gains and loses with the price of the token, and early measures confounded the two. The practitioner's measure, impermanent loss, compares the pool with simply holding the tokens and therefore mixes a bet on the price with the cost of being picked off. A satisfactory measure should be zero for a provider who faces no adverse selection and should not depend on where the price happens to end.
+
+Milionis, Moallemi, Roughgarden and Zhang (2024) found such a measure by borrowing the logic of option pricing. A provider who hedges the pool's exposure to the token is left with a position that earns fees and pays a steady loss, which accrues at a rate set by volatility and by the shape of the pool's curve, just as the cost of hedging an option is set by its gamma. The measure turns the question whether liquidity provision pays into a comparison of two flows that can be estimated from data.
+
 ## Loss-versus-rebalancing {layer=A}
 
 A pool's holdings of the risky token are a function of its price, $x^*(p)$, which for the constant product is $x^*(p) = L/\sqrt{p}$ with $L = \sqrt{k}$, so the pool's value is $V(p) = p\,x^* + y^* = 2L\sqrt{p}$. Milionis, Moallemi, Roughgarden and Zhang (2024) compare the pool with a rebalancing strategy that holds the same quantity $x^*(p_t)$ of the risky token at every moment but trades at market prices. Shorting the rebalancing strategy hedges the pool's market risk exactly, and what remains is the difference between the two, loss-versus-rebalancing. Since the pool trades only with arbitrageurs who move its price to the market price, it always sells below and buys above the market, and if the market price follows a diffusion with volatility $\sigma$, the loss accrues at the instantaneous rate
@@ -47,6 +53,12 @@ The analysis points to remedies. Since loss-versus-rebalancing is captured by wh
 
 :::figure{src="VII-1-2-ptrade" #fig:ptrade}
 Arbitrage profit as a share of loss-versus-rebalancing, from @eq:ptrade, against the average block time, with 80 percent annual volatility and fees of [0.05]{.orange} or [0.30 percent]{.blue}. Faster blocks let arbitrageurs trade more often after smaller moves, so they capture more of the loss.
+:::
+
+@fig:chain follows the loss from the pool to the validators. Every move in the market price opens a gap that the first arbitrageur closes; the fee returns part of the loss to the pool, and of what remains, competition for inclusion passes part to block builders and proposers, so that loss-versus-rebalancing is also one of the main sources of the extractable value of [[VI.1.1]].
+
+:::figure{src="VII-1-2-chain" #fig:chain}
+Where loss-versus-rebalancing goes. ① The market price moves on a centralized exchange; ② the pool still quotes its old price; ③ an arbitrageur trades the pool back to the market and gains what [liquidity providers]{.blue} lose by selling below and buying above the market; ④ arbitrageurs compete for inclusion by bidding to [builders]{.teal}; ⑤ the proposer receives the winning bid. [Fees]{.teal} paid by the arbitrageur return part of the loss to the pool, so the share that leaves it falls as the fee rises and as blocks become longer, as @eq:ptrade shows.
 :::
 
 ## Environment {layer=B}
@@ -104,6 +116,8 @@ for fee in (0.0005, 0.003):
 print(f"LVR at 80% volatility: {0.8**2 / 8:.1%} of pool value a year")
 ```
 
+The output confirms @eq:ptrade. With 12-second blocks and 80 percent volatility, the simulated share of blocks containing an arbitrage trade is 0.410 with a fee of 0.05 percent and 0.104 with a fee of 0.30 percent, against 0.411 and 0.104 from the formula, so a sixfold increase in the fee cuts the frequency of arbitrage, and with it the share of loss-versus-rebalancing that leaves the pool, roughly fourfold. The frictionless loss itself is 8.0 percent of the pool's value a year at that volatility, the benchmark against which fee income must be compared.
+
 ## Evidence {layer=B}
 
 Empirical studies that compute loss-versus-rebalancing for major Uniswap pools find that, for many pairs, fees fall short of the loss, so that liquidity providers would have done better holding a rebalancing portfolio, while for stable and highly traded pairs fees exceed it. Arbitrage between centralized exchanges and Ethereum pools is concentrated among a few specialized firms, whose profits track the loss-versus-rebalancing predicted by price volatility and block times.
@@ -111,6 +125,8 @@ Empirical studies that compute loss-versus-rebalancing for major Uniswap pools f
 :::validation
 **Data needed:** pool states and trades, fees earned, centralized exchange prices. **Tests:** compute realized loss-versus-rebalancing and compare it with fees by pool; test whether arbitrage frequency matches @eq:ptrade across pools with different fees and chains with different block times.
 :::
+
+The arbitrageurs who capture the loss are few and profitable. A study of arbitrage between centralized exchanges and Ethereum pools presented at the 2025 Advances in Financial Technologies conference estimates that 19 major firms extracted about 234 million dollars from some 7.2 million such trades between August 2023 and March 2025, and that a handful of them captured most of it, several being integrated with the block builders that win the ordering auction. This concentration suggests that the competition assumed in @prop:lvr is imperfect in the second stage, when arbitrageurs bid for inclusion, even if the loss to the pool is well measured.
 
 ## Role of the assumptions {layer=B}
 
@@ -125,6 +141,10 @@ Empirical studies that compute loss-versus-rebalancing for major Uniswap pools f
 
 :::details{title="Returning arbitrage profits to providers"}
 Since the loss is captured by whoever trades first after a price move, designs that auction this right or charge dynamic fees that rise with volatility can return part of it to providers. Hooks in Uniswap version 4 make such designs possible within a pool, and auction-managed automated market makers propose selling the right to set the pool's fee to an arbitrageur who pays providers in return.
+:::
+
+:::details{title="Hedging a liquidity position"}
+The rebalancing strategy that defines the loss is also a hedge. A provider who shorts $x^*(p_t)$ tokens on a futures market, adjusting the short as the price moves, removes the position's exposure to the price and is left with fee income minus loss-versus-rebalancing minus the costs of hedging, a carry trade whose return can be estimated in advance from volume, fees and volatility. Hedged positions of this kind are how professional market makers supply liquidity to pools, and they make the decision to provide liquidity a comparison of two rates rather than a bet on the price.
 :::
 
 ## Exercises {layer=B}

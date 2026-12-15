@@ -36,6 +36,68 @@ Holding is better when the issuer survives, and leaving is better when it fails,
 :::widget{type="global-game"}
 :::
 
+## Environment {layer=B}
+
+The run problem can be stated for a continuum of holders who decide, at the same time, whether to leave or to hold.
+
+:::assumptions
+- **RN1 (Buffer).** The issuer can pay par to a share $\theta$ of holders from liquid reserves; beyond that it must sell other reserves and fails, paying the remaining holders $\rho < 1$ per coin.
+- **RN2 (Queue).** When the issuer fails, a holder who left receives par with probability $\theta/L$, where $L$ is the share that left, and the recovery otherwise.
+- **RN3 (Gain from holding).** While the issuer survives, holding is worth a gain $g$ over leaving, the convenience or yield of the coin over the horizon plus the fees and costs that leaving would incur.
+- **RN4 (Laplacian belief).** A holder at the threshold of the global game regards the share of others who leave as uniformly distributed on $[0, 1]$, as Morris and Shin's argument implies.
+:::
+
+RN1 and RN2 describe the balance sheet and the queue of @fig:balance, RN3 the payoff from holding, and RN4 replaces common knowledge of fundamentals with the dispersed information that selects a unique equilibrium.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:runthreshold title="the run threshold"}
+Under RN1 to RN4, a holder at the threshold is indifferent between holding and leaving when
+$$ \theta\,g + \theta(1-\rho)\ln\theta = 0, \qquad\text{so}\qquad \theta^* = \exp\!\Big(-\frac{g}{1-\rho}\Big), $$ {#eq:thetastar}
+and holders run whenever the issuer's liquid buffer is below $\theta^*$. The threshold falls as the recovery rises or as the gain from holding rises.
+:::
+
+:::derivation{title="the payoff difference under a uniform belief"}
+$$ \Delta(\theta) = \int_0^{\theta} g\,dL + \int_{\theta}^{1}\Big[\rho - \frac{\theta}{L} - \Big(1 - \frac{\theta}{L}\Big)\rho\Big]dL $$
+> While $L < \theta$ the issuer survives and holding gains $g$; once $L > \theta$ holding pays the recovery and leaving pays par with probability $\theta/L$.
+$$ \int_{\theta}^{1} -\frac{\theta}{L}(1-\rho)\,dL = \theta(1-\rho)\ln\theta $$
+> The integrand simplifies to $-(1-\rho)\theta/L$, and its integral gives the second term of @eq:thetastar.
+$$ \Delta(\theta^*) = 0 \iff g + (1-\rho)\ln\theta^* = 0 \iff \theta^* = e^{-g/(1-\rho)} $$
+> Dividing by $\theta$ and solving gives the threshold; $\Delta$ is negative for smaller buffers, so holders run there.
+:::
+
+The proposition shows how demanding the run condition is for a coin that pays nothing. If holding is worth 1 percent over the horizon of a run and failure recovers 90 cents, holders run unless the liquid buffer covers 90 percent of coins, whereas a recovery of 99 cents lowers the required buffer to 37 percent. The recovery matters as much as the buffer because it determines how much a holder loses by staying in a failure, which is why regulation that guarantees safe and quickly liquidated reserves, raising $\rho$ toward one, does more to prevent runs than the size of any single buffer.
+
+## Computation {layer=C}
+
+The code evaluates @eq:thetastar and checks it by numerical integration of the payoff difference.
+
+```python
+import numpy as np
+from scipy.integrate import quad
+
+def advantage_of_holding(theta, rho, gain):
+    """Expected payoff of holding minus leaving when the share leaving L is uniform on [0, 1] (Laplacian belief).
+    Leaving pays par less fees (gain = yield of holding plus the fee saved) while the issuer survives, and par
+    with probability theta/L, the recovery otherwise, once it fails."""
+    survive = theta * gain
+    fail = quad(lambda L: rho - (theta / L + (1 - theta / L) * rho), theta, 1)[0]
+    return survive + fail
+
+def threshold(rho, gain):
+    """Liquid buffer below which holders run: exp(-gain / (1 - rho))."""
+    return np.exp(-gain / (1 - rho))
+
+for rho, gain in ((0.90, 0.01), (0.90, 0.05), (0.98, 0.01), (0.99, 0.01)):
+    t = threshold(rho, gain)
+    print(f"recovery {rho:.2f}, gain from holding {gain:.0%}: run unless the buffer exceeds {t:.2f} "
+          f"(check: advantage at threshold {advantage_of_holding(t, rho, gain):+.1e})")
+# recovery 0.90, gain 1%: buffer 0.90; gain 5%: 0.61
+# recovery 0.98, gain 1%: 0.61; recovery 0.99, gain 1%: 0.37 (advantage at the threshold ~1e-17 in each case)
+```
+
+The numerical check confirms that the payoff difference is zero at the threshold in every case. The four calibrations show that the gain from holding and the recovery substitute for each other: raising the gain from 1 to 5 percent lowers the required buffer from 90 to 61 percent of coins, as does raising the recovery from 90 to 98 cents, and a recovery of 99 cents lowers it to 37 percent. A coin that offers little reason to stay and loses ten cents in a failure is therefore run-prone unless almost all of its reserves are liquid at once.
+
 ## What is specific to stablecoins {layer=B}
 
 Three things are different for stablecoins. First, most holders cannot redeem; they sell to arbitrageurs at a floating price, so the cost of exiting depends on how efficient arbitrage is, which Ma, Zeng and Zhang (2025) show creates a trade-off between price stability and run risk [[III.1.2]]. @fig:tiers sets this route beside a bank withdrawal, together with the backstops that a bank has and a stablecoin lacks.
@@ -55,3 +117,50 @@ Third, holders are compensated for run risk in unusual ways, for instance by len
 :::keyresult
 Stablecoins combine a fixed redemption value with imperfectly liquid reserves and therefore inherit the run incentives of banks. The absence of insurance and the two-tier market with continuous trading make their runs faster and route them through secondary-market prices.
 :::
+
+## Evidence {layer=B}
+
+The pattern of stablecoin runs matches the global-games prediction that runs occur when public news lowers perceived fundamentals. USDC's run in March 2023 began with the disclosure of its exposure to Silicon Valley Bank and reversed when the guarantee of deposits raised the recovery to par, and the run on Tether in May 2022 receded as it paid redemptions from liquid reserves, which signaled a high buffer.
+
+:::validation
+- **Prediction.** Runs should follow public news about reserves. **Evidence.** Redemptions of USDC spiked after the disclosure of its bank exposure in March 2023 [[III.2.2]].
+- **Prediction.** Raising the recovery should stop a run. **Evidence.** USDC recovered its peg after the deposit guarantee of 12 March 2023.
+- **Prediction.** Meeting redemptions from liquid reserves should calm holders. **Evidence.** Tether's outflows in May 2022 slowed after it paid billions of dollars of redemptions at par [[III.2.1]].
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Limited liquid buffer | Failure possible | Fully liquid reserves cannot fail | [[I.1.4]] |
+| First-come queue | Leaving early pays | Pro-rata losses remove the advantage | [[III.1.4]] |
+| Gain from holding | Reason to stay | Holders always leave at the slightest doubt | [[III.1.3]] |
+| Dispersed information | Unique threshold | Multiple equilibria driven by sentiment | [[III.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Disclosure as a coordination device"}
+In a global game, public signals coordinate holders' actions more strongly than private ones, so a disclosure that everyone sees can trigger a run that the same information in private hands would not, as Morris and Shin (2002) show for the social value of public information. For issuers, this argues for disclosures that are frequent and detailed enough to prevent large surprises, since it is the size of the public update rather than the level of fundamentals that triggers coordinated exits [[II.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A threshold"}
+With a recovery of 95 cents and a gain from holding of 2 percent, what buffer is needed to avoid a run?
+
+:::solution
+By @eq:thetastar, $\theta^* = \exp(-0.02/0.05) = e^{-0.4} = 0.67$, so the buffer must cover two-thirds of coins.
+:::
+::::
+
+::::exercise{level=2 title="Fees on redemption"}
+An issuer imposes a redemption fee of 1 percent during stress. Using RN3, explain how the fee changes the threshold and what risk it creates.
+
+:::solution
+The fee raises the gain from holding by one point, so with a recovery of 90 cents the threshold falls from $e^{-g/0.1}$ to $e^{-(g+0.01)/0.1}$, a factor of $e^{-0.1} = 0.90$. The fee also signals stress and, if expected, gives holders a reason to leave before it is imposed, which can bring runs forward, the concern raised by the 2023 reforms of money market fund rules [[III.1.4]].
+:::
+::::
+
+## History {layer=A}
+
+Diamond and Dybvig (1983) formalized bank runs as one of two equilibria, Carlsson and van Damme (1993) introduced global games, and Morris and Shin (1998) and Goldstein and Pauzner (2005) used them to select a unique run threshold for currency attacks and bank runs. Applications to stablecoins followed the runs of 2022 and 2023, with Gorton et al. (2025), Ma, Zeng and Zhang (2025) and Anadu et al. (2025) linking the threshold to arbitrage, lending and money-fund analogies developed in the following entries.

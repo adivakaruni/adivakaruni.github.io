@@ -2,6 +2,10 @@
 Three approaches attack the power to order transactions. Batch auctions clear all trades in a block at a single price, which removes the value of position within the block. Fair-ordering protocols ask validators to respect the order in which they received transactions, but such orders can be cyclic, so only weaker batch versions are achievable. Encryption hides transactions until their order is fixed, so that no one can exploit what they contain.
 :::
 
+## Motivation {layer=A}
+
+If ordering is valuable and its value is extracted at users' expense, an alternative is to take the choice of order away from the producer. Three approaches have been proposed: batch auctions, which clear all orders in an interval at a single price so that order within the interval does not matter; fair ordering, which orders transactions by when nodes received them; and threshold encryption, which hides transactions until their order is fixed. Each removes part of the producer's discretion, and each faces a limit, from the economics of batch auctions, from Condorcet's paradox and from the trust placed in a committee of key holders. This entry derives these limits and quantifies the last.
+
 ## Batch auctions {layer=A}
 
 Budish, Cramton and Shim (2015) showed that continuous limit-order markets create a race: when a public signal moves the value of an asset, fast traders profit by sniping stale quotes before liquidity providers can cancel them, which leads to an arms race in speed and wider spreads. Their remedy is frequent batch auctions, in which orders are collected over short intervals and executed together at a uniform price, so that speed within the interval confers no advantage. A blockchain already batches transactions into blocks, but it executes them sequentially, so position within the block matters. Clearing all trades in a block at a single price, as the CoW Protocol does for orders submitted to it and as some newer chains do for all trades in a market, removes the value of ordering within the block, and with it sandwiching [[VI.1.1]].
@@ -34,6 +38,12 @@ The most general defense hides transactions until their order is committed. In a
 
 :::figure{src="VI-1-3-committee" #fig:committee}
 Probability that a committee of 16 can be compromised, when each member colludes independently, with a decryption threshold of [11]{.blue} or [6]{.orange} members, and the probability that a threshold of 11 fails to decrypt because more than five members are offline, each with probability 10 percent ([dashed]{.gold}), on a logarithmic scale.
+:::
+
+@fig:thresholdplot quantifies the trade-off in choosing the threshold. A low threshold makes decryption reliable but lets a few compromised members read transactions early, while a high threshold protects transactions but risks that too few members are online to decrypt them, so the threshold trades privacy against liveness.
+
+:::figure{src="VI-1-3-thresholdplot" #fig:thresholdplot}
+For a 16-member committee whose members are each compromised with probability 20 percent and offline with probability 10 percent, independently, the probability that [keys leak early]{.orange}, at least $t$ members compromised, and that [decryption fails]{.blue}, fewer than $t$ members online, against the threshold $t$. A threshold of 6 leaks with probability 8 percent and fails with probability $3 \times 10^{-8}$; a threshold of 11 leaks with probability $3 \times 10^{-5}$ and fails with probability 0.3 percent. No threshold makes both small unless the committee is larger or its members more reliable.
 :::
 
 ## Environment {layer=B}
@@ -88,6 +98,12 @@ for t in (6, 11):
     print(f"threshold {t} of 16: compromised (q=0.2) {binom.sf(t - 1, 16, 0.2):.2e}, unavailable (10% offline) {binom.sf(16 - t, 16, 0.1):.2e}")
 ```
 
+:::widget{type="cr-threshold"}
+The panel plots the probabilities that a threshold-encryption committee leaks keys early and that it fails to decrypt, against the threshold, for a chosen committee size and chosen probabilities that each member is compromised or offline. The readout reports both at a chosen threshold and the threshold that minimizes their sum.
+:::
+
+The output confirms both results. Among the three cyclic preferences over transactions A, B and C, no order respects every majority, so any fair-ordering rule must sometimes order a transaction after one that a majority of nodes saw later, which is Condorcet's paradox applied to ordering. For the committee, raising the threshold from 6 to 11 of 16 cuts the probability of early decryption by a factor of about 2,500 but raises the probability of failing to decrypt by a factor of about a hundred thousand, which is why deployed designs pair thresholds with mechanisms that let transactions fall back to the public mempool if decryption fails.
+
 ## Evidence {layer=B}
 
 Batch auctions are used in practice by some decentralized exchanges and trading protocols, which collect orders over a short window, match them against each other at uniform prices and route the remainder to automated market makers. Private order flow channels, which send transactions directly to builders rather than to the public pool, have become the main protection against sandwiches on Ethereum, at the cost of trusting the builders. Encrypted mempools have been deployed on smaller chains, including Gnosis Chain, while proposals for Ethereum remain under research.
@@ -95,6 +111,8 @@ Batch auctions are used in practice by some decentralized exchanges and trading 
 :::validation
 **Data needed:** sandwiches and failed trades by venue and routing method, batch auction prices. **Tests:** compare execution quality between batch auctions, private routing and the public pool; measure how much MEV moves from sandwiches to arbitrage when users switch to protected routes.
 :::
+
+Batch auctions are the most widely used of the three. CoW Protocol on Ethereum clears orders in batches with uniform prices and matches traders directly where possible, and studies of its execution find lower exposure to sandwich attacks than for trades routed directly to pools. Encrypted mempools have been deployed on smaller chains and proposed for Ethereum, where the cost of a committee's trust and the risk to liveness have so far kept them out of the base protocol [[VI.1.4]].
 
 ## Role of the assumptions {layer=B}
 
@@ -109,6 +127,10 @@ Batch auctions are used in practice by some decentralized exchanges and trading 
 
 :::details{title="Order-flow auctions"}
 Order-flow auctions let users or wallets sell the right to back-run their transactions, returning part of the MEV their trades create. They accept that ordering has value and redistribute it, rather than eliminating it, and their design raises the same questions about competition and exclusive flow as the builder market [[VI.1.2]].
+:::
+
+:::details{title="Frequent batch auctions and latency"}
+Budish, Cramton and Shim (2015) proposed frequent batch auctions for equity markets to end the latency arms race that continuous trading creates, and the same logic applies to blockchains, where the arms race is for ordering within a block rather than for speed. A blockchain already batches transactions into blocks, so a uniform-price auction within each block would remove the value of ordering inside the block, leaving competition across blocks, which is much less valuable.
 :::
 
 ## Exercises {layer=B}

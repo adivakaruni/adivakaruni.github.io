@@ -2,6 +2,10 @@
 Censorship resistance means that a transaction paying the going fee is included eventually, whoever objects to it. When block producers filter transactions, for instance to comply with sanctions, censorship on a chain with many producers usually means delay rather than exclusion, since the next producer who does not filter includes the transaction. Inclusion lists strengthen the guarantee by letting a committee of validators force transactions into the next block.
 :::
 
+## Motivation {layer=A}
+
+Censorship resistance, the guarantee that any valid transaction will eventually be included, is the property that distinguishes a public blockchain from a payment system run by a regulated intermediary. It is also the property most directly threatened by the concentration of block building and by sanctions, since a few builders or relays that exclude certain transactions can delay them substantially even if no validator does. This entry distinguishes weak from strong censorship, derives the delay that censoring proposers impose, shows how inclusion lists restore strong guarantees, and discusses the episode in which sanctions on a mixing service tested the property on Ethereum.
+
 ## Weak and strong censorship {layer=A}
 
 Liveness [[II.1.1]] requires that valid transactions be included eventually. A single block producer can omit a transaction from its block, but if producers are chosen in turn and some of them do not censor, the transaction is included as soon as a non-censoring producer's turn comes. If a fraction $c$ of producers censors and each slot's producer is drawn independently, the number of slots until inclusion is geometric:
@@ -35,6 +39,12 @@ Inclusion lists move part of the choice of transactions from the producer to oth
 
 :::figure{src="VI-1-4-focil" #fig:focil}
 Probability that a transaction is included in the next block when a share of validators censor: [without inclusion lists]{.orange}, only a non-censoring proposer includes it; with an inclusion-list committee of [4]{.gold} or [16]{.blue} members, any non-censoring member's list forces inclusion, given space in the block.
+:::
+
+@fig:inclusion compares the probability that a transaction is included in the next slot with and without inclusion lists. Without them, inclusion depends on the next proposer alone, whereas with a committee of 16 members each able to force inclusion, the transaction is delayed only if the proposer and every member censor.
+
+:::figure{src="VI-1-4-inclusion" #fig:inclusion}
+Probability that a transaction is included in the next slot against the share of validators that censor it, [without inclusion lists]{.orange}, $1 - c$, and [with a 16-member inclusion-list committee]{.blue} as in FOCIL, $1 - c^{17}$. When 80 percent of validators censor, inclusion in the next slot falls to 20 percent without lists but stays at 97.7 percent with them; even at 95 percent it is 58 percent. Lists convert a guarantee that depends on the honest share of proposers into one that depends on whether any of seventeen randomly chosen validators is honest.
 :::
 
 ## Environment {layer=B}
@@ -79,6 +89,8 @@ for c in (0.5, 0.8, 0.95):
           f"next-slot inclusion {1 - c:.2f} without lists, {1 - c**17:.3f} with a 16-member committee")
 ```
 
+The output gives the delays that censorship imposes without inclusion lists. When half of validators censor, a transaction waits two slots on average, about 24 seconds, and the median wait is one slot; when 80 percent censor the mean wait is five slots, a minute, and when 95 percent censor it is twenty slots, four minutes. These delays are small for most payments but large for transactions whose value depends on timing, such as liquidations and arbitrage, so weak censorship can exclude some users economically even when it never excludes them permanently.
+
 ## Evidence {layer=B}
 
 At the peak in late 2022, around three-quarters of Ethereum blocks were built through relays that filtered transactions involving sanctioned addresses, and inclusion of such transactions was delayed accordingly, but not prevented; the share fell over the following years as non-filtering relays and builders gained market share. Studies of inclusion delays, such as Wahrstätter and coauthors (2024), find delays consistent with @eq:censor. FOCIL, EIP-7805, is planned for the Hegotá upgrade that follows Glamsterdam.
@@ -86,6 +98,8 @@ At the peak in late 2022, around three-quarters of Ethereum blocks were built th
 :::validation
 **Data needed:** inclusion times of transactions touching sanctioned addresses, builders and relays per block. **Tests:** compare delays of sanctioned and other transactions with similar fees; estimate $c$ by maximum likelihood from the delay distribution.
 :::
+
+The share of Ethereum blocks built through relays that filtered sanctioned addresses peaked at about three-quarters in late 2022, after the sanctions on Tornado Cash, and fell over the following year as non-filtering relays and builders gained share. A US appeals court ruled in November 2024 that the mixer's immutable smart contracts could not be sanctioned as property, and the Treasury lifted the sanctions in March 2025, but the episode showed that censorship can arise from the legal exposure of a few intermediaries rather than from validators' choices [[XI.1.2]].
 
 ## Role of the assumptions {layer=B}
 
@@ -100,6 +114,10 @@ At the peak in late 2022, around three-quarters of Ethereum blocks were built th
 
 :::details{title="Censorship and auctions on chain"}
 Fox, Pai and Resnick (2023) show that auctions with short deadlines are vulnerable to bribes that pay producers to exclude rival bids, since excluding a bid for a few slots is cheap when only a few producers must be paid. Inclusion lists raise the cost by requiring the briber to pay every committee member as well as the producer.
+:::
+
+:::details{title="Censorship and the value of time"}
+Weak censorship imposes a cost proportional to the value of time for the excluded transaction, so its economic effect depends on who is censored. For a user moving funds, a delay of minutes is negligible; for a liquidator or arbitrageur, it removes the opportunity entirely. Censorship by a minority of block producers therefore acts as a tax on time-sensitive activity, which can shift that activity to the censoring producers themselves, a link between censorship and MEV that inclusion lists address only partly, since they guarantee inclusion but not position within the block.
 :::
 
 ## Exercises {layer=B}

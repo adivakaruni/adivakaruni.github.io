@@ -2,6 +2,10 @@
 A blockchain processes a fixed number of transactions per block, so when more users want to transact than fit, transactions wait and users bid fees for priority. Huberman, Leshno and Moallemi show that the resulting fees equal the delay each user imposes on those behind it, so that fees exist only when blocks are congested and are set by the protocol's capacity, not by any miner. The system extracts revenue like a monopolist without anyone setting a price, and that revenue disappears if capacity is generous.
 :::
 
+## Motivation {layer=A}
+
+Once the block subsidy shrinks, fees must pay for security [[III.1.3]], so how fees are determined is a central question for the economics of blockchains. A blockchain sells a fixed amount of block space at regular intervals, and users who value speed bid for priority. This entry shows, following Huberman, Leshno and Moallemi, that the resulting fees are priority prices of the kind studied in queueing theory: each user pays the delay it imposes on others, nobody sets the price, and the revenue the system raises depends on congestion rather than on any miner's market power. The model explains why fees are close to zero most of the time and spike when demand approaches capacity, and it sets the benchmark against which the mechanism designs of the next entries are judged.
+
 ## A queue with priority {layer=A}
 
 Bitcoin produces blocks of fixed capacity at a fixed average rate, so it serves transactions like a queue with a fixed service capacity. When the arrival rate of transactions is low relative to capacity, every transaction is included in the next block and no one needs to pay a fee. When arrivals approach capacity, a backlog forms, and since miners fill blocks with the highest-fee transactions, users who are impatient pay more to jump ahead. Huberman, Leshno and Moallemi (2021) model this as a queue in which users differ in their cost of delay, and they characterize the equilibrium fees.
@@ -32,6 +36,12 @@ The result explains a tension in the design of fee-funded blockchains. Revenue r
 [Fee revenue]{.blue} per unit of time and [average wait]{.orange}, on a logarithmic scale, against capacity relative to demand, with delay costs uniform on $[0, 1]$. Both fall steeply as capacity rises: a blockchain that wants high fee revenue must accept congestion.
 :::
 
+@fig:convexity isolates the feature that makes fee revenue unreliable. The highest fee in equilibrium is $\rho/(1-\rho)$ block intervals of delay cost, which barely moves while blocks are half full and explodes as they fill, so small changes in demand near capacity produce the fee spikes that users experience as sudden congestion.
+
+:::figure{src="V-1-1-convexity" #fig:convexity}
+The highest equilibrium fee, $\rho/[\mu(1 - \rho)]$ from @prop:prio, in units of one block interval of the most urgent user's delay cost, against utilization $\rho$, on a logarithmic scale. At half capacity the fee is one interval of delay cost, at 90 percent nine and at 95 percent nineteen. A protocol that keeps blocks comfortably below capacity therefore earns little from fees, while one that runs close to capacity earns more but subjects users to [fee spikes]{.orange} whenever demand rises a little.
+:::
+
 ## Evidence {layer=B}
 
 Easley, O'Hara and Basu (2019) study the evolution of Bitcoin fees through 2017 and document that fees rose as the block reward declined and as blocks filled, while waiting times rose with congestion. In their model, fees are needed to sustain mining once rewards fall, but higher fees discourage some users from transacting on the chain, so that the fee market and the user base are jointly determined. Fee spikes since then, in December 2017, during the boom in inscriptions on Bitcoin in 2023 and around the halving of April 2024, show the convexity in @eq:priority: when demand briefly exceeds capacity, fees rise far more than proportionally. Basu, Easley, O'Hara and Sirer (2023) propose a fee rule in which all transactions in a block pay the same price and miners receive fees spread over several later blocks, which makes fees more predictable and reduces miners' gains from manipulating them, foreshadowing the mechanism design questions of [[V.1.2]].
@@ -41,6 +51,8 @@ Fee spikes illustrate the convexity of @fig:fees. At the peak of Bitcoin's conge
 :::validation
 **Data needed:** mempool snapshots, fees and inclusion times for each transaction, block fullness. **Tests:** estimate the relation between utilization and fee levels; test whether waiting time falls with the fee rank as the priority model predicts; estimate the distribution of delay costs from fee bids.
 :::
+
+The same pattern recurred after 2020 with new sources of demand. Ordinals inscriptions and token issuance on Bitcoin in 2023 and 2024 filled blocks for weeks, and on the day of the April 2024 halving, when a new token standard launched, average fees exceeded 100 dollars per transaction and briefly paid miners more than the subsidy. Each episode began from blocks that were nearly full, as @fig:convexity predicts, and ended as demand fell back below capacity.
 
 ## Environment {layer=B}
 
@@ -100,6 +112,12 @@ for lo, hi in ((0.0, 0.1), (0.45, 0.55), (0.9, 1.0)):
 print(f"mean wait {w[:, 1].mean():.2f} vs 1/(mu - lambda) = {1 / (mu * (1 - rho)):.2f}; top fee {rho / (1 - rho):.1f}")
 ```
 
+:::widget{type="cr-queue"}
+The panel plots the equilibrium fee and the expected wait against users' delay costs for a chosen utilization, from @eq:mm1fee and @eq:mm1wait, with time measured in block intervals. The readout reports the highest fee, the fee and wait of a user with a chosen delay cost, and the average wait.
+:::
+
+The simulation confirms the waiting-time formula across the distribution of delay costs. Users with the lowest delay costs wait about 17 block intervals in the simulation against 18 from the formula, users in the middle about 2.8 against 2.8, and the most urgent users about one interval, the minimum. The mean wait, 4.9 intervals against 5.0 from the formula for a single-server queue at 80 percent utilization, shows that priority pricing does not change the average delay but redistributes it toward those who mind it least.
+
 ## Role of the assumptions {layer=B}
 
 | Assumption | Role | Without it | Discussed in |
@@ -113,6 +131,10 @@ print(f"mean wait {w[:, 1].mean():.2f} vs 1/(mu - lambda) = {1 / (mu * (1 - rho)
 
 :::details{title="Batches and the design of capacity"}
 Huberman, Leshno and Moallemi treat blocks that carry $K$ transactions each and derive waits for a batch-service queue; the qualitative results are those of @prop:prio. They also show that the protocol's choice of capacity determines revenue, so a protocol that needs fee revenue for security faces a trade-off between users' welfare and security that resembles the choice of a monopolist's output, even though no one sets prices.
+:::
+
+:::details{title="Fees as a congestion toll"}
+The priority price of @eq:priority is a Pigouvian toll for the externality each transaction imposes by delaying others, so the equilibrium is efficient in allocating priority even though nobody chose the prices. The inefficiency lies elsewhere: users who would value inclusion but not enough to outbid others in a full block are excluded, and the protocol's choice of capacity, not the fee mechanism, decides how many such users there are, the question taken up for blob space in [[V.1.4]].
 :::
 
 ## Exercises {layer=B}

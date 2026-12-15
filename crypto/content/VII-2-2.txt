@@ -2,6 +2,12 @@
 When a position's collateral falls below its threshold, anyone can repay part of its debt and receive collateral at a discount, which removes bad loans quickly without a court or a lender's decision. Liquidators sell the collateral they receive, so a large price decline triggers liquidations that push prices down further and trigger more, a spiral like those of margin calls in traditional markets. Oracle errors, network congestion and thin markets for collateral have turned such spirals into losses for protocols.
 :::
 
+## Motivation {layer=A}
+
+The overcollateralized loans of [[VII.2.1]] are safe only if collateral can be sold before its value falls below the debt. In traditional finance a lender's risk department, a margin clerk or a court decides when and how to sell; on a blockchain the decision is delegated to anyone who wants the reward for doing it. The design works in normal markets, since competition among liquidators clears unhealthy positions within seconds, but it ties the protocol's solvency to three things it does not control: the speed of the price feed, the cost of including a transaction and the depth of the markets where collateral is sold.
+
+The economics of liquidation are therefore those of fire sales, with the twist that the sellers are paid to sell. This entry shows what a liquidator earns, why liquidations can feed on themselves when many positions use the same collateral, and when the mechanism leaves the protocol with losses.
+
 ## The mechanism {layer=A}
 
 Once a position's health factor falls below one [[VII.2.1]], the protocol lets any account repay up to a fixed fraction of the debt, the close factor, and receive collateral worth the repaid amount plus a liquidation bonus, typically 5 to 10 percent. Liquidators compete to be first, which makes liquidations a source of MEV [[VI.1.1]]. Perez, Werner, Xu and Livshits (2021) study liquidations on Compound and show that the bonus and close factor impose large costs on borrowers, who lose the bonus on every liquidation and often more collateral than needed to restore their health, and that protocols are highly sensitive to the prices of their main collateral assets, so that small declines put many positions at risk.
@@ -10,6 +16,12 @@ Once a position's health factor falls below one [[VII.2.1]], the protocol lets a
 
 :::figure{src="VII-2-2-liquidator" #fig:liquidator}
 Stylized liquidator profit as a percentage of the position's debt, with a 5 percent bonus, a close factor of one-half and price impact in a market with 4 million dollars of depth, for gas costs of [30]{.blue} and [300 dollars]{.orange}.
+:::
+
+@fig:window shows the margin within which the mechanism works. A position becomes liquidatable when its collateral falls to the liquidation threshold, but liquidators are paid in full only while the collateral exceeds the debt plus the bonus, so there is a window of prices in which liquidation is both allowed and profitable. If the price falls through the window faster than liquidators can act, because the oracle updates in one large step, the chain is congested or the market for the collateral is thin, no one is paid to liquidate and the shortfall becomes the protocol's bad debt.
+
+:::figure{src="VII-2-2-window" #fig:window}
+Collateral value relative to debt for a loan taken at 70 percent of the collateral's value, with a liquidation threshold of 82.5 percent and a bonus of 5 percent, against the fall in the collateral price. The position is [healthy]{.teal} until a fall of 15 percent, [liquidatable with the full bonus]{.gold} until a fall of 26.5 percent and [liquidatable with only part of the bonus]{.orange} until a fall of 30 percent, beyond which the collateral is worth less than the debt and the protocol bears the loss. A price that moves through the 11-point window in one oracle update skips it.
 :::
 
 ## Spirals {layer=A}
@@ -25,9 +37,17 @@ Liquidators who receive ether usually sell it, often on decentralized exchanges.
 Final price fall against the initial fall in a stylized model of liquidation cascades, from @eq:cascade, for a [deep]{.blue}, [medium]{.gold} and [thin]{.orange} market, with liquidation prices spread uniformly over falls of 0 to 50 percent. The dashed line is the fall with no feedback.
 :::
 
+@fig:loop draws the feedback that turns a fall into a cascade. Each round of liquidations hands collateral to liquidators who sell it at once, since they hold it only to capture the bonus, so the sales lower the price that the oracle reports and push the next set of positions below their thresholds; the loop stops only when the market absorbs the sales or no positions are left near their thresholds.
+
+:::figure{src="VII-2-2-loop" #fig:loop}
+The liquidation loop. ① A fall in the collateral price reaches the protocol through its oracle; ② positions with thresholds near the new price become liquidatable; ③ liquidators repay part of their debt, often with a flash loan [[VII.2.3]]; ④ they receive collateral worth the repayment plus the bonus; ⑤ they sell the collateral on exchanges, which lowers the price and starts the next round. The size of the final fall depends on how many positions cluster near the price and how deep the market for the collateral is, as @eq:cascade shows.
+:::
+
 ## Episodes {layer=B}
 
 On 12 March 2020, when the price of ether fell by more than 40 percent in a day, congestion on Ethereum kept many of MakerDAO's liquidation auctions from attracting competitive bids, and some were won with bids of zero, leaving the system with several million dollars of undercollateralized debt that it covered by issuing new governance tokens. On 26 November 2020, a brief spike in the price of the stablecoin DAI on one centralized exchange, used as an input by Compound's oracle, triggered liquidations of about 89 million dollars of positions that would not have been liquidated at market prices elsewhere. Each episode shows a different weak point: liquidation mechanisms that depend on the network being responsive under stress, and liquidation triggers that depend on the integrity of a single price source [[VII.2.4]].
+
+A smaller episode shows the other route to bad debt, a market too thin for liquidators to act on. In November 2022 a trader borrowed the governance token CRV on Aave against stablecoins and sold it, a large short position in a token with limited liquidity. When the price of CRV rose sharply, his position became liquidatable but the market could not supply the tokens needed to repay the debt at prices that left the liquidation profitable, and Aave was left with about 1.6 million dollars of bad debt, the case of a price that moves through the window of @fig:window faster than liquidators can act.
 
 ## Environment {layer=B}
 
@@ -73,6 +93,8 @@ for depth in (8.0, 4.0, 3.0):
     print(f"depth {depth}: final fall {d:.3f}, closed form {d0 / (1 - eta / depth):.3f}")
 ```
 
+The output confirms the multiplier of @prop:cascade. With liquidations of two units of collateral per unit of price fall and an initial fall of 5 percent, a market of depth eight ends with a fall of 6.7 percent, a depth of four doubles the fall to 10 percent and a depth of three triples it to 15 percent, matching the closed form in every case. The multiplier rises without bound as depth approaches the density of liquidations, so a protocol's exposure to cascades is governed less by the average health of its positions than by how many of them sit just above their thresholds relative to the depth of the markets where collateral is sold.
+
 ## Role of the assumptions {layer=B}
 
 | Assumption | Role | Without it | Discussed in |
@@ -86,6 +108,10 @@ for depth in (8.0, 4.0, 3.0):
 
 :::details{title="Auctions versus fixed bonuses"}
 MakerDAO uses auctions to sell collateral, while Aave and Compound pay a fixed bonus to whoever liquidates first. Auctions can recover more value but are slow and failed during the congestion of March 2020; fixed bonuses are fast but leave value to liquidators and to block producers who order liquidations [[VI.1.1]]. Recent designs use Dutch auctions that lower the price over time.
+:::
+
+:::details{title="Soft liquidations"}
+Curve's stablecoin crvUSD, launched in 2023, replaces discrete liquidation with a market maker that converts a borrower's collateral gradually into stablecoins as its price falls through a band, and back as it recovers. The design spreads sales over the whole band rather than concentrating them at the threshold, which lowers the density of forced sales at any price and so the multiplier of @eq:cascade, at the cost of losses to the borrower from trading repeatedly against arbitrageurs as the price moves within the band [[VII.1.2]].
 :::
 
 ## Exercises {layer=B}

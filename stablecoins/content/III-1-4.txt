@@ -45,6 +45,90 @@ The interactive figure, from the Financial Economics entry on [money market fund
 Stablecoin holders behave like money market fund investors: they fly to safety in stress, move within platforms and accelerate redemptions once the price breaks 99 cents. The difference is that stablecoin runs have not been confined to one category of coin.
 :::
 
+## Environment {layer=B}
+
+The money-fund analogy can be stated for a fund or issuer that redeems claims at one dollar while its assets are worth slightly less.
+
+:::assumptions
+- **MF1 (Stable value).** Claims are redeemed at one dollar while the assets per claim, the shadow value, are worth $v < 1$.
+- **MF2 (Redemptions).** A share $x$ of holders redeems at par, paid from the assets.
+- **MF3 (Liquidity fee).** The fund may charge redeeming holders a fee $f$, kept in the fund.
+- **MF4 (Mutualized losses).** Holders who stay share whatever assets remain.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:mmf title="the first-mover advantage and the fee that removes it"}
+Under MF1 to MF4, after a share $x$ redeems, the value per remaining claim is
+$$ v_{\text{stay}}(x) = \frac{v - x(1-f)}{1 - x}, $$ {#eq:stay}
+which falls with $x$ whenever $1 - f > v$; with no fee, each redemption at par transfers $1 - v$ from those who stay to those who leave, and a fee of $f = 1 - v$ removes the transfer exactly.
+:::
+
+:::derivation{title="value left to those who stay"}
+$$ \text{assets left} = v - x(1 - f), \qquad v_{\text{stay}} = \frac{v - x(1-f)}{1-x} $$
+> Each redeeming claim takes $1 - f$ of assets by MF1 and MF3, and the remainder is shared among the $1 - x$ claims still outstanding.
+$$ \frac{\partial v_{\text{stay}}}{\partial x} = \frac{v - (1 - f)}{(1-x)^2} $$
+> The value left to stayers falls with redemptions if leavers take more than the shadow value, $1 - f > v$, and is constant when $f = 1 - v$.
+:::
+
+The proposition explains both the run on prime funds in 2008 and the logic of the reforms that followed. With a shadow value of 99.5 cents, every redemption at par takes half a cent from those who stay, so after 60 percent of holders redeem, the rest hold claims worth 98.75 cents, an incentive to be early that grows with the run. The SEC's 2023 reform requires institutional prime funds to charge a liquidity fee when daily net redemptions exceed 5 percent of assets, sized to cover the cost of redemptions, which is the fee of the proposition. Stablecoins have no such mechanism, and their shadow value is the market value of reserves net of the cost of selling them [[I.1.4]].
+
+## Computation {layer=C}
+
+The code evaluates @eq:stay for three shadow values and two run sizes.
+
+```python
+def stayers_value(v, x, fee=0.0):
+    """Value per remaining share after a share x redeems at $1 (less a fee) from a fund whose assets are worth v."""
+    return (v - x * (1 - fee)) / (1 - x)
+
+for v in (0.998, 0.995, 0.99):
+    print(f"shadow value {v:.3f}: stayers after 30% redeem hold {stayers_value(v, 0.3):.4f}, after 60% {stayers_value(v, 0.6):.4f}; "
+          f"fee that removes the advantage {1 - v:.1%}")
+# shadow 0.998: 0.9971 after 30%, 0.9950 after 60%, fee 0.2%
+# shadow 0.995: 0.9929, 0.9875, fee 0.5%
+# shadow 0.990: 0.9857, 0.9750, fee 1.0%
+```
+
+The output shows how small differences in the shadow value become large incentives in a run. With a shadow value of 99.8 cents, holders who stay after 60 percent redeem hold claims worth 99.5 cents, a loss of half a cent; with a shadow value of 99 cents, they hold 97.5 cents, a loss of 2.5 cents, enough to break the buck. The fee that removes the transfer equals the gap between par and the shadow value, from 0.2 to 1 percent, which is small relative to the losses it prevents and explains why liquidity fees, rather than gates, became the reform's main tool.
+
 ## Implications {layer=B}
 
 The parallel has shaped regulation: the reforms applied to money market funds after 2008 and 2020 (step 4 of @fig:history), including liquidity requirements and limits on asset risk, are close to the reserve rules of the GENIUS Act [[VIII.1.1]]. It also implies that stablecoin flows affect the same short-term markets that funds do, drawn at the bottom of @fig:parallel, which [[VI.1.1]] examines for Treasury bills.
+
+:::validation
+- **Prediction.** Holders should flee from riskier to safer stable-value claims in stress. **Evidence.** Anadu et al. (2025) find flight from riskier to safer stablecoins, mirroring flows from prime to government funds.
+- **Prediction.** Runs should accelerate once the claim breaks the buck. **Evidence.** Prime fund outflows accelerated after the Reserve Primary Fund broke the buck in September 2008, and stablecoin outflows accelerated below 99 cents (Anadu et al., 2025).
+- **Prediction.** Claims backed by government securities should not be run on. **Evidence.** Government money funds received inflows in both 2008 and 2020.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Redemption at par | First-mover advantage | Floating value removes the advantage | [[I.1.4]] |
+| Shadow value below par | Transfer to leavers | Assets at par leave no transfer | [[II.1.2]] |
+| Liquidity fee | Charges leavers the cost | Stayers bear the cost | [[VIII.1.1]] |
+| Mutualized losses | Stayers absorb losses | Losses assigned by priority | [[III.1.1]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Breaking the buck"}
+A fund's shadow value is 99.6 cents. After what share of redemptions at par does the value per remaining claim fall below 99.5 cents?
+
+:::solution
+Solve $(0.996 - x)/(1 - x) = 0.995$: $0.996 - x = 0.995 - 0.995x$, so $0.001 = 0.005x$ and $x = 20$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Fees for stablecoins"}
+Explain whether a liquidity fee equal to the cost of selling reserves would stop runs on a fiat-backed stablecoin, and what would limit its effect.
+
+:::solution
+A fee equal to $1 - v$ removes the transfer from stayers to leavers, so it removes the first-mover advantage due to selling costs. It does not remove runs driven by doubts about the value of the reserves themselves, since holders who fear a large loss still prefer to sell in the secondary market, where the fee does not apply, so the coin's price would fall instead [[II.1.1]].
+:::
+::::
+
+## History {layer=A}
+
+Money market funds offering a stable net asset value grew from the 1970s as a substitute for bank deposits. The Reserve Primary Fund broke the buck in September 2008 after losses on Lehman Brothers paper, triggering a run on prime funds that ended only with a Treasury guarantee, and prime funds were run on again in March 2020. The SEC's reforms of 2010, 2014 and 2023 tightened liquidity rules, imposed floating values on institutional prime funds and replaced redemption gates with mandatory liquidity fees. Anadu et al. (2025) brought the analogy to stablecoins and documented the parallels in flows and thresholds.

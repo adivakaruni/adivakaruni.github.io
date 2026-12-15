@@ -2,6 +2,10 @@
 A transaction fee mechanism is an auction for block space whose auctioneer, the block producer, is itself a strategic party that can insert fake bids, ignore the rules or strike side deals with users. Roughgarden formalizes three desiderata: users should bid truthfully, the producer should prefer to follow the rules, and no coalition of producer and users should gain from an off-chain deal. First-price auctions fail the first and second-price auctions the second, and Chung and Shi show that requiring robustness to side contracts makes producer revenue essentially impossible.
 :::
 
+## Motivation {layer=A}
+
+The priority queue of [[V.1.1]] takes the auction rules for granted, but the rules matter, because the auctioneer is not a neutral party. A block producer decides which bids to include, can add bids of its own and can strike deals with users off the chain, so a fee mechanism must remain sensible when the party running it is also playing. Roughgarden turned this observation into a mechanism design problem with three desiderata, one for users, one for producers and one for coalitions of the two, and showed which mechanisms satisfy which. The analysis explains why Ethereum replaced its first-price auction with EIP-1559 [[V.1.3]] and why no design can satisfy every desideratum in every state of demand.
+
 ## The setting {layer=A}
 
 Each transaction has a size and a value to its sender, and the block has a capacity. A mechanism specifies, given the bids, which transactions are included (the allocation rule), what each included user pays, how much of the payment goes to the producer and how much is burned. In standard auction theory the auctioneer is trusted to run the mechanism; here the auctioneer is the block producer, who can add transactions of its own, censor others, and receive payments outside the protocol. Roughgarden (2024) defines three properties that a mechanism should have.
@@ -35,6 +39,12 @@ Equilibrium bids in a first-price auction for block space with ten users whose v
 
 :::figure{src="V-1-2-shill" #fig:shill}
 Revenue gain to a producer who inserts a [fake bid of one-half]{.orange} in a second-price auction for one slot, relative to following the rules, against the number of bidders with values uniform on $[0, 1]$, from simulation. The fake bid works like Myerson's optimal reserve price.
+:::
+
+@fig:properties summarizes the comparison. Each classical auction fails one of the three properties, and burning a posted price satisfies all three only while blocks have room, which is the sense in which EIP-1559 solves the problem in normal times and reverts to an auction in surges.
+
+:::figure{src="V-1-2-properties" #fig:properties}
+Which fee mechanisms satisfy Roughgarden's three properties. A [first-price auction]{.blue} resists fake bids and side deals but forces users to shade their bids; a second-price auction makes truthful bidding optimal but lets the producer raise revenue with fake bids and collude with users; a posted price that is burned satisfies all three as long as blocks are not full, but in congested blocks users compete on tips and truthful bidding fails again. Chung and Shi (2023) show that the gap cannot be closed in general when block space is finite.
 :::
 
 ## Impossibility results {layer=B}
@@ -109,6 +119,12 @@ for k in (2, 5, 10):
     print(f"{k} bidders: honest revenue {honest:.4f}, with fake bid at 1/2 {shill:.4f}")
 ```
 
+:::widget{type="cr-fpa"}
+The panel plots a user's expected payoff against its bid in a first-price auction for block space, when the other users bid the equilibrium share of their values, for a chosen number of bidders and the user's value. The readout reports the optimal bid, the shading as a share of value and the expected payoff from bidding truthfully.
+:::
+
+The output demonstrates both failures of the classical auctions. In a first-price auction with ten bidders, a user who values inclusion at 0.8 maximizes its expected payoff by bidding about 0.72, the equilibrium shading of one-tenth, and bidding its value would earn nothing, so users must guess how much others shade. In a second-price auction a producer who inserts a fake bid at one-half raises its revenue by a quarter with two genuine bidders, from 0.33 to 0.42, and by less as competition grows, to almost nothing with ten bidders, which shows that fake bids matter most when blocks are not contested.
+
 ## Evidence {layer=B}
 
 Before EIP-1559, Ethereum users bid in a first-price auction and relied on fee-estimation services that predicted the bid needed for inclusion; studies documented substantial overpayment and variation in fees within blocks, as users with uncertain estimates bid high to avoid delay. Bitcoin still uses a first-price auction, and its wallets estimate fees from recent blocks and let users raise fees on stuck transactions. Off-chain payments to producers for inclusion and ordering, outside the protocol's fee mechanism, are common on Ethereum through the block-building market [[VI.1.2]], which is the kind of side contract that the third proposition says cannot be ruled out.
@@ -116,6 +132,8 @@ Before EIP-1559, Ethereum users bid in a first-price auction and relied on fee-e
 :::validation
 **Data needed:** bids, inclusion times and the fee distribution within blocks; direct payments to producers. **Tests:** measure overpayment relative to the lowest included bid; compare the dispersion of fees within blocks before and after a change of mechanism.
 :::
+
+The behavior that motivated EIP-1559 was visible in Ethereum's first-price era. Users relied on wallet software to guess the fee needed for inclusion, and studies of the period found that many overpaid substantially relative to the lowest fee that would have been included, while fees within a block varied widely for transactions with similar urgency. After EIP-1559, the dispersion of fees within blocks fell sharply in uncongested periods, when most users paid the base fee and a small tip [[V.1.3]].
 
 ## Role of the assumptions {layer=B}
 
@@ -130,6 +148,10 @@ Before EIP-1559, Ethereum users bid in a first-price auction and relied on fee-e
 
 :::details{title="Cryptographic and Bayesian relaxations"}
 Shi, Chung and Wu (2023) show that if users' bids are hidden until inclusion, using cryptography, or if guarantees are required only in expectation over users' values, mechanisms with better properties exist. Bayesian versions trade the robustness of dominant strategies for revenue, and cryptographic versions rely on encrypted mempools [[VI.1.3]].
+:::
+
+:::details{title="Cryptographic auctions and side contracts"}
+Shi, Chung and Wu (2023) show that some of the impossibilities can be circumvented with cryptography, for example by having bids encrypted until the block is fixed or by using multiparty computation to run the auction, so that the producer cannot see bids before committing to an allocation. Such designs move the problem from mechanism design to the trust assumptions of the cryptographic protocol, a recurring pattern in this material.
 :::
 
 ## Exercises {layer=B}

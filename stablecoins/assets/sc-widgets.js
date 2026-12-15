@@ -273,3 +273,95 @@
     tip: (p, x) => `m = <b>${(100 * x).toFixed(0)}%</b><br>probability ${bad(x, p.v / 100, p.h).toExponential(2)}`
   });
 }
+
+/* ---------- Widget for synthetic dollars (II.3.3) ---------- */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)';
+  const pdf = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const cdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = pdf(x), p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; };
+  const sdOf = p => p.v / 100 * Math.sqrt((1 + p.rho) / (1 - p.rho) / 365);
+  W['sc-synth'] = W.__line({
+    title: 'How risky is a synthetic dollar\'s yield?', prefix: 'sc-synth',
+    sub: 'Distribution of the annual yield of a coin backed by staked ether and a short perpetual: the staking yield plus the year\'s average funding rate, which is approximately normal with a standard deviation set by the volatility and daily persistence of funding.',
+    legend: [['Density of the annual yield', C1], ['Zero', C2, '4 3']],
+    sliders: [{ id: 'sc-synth-y', key: 'y', label: 'Staking yield (%)', min: 0, max: 8, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-synth-f', key: 'f', label: 'Average funding (% a year)', min: -10, max: 30, step: 0.5, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-synth-v', key: 'v', label: 'Volatility of funding (% a year)', min: 5, max: 100, step: 1, value: 25, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-synth-rho', key: 'rho', label: 'Daily persistence of funding', min: 0, max: 0.995, step: 0.005, value: 0.97, fmt: v => v.toFixed(3) }],
+    x: () => [-0.5, 0.6], xl: 'Annual yield', yl: 'Density', xf: v => pct(v, 0), yf: v => v.toFixed(0), zero: true,
+    series: p => { const m = (p.y + p.f) / 100, s = sdOf(p); const pts = lin(-0.5, 0.6, 220).map(x => [x, pdf((x - m) / s) / s]); const top = Math.max(...pts.map(q => q[1])); return [{ pts: [[0, 0], [0, top]], color: C2, dash: '4 3', width: 1.3 }, { pts, color: C1, width: 2.5 }]; },
+    readout: p => { const m = (p.y + p.f) / 100, s = sdOf(p); return [['Expected yield', pct(m, 1), true], ['Standard deviation of the annual yield', pct(s, 1)], ['Probability of a negative year', pct(cdf(-m / s), 1)], ['Reserve for the 1% worst year', pct(Math.max(0, -(m - 2.326 * s)), 1) + ' of supply']]; },
+    tip: (p, x) => `yield <b>${pct(x, 0)}</b>`
+  });
+}
+
+/* ---------- Widget for the peg with lending income and endogenous run risk (III.1.3) ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)';
+  const piOf = (p, r) => Math.min(1, p.p7 / 100 * Math.exp(-p.k * (r - 7) / 100));
+  const mOf = (p, r, fixed) => r + p.lam - p.rf - 100 * (fixed ? p.p7 / 100 : piOf(p, r)) * (1 - p.rho / 100);
+  const rbar = p => { let a = -5, b = 30; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (mOf(p, m) < 0) a = m; else b = m; } return (a + b) / 2; };
+  W['sc-lend'] = W.__line({
+    title: 'What lending rate keeps a stablecoin at par?', prefix: 'sc-lend',
+    sub: 'Holder\'s margin, the lending rate plus convenience yield minus the bill rate and the expected run loss, when the run probability falls with the lending rate (solid) and when it stays at its boom value at 7 percent (dashed). The coin holds par where the margin is positive.',
+    legend: [['Margin with run risk that responds', C1], ['Margin with run risk fixed at the boom value', C2, '4 3']],
+    sliders: [{ id: 'sc-lend-rf', key: 'rf', label: 'Bill rate (%)', min: 0, max: 6, step: 0.1, value: 4.5, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-lend-rho', key: 'rho', label: 'Recovery in a run (cents)', min: 50, max: 100, step: 1, value: 80, fmt: v => v.toFixed(0) + '¢' },
+              { id: 'sc-lend-lam', key: 'lam', label: 'Convenience yield (%)', min: 0, max: 3, step: 0.1, value: 0, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-lend-p7', key: 'p7', label: 'Run probability at a 7% lending rate (% a year)', min: 0.5, max: 10, step: 0.1, value: 2, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-lend-k', key: 'k', label: 'Sensitivity of run risk to the lending rate', min: 0, max: 150, step: 1, value: 88, fmt: v => v.toFixed(0) },
+              { id: 'sc-lend-r', key: 'r', label: 'Lending rate (marker, %)', min: 3, max: 10, step: 0.1, value: 5.5, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [3, 10], xl: 'Lending rate (% a year)', yl: 'Margin (percentage points)', xf: v => v.toFixed(0) + '%', yf: v => v.toFixed(1), zero: true,
+    series: p => [{ pts: lin(3, 10).map(r => [r, mOf(p, r, true)]), color: C2, dash: '4 3', width: 1.6 },
+                  { pts: lin(3, 10).map(r => [r, Math.max(mOf(p, r), -8)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.r, y: Math.max(mOf(p, p.r), -8), color: C1 }, { x: rbar(p), y: 0, color: C3 }],
+    ylim: () => [-4, 6],
+    readout: p => { const m = mOf(p, p.r); return [['Lowest lending rate that holds par', rbar(p).toFixed(2) + '%', true], ['Same with run risk fixed at the boom value', (p.rf + p.p7 * (1 - p.rho / 100) - p.lam).toFixed(2) + '%'], ['Run probability at the marker', (100 * piOf(p, p.r)).toFixed(1) + '%'], ['Margin at the marker', (m >= 0 ? '+' : '') + m.toFixed(2) + ' points (' + (m >= 0 ? 'par holds' : 'par fails') + ')']]; },
+    tip: (p, x) => `lending <b>${x.toFixed(2)}%</b><br>run probability ${(100 * piOf(p, x)).toFixed(1)}%<br>margin ${mOf(p, x).toFixed(2)}`
+  });
+}
+
+/* ---------- Widgets for the episodes (III.2.1 and III.2.2) ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+  /* III.2.1 Dilution of the backing token: log10 of the supply multiple after redeeming a share q of coins. */
+  const lmul = (q, c, eta) => { const a = 1 - q; const I = Math.abs(eta - 1) < 1e-9 ? -Math.log(a) / c : (Math.pow(a, 1 - eta) - 1) / ((eta - 1) * c); return I / Math.LN10; };
+  const fmtMul = l => l < 3 ? Math.pow(10, l).toFixed(l < 1 ? 2 : 0) + '×' : '10^' + l.toFixed(1) + '×';
+  W['sc-dilution'] = W.__line({
+    title: 'How far does the backing token dilute?', prefix: 'sc-dilution',
+    sub: 'Growth of the backing token\'s supply, on a logarithmic scale, against the share of coins redeemed, when each coin is redeemed for one dollar of newly minted tokens and the token\'s market value is the initial coverage times the remaining share of coins raised to the power η. With η = 0 (dashed) the market value stays fixed.',
+    legend: [['Market value falls with the remaining coins', C2], ['Market value fixed', INK2, '4 3']],
+    sliders: [{ id: 'sc-dilution-c', key: 'c', label: 'Initial coverage: token value per coin', min: 0.2, max: 5, step: 0.1, value: 1.6, fmt: v => v.toFixed(1) },
+              { id: 'sc-dilution-e', key: 'e', label: 'Feedback η from redemptions to the token\'s value', min: 0, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+              { id: 'sc-dilution-q', key: 'q', label: 'Share of coins redeemed (marker, %)', min: 1, max: 99, step: 1, value: 90, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 0.99], xl: 'Share of coins redeemed', yl: 'Supply multiple (log10)', xf: v => (100 * v).toFixed(0) + '%', yf: v => '10^' + v.toFixed(0), ylim: () => [0, 16],
+    series: p => [{ pts: lin(0, 0.99).map(q => [q, lmul(q, p.c, 0)]), color: INK2, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 0.99, 300).map(q => [q, Math.min(lmul(q, p.c, p.e), 16)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: p.q / 100, y: Math.min(lmul(p.q / 100, p.c, p.e), 16), color: C2 }],
+    readout: p => { const q = p.q / 100, l = lmul(q, p.c, p.e), cov = p.c * Math.pow(1 - q, p.e - 1); return [['Supply multiple at the marker', fmtMul(l), true], ['With the token\'s value fixed', fmtMul(lmul(q, p.c, 0))], ['Token value per remaining coin', cov.toFixed(2) + (cov < 1 ? ' (cannot redeem all at par)' : '')]]; },
+    tip: (p, x) => `redeemed <b>${(100 * x).toFixed(0)}%</b><br>supply ${fmtMul(lmul(x, p.c, p.e))}`
+  });
+  /* III.2.2 Fundamental value of a coin with reserves at a failed bank, against the probability of a rescue. */
+  const vOf = (p, pi) => 1 - p.w / 100 * (1 - pi) * (1 - p.r / 100);
+  W['sc-svb'] = W.__line({
+    title: 'How much of the discount was fundamental?', prefix: 'sc-svb',
+    sub: 'Expected value of a coin, 1 − ω(1 − π)(1 − ρ), against the probability π that all depositors are protected, when a share ω of reserves sits in uninsured deposits that recover ρ without a rescue. The dotted line is the floor 1 − ω; the dashed line is the lowest price quoted, about 87 cents. Any gap between the two lines is a liquidity discount.',
+    legend: [['Expected value of the coin', C1], ['Floor with no recovery', C3, '2 3'], ['Lowest price, about 87 cents', C2, '4 3']],
+    sliders: [{ id: 'sc-svb-w', key: 'w', label: 'Share of reserves at the bank ω (%)', min: 0, max: 30, step: 0.25, value: 8.25, fmt: v => v.toFixed(2) + '%' },
+              { id: 'sc-svb-r', key: 'r', label: 'Recovery without a rescue ρ (%)', min: 0, max: 100, step: 5, value: 50, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-svb-p', key: 'p', label: 'Probability of a rescue π (marker, %)', min: 0, max: 100, step: 1, value: 0, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 1], xl: 'Probability that all depositors are protected', yl: 'Dollars per coin', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(2), ylim: () => [0.7, 1.01],
+    series: p => [{ pts: [[0, 1 - p.w / 100], [1, 1 - p.w / 100]], color: C3, dash: '2 3', width: 1.4 }, { pts: [[0, 0.87], [1, 0.87]], color: C2, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 1).map(pi => [pi, vOf(p, pi)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.p / 100, y: vOf(p, p.p / 100), color: C1 }],
+    readout: p => { const v = vOf(p, p.p / 100); return [['Expected value at the marker', v.toFixed(4), true], ['Liquidity discount at 87 cents', (100 * (v - 0.87)).toFixed(2) + ' cents'], ['Floor with no recovery and no rescue', (1 - p.w / 100).toFixed(4)]]; },
+    tip: (p, x) => `π = <b>${(100 * x).toFixed(0)}%</b><br>value ${vOf(p, x).toFixed(4)}`
+  });
+}

@@ -2,6 +2,12 @@
 An automated market maker holds reserves of two tokens and trades along a curve that keeps a function of the reserves constant, so its price moves with every trade according to a formula. It needs no order book and no active market maker, which suits a blockchain on which every update costs a fee. Arbitrageurs trade against it whenever its price differs from the outside market by more than the fee, so its price tracks the market, and the same arbitrage is the main cost borne by those who supply its liquidity.
 :::
 
+## Motivation {layer=A}
+
+An exchange on a blockchain faces a constraint that exchanges elsewhere do not, since every quote, cancellation and trade is a transaction that pays a fee and waits for a block. A limit order book, in which market makers revise quotes many times a second, is therefore expensive to run on chain, and the quotes it posts are visible to everyone before they execute, which invites the front-running studied in [[VI.1.1]]. Automated market makers solve the problem by replacing quotes with a formula: a pool of two tokens stands ready to trade at a price set by its own reserves, and anyone may add to the pool and share its fees. The design has proved durable. Spot volume on decentralized exchanges, most of it through such pools, rose from about 6 percent of the volume on centralized exchanges in January 2021 to about a fifth by late 2025, according to CoinGecko, after peaking above a third in June 2025.
+
+The economic questions are those of any dealer market, posed for a dealer that cannot think. How does the formula set prices and price impact, why do those prices stay close to the market when the pool cannot observe it, and who pays for keeping them there? This entry answers the first two, and [[VII.1.2]] and [[VII.1.3]] take up the third, which turns out to be the central cost of the design.
+
 ## Trading along a curve {layer=A}
 
 A limit order book requires market makers to post and revise quotes continually, which on a blockchain would cost a fee for every revision. A constant function market maker replaces quotes with a rule. A pool holds reserves $x$ of a risky token and $y$ of a numeraire, and accepts any trade that keeps a trading function $\varphi(x, y)$ unchanged, apart from fees. Uniswap, launched in November 2018, uses the constant product
@@ -39,6 +45,18 @@ Angeris and Chitra (2020) show that for any trading function satisfying mild con
 
 :::figure{src="VII-1-1-band" #fig:band}
 Simulated market price and [pool price]{.blue} with a 0.3 percent fee, when an arbitrageur trades in every block in which the market price leaves the [fee band]{.gold} of @eq:band, moving the pool to the band's edge.
+:::
+
+@fig:arbtrade shows how a single arbitrage brings a constant-product pool back to the market. When news raises the market price from 1 to 2.25, the pool still quotes 1, so an arbitrageur buys tokens from it until the pool's price, the slope of the curve, equals the market's. Valued at the new price, the pool's reserves were worth 3.25 before the trade and 3.00 after it, and the difference of 0.25 is the arbitrageur's profit, which in general equals $x(\sqrt m - \sqrt p)^2$ for a pool holding $x$ tokens at price $p$.
+
+:::figure{src="VII-1-1-arbtrade" #fig:arbtrade}
+One arbitrage against a constant-product pool with reserves on the [curve $xy = 1$]{.blue}. ① Before the news the pool holds one unit of each token and quotes a price of 1, the slope of the dotted tangent. ② After the market price rises to $m = 2.25$, the arbitrageur buys 0.33 tokens for 0.50 of the numeraire, which moves the pool to reserves (0.67, 1.50), where the [tangent]{.teal} has slope $-2.25$. The [dashed line]{.orange} through the old reserves has the same slope, so the vertical gap between the two lines measures the arbitrageur's profit at market prices, 0.25.
+:::
+
+@fig:arbprofit repeats the calculation for the small moves that occur between blocks and adds the fee. Without a fee the profit is close to one-eighth of the squared move, as a share of the pool's value, so a move twice as large pays four times as much; this quadratic form is why summing over many small moves produces a loss proportional to the variance of the price, the loss-versus-rebalancing of [[VII.1.2]]. A fee leaves a band of moves that no arbitrage can exploit and lowers the profit on larger moves, both because the arbitrageur pays the fee and because the pool's price stops at the edge of the band rather than at the market price.
+
+:::figure{src="VII-1-1-arbprofit" #fig:arbprofit}
+Profit of the first arbitrageur after a move in the market price, in basis points of the pool's value, for a constant-product pool that starts at the market price with [no fee]{.blue}, a [0.3 percent fee]{.teal} and a [1 percent fee]{.orange}. Inside the band of @eq:band no trade is profitable, so the pool's price stays stale; outside it profit rises with roughly the square of the move, reaching 3.0 basis points for a 5 percent rise without a fee and 1.9 basis points with a 1 percent fee.
 :::
 
 ## Theory and equilibrium {layer=B}
@@ -111,6 +129,8 @@ for mi in m[1:]:
 print(f"arbitrage in {trades} of 599 blocks; final gap {np.log(p / m[-1]):+.4f} (band ±{-np.log(1 - f):.4f})")
 ```
 
+The output confirms both propositions. Buying 1, 10 and 50 percent of the token reserve costs 1.0, 11.1 and 100 percent above the marginal price in a constant-product pool, exactly as @eq:impact predicts, whereas a StableSwap pool with amplification 100 charges 0.005, 0.05 and 0.33 percent for the same trades, which is why trading between assets meant to stay at par concentrates in such pools. In the simulated price path, arbitrage is profitable in 175 of 599 blocks, so the pool quotes a stale price in seven blocks out of ten, and the gap of 0.30 percent at the end of the path sits exactly at the edge of the band, as @prop:band requires.
+
 ## Evidence {layer=B}
 
 Automated market makers have become the main venue for trading tokens on chain, with Uniswap the largest, and decentralized exchanges account for a substantial share of spot crypto trading. Pool prices track centralized exchange prices closely for liquid pairs, within the fee band most of the time, consistent with @prop:band, while for illiquid tokens pools are often the only market, so their prices are set by the pool rather than tracked against an outside price. StableSwap pools dominate trading among stablecoins and between liquid staking tokens and ether.
@@ -118,6 +138,8 @@ Automated market makers have become the main venue for trading tokens on chain, 
 :::validation
 **Data needed:** pool reserves, trades and fees by block; prices on centralized exchanges at high frequency. **Tests:** measure the distribution of deviations between pool and market prices relative to the fee band; estimate price impact by trade size and compare with @eq:impact.
 :::
+
+The volume of arbitrage confirms that pools follow outside markets rather than lead them for major pairs. Heimbach, Pahari and Schertenleib (2024) identify arbitrage between centralized exchanges and Ethereum pools from its footprint on chain and estimate that it accounts for more than a quarter of the volume on the five largest decentralized exchanges on Ethereum, with two firms responsible for nearly half of it. Trades of this kind are the mechanism of @prop:band at work, and their concentration in a few specialized firms, several of which are integrated with block builders, links the pricing of pools to the ordering market of [[VI.1.2]].
 
 ## Role of the assumptions {layer=B}
 
@@ -132,6 +154,10 @@ Automated market makers have become the main venue for trading tokens on chain, 
 
 :::details{title="CFMMs as scoring rules and portfolios"}
 Every CFMM corresponds to a market scoring rule of the kind used in prediction markets, and to a portfolio that rebalances in a way set by the curvature of its trading function. Angeris, Evans and Chitra show that any concave payoff can be replicated by some CFMM, so a pool can be designed to give liquidity providers a chosen exposure to price movements.
+:::
+
+:::details{title="Batch trading instead of a curve"}
+A pool loses to arbitrageurs because it trades one order at a time at prices that lag the market. Canidio and Fritsch (2023) propose a function-maximizing market maker that collects all trades in a block and executes them at a single clearing price chosen to keep the pool on its curve, so that competing arbitrageurs bid the price to the market and their profit is competed away to the pool. CoW Protocol launched a pool of this kind in 2024, and its performance relative to conventional pools is a direct test of how much of the cost of [[VII.1.2]] better market design can recover.
 :::
 
 ## Exercises {layer=B}

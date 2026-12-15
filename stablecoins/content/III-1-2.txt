@@ -16,6 +16,17 @@ The price a seller receives depends on how much arbitrage capacity there is: wit
 The price a seller receives, $p(L) = 1 - L/\kappa$ from the simplified model below, against the share of holders who sell, for [scarce arbitrage]{.teal} ($\kappa = 6$), $\kappa = 10$ and [efficient arbitrage]{.gold} ($\kappa = 30$); the dashed line is the [recovery]{.blue} $\rho = 0.9$ that holders who wait receive if the issuer fails. With efficient arbitrage, selling beats waiting in failure however many sell, while with scarce arbitrage a mass sale drives the price below the recovery, which deters each holder from joining.
 :::
 
+## Environment {layer=B}
+
+The model of Ma, Zeng and Zhang (2025) can be simplified to four assumptions that make the trade-off between price stability and run risk explicit.
+
+:::assumptions
+- **MZ1 (Sellers).** Holders who want to exit sell coins in the secondary market and receive $1 - L/\kappa$ per coin when a share $L$ sells, where $\kappa$ measures arbitrage capacity.
+- **MZ2 (Arbitrage).** Arbitrageurs buy the coins and redeem them at par, so the issuer pays out whatever holders sell.
+- **MZ3 (Failure).** The issuer fails when redemptions exceed its liquid buffer $\theta$, and holders who stayed recover $\rho$.
+- **MZ4 (Laplacian belief).** As in [[III.1.1]], a holder at the threshold regards $L$ as uniform on $[0, 1]$.
+:::
+
 ## Model {layer=B}
 
 A simplified version, worked out in the Financial Economics entry on [stablecoins and runs](/compendium/#X-1-5), lets sellers receive $p(L)=1-L/\kappa$ when a fraction $L$ sells, where $\kappa$ measures arbitrage efficiency, lets the issuer fail when $L$ exceeds its buffer $\theta$, and gives remaining holders $\rho$ in failure and par plus a yield $y$ otherwise. With Laplacian beliefs the marginal holder is indifferent when the average price from selling equals the expected value of holding:
@@ -46,6 +57,35 @@ The run threshold of @eq:theta against arbitrage efficiency $\kappa$, with recov
 Efficient arbitrage keeps the secondary price at par in normal times and, by the same token, makes it cheap to run. An issuer that restricts arbitrage accepts larger price deviations in exchange for a lower run threshold, and a yield passed to holders lowers the threshold further.
 :::
 
+## Derivations and results {layer=B}
+
+:::proposition{#prop:mzz title="arbitrage capacity raises run risk"}
+Under MZ1 to MZ4, holders run whenever the buffer is below the threshold $\theta^*$ of @eq:theta. The threshold rises with arbitrage capacity, $\partial\theta^*/\partial\kappa = 1/[2\kappa^2(1 + y - \rho)] > 0$, while the price received by sellers when a share $L$ sells rises toward par, so better arbitrage buys price stability at the cost of a higher run threshold.
+:::
+
+The proposition makes the trade-off computable. With a recovery of 90 cents and no yield, arbitrage capacity of 6 gives a threshold of 0.17, capacity of 10 a threshold of 0.50 and capacity of 30 a threshold of 0.83, while the price received when a tenth of holders sell rises from 98.3 to 99.7 cents. Passing yield to holders lowers the threshold, from 0.50 to 0.33 at capacity 10 with a yield of 5 percent over the horizon, which is the same lever as the gain from holding in [[III.1.1]].
+
+## Computation {layer=C}
+
+The code evaluates @eq:theta for three levels of arbitrage capacity and three yields.
+
+```python
+def run_threshold(kappa, rho=0.9, y=0.0):
+    """Ma, Zeng and Zhang (2025), simplified: sellers receive 1 - L/kappa; the issuer fails when L exceeds theta."""
+    return (1 - 1 / (2 * kappa) - rho) / (1 + y - rho)
+
+for kappa in (6, 10, 30):
+    t = run_threshold(kappa)
+    print(f"arbitrage capacity {kappa:2d}: run threshold {t:.3f}, price with 10% selling {1 - 0.1 / kappa:.4f}")
+# Yield passed to holders lowers the threshold
+for y in (0.0, 0.02, 0.05):
+    print(f"yield {y:.0%}, capacity 10: threshold {run_threshold(10, y=y):.3f}")
+# capacity 6: threshold 0.167, price 0.9833; 10: 0.500, 0.9900; 30: 0.833, 0.9967
+# yield 0%, 2%, 5% at capacity 10: thresholds 0.500, 0.417, 0.333
+```
+
+The output reproduces @fig:kappa and adds the price side of the trade-off. Quintupling arbitrage capacity from 6 to 30 raises the run threshold fivefold, from 17 to 83 percent of coins, while it improves the price sellers receive when a tenth of holders sell by only 1.3 cents, so the marginal benefit of arbitrage for price stability is small once capacity is moderate, and its marginal cost in run risk is large. This is the logic by which Ma, Zeng and Zhang explain why an issuer would choose to keep its primary market narrow.
+
 ## Implications {layer=B}
 
 Equation @eq:theta implies that regulation aimed at price stability, such as requiring broad and cheap redemption rights for all holders, can raise run risk unless it is paired with more liquid reserves or a buffer of capital. @fig:frontier draws the trade-off as a menu set by the efficiency of arbitrage, in which every tenth of a cent of extra price stability raises the threshold of a coin that pays [no yield]{.blue} by 0.1, so an issuer whose buffer covers half its coins is run once arbitrage keeps the deviation below half a cent. The authors note the potential benefit of treating stablecoins more like securities, whose prices float. The trade-off also explains why the break-the-buck threshold estimated by Anadu et al. (2025) matters: once the price falls below it, the market has moved from the band defended by arbitrage into the region where holders doubt the issuer [[II.1.1]].
@@ -53,3 +93,40 @@ Equation @eq:theta implies that regulation aimed at price stability, such as req
 :::figure{src="III-1-2-frontier" #fig:frontier}
 The run threshold of @eq:theta against the price deviation when 5 percent of holders sell, $5/\kappa$ cents, as $\kappa$ varies, with $\rho = 0.9$, for coins that pay [no yield]{.blue} and [2 percent]{.orange}; the 5 percent flow follows the interactive figure. Each point on a line is one level of arbitrage efficiency, and moving left buys a steadier price at the cost of a higher threshold. The dashed line is an illustrative buffer of 0.5, and coins whose threshold lies above it are run, so the coin without yield is run once $\kappa$ exceeds 10.
 :::
+
+:::validation
+- **Prediction.** Issuers with narrower primary markets should show larger price deviations but fewer runs. **Evidence.** Ma, Zeng and Zhang (2025) find that Tether's concentrated arbitrage coincides with larger deviations than USDC's.
+- **Prediction.** Deviations should be larger when arbitrage capacity is constrained. **Evidence.** Discounts widened when banks were closed and redemptions could not be processed, as in March 2023 [[III.2.2]].
+- **Prediction.** Yield passed to holders should reduce run risk. **Evidence.** Coins and wrappers that share yield have grown since 2023, although direct tests of their run behavior are not yet available.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Linear price impact | Closed-form threshold | Nonlinear impact changes magnitudes | [[II.1.1]] |
+| Arbitrage at par | Sales drain reserves | Limited redemption caps the drain | [[I.2.2]] |
+| Buffer and recovery | Failure and loss | Fully liquid reserves cannot fail | [[I.1.4]] |
+| Uniform belief | Unique threshold | Multiple equilibria | [[III.1.1]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A threshold"}
+With arbitrage capacity of 20, recovery of 95 cents and no yield, what is the run threshold?
+
+:::solution
+$\theta^* = (1 - 1/40 - 0.95)/(1 - 0.95) = 0.025/0.05 = 0.5$.
+:::
+::::
+
+::::exercise{level=2 title="Choosing capacity"}
+An issuer values price stability, measured by the price when a tenth of holders sell, and dislikes run risk, measured by the threshold. Explain, using the output, why it might choose capacity near 10 rather than 30.
+
+:::solution
+Raising capacity from 10 to 30 improves the price when a tenth sell by only 0.67 cents, from 99.0 to 99.67, but raises the threshold from 0.50 to 0.83, so the issuer needs a much larger liquid buffer to avoid runs. Unless it values the last fraction of a cent of stability highly, the issuer prefers moderate capacity.
+:::
+::::
+
+## History {layer=A}
+
+The trade-off between price efficiency and fragility appears in the literature on exchange-traded funds, where creation and redemption by authorized participants keep prices close to net asset value but can transmit stress to underlying markets. Ma, Zeng and Zhang (2025) applied it to stablecoins using data on Tether's and USDC's redemptions, and the Financial Economics entry on stablecoins and runs develops the simplified model used here.

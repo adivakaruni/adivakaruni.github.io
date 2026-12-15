@@ -30,6 +30,70 @@ The short positions sit on derivatives exchanges, so the coin carries the credit
 The three risks that distinguish synthetic dollars from reserve-backed coins, placed on the coin's structure and numbered in the order of the text. Funding can turn negative in falling markets (1), the short positions carry the credit and operational risk of the derivatives venues (2), and a run forces the coin to sell spot ether and buy back futures in stressed markets, which can open a gap between backing and promise (3).
 :::
 
+## Environment {layer=B}
+
+The economics of a synthetic dollar can be stated for a coin backed by staked ether and a short perpetual future of equal size.
+
+:::assumptions
+- **SY1 (Hedge).** Each coin is backed by one dollar of staked ether and a short perpetual future on the same amount, so the position's value does not move with the ether price.
+- **SY2 (Income).** The position earns the staking yield $y$ and the funding rate $f_t$, which longs pay to shorts when the perpetual trades above spot and receive when it trades below.
+- **SY3 (Funding dynamics).** The annualized funding rate is persistent, reverting slowly to a positive mean $\bar f$ with volatility $\sigma_f$.
+- **SY4 (Reserve fund).** A reserve fund absorbs periods of negative income so that the coin's backing stays at one dollar.
+:::
+
+SY1 and SY2 describe the carry trade that funds the coin's yield, SY3 the property of funding rates that makes the risk of negative income persistent, and SY4 the buffer that substitutes for the equity of a reserve-backed issuer.
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:carry title="the coin's yield and the risk of negative years"}
+Under SY1 to SY3, the coin's annual yield is $y + \bar f_{\text{year}}$, where $\bar f_{\text{year}}$ is the average funding rate over the year. With persistence $\rho$ per day, the standard deviation of that average is approximately
+$$ \operatorname{sd}(\bar f_{\text{year}}) \approx \sigma_f\sqrt{\frac{2}{365\,(1-\rho)}}, $$ {#eq:carrysd}
+so the probability of a negative year rises with the persistence of funding as well as with its volatility, and the reserve fund of SY4 must cover the lower tail of $y + \bar f_{\text{year}}$.
+:::
+
+:::derivation{title="averaging a persistent process"}
+$$ \operatorname{Var}\Big(\frac1n\sum_{t=1}^n f_t\Big) = \frac{\sigma_f^2}{n}\Big(1 + 2\sum_{k\ge1}\rho^k\Big) \approx \frac{\sigma_f^2}{n}\,\frac{1+\rho}{1-\rho} $$
+> For an AR(1) process with stationary variance $\sigma_f^2$, the variance of an average over $n$ days is inflated by the sum of autocorrelations.
+$$ \frac{1+\rho}{1-\rho} \approx \frac{2}{1-\rho} \quad (\rho \to 1) \;\Longrightarrow\; \operatorname{sd} \approx \sigma_f\sqrt{\frac{2}{n(1-\rho)}} $$
+> With $n = 365$ this is @eq:carrysd; a daily persistence of 0.97 makes the annual average about forty percent as volatile as daily funding, far more than the five percent that independent days would give.
+:::
+
+The proposition shows that the risk of a synthetic dollar is a risk of prolonged regimes rather than of single bad days. With a staking yield of 3 percent, funding averaging 10 percent and a volatility of 25 percent, the expected yield is 13 percent, but one year in eleven brings negative income, because funding stays negative for weeks once leveraged demand dries up. The reserve fund therefore has to cover several weeks of negative funding, not a single shock, and its required size grows sharply with the volatility of funding, as the computation shows.
+
+## Computation {layer=C}
+
+The code simulates a year of persistent funding rates and computes the distribution of the coin's annual yield.
+
+```python
+import numpy as np
+
+def simulate_funding(mean=0.10, vol=0.25, persistence=0.97, years=1, paths=20_000, seed=0):
+    """Daily annualized funding rates as an AR(1) around a positive mean; returns each path's average for the year."""
+    rng = np.random.default_rng(seed); n = 365 * years
+    f = np.full(paths, mean); total = np.zeros(paths)
+    shock_sd = vol * np.sqrt(1 - persistence**2)
+    for _ in range(n):
+        f = mean + persistence * (f - mean) + shock_sd * rng.standard_normal(paths)
+        total += f / 365
+    return total / years
+
+staking = 0.03
+for mean, vol in ((0.10, 0.25), (0.05, 0.25), (0.10, 0.50)):
+    avg = simulate_funding(mean, vol)
+    y = staking + avg
+    print(f"funding mean {mean:.0%}, vol {vol:.0%}: coin yield {y.mean():.1%}, "
+          f"chance of a negative year {np.mean(y < 0):.1%}, 1% worst year {np.quantile(y, 0.01):.1%}")
+# funding mean 10%, vol 25%: yield 13.0%, negative year 9.2%, 1% worst -9.7%
+# funding mean 5%, vol 25%: yield 8.0%, negative year 21.0%, 1% worst -14.7%
+# funding mean 10%, vol 50%: yield 12.9%, negative year 25.5%, 1% worst -32.4%
+```
+
+The simulation confirms that persistence, not the average, drives the risk. With funding averaging 10 percent and a volatility of 25 percent, the coin yields 13 percent on average but has a 9 percent chance of a negative year and a 1 percent chance of losing almost 10 percent. Halving average funding to 5 percent raises the chance of a negative year to 21 percent, and doubling volatility to 50 percent raises it to 26 percent and the 1 percent worst year to a loss of 32 percent, which a reserve fund of a few percent of supply could not absorb.
+
+:::widget{type="sc-synth"}
+The panel plots the distribution of a synthetic dollar's annual yield for a chosen staking yield, average funding rate, volatility and persistence of funding, using the normal approximation of @eq:carrysd. The readout reports the expected yield, the probability of a negative year and the reserve fund, as a share of supply, needed to cover the 1 percent worst year.
+:::
+
 ## Yield and regulation {layer=B}
 
 Under the GENIUS Act a permitted payment stablecoin issuer may not pay holders interest or yield [[VIII.1.1]], and the debate summarized by the Congressional Research Service (2026) concerns whether exchanges and other intermediaries may pass rewards to holders instead. Yield-bearing alternatives therefore take other legal forms, such as synthetic designs or tokenized shares of money market funds, which are securities. Whether holders treat them as money or as investments determines whether they compete with payment stablecoins or with funds [[VIII.1.2]]. @fig:routes sets the three routes side by side. Interest on a payment stablecoin's reserves stops at the issuer, whereas a tokenized fund passes its yield to shareholders and a synthetic design passes funding and staking income to holders.
@@ -41,3 +105,50 @@ Three routes from interest or trading income to holders, stylized. A permitted p
 :::keyresult
 Synthetic dollars earn the funding premium paid by leveraged crypto traders and bear the risks of derivatives venues and of reversals in speculative demand. They and tokenized funds supply the yield that the ban on issuer interest withholds from payment stablecoins.
 :::
+
+## Evidence {layer=B}
+
+Synthetic dollars have so far operated mostly in periods of positive funding. Ethena's USDe, launched in February 2024, grew to several billion dollars within a year as funding rates on ether and bitcoin perpetuals stayed high, and its yield fell when funding compressed. In the crash of 10 October 2025, USDe traded well below par on one large exchange that priced it from its own thin order book, while redemptions continued at par elsewhere, an illustration of the unwinding and venue risks of @fig:risks.
+
+:::validation
+- **Prediction.** The coin's yield should track funding rates. **Evidence.** Yields on synthetic dollars rose and fell with perpetual funding in 2024 and 2025 (He, Manela, Ross and von Wachter, 2024, on funding dynamics).
+- **Prediction.** Stress should appear as venue-specific dislocations when hedges must be unwound. **Evidence.** USDe's discount in October 2025 was concentrated on one exchange.
+- **Prediction.** Supply should fall when funding turns low or negative. **Evidence.** Synthetic dollar supply contracted after periods of compressed funding.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Full hedge | Value independent of ether | Directional exposure makes the coin volatile | [[II.2.1]] |
+| Funding income | Source of yield | Coin earns only staking | [[IV.1.1]] |
+| Persistent funding | Negative regimes last | Independent days average out | [[III.1.1]] |
+| Reserve fund | Absorbs negative income | Losses fall on holders | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Synthetic dollars as an equity of the carry trade"}
+A synthetic dollar passes the carry trade's income to holders, so in economic terms holders own a claim on the basis between perpetual and spot prices, an asset whose return compensates for providing leverage to speculators. The coin is therefore closer to a share in a basis-trading fund than to a deposit, which is why regulators treat it as outside the category of payment stablecoins, and why its demand rises in bull markets when leveraged demand, and therefore funding, is high [[VIII.1.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A negative year"}
+A coin earns a staking yield of 3 percent and average funding of 6 percent, with an annual standard deviation of the average funding of 10 percent. Using a normal approximation, what is the probability of a negative year?
+
+:::solution
+The mean yield is 9 percent and its standard deviation 10 percent, so the probability of a negative year is $\Phi(-0.9) \approx 18$ percent.
+:::
+::::
+
+::::exercise{level=2 title="Persistence"}
+Using @eq:carrysd, compare the standard deviation of annual average funding for daily persistence of 0.9 and 0.99 when daily volatility is 25 percent, and explain what it implies for the size of the reserve fund.
+
+:::solution
+With $\rho = 0.9$, $\operatorname{sd} \approx 0.25\sqrt{2/36.5} = 5.9$ percent; with $\rho = 0.99$, $0.25\sqrt{2/3.65} = 18.5$ percent. More persistent funding triples the uncertainty of the annual yield, so a reserve fund sized for one percent tail risk must be roughly three times as large.
+:::
+::::
+
+## History {layer=A}
+
+Perpetual futures were introduced by BitMEX in 2016 and became the most traded crypto derivatives, with funding payments that tie their prices to spot. Synthetic dollars based on hedged positions were proposed in the late 2010s, and Ethena's USDe, launched in 2024, was the first to reach a large scale, combining staked ether, bitcoin and short perpetuals with a reserve fund. He, Manela, Ross and von Wachter (2024) provided the theory of perpetual futures pricing on which the analysis of their funding rates rests.

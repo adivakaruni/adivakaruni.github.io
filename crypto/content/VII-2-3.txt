@@ -2,6 +2,12 @@
 A blockchain transaction either executes completely or not at all, and within it a program can call any other program. This lets a user borrow millions of dollars with no collateral, provided the loan is repaid before the transaction ends, because a loan that is not repaid simply never happened. Flash loans remove capital constraints on arbitrage for the duration of one transaction, and the same property lets attackers borrow enough to manipulate prices, which makes composability both the main strength and a main risk of decentralized finance.
 :::
 
+## Motivation {layer=A}
+
+Every financial system has to decide what happens between the steps of a transaction. When a trader buys in one market and sells in another, or borrows to buy, the steps settle at different times, and the gap creates risk for both sides: the trader may be left holding a position when prices move, and the lender may be left with an unpaid loan. Settlement systems, clearing houses and collateral exist largely to manage that gap.
+
+A blockchain transaction can close the gap entirely, since a sequence of calls among contracts either executes in full or leaves no trace. This entry shows what atomic execution makes possible, loans with no credit risk and arbitrage with no capital, and why the same property also hands attackers temporary command of very large sums.
+
 ## Atomicity and composability {layer=A}
 
 A transaction on Ethereum is a sequence of calls among contracts that executes as a unit: if any step fails, every state change is reversed and only the fee is paid. Within one transaction, a user can swap on one exchange, deposit the proceeds in a lending protocol, borrow against them and swap again, and the whole sequence settles at once or not at all. Protocols can call each other without permission, since their interfaces are public, which is what practitioners mean by composability. Atomic settlement across several steps removes a risk that traditional finance manages with delivery-versus-payment systems and central counterparties, the risk that one leg of a trade settles and the other does not.
@@ -22,11 +28,23 @@ A flash-loan arbitrage. The arbitrageur [borrows]{.blue}, [buys and sells]{.teal
 Profit from arbitraging two constant-product pools with liquidity $L = 10^6$ and a price gap of [10]{.blue} or [2 percent]{.orange}, against the capital available, before fees, from @eq:twopool. Profit stops rising once capital reaches the amount needed to close the gap (dashed lines); a flash loan supplies that amount.
 :::
 
+@fig:atomic contrasts the two kinds of arbitrage that the property separates. Arbitrage between a centralized exchange and a pool, the trade behind loss-versus-rebalancing [[VII.1.2]], takes place in two systems and leaves the arbitrageur exposed while its transaction waits for inclusion, so it requires capital and bears risk. Arbitrage between two pools on the same chain can be written as one transaction, so it requires neither, and its profits are competed away to whoever orders transactions [[VI.1.1]].
+
+:::figure{src="VII-2-3-atomic" #fig:atomic}
+Two arbitrages compared. In the [non-atomic]{.orange} trade, an arbitrageur buys on a centralized exchange with its own capital and sells to a pool only when its transaction is included, so it bears the risk that the price moves or that the transaction fails in between. In the [atomic]{.blue} trade, the arbitrageur borrows with a flash loan, buys in the cheaper pool, sells in the dearer one and repays within one transaction, so either all four steps execute or none does.
+:::
+
 ## Attacks and composability risk {layer=B}
 
 The same property gives attackers temporary wealth. Qin, Zhou, Livshits and Gervais (2021) analyze two attacks on the lending protocol bZx in February 2020, in which attackers used flash loans to move prices on thinly traded exchanges that the protocol used as price sources, borrowed against the inflated prices and repaid the flash loans, keeping the difference. They show that the attackers' strategies can be found by optimization and that flash loans turn price manipulation, which would otherwise require large capital, into a matter of finding a vulnerable price source [[VII.2.4]]. Babel, Daian, Kelkar and Juels (2023) develop tools that search automatically for the value that can be extracted from a set of interacting contracts, and find that combinations of individually safe protocols can be exploited jointly.
 
 Composability also links protocols' risks. A token accepted as collateral by many protocols, such as a liquid staking token [[III.2.3]] or a stablecoin, transmits a shock to its value to all of them at once, and a failure in one protocol can propagate along the calls that others make to it. Atomic composability holds only within one chain: transactions that span rollups or blockchains lose it, which is one cost of the fragmentation that scaling creates [[X.1.3]].
+
+@fig:governance shows the attack that made the risk of temporary wealth concrete. In April 2022 an attacker borrowed about a billion dollars through flash loans, deposited it in the Beanstalk protocol to obtain a two-thirds majority of governance votes, passed and executed a proposal that transferred the protocol's assets to itself and repaid the loans, all within one transaction, draining about 180 million dollars. The protocol let votes be cast and executed in the same transaction in which they were acquired, so the attacker never needed to hold the voting power for longer than the transaction lasted.
+
+:::figure{src="VII-2-3-governance" #fig:governance}
+A flash-loan governance attack. ① The attacker borrows through flash loans; ② deposits the funds to obtain a [voting majority]{.gold}; ③ passes and executes a [proposal]{.pink} that pays the attacker; ④ withdraws the deposit and repays the loans; ⑤ keeps the proceeds. Because all five steps occur in one transaction, the attack requires no capital and no exposure, and the defense is to require that voting power be held for some time before it can be used.
+:::
 
 ## Environment {layer=B}
 
@@ -72,6 +90,12 @@ for pa, pb in ((1.0, 1.02), (1.0, 1.1)):
     print(f"gap {pb / pa - 1:.0%}: common price {p_star:.4f}, profit ${profit:,.0f}, capital needed ${capital:,.0f}")
 ```
 
+The output gives the scale of what flash loans supply. Closing a 2 percent gap between two pools with liquidity of one million each requires about 5,000 dollars and earns 49 dollars before fees, while closing a 10 percent gap requires about 24,000 dollars and earns 1,163, so profit grows with roughly the square of the gap while the capital needed grows only in proportion to it. A flash-loan fee of a few basis points on the capital is negligible next to these profits, which is why the capital constraint of Shleifer and Vishny vanishes for any arbitrage that can be completed within one transaction.
+
+:::widget{type="cr-flash"}
+The panel plots the profit from arbitraging two constant-product pools against the capital committed, for a chosen price gap, pool liquidity and pool fee, and compares it with the profit from a flash loan for the optimal amount net of the loan fee and gas. An arbitrageur with less capital than the gap requires earns less; one with a flash loan earns nearly the maximum with no capital at all.
+:::
+
 ## Evidence {layer=B}
 
 Flash loans are used routinely for arbitrage, liquidations and refinancing, such as moving a collateralized loan from one protocol to another in a single transaction, and the largest lending protocols have supplied billions of dollars of flash loans. They also appear in many of the largest exploits of decentralized protocols, typically to manipulate prices that a protocol relies on [[VII.2.4]] or to borrow governance tokens and vote within a single transaction [[X.2.2]].
@@ -79,6 +103,8 @@ Flash loans are used routinely for arbitrage, liquidations and refinancing, such
 :::validation
 **Data needed:** flash-loan transactions and their call traces. **Tests:** classify flash-loan uses into arbitrage, liquidation, refinancing and attacks; measure whether mispricings between pools close faster when flash liquidity is available.
 :::
+
+The largest exploits of lending protocols have combined flash loans with a flaw in a protocol's logic. In March 2023 an attacker used flash loans to exploit a flaw in the lending logic of Euler Finance and took about 197 million dollars, which was returned in the following weeks, and in many smaller cases flash loans supplied the capital to move a price that a protocol read as an oracle [[VII.2.4]]. In each case the flash loan did not create the flaw, but it removed the capital that would otherwise have limited who could exploit it, which is the sense in which atomicity raises the stakes of every error in composable code.
 
 ## Role of the assumptions {layer=B}
 
@@ -93,6 +119,10 @@ Flash loans are used routinely for arbitrage, liquidations and refinancing, such
 
 :::details{title="Composability and systemic risk"}
 Because protocols call each other freely, a token's failure propagates to every protocol that accepts it, and the network of dependencies resembles an interbank network. Measures of interconnectedness built from call graphs and collateral holdings have been proposed to monitor this risk, which regulators discuss under the heading of decentralized finance's financial-stability implications [[XI.1.2]].
+:::
+
+:::details{title="Flash minting"}
+A protocol that issues a token can lend newly created tokens for the duration of a transaction rather than lending existing deposits, as MakerDAO's flash-mint module does for DAI, so that the amount available is limited only by the protocol's own cap. Flash minting removes even the constraint of a pool's size, which strengthens the arbitrage that keeps a stablecoin at its peg [[II.1.1]] and enlarges the temporary wealth available to an attacker by the same amount.
 :::
 
 ## Exercises {layer=B}
