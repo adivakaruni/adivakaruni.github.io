@@ -22,6 +22,64 @@ Where a household's dollar goes after it buys a stablecoin, following the Federa
 The three rows of the table drawn to scale for an illustrative purchase of 20 out of 100 of [retail deposits]{.teal}. Total deposits stay at 100 when the issuer keeps its reserves at a bank or buys bills, and fall to 80 only when the reserves [move to the central bank]{.pink}. The mix changes in every case, toward one large [uninsured issuer deposit]{.blue} or toward the [sellers of bills]{.gold}, so the composition effect is the more general of the two.
 :::
 
+## Environment {layer=B}
+
+The balance-sheet arithmetic tells us what happens to the total and mix of deposits; a second step asks what the change in mix does to lending. A bank funded partly by an issuer's deposits must hold liquid reserves against the issuer's large daily swings, and the reserves it holds are funds it cannot lend.
+
+:::assumptions
+- **BD1 (Reserve location).** A share $\chi$ of an issuer's reserves is held at the central bank, and the rest as bank deposits or bills bought from investors who keep their proceeds at banks.
+- **BD2 (Daily swings).** Daily changes in retail deposits and in an issuer's deposits are independent and normal, with standard deviations $\sigma_R$ and $\sigma_I > \sigma_R$, since an issuer's balance moves with each day's minting and redemption.
+- **BD3 (Liquidity buffer).** The bank holds reserves equal to the outflow on the worst day in a hundred and lends the rest of its deposits.
+:::
+
+BD1 summarizes the three rows of the table above in one parameter. BD2 captures the evidence of Lee and Tou (2026) that issuers' balances swing far more than retail deposits; independence is a simplification that understates the swings if issuers' flows coincide with retail stress. BD3 is a simple liquidity rule in the spirit of the liquidity coverage ratio and rules out a lender of last resort that would let banks hold smaller buffers.
+
+## Derivations and results {layer=B}
+
+Two results follow. The first is accounting: total deposits fall only by the part of reserves that leaves the banking system. The second concerns the mix: since the buffer grows with the spread of daily changes, a bank whose deposits come increasingly from an issuer must hold more reserves per dollar of deposits and lend less.
+
+:::proposition{#prop:buffer title="deposits and lending with issuer deposits"}
+Under BD1, a purchase of $S$ dollars of stablecoins lowers total bank deposits by $\chi S$. Under BD2 and BD3, a bank whose deposits are a share $\omega$ from an issuer lends the share
+$$ \ell(\omega) = 1 - z_{0.99}\sqrt{(1-\omega)^2\sigma_R^2 + \omega^2\sigma_I^2} $$ {#eq:loanshare}
+of its deposits, which falls with $\omega$ whenever $\sigma_I > \sigma_R$.
+:::
+
+:::derivation{title="the buffer and the loan share"}
+$$ \operatorname{sd}(\Delta D) = \sqrt{(1-\omega)^2\sigma_R^2 + \omega^2\sigma_I^2} $$
+> By BD2, the standard deviation of the daily change in total deposits, per dollar of deposits, combines the two independent sources.
+$$ \text{reserves} = z_{0.99}\,\operatorname{sd}(\Delta D), \qquad \ell = 1 - \text{reserves} $$
+> By BD3, reserves cover the worst day in a hundred, with $z_{0.99} = 2.33$, and the rest is lent.
+:::
+
+The proposition separates the two channels that the evidence documents. The accounting channel depends on where issuers keep reserves and is zero unless they move to the central bank, whereas the liquidity channel operates even when every reserve dollar stays in banks, because concentrated, volatile funding requires a larger buffer. In the calibration below, a bank whose deposits are half from an issuer holds about twice the reserves of a bank funded by retail deposits alone.
+
+## Computation {layer=C}
+
+The code evaluates @eq:loanshare with daily standard deviations of 2 percent for retail deposits and 8 percent for an issuer's deposits.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+def loan_share(issuer_share, sd_retail=0.02, sd_issuer=0.08, worst_day=0.99):
+    """Share of deposits a bank can lend when it holds reserves against the worst day in a hundred.
+
+    Daily changes in retail and issuer deposits are independent and normal; reserves equal the
+    quantile of the total outflow, and the rest of the funding is lent."""
+    z = norm.ppf(worst_day)
+    sd = np.hypot((1 - issuer_share) * sd_retail, issuer_share * sd_issuer)
+    return 1 - z * sd
+
+for w in (0.0, 0.3, 0.5, 1.0):
+    print(f"issuer share of deposits {w:.0%}: reserves {1 - loan_share(w):.1%} of deposits, loans {loan_share(w):.1%}")
+# issuer share of deposits 0%: reserves 4.7% of deposits, loans 95.3%
+# issuer share of deposits 30%: reserves 6.5% of deposits, loans 93.5%
+# issuer share of deposits 50%: reserves 9.6% of deposits, loans 90.4%
+# issuer share of deposits 100%: reserves 18.6% of deposits, loans 81.4%
+```
+
+The output shows how the buffer grows with the issuer's share. A bank funded by retail deposits holds 4.7 percent of deposits as reserves and lends 95.3 percent, whereas one whose deposits are half from an issuer holds 9.6 percent and lends 90.4, and one funded entirely by an issuer holds 18.6 percent. The direction matches Lee and Tou (2026), whose partner banks hold larger reserve balances and lend a smaller share of assets; the magnitudes depend on the volatility of issuers' flows, which their data measure.
+
 ## Evidence {layer=B}
 
 Lee and Tou (2026) link on-chain primary-market activity to wholesale interbank payments and show that banks holding stablecoin deposits experience large increases in payment demand and liquidity exposure to daily minting and redemption. Because an issuer's balance swings with each day's minting and redemption, a bank that holds it needs a much larger buffer against a bad day than a bank funded by retail deposits (@fig:buffer).
@@ -53,6 +111,34 @@ The figure, from Financial Economics, shows the deposit spread that banks earn b
 Stablecoins change the size of bank deposits only when their reserves leave the banking system, but they always change the mix toward concentrated, volatile funding. The evidence shows that banks holding stablecoin deposits respond by holding more liquidity and lending less.
 :::
 
+:::validation
+- **Prediction.** Banks holding issuer deposits should hold more reserves. **Evidence.** Lee and Tou (2026) find substantially larger reserve balances at partner banks.
+- **Prediction.** Their loan share should fall. **Evidence.** The loan share of partner banks contracts relative to peers in the same study.
+- **Prediction.** Stablecoin growth should slow when deposit rates rise. **Evidence.** Ahmed and Aldasoro (2026) find that it does [[IV.1.1]].
+:::
+
 ## Open questions {layer=B}
 
 Quantitative models of deposit substitution developed for central bank digital currency, such as Whited, Wu and Xiao (2023), can be adapted to stablecoins, but they need estimates of how payment-oriented deposits respond to stablecoin adoption, which the data are only beginning to provide.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Total deposits"}
+Households buy 50 billion dollars of stablecoins, and issuers keep 10 percent of reserves at the central bank and the rest in bills bought from investors. By how much do bank deposits fall?
+
+:::solution
+By @prop:buffer, deposits fall by $\chi S = 0.1 \times 50 = 5$ billion dollars; the other 45 billion return to banks through the sellers of bills.
+:::
+::::
+
+::::exercise{level=2 title="Correlated flows"}
+How would the loan share of @eq:loanshare change if issuers' outflows tended to occur on the days when retail deposits also fall, and why does this matter for stress?
+
+:::solution
+With positive correlation $\rho$ the standard deviation becomes $\sqrt{(1-\omega)^2\sigma_R^2 + \omega^2\sigma_I^2 + 2\rho\,\omega(1-\omega)\sigma_R\sigma_I}$, which is larger, so the buffer rises and the loan share falls further. Correlation is likely in stress, when both stablecoin holders and depositors withdraw, so buffers calibrated on normal days understate the liquidity a partner bank needs.
+:::
+::::
+
+## History {layer=A}
+
+The question of how a new form of money affects bank deposits was first studied for central bank digital currency, by Brunnermeier and Niepelt (2019), Andolfatto (2021) and Whited, Wu and Xiao (2023). The Federal Reserve Board staff note of December 2025 applied the accounting to stablecoins, and Lee and Tou (2026) provided the first evidence on the liquidity channel through partner banks.

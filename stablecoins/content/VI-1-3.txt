@@ -16,6 +16,65 @@ They then observe that banks learn about borrowers from the payments that pass t
 The information friction of Parlour, Rajan and Zhu (2026), drawn schematically. When customers pay a firm [through its bank]{.teal}, the bank sees the firm's sales and prices its loans on that information; when they pay in [stablecoins]{.blue}, the payments bypass the bank and the [information is lost]{.orange} to it. The loss breaks the equivalence of @fig:equiv even when the bank's funding is fully replaced.
 :::
 
+## Environment {layer=B}
+
+The information friction of Parlour, Rajan and Zhu (2026) can be made concrete with a bank that prices loans by what it knows about each borrower. The bank starts from a prior about the borrower's credit quality and updates it with what it learns, partly from sources it keeps whatever happens to payments, such as financial statements, and partly from the payments that pass through the borrower's accounts.
+
+:::assumptions
+- **IF1 (Refinancing).** When households move deposits into stablecoins, the central bank or the market replaces the bank's funding at the same cost, as in the equivalence benchmark.
+- **IF2 (Information).** The bank's precision about a borrower's quality is the sum of a prior precision $1/s_0^2$, a precision $\tau_o$ from other sources and a precision $\tau_p(1-m)$ from payments, where $m$ is the share of the borrower's payments made in stablecoins.
+- **IF3 (Pricing).** The bank charges a spread proportional to its remaining uncertainty, $\text{spread} = k\,(\text{precision})^{-1/2}$.
+:::
+
+IF1 holds the funding channel fixed, so that any effect comes from information alone; without it, the deposit effects of [[VI.1.2]] would be mixed in. IF2 is the friction itself: payments seen by the bank are signals about the borrower's sales and costs, and they are lost when payments bypass the bank. IF3 is a reduced form for competitive lending under uncertainty, in which a less informed bank charges more to cover adverse selection and the risk it cannot diversify.
+
+## Derivations and results {layer=B}
+
+Equivalence holds as long as only funding is at stake, since IF1 replaces every dollar the bank loses. The information friction breaks it, because the bank's precision falls as payments migrate and its spread rises with the inverse square root of precision.
+
+:::proposition{#prop:info title="equivalence and the information friction"}
+Under IF1, a shift of deposits into stablecoins leaves the bank's funding and loans unchanged. Under IF2 and IF3, the spread is
+$$ \text{spread}(m) = k\left(\frac{1}{s_0^2} + \tau_o + \tau_p(1-m)\right)^{-1/2}, $$ {#eq:infospread}
+which rises with the share of payments made in stablecoins, and more so the more the bank relies on payment information relative to other sources.
+:::
+
+:::derivation{title="the spread as payments migrate"}
+$$ \frac{\partial\,\text{spread}}{\partial m} = \frac{k\,\tau_p}{2}\left(\frac{1}{s_0^2} + \tau_o + \tau_p(1-m)\right)^{-3/2} > 0 $$
+> Differentiating @eq:infospread; the effect is larger when payments are a larger part of the bank's information.
+:::
+
+The proposition locates the cost of stablecoins for credit in information rather than in funding, which is the point of Parlour, Rajan and Zhu. The cost falls on borrowers whom banks know mainly through their payments, such as small firms without audited accounts, and it is unaffected by central bank refinancing, so policies that preserve banks' funding do not preserve their knowledge of borrowers.
+
+:::widget{type="sc-equiv"}
+The panel plots the loan spread from @eq:infospread against the share of a borrower's payments made in stablecoins, for a chosen prior uncertainty, precision from payments and from other sources, and price of uncertainty. The readout reports the spread at the marker, its rise over the case in which all payments pass through the bank, and the spread if every payment leaves.
+:::
+
+## Computation {layer=C}
+
+The code evaluates @eq:infospread with a prior standard deviation of 10 percent, a precision of 300 from payments and 100 from other sources.
+
+```python
+import numpy as np
+
+def loan_spread(migrated, prior_sd=0.10, payment_precision=300.0, other_precision=100.0, price_of_risk=0.5):
+    """Spread a bank charges when it prices a borrower's credit risk from the posterior uncertainty about it.
+
+    The bank's information comes from a fixed source and from the borrower's payments through its accounts;
+    payments that migrate to stablecoins remove a share of the second source."""
+    precision = 1 / prior_sd ** 2 + other_precision + (1 - migrated) * payment_precision
+    return price_of_risk * precision ** -0.5
+
+base = loan_spread(0.0)
+for m in (0.0, 0.25, 0.5, 1.0):
+    print(f"payments migrated {m:.0%}: spread {1e4 * loan_spread(m):.0f} bp, rise {1e4 * (loan_spread(m) - base):.0f} bp")
+# payments migrated 0%: spread 224 bp, rise 0 bp
+# payments migrated 25%: spread 243 bp, rise 19 bp
+# payments migrated 50%: spread 267 bp, rise 44 bp
+# payments migrated 100%: spread 354 bp, rise 130 bp
+```
+
+The output shows a convex rise in spreads. Migration of a quarter of payments raises the spread from 224 to 243 basis points, migration of half to 267, and migration of all payments to 354, so the cost of the friction grows as the last payments leave, when the bank is left with only its other sources. The magnitudes depend on the assumed precisions and are illustrative; the shape follows from the inverse square root.
+
 ## Quantitative models {layer=B}
 
 Hofmann, Kaldorf and Rottner (2026) introduce stablecoins into a quantitative macroeconomic model by letting households derive services from holding them while keeping their valuation of deposits and cash unchanged. The macroeconomic effects depend on how stablecoins are regulated, on whether their demand comes from domestic households or from abroad, and on fiscal conditions, since reserve demand for bills interacts with government financing. @fig:frictions collects the frictions through which effects arise in these models, each of which breaks the benchmark of @fig:equiv in a different place.
@@ -41,3 +100,25 @@ The models agree that the source of demand matters. Domestic substitution from d
 :::figure{src="VI-1-3-home-abroad" #fig:source}
 The source of demand, drawn schematically. Demand from [domestic households]{.teal} moves existing deposits into [stablecoins]{.blue} and works through bank funding and credit, whereas demand from [foreign users]{.pink} brings new dollars and adds to the demand for Treasury bills and dollars.
 :::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="No payment information"}
+In @eq:infospread with $k = 0.5$, $s_0 = 0.1$ and $\tau_o = 100$, what is the spread if the bank learns nothing from payments?
+
+:::solution
+Precision is $100 + 100 = 200$, so the spread is $0.5 \times 200^{-1/2} = 0.0354$, or 354 basis points, the value for full migration in the computation.
+:::
+::::
+
+::::exercise{level=2 title="Which borrowers lose"}
+Explain which borrowers face the largest rise in spreads as payments migrate, and what a bank could do to limit it.
+
+:::solution
+Borrowers for whom $\tau_p$ is large relative to $\tau_o$, that is, those the bank knows mainly through their payments, such as small firms without audited statements. A bank could limit the rise by obtaining the information in other ways, for example by asking borrowers to share their stablecoin transaction histories, which are public on chain, or by offering stablecoin payment services itself, which would keep the payments in view.
+:::
+::::
+
+## History {layer=A}
+
+The idea that banks learn from their customers' accounts goes back to Black (1975) and Fama (1985), and Mester, Nakamura and Renault (2007) showed that monitoring borrowers' transaction accounts helps banks manage credit risk. Brunnermeier and Niepelt (2019) set out the equivalence benchmark for public money, and in 2026 Parlour, Rajan and Zhu, Hofmann, Kaldorf and Rottner, and Summer built the first macroeconomic models of stablecoins.

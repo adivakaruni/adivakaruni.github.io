@@ -30,6 +30,12 @@ An earlier version found that [outflows]{.orange} raise yields two to three time
 The asymmetry reported in an earlier version of Ahmed and Aldasoro (2025), measured in units of the effect of a two-standard-deviation [inflow]{.blue}. An [outflow]{.orange} of the same size raises the yield by two to three units, so the response is kinked at zero; the straight lines on each side are illustrative. Because runs produce the largest outflows, the bill market absorbs forced sales on the steep side of the kink.
 :::
 
+:::validation
+- **Prediction.** Effects should be larger when bills are scarce. **Evidence.** Ahmed and Aldasoro (2025) find 5 to 8 basis points when bills are scarce and no significant effect when they are ample.
+- **Prediction.** Outflows should move yields more than inflows. **Evidence.** An earlier version of the paper finds outflow effects two to three times larger.
+- **Prediction.** Longer maturities should respond little, since issuers buy short bills. **Evidence.** The paper finds little effect beyond the three-month bill.
+:::
+
 ## Interpretation {layer=B}
 
 A simple way to read the estimates treats the bill yield as set by downward-sloping demand from money-like holders, so that a change $\Delta S$ in stablecoin reserves shifts the yield by an amount that rises with the scarcity of bills:
@@ -52,6 +58,89 @@ The global safe asset channel of Ferrari Minesso and Siena (2026), drawn schemat
 Stablecoin inflows lower short bill yields modestly, more when bills are scarce, and outflows raise them more than inflows lower them. A growing stablecoin sector therefore makes bill yields partly a function of crypto and foreign demand for digital dollars and adds a runnable buyer to the bill market.
 :::
 
+## Environment {layer=B}
+
+The estimates of Ahmed and Aldasoro (2025) describe how the bill market absorbs flows over a few days, so the model is one of short-run price pressure rather than of the long-run demand for safe assets. Stablecoin issuers buy or sell bills when coins are created or redeemed, and the rest of the market, mainly dealers and money funds, must take the other side; the yield moves by as much as it takes to make them willing to do so.
+
+:::assumptions
+- **TB1 (Flows into bills).** A net inflow of $F$ dollars into stablecoins over a few days becomes a purchase of $F$ dollars of bills, and a net outflow a sale of the same size.
+- **TB2 (Depth).** Other holders absorb purchases at a depth of $\mathcal D(b)$ dollars per basis point, which rises with the supply of bills available to them, $b$.
+- **TB3 (Cost of absorbing sales).** Absorbing sales uses dealers' balance sheets, which are costly in stress, so each dollar sold moves the yield $1 + c$ times as much as each dollar bought, with $c \ge 0$.
+:::
+
+TB1 holds when reserves are mostly bills, which the GENIUS Act requires of payment stablecoins, and rules out issuers that meet redemptions from bank deposits or repurchase agreements, which would move other markets first. TB2 makes the yield's response depend on the scarcity of bills, which is what the estimates by regime show. TB3 introduces the asymmetry between inflows and outflows; without it, a sale and a purchase of the same size would move the yield by the same amount.
+
+## Derivations and results {layer=B}
+
+The price-pressure logic gives the response in one line: the yield must move until the other side of the market has absorbed the flow, and how far it moves depends on how deep that side is. The two assumptions on depth then deliver the two patterns in the evidence, larger effects when bills are scarce and larger effects of outflows than of inflows.
+
+:::proposition{#prop:pressure title="price pressure in the bill market"}
+Under TB1 to TB3, a flow $F$ changes the bill yield by
+$$ \Delta y = -\frac{F}{\mathcal D(b)} \;\text{ for } F > 0, \qquad \Delta y = -\frac{(1+c)\,F}{\mathcal D(b)} \;\text{ for } F < 0, $$ {#eq:pressure}
+so the response rises as bills become scarce and is $1 + c$ times as steep for outflows as for inflows.
+:::
+
+:::derivation{title="from the flow to the yield"}
+$$ \text{bills absorbed by others} = F = \mathcal D(b)\,(-\Delta y) $$
+> By TB1 and TB2, the yield falls until other holders give up $F$ of bills, which they do at $\mathcal D(b)$ dollars per basis point.
+$$ \Delta y = -\frac{(1+c) F}{\mathcal D(b)} \quad (F < 0) $$
+> By TB3, sales are absorbed at a depth reduced by the factor $1 + c$, so the kink at zero follows.
+:::
+
+The proposition reads the evidence as a statement about the market's depth. An average effect of 3 basis points for an inflow of 3.5 billion dollars implies a depth of about 1.2 billion dollars per basis point over a few days, and the effects of 0.5 and 6.5 basis points in ample and scarce regimes imply depths of 7 and 0.5 billion. These are short-run depths: over longer horizons other buyers and the Treasury's issuance respond, so the equation should not be extrapolated linearly to runs many times the size of the estimated flows.
+
+:::widget{type="sc-bills"}
+The panel plots the change in the bill yield against a stablecoin flow for a chosen depth and cost of absorbing sales, with the kink of @eq:pressure at zero. The readout reports the change at the marker and the responses to an inflow and an outflow of 3.5 billion dollars.
+:::
+
+## Computation {layer=C}
+
+The code backs out the depth implied by each estimated effect and computes the response to an inflow and an outflow of 3.5 billion dollars, with outflows two and a half times as costly to absorb.
+
+```python
+import numpy as np
+
+def yield_change(flow_bn, depth_bn_per_bp, sale_cost=1.5):
+    """Change in the 3-month bill yield (bp) from a stablecoin flow of flow_bn billion dollars.
+
+    Inflows buy bills and are absorbed at the market's depth; outflows force sales that dealers absorb
+    at extra balance-sheet cost, so each dollar sold moves the yield (1 + sale_cost) times as much."""
+    impact = flow_bn / depth_bn_per_bp
+    return -impact if flow_bn > 0 else -impact * (1 + sale_cost)
+
+depth = {"ample bills": 3.5 / 0.5, "average": 3.5 / 3.0, "scarce bills": 3.5 / 6.5}   # billion dollars per basis point
+for regime, d in depth.items():
+    print(f"{regime}: depth {d:.2f} bn per bp; inflow of 3.5 bn {yield_change(3.5, d):+.1f} bp, "
+          f"outflow of 3.5 bn {yield_change(-3.5, d):+.1f} bp")
+# ample bills: depth 7.00 bn per bp; inflow of 3.5 bn -0.5 bp, outflow of 3.5 bn +1.2 bp
+# average: depth 1.17 bn per bp; inflow of 3.5 bn -3.0 bp, outflow of 3.5 bn +7.5 bp
+# scarce bills: depth 0.54 bn per bp; inflow of 3.5 bn -6.5 bp, outflow of 3.5 bn +16.2 bp
+```
+
+The output shows how much the regime matters. With ample bills an inflow of 3.5 billion dollars moves the yield by half a basis point and an outflow by 1.2, whereas with scarce bills the same flows move it by 6.5 and 16 basis points. A stablecoin sector that grows while the Treasury keeps bill issuance steady therefore matters more for short rates when the debt ceiling or a shift toward longer maturities makes bills scarce, which is when outflows would also be hardest to absorb.
+
 ## Open questions {layer=B}
 
 Whether the Treasury would adjust bill issuance to stablecoin demand, how reserve requirements interact with the bill market in stress and whether issuers would need a backstop to sell bills without moving prices are open, and the Financial Economics entries on the [convenience yield of Treasuries](/compendium/#III-5-1) and the [supply of safe assets](/compendium/#III-5-2) provide the background.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Implied depth"}
+An inflow of 5 billion dollars lowers the bill yield by 2 basis points. What depth does this imply, and what change would an outflow of the same size cause if sales are twice as costly to absorb?
+
+:::solution
+The depth is $5/2 = 2.5$ billion dollars per basis point. With $c = 1$, the outflow raises the yield by $2 \times 5/2.5 = 4$ basis points.
+:::
+::::
+
+::::exercise{level=2 title="Why not extrapolate"}
+Explain why @eq:pressure, estimated from weekly flows of a few billion dollars, should not be used to predict the effect of a run that redeems a tenth of a 300-billion-dollar sector over a week.
+
+:::solution
+The depth in @eq:pressure is that of dealers and money funds over a few days. A run thirty billion dollars large would exhaust their capacity, so the response would be steeper than linear at first; at the same time, a large rise in yields would draw in other buyers and could prompt the Treasury or the Federal Reserve to respond, so the response over weeks would be flatter. The linear estimate describes neither.
+:::
+::::
+
+## History {layer=A}
+
+The convenience yield of short Treasuries was documented by Krishnamurthy and Vissing-Jorgensen (2012) and linked to bill supply by Greenwood, Hanson and Stein (2015). Stablecoin issuers became significant buyers of bills from 2021, and Ahmed and Aldasoro (2025) gave the first causal estimates of their effect on yields, while Ferrari Minesso and Siena (2026) and Liang and Neiman (2026) placed the channel in models of global dollar demand.

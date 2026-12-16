@@ -479,3 +479,42 @@
     tip: (p, x) => `share <b>${(100 * x).toFixed(0)}%</b><br>price ${ssP(x, p.A).toFixed(4)}`
   });
 }
+
+/* ---------- Widgets for Treasury bills and the macroeconomy (VI.1.1 and VI.1.3) ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+  /* VI.1.1 Yield response to stablecoin flows, kinked at zero. */
+  const dy = (p, f) => f >= 0 ? -f / p.d : -f / p.d * (1 + p.c);
+  W['sc-bills'] = W.__line({
+    title: 'How stablecoin flows move bill yields', prefix: 'sc-bills',
+    sub: 'Change in the three-month bill yield against a stablecoin flow over a few days, when inflows buy bills at the market\'s depth and outflows force sales that dealers absorb at an extra cost. Depth is lower when bills are scarce.',
+    legend: [['Change in the bill yield', C1]],
+    sliders: [{ id: 'sc-bills-d', key: 'd', label: 'Depth (billion dollars per basis point)', min: 0.3, max: 8, step: 0.01, value: 1.17, fmt: v => v.toFixed(2) },
+              { id: 'sc-bills-c', key: 'c', label: 'Extra cost of absorbing sales', min: 0, max: 3, step: 0.1, value: 1.5, fmt: v => v.toFixed(1) },
+              { id: 'sc-bills-f', key: 'f', label: 'Flow (marker, billion dollars)', min: -20, max: 20, step: 0.5, value: 3.5, fmt: v => (v > 0 ? '+' : '') + v.toFixed(1) }],
+    x: () => [-20, 20], xl: 'Stablecoin flow over a few days (billion dollars)', yl: 'Change in yield (bp)', xf: v => v.toFixed(0), yf: v => v.toFixed(0), zero: true,
+    series: p => [{ pts: lin(-20, 20, 400).map(f => [f, dy(p, f)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.f, y: dy(p, p.f), color: C1 }],
+    readout: p => [['Change in the yield at the marker', (dy(p, p.f) > 0 ? '+' : '') + dy(p, p.f).toFixed(1) + ' bp', true], ['Inflow of 3.5 billion', dy(p, 3.5).toFixed(1) + ' bp'], ['Outflow of 3.5 billion', '+' + dy(p, -3.5).toFixed(1) + ' bp']],
+    tip: (p, x) => `flow <b>${x.toFixed(1)} bn</b><br>${dy(p, x).toFixed(1)} bp`
+  });
+  /* VI.1.3 Loan spreads when payments, and the information in them, leave banks. */
+  const spr = (p, m) => p.k / 100 * Math.pow(1 / Math.pow(p.s / 100, 2) + p.o + (1 - m) * p.t, -0.5);
+  W['sc-equiv'] = W.__line({
+    title: 'What banks lose when payments leave', prefix: 'sc-equiv',
+    sub: 'Loan spread a bank charges in proportion to its remaining uncertainty about a borrower, against the share of the borrower\'s payments that has moved to stablecoins. Payments through the bank carry information; when they leave, the posterior uncertainty and the spread rise, even if the bank\'s funding is fully replaced.',
+    legend: [['Loan spread', C2]],
+    sliders: [{ id: 'sc-equiv-s', key: 's', label: 'Prior uncertainty about the borrower (s.d., %)', min: 2, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-equiv-t', key: 't', label: 'Precision from payments', min: 0, max: 1000, step: 10, value: 300, fmt: v => v.toFixed(0) },
+              { id: 'sc-equiv-o', key: 'o', label: 'Precision from other sources', min: 0, max: 1000, step: 10, value: 100, fmt: v => v.toFixed(0) },
+              { id: 'sc-equiv-k', key: 'k', label: 'Spread per unit of uncertainty (%)', min: 10, max: 100, step: 5, value: 50, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-equiv-m', key: 'm', label: 'Payments migrated (marker, %)', min: 0, max: 100, step: 5, value: 50, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 1], xl: 'Share of payments made in stablecoins', yl: 'Loan spread (bp)', xf: v => (100 * v).toFixed(0) + '%', yf: v => (1e4 * v).toFixed(0),
+    series: p => [{ pts: lin(0, 1).map(m => [m, spr(p, m)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: p.m / 100, y: spr(p, p.m / 100), color: C2 }],
+    readout: p => [['Spread at the marker', (1e4 * spr(p, p.m / 100)).toFixed(0) + ' bp', true], ['Rise over all payments through the bank', '+' + (1e4 * (spr(p, p.m / 100) - spr(p, 0))).toFixed(0) + ' bp'], ['Spread if every payment leaves', (1e4 * spr(p, 1)).toFixed(0) + ' bp']],
+    tip: (p, x) => `migrated <b>${(100 * x).toFixed(0)}%</b><br>${(1e4 * spr(p, x)).toFixed(0)} bp`
+  });
+}
