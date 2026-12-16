@@ -1,0 +1,157 @@
+:::summary
+The gradient of the log density with respect to the data point, the score $\nabla_y \log p(y) = -\nabla_y E(y)$, does not depend on the partition function, so an energy can be fitted by matching scores instead of likelihoods. Hyvärinen's score matching does this with an objective that needs no samples from the model, and Vincent's denoising version shows that learning to undo small Gaussian noise is the same as learning the score of the slightly blurred data. Learning the scores at many noise levels and sampling with Langevin dynamics from coarse to fine is the score-based diffusion model, so diffusion models are energy-based models trained without the partition function.
+:::
+
+## Motivation {layer=A}
+
+The partition function is a constant: it does not depend on $y$. Anything that depends only on how the log density changes from one $y$ to another is therefore free of it, and the simplest such object is the gradient with respect to $y$. Score matching exploits this to fit an energy with an ordinary loss, and its denoising form turned out to be the engine of diffusion models, the leading generative models for images. For the JEPA story the method matters in two ways: it is a second route around the partition function, after sampling [[II.1.1]], and it is a clear example of the cost of modelling every detail of the data, which JEPAs try to avoid [[III.1.1]].
+
+## The score and score matching {layer=A}
+
+The score of a density is the vector field $s(y) = \nabla_y \log p(y)$, which points in the direction in which the density rises fastest. For a Gibbs density, $s(y) = -\nabla_y E(y)$, since the gradient of $\log Z$ with respect to $y$ is zero. @fig:score draws the score of the four-well density of [[II.1.1]]: arrows point into each well and grow longer far from the data, and Langevin dynamics [[II.1.1]] is exactly a random walk that follows these arrows.
+
+:::figure{src="II-1-2-score" #fig:score}
+The [score]{.orange} of a density with four wells (shading, darker is denser), drawn as arrows of capped length. It points toward higher density everywhere and needs no partition function, so it can be learned and used for sampling without ever normalizing the model.
+:::
+
+Hyvärinen (2005) proposed fitting a model score $s_\theta$ by minimizing the expected squared distance to the data score, the Fisher divergence $\tfrac12 \mathbb E\,\|s_\theta(y) - \nabla \log p_{\text{data}}(y)\|^2$. The data score is unknown, but integration by parts removes it:
+$$J(\theta) = \mathbb E_{\text{data}}\Big[\operatorname{tr}\big(\nabla_y s_\theta(y)\big) + \tfrac12 \|s_\theta(y)\|^2\Big] + \text{const}.$$ {#eq:sm}
+The objective uses only the data and the model's score and its divergence, so neither the partition function nor model samples are needed. Its weakness is the trace of the Jacobian, which costs as many backward passes as $y$ has dimensions.
+
+## Denoising: learning the score by removing noise {layer=A}
+
+Vincent (2011) found a way around the Jacobian. Add Gaussian noise to each data point, $\tilde y = y + \sigma \varepsilon$, and train the model to predict, from $\tilde y$ alone, the direction back toward the clean point, $-\varepsilon/\sigma$:
+$$J_\sigma(\theta) = \mathbb E\,\Big\| s_\theta(\tilde y) + \frac{\varepsilon}{\sigma} \Big\|^2.$$ {#eq:dsm}
+The minimizer is the score of the noisy density, the data density convolved with the noise. So denoising is score estimation, and a network trained to clean up noisy images has learned the gradient of the log density of slightly blurred images. @fig:dsm fits a score model that is linear in 25 basis functions to a two-component mixture by least squares on @eq:dsm: with 200 noisy samples the fit wanders where data are scarce, and with 20,000 it matches the true noisy score to a density-weighted error of 0.064, against a typical score size of 1.6.
+
+:::figure{src="II-1-2-dsm" #fig:dsm}
+Denoising score matching at noise level $\sigma = 0.5$ for a two-component mixture. The fitted score from [20,000 samples]{.blue} lies on the true score of the noisy density (dashed); the fit from [200 samples]{.orange} is right where the data are and wrong in the tails, where no noisy samples fall.
+:::
+
+## Many noise levels: diffusion models {layer=A}
+
+The noise level involves a trade-off, which @fig:noise shows. With little noise the noisy density is close to the data and its score is accurate, but the score is steep near the modes and nearly unconstrained between and beyond them, where there are no samples. With much noise the modes merge into one bump whose score is smooth and is learned everywhere, but it describes a blurred version of the data. Song and Ermon (2019) learned the score at a sequence of noise levels with one network conditioned on $\sigma$, and sampled by annealed Langevin dynamics, starting at the largest noise level and lowering it, so that samples first find the broad shape of the density and then its details. Ho, Jain and Abbeel (2020) and Song and coauthors (2021) recast the procedure as reversing a diffusion process that gradually turns data into noise, which is how diffusion models generate images.
+
+:::figure{src="II-1-2-noise" #fig:noise}
+A two-component mixture convolved with Gaussian noise of standard deviation [0]{.blue}, [0.5]{.teal} and [1.5]{.orange}, and the corresponding scores. Adding noise merges the modes and smooths the score, which makes it easier to learn but blurs the density; diffusion models learn the score at every level and sample from coarse to fine.
+:::
+
+Diffusion models are energy-based models in the sense of this material: the network represents $-\nabla_y E$ at each noise level, the partition function never appears, and sampling is noisy descent on the energy. Their success is evidence that energy-based modelling scales when the partition function is avoided. LeCun's objection is not to the method but to its target: a diffusion model of video must model every pixel of every future frame, including the leaves on a tree and the ripples on water, whereas a JEPA predicts only a representation that can leave such details out [[III.1.1]].
+
+## Environment {layer=B}
+
+:::assumptions
+- **SM1 (Smooth density).** The data density $p$ is differentiable and its score has finite second moment; the model score $s_\theta$ is differentiable.
+- **SM2 (Boundary).** $p(y)\,s_\theta(y) \to 0$ as $\|y\| \to \infty$, which justifies integration by parts.
+- **SM3 (Gaussian corruption).** $\tilde y = y + \sigma\varepsilon$ with $\varepsilon \sim N(0, I)$ independent of $y$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:sm title="score matching without the data score"}
+Under SM1–SM2, the Fisher divergence equals $J(\theta)$ of @eq:sm up to a constant that does not depend on $\theta$.
+:::
+
+:::derivation{title="integration by parts"}
+$$\tfrac12\mathbb E\|s_\theta - \nabla\log p\|^2 = \tfrac12\mathbb E\|s_\theta\|^2 - \mathbb E[s_\theta^\top \nabla \log p] + \text{const}$$
+> Expand the square; the last term does not involve $\theta$.
+$$\mathbb E[s_\theta^\top \nabla \log p] = \int s_\theta^\top \nabla p\,dy = -\int p\,\nabla\!\cdot s_\theta\,dy$$
+> Since $p\,\nabla \log p = \nabla p$, integrate by parts; SM2 removes the boundary term, and $\nabla\!\cdot s_\theta = \operatorname{tr}\nabla s_\theta$.
+:::
+
+:::proposition{#prop:dsm title="denoising recovers the noisy score"}
+Under SM3, the minimizer of $J_\sigma$ over all functions is $s^*(\tilde y) = \nabla_{\tilde y} \log p_\sigma(\tilde y)$, where $p_\sigma = p * N(0, \sigma^2 I)$. Equivalently, $\mathbb E[y \mid \tilde y] = \tilde y + \sigma^2 \nabla \log p_\sigma(\tilde y)$, Tweedie's formula.
+:::
+
+:::derivation{title="a regression on the noise"}
+$$s^*(\tilde y) = \mathbb E\big[-\varepsilon/\sigma \mid \tilde y\big]$$
+> The minimizer of a squared loss is the conditional mean of the target.
+$$\nabla \log p_\sigma(\tilde y) = \mathbb E\big[\nabla_{\tilde y} \log N(\tilde y; y, \sigma^2 I) \mid \tilde y\big] = \mathbb E\big[-(\tilde y - y)/\sigma^2 \mid \tilde y\big]$$
+> Differentiate $p_\sigma(\tilde y) = \int p(y)\,N(\tilde y; y, \sigma^2 I)\,dy$ and divide by $p_\sigma$; since $\tilde y - y = \sigma\varepsilon$, the two expressions coincide.
+:::
+
+:::keyresult
+The score of a density does not involve its normalizing constant, so an energy can be fitted by matching scores. Denoising score matching learns the score of the noise-blurred data by regressing the noise on the noisy point, and learning it at many noise levels gives diffusion models, which are energy-based models trained without ever computing the partition function.
+:::
+
+## Computation {layer=B}
+
+The code fits a score model, linear in 25 radial basis functions, to a two-component mixture by denoising score matching, which is a least-squares regression of $-\varepsilon/\sigma$ on the features of the noisy point, and measures its error against the exact score of the noisy density.
+
+```python
+import numpy as np
+rng = np.random.default_rng(4)
+w, mu, s0, sig = np.array([0.3, 0.7]), np.array([-1.5, 1.2]), 0.3, 0.5
+def true_score(y):                                  # score of the data density convolved with N(0, sig^2)
+    v = s0 ** 2 + sig ** 2
+    c = w[:, None] * np.exp(-(y - mu[:, None]) ** 2 / (2 * v))
+    return (c * (mu[:, None] - y) / v).sum(0) / c.sum(0), c.sum(0) / np.sqrt(2 * np.pi * v)
+centres = np.linspace(-4, 4, 25)
+feat = lambda y: np.exp(-(y[:, None] - centres) ** 2 / (2 * 0.45 ** 2))
+grid = np.linspace(-3, 3, 600); s_true, dens = true_score(grid)
+for n in (200, 20000):                              # denoising score matching = least squares on -noise/sig
+    y0 = np.where(rng.random(n) < w[0], mu[0], mu[1]) + s0 * rng.normal(size=n)
+    noise = rng.normal(size=n); Phi = feat(y0 + sig * noise)
+    coef = np.linalg.solve(Phi.T @ Phi + 1e-3 * np.eye(25), Phi.T @ (-noise / sig))
+    err = np.sqrt(np.average((feat(grid) @ coef - s_true) ** 2, weights=dens))
+    print(f"n = {n:6d}: density-weighted RMS error of the learned score = {err:.3f}")
+print(f"scale of the true score (density-weighted RMS): {np.sqrt(np.average(s_true ** 2, weights=dens)):.3f}")
+```
+
+With 200 samples the density-weighted error of the learned score is 0.323 and with 20,000 it is 0.064, against a typical score magnitude of 1.562, so the regression recovers the score of the noisy density to within about 4 percent where the data lie. The target of the regression, $-\varepsilon/\sigma$, is pure noise with variance $1/\sigma^2 = 4$; the score emerges only as its conditional mean, which is why denoising score matching needs many samples.
+
+## Evidence {layer=B}
+
+Song and Ermon (2019) generated images competitive with generative adversarial networks of the time from noise-conditional score networks, and Ho, Jain and Abbeel (2020) and Song and coauthors (2021) made diffusion the dominant approach to image generation; the same models now generate video and audio. Their cost is also documented: generation requires many network evaluations, one per noise level, and the models spend capacity on fine detail, which matters for generation and, LeCun argues, is wasted for understanding. Balestriero and LeCun (2024) show that features learned by reconstructing inputs concentrate on directions of high pixel variance that carry little information about the content [[III.1.1]].
+
+:::validation
+**Data needed:** a dataset with known density, or samples from a trained diffusion model. **Tests:** compare the learned score with the true score at each noise level; check that the error is largest at low noise and away from the data, where denoising samples are scarce.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Differentiable density | Score defined | Discrete data need ratio matching | Hyvärinen (2007) |
+| Vanishing boundary terms | Integration by parts | Biased objective | This entry |
+| Gaussian noise | Tweedie's formula | Other corruptions, other targets | Vincent (2011) |
+
+## Extensions {layer=C}
+
+:::details{title="Sliced score matching"}
+Song, Garg, Shi and Ermon (2020) replaced the trace in @eq:sm by its value along random directions, $v^\top \nabla s_\theta\, v$, which costs one backward pass and estimates the trace without bias, so exact score matching scales to high dimension without adding noise.
+:::
+
+:::details{title="Energy-parameterized diffusion"}
+A diffusion model can output a scalar energy and take its gradient as the score, which costs a backward pass but makes the model an explicit energy that can be composed with other energies by adding them; Du and coauthors (2023) used this to combine separately trained models, as in "a red cube to the left of a blue sphere".
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Score of a Gaussian"}
+What is the score of $N(\mu, s^2)$?
+
+:::solution
+$\frac{d}{dy}\big[-\frac{(y - \mu)^2}{2s^2}\big] = -(y - \mu)/s^2$, which points toward the mean with a strength that grows with the distance.
+:::
+::::
+
+::::exercise{level=2 title="Tweedie's formula"}
+For $y \sim N(0, 1)$ and $\tilde y = y + \sigma\varepsilon$, compute $\mathbb E[y \mid \tilde y]$ from Tweedie's formula.
+
+:::solution
+$p_\sigma = N(0, 1 + \sigma^2)$, whose score is $-\tilde y/(1 + \sigma^2)$, so $\mathbb E[y \mid \tilde y] = \tilde y - \sigma^2 \tilde y/(1 + \sigma^2) = \tilde y/(1 + \sigma^2)$, the usual shrinkage estimator.
+:::
+::::
+
+::::exercise{level=3 title="The variance of the target"}
+In the computation, why does the regression need many samples even though the score is smooth?
+
+:::solution
+The target $-\varepsilon/\sigma$ has variance $1/\sigma^2 = 4$ around its conditional mean, the score, so the regression's signal-to-noise ratio is low; with $n$ samples the error falls like $1/\sqrt n$, from 0.32 at $n = 200$ to 0.064 at $n = 20{,}000$, roughly the factor of 10 predicted by a hundredfold increase in data.
+:::
+::::
+
+## History {layer=A}
+
+Tweedie's formula was reported by Robbins (1956). Hyvärinen (2005) introduced score matching, Vincent (2011) connected it to denoising autoencoders, Song and Ermon (2019) built generative models from scores at many noise levels, and Ho, Jain and Abbeel (2020) and Song and coauthors (2021) established diffusion models.

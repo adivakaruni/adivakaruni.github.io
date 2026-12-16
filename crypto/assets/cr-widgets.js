@@ -654,3 +654,60 @@
     tip: (p, x) => `rise <b>${(100 * x).toFixed(0)}%</b><br>profit $${Math.round(oprof(p, x)).toLocaleString()}`
   });
 }
+
+/* ---------- Part VIII.1 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', C4 = 'var(--series4)', INK2 = 'var(--ink2)';
+  const ncdf = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI), q = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - q : q; };
+
+  /* VIII.1.1 Kareken–Wallace: the price level in money 1 depends on the exchange rate people expect. */
+  mk('cr-kw', {
+    title: 'Two outside monies, one demand for money',
+    sub: 'Price level in money 1, p₁ = (M₁ + eM₂)/q, against the exchange rate e, the value of a unit of money 2 in units of money 1. Every e is an equilibrium; the marker is the rate that people happen to expect.',
+    legend: [['Price level in money 1', C1], ['Share of real balances in money 2', C2, '4 3']],
+    sliders: [{ key: 'M1', label: 'Stock of money 1', min: 0.1, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+              { key: 'M2', label: 'Stock of money 2', min: 0.1, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+              { key: 'q', label: 'Desired real balances q', min: 0.2, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+              { key: 'e', label: 'Expected exchange rate e (marker)', min: 0, max: 3, step: 0.01, value: 1, fmt: v => v.toFixed(2) }],
+    x: () => [0, 3], xl: 'Exchange rate e (units of money 1 per unit of money 2)', yl: 'Price level / share', xf: v => v.toFixed(1), yf: v => v.toFixed(1),
+    series: p => [{ pts: lin(0, 3).map(e => [e, e * p.M2 / (p.M1 + e * p.M2)]), color: C2, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 3).map(e => [e, (p.M1 + e * p.M2) / p.q]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.e, y: (p.M1 + p.e * p.M2) / p.q, color: C1 }],
+    readout: p => { const p1 = (p.M1 + p.e * p.M2) / p.q, sh = p.e * p.M2 / (p.M1 + p.e * p.M2); return [['Price level in money 1', p1.toFixed(3), true], ['Price level in money 2', p.e > 0 ? (p1 / p.e).toFixed(3) : 'money 2 worthless'], ['Real balances in money 1', (p.M1 / p1).toFixed(3)], ['Real balances in money 2', (p.e * p.M2 / p1).toFixed(3)], ['Share of real balances in money 2', pct(sh, 1)]]; },
+    tip: (p, x) => `e = <b>${x.toFixed(2)}</b><br>p₁ = ${((p.M1 + x * p.M2) / p.q).toFixed(3)}`
+  });
+
+  /* VIII.1.2 Fundamental value and the growth a bubble needs. */
+  const fundm = (p, pi) => 1 / (1 - p.b / 100 * (1 - pi));
+  mk('cr-btcprice', {
+    title: 'Fundamental value and the bubble it leaves room for',
+    sub: 'Fundamental price, in multiples of the per-period service value, from p = ℓ/(1 − β(1 − π)), against the per-period probability π that the coin loses its value. A bubble component that survives each period with probability q must grow by 1/(qβ(1 − π)) while it lasts.',
+    legend: [['Fundamental price (multiple of service value)', C1]],
+    sliders: [{ key: 'b', label: 'Discount factor β (%)', min: 80, max: 99.5, step: 0.5, value: 95, fmt: v => v.toFixed(1) },
+              { key: 'pi', label: 'Collapse probability π (marker, %)', min: 0, max: 20, step: 0.5, value: 1, fmt: v => v.toFixed(1) + '%' },
+              { key: 'q', label: 'Survival probability of a bubble q (%)', min: 50, max: 100, step: 1, value: 95, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 0.2], xl: 'Collapse probability per period', yl: 'Fundamental price / ℓ', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(0),
+    series: p => [{ pts: lin(0, 0.2).map(pi => [pi, fundm(p, pi)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.pi / 100, y: fundm(p, p.pi / 100), color: C1 }],
+    readout: p => { const pi = p.pi / 100, g = 1 / (p.q / 100 * p.b / 100 * (1 - pi)) - 1; return [['Fundamental price at the marker', fundm(p, pi).toFixed(1) + ' × ℓ', true], ['Expected growth of a bubble', pct(1 / (p.b / 100 * (1 - pi)) - 1, 1) + ' a period'], ['Growth while a bubble survives', pct(g, 1) + ' a period']]; },
+    tip: (p, x) => `π = <b>${(100 * x).toFixed(1)}%</b><br>price ${fundm(p, x).toFixed(1)} × ℓ`
+  });
+
+  /* VIII.1.3 A merchant who holds receipts in a volatile coin. */
+  const ploss = (p, d) => d <= 0 ? 0 : ncdf(-(p.L / 100) / (p.s / 100 * Math.sqrt(d / 365)));
+  mk('cr-merchant', {
+    title: 'How long can a merchant hold the coin?',
+    sub: 'Probability that receipts held in the coin lose at least a chosen share of their value, against the holding period, with normally distributed returns and no drift, compared with converting at once for a fee.',
+    legend: [['Probability of a loss at least as large as the threshold', C2]],
+    sliders: [{ key: 's', label: 'Annual volatility (%)', min: 5, max: 120, step: 5, value: 60, fmt: v => v.toFixed(0) + '%' },
+              { key: 'L', label: 'Loss threshold (%)', min: 1, max: 20, step: 1, value: 5, fmt: v => v.toFixed(0) + '%' },
+              { key: 'd', label: 'Holding period (days, marker)', min: 1, max: 30, step: 1, value: 7, fmt: v => v.toFixed(0) },
+              { key: 'f', label: 'Fee for converting at once (%)', min: 0, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 30], xl: 'Days the receipts are held', yl: 'Probability', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 0.5],
+    series: p => [{ pts: lin(0, 30).map(d => [d, ploss(p, d)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: p.d, y: ploss(p, p.d), color: C2 }],
+    readout: p => { const sd = p.s / 100 * Math.sqrt(p.d / 365); let d10 = null; for (let d = 0.1; d <= 365; d += 0.1) if (ploss(p, d) >= 0.1) { d10 = d; break; } return [['Probability at the marker', pct(ploss(p, p.d), 1), true], ['Standard deviation of the value over the period', pct(sd, 1)], ['Days until the probability reaches 10%', d10 === null ? 'more than a year' : d10.toFixed(1)], ['Fee for converting at once', p.f.toFixed(1) + '% of receipts']]; },
+    tip: (p, x) => `${x.toFixed(1)} days<br>Pr = ${(100 * ploss(p, x)).toFixed(1)}%`
+  });
+}

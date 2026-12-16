@@ -1,0 +1,90 @@
+:::summary
+Four years after LeCun's proposal, JEPAs learn strong image and video features, plan simple robot tasks, and have a growing theory, but most of the architecture that motivated them is still unbuilt. The hierarchy that would make long-horizon planning tractable has not been learned; the latent variables that would represent uncertainty are mostly replaced by known side information; the cost and critic modules are hand-specified; and evaluation still relies on probes rather than on what the models can do. The broader debate, whether world models should predict representations or generate observations, and whether they can match language models' generality, remains open and is now being tested with large investments on both sides.
+:::
+
+## Motivation {layer=A}
+
+A compendium should say where its subject stands. The preceding entries show what has been established: energy-based training without the partition function [[II.1.3]], non-contrastive learning that avoids collapse [[III.2.1]], [[III.2.2]], a theory of why predicting representations favours predictive features [[IV.2.1]], a principled regularizer [[IV.2.2]], and JEPAs that work for images, video and planning [[V.1.1]], [[V.1.2]], [[VI.1.1]]. This entry collects what has not been established, and the positions in the debate about whether it will be.
+
+## Where approaches to world models sit {layer=A}
+
+@fig:map places current approaches on two axes: whether a model predicts inputs (tokens or pixels) or representations, and whether it is trained on passive observation or conditioned on actions. Language models predict tokens from text. Video generators such as Sora and NVIDIA's Cosmos predict pixels, and interactive generators such as DeepMind's Genie 3 and model-based agents such as Dreamer predict observations given actions. The JEPA family occupies the representation side: I-JEPA, V-JEPA and DINO from passive data, and V-JEPA 2-AC, DINO-WM and LeWorldModel conditioned on actions. VL-JEPA and LLM-JEPA bring language into representation space.
+
+:::figure{src="VI-2-2-map" #fig:map}
+Approaches to learning world models, placed by what they predict (horizontal) and whether they are conditioned on actions (vertical): [generative models]{.orange} of observations, [JEPA world models and encoders]{.blue}, [language JEPAs]{.teal}, and next-token language models (grey). The placements are qualitative.
+:::
+
+## Open problems {layer=A}
+
+*Hierarchy.* The H-JEPA of [[IV.1.1]], which would learn abstract states and long time steps from data, has not been demonstrated; current planners look one or a few steps ahead and rely on subgoal images supplied by people for longer tasks [[VI.1.1]]. Learning temporal abstraction without supervision is an old problem in reinforcement learning, and it is the step on which the efficiency argument for the whole architecture depends.
+
+*Uncertainty.* LeCun's JEPA has a latent variable for what the context does not determine [[IV.1.2]], but the large models replace it with known information, mask positions or actions, and are deterministic. A world model that cannot represent several futures will average them in representation space, with milder but similar problems to averaging in pixel space, and planning under uncertainty needs a model of what might happen, not only of what is expected.
+
+*Objectives and theory.* Distillation JEPAs avoid collapse for reasons that are understood only in linear models [[III.2.1]], [[IV.2.1]]. LeJEPA's regularizer has an optimality argument and identifiability results for Gaussian latent worlds, but those results have already met counterexamples for other settings, and the claim that JEPAs with good views converge across modalities is new and disputed [[V.1.3]]. What counts as a good view, and how to find views for language or economic data, has no general answer.
+
+*Evaluation.* Most evidence comes from frozen-encoder probes on classification benchmarks, which reward features that are linearly accessible but say little about whether a model understands dynamics. The benchmarks of physical understanding released with V-JEPA 2 show all models well below human performance [[V.1.2]], and planning results come from small numbers of trials on short tasks.
+
+*Scale and language.* No JEPA has been trained at the scale of frontier language models, and whether a JEPA objective improves or replaces next-token prediction at that scale is unknown [[V.1.3]].
+
+## The debate {layer=A}
+
+LeCun's position is that systems trained to predict the next token or pixel will not by themselves reach human-level intelligence, because they must model unpredictable detail, lack persistent memory and do not plan, and that world models trained on sensory data in representation space are the path forward. In 2026 he co-founded AMI Labs, which raised 1.03 billion dollars at a 3.5 billion pre-money valuation to build such systems, and Meta's own team has continued the V-JEPA line.
+
+The opposing view points to the record of generative models. Language models trained on next-token prediction have acquired broad reasoning abilities, video generators produce increasingly coherent physics, and interactive generative world models are being used to train agents and to simulate driving; on this view, modelling the details is expensive but not harmful at sufficient scale, and generation provides a training signal and an interface that representation prediction lacks. Between the positions are hybrids: generative models whose internal representations are used as JEPA-like world models, language models that read JEPA video features, and JEPA losses added to language training. Which mix will prevail is an empirical question that the next few years of models will answer.
+
+## Environment {layer=B}
+
+:::assumptions
+- **OP1 (Scope).** The problems listed are those stated as open by the authors of the cited work or apparent from the absence of published results as of December 2026.
+:::
+
+## Derivations and results {layer=B}
+
+:::keyresult
+The JEPA programme has delivered strong representations, a theory of their inductive bias, a principled regularizer and short-horizon planning on real robots. The hierarchy, the treatment of uncertainty, the evaluation of world understanding and the comparison with generative models at scale remain open, and both sides of the debate about predicting representations or observations are now well funded and testable.
+:::
+
+## Evidence {layer=B}
+
+The state of play is documented in the papers cited throughout this material. For the hierarchy, Assran and coauthors (2025) list long-horizon planning and the need for subgoals among V-JEPA 2-AC's limitations; for the theory, Klindt, LeCun and Balestriero (2026) state the Gaussian-latent condition under which LeJEPA identifies the world's variables; for evaluation, the physical-understanding benchmarks released with V-JEPA 2 report large gaps to human performance; and for the debate, AMI Labs' financing in March 2026 and the continued development of generative world models mark the stakes.
+
+:::validation
+**Data needed:** benchmarks that require multi-step physical prediction and planning, with matched compute for JEPA and generative world models. **Tests:** success on long-horizon tasks with and without supplied subgoals; calibration of predicted uncertainty; data and compute needed to reach a given planning success.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Open problem | What would settle it | Related entries |
+| --- | --- | --- |
+| Hierarchy | Learned abstract states that make long-horizon search tractable | [[IV.1.1]], [[VI.1.1]] |
+| Uncertainty | JEPA world models with useful latent variables | [[I.1.3]], [[IV.1.2]] |
+| Theory | Guarantees for nonlinear encoders and realistic views | [[IV.2.1]], [[IV.2.2]] |
+| Scale | JEPA objectives at frontier scale | [[V.1.3]] |
+
+## Extensions {layer=C}
+
+:::details{title="World models for economics"}
+Economists build world models by hand: structural models specify states, actions, transitions and payoffs, and solve for behaviour by dynamic programming, the Mode-2 reasoning of [[IV.1.1]] with a model written down rather than learned. Learned world models raise the possibility of estimating transition dynamics from unstructured data such as video of markets, satellite imagery of production or text of filings, and planning or counterfactual analysis in their latent space; the identification questions this raises, whether learned latent states correspond to economically meaningful ones, are the economist's version of the identifiability results of [[IV.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Placing a model"}
+Where in @fig:map does a model belong that predicts future frames of a driving video given the steering angle?
+
+:::solution
+In the action-conditioned, input-predicting corner, with interactive generative world models such as Genie 3 and Dreamer.
+:::
+::::
+
+::::exercise{level=2 title="An experiment"}
+Design an experiment that would favour JEPA world models over generative ones, or the reverse.
+
+:::solution
+Train both on the same video and robot data with matched compute and compare planning success and planning time on tasks whose goals depend on predictable structure (object positions) but whose scenes contain unpredictable detail (moving foliage, crowds). If JEPAs plan better and faster, the representation argument is supported; if the generative model plans as well and its extra cost buys useful capabilities such as rendering counterfactuals, the generative argument is.
+:::
+::::
+
+## History {layer=A}
+
+LeCun (2022) set out the programme; Assran and coauthors (2023, 2025), Bardes and coauthors (2024) and Balestriero and LeCun (2025, 2026) built and analysed its main components; AMI Labs was founded to pursue it in 2026.

@@ -1,0 +1,165 @@
+:::summary
+Training an energy-based model means pushing the energy down on observed data, but that alone has a trivial solution: an energy that is low everywhere, which calls every candidate compatible and is useless. Every method for learning energies is therefore also a method for keeping the energy high away from the data. Contrastive methods push the energy up on chosen points that are not data, and need many such points in high dimensions; regularized methods limit the volume of space that can have low energy, and scale better. Self-supervised learning, from InfoNCE to VICReg and the JEPA, is organized by this choice.
+:::
+
+## Motivation {layer=A}
+
+A model that minimizes a loss on the observed data alone is fitted by regression without any risk of a degenerate solution, because the target is given and the prediction must match it. An energy-based model is different: the energy of an observed pair can be made low by making the energy low everywhere, and nothing in the observed pairs alone prevents it. The failure, called collapse, is the central problem of energy-based learning and of the self-supervised methods that grew out of it. LeCun (2022) organizes the field around how collapse is prevented, and the distinction he draws between contrastive and regularized methods explains why the JEPA is trained the way it is [[IV.1.2]].
+
+## What collapse looks like {layer=A}
+
+@fig:land shows the four cases in one dimension. A well-shaped energy has valleys at the data and walls elsewhere. A collapsed energy is flat and low, so every $y$ looks as compatible as the data. A contrastive method keeps the walls up by pushing down at the data and pushing up at chosen negative points, and a regularized method keeps them up by limiting the total width of the valleys, so that the valleys can only be placed where the data are.
+
+:::figure{src="I-2-1-landscapes" #fig:land}
+Four energies over a one-dimensional $y$ with four data points (black). A [well-shaped energy]{.blue} is low at the data and high elsewhere; a [collapsed one]{.orange} is low everywhere. Contrastive training pushes down at data and up at [negatives]{.orange}; regularized training limits the [volume of low energy]{.teal}.
+:::
+
+Collapse is easiest to produce in a joint-embedding model, which is the form most self-supervised methods take [[III.1.1]]. Two views $x$ and $y$ of the same underlying signal, such as two crops of one image, are passed through an encoder $f$, and the energy is the distance between their embeddings, $E(x, y) = \|f(x) - f(y)\|^2$. Training lowers the energy of related pairs. But the encoder that maps everything to the same point gives zero energy to every pair, related or not, and gradient descent on related pairs alone heads straight for it.
+
+@fig:collapse runs the experiment with a linear encoder on simulated data with ten input dimensions and four embedding dimensions. With related pairs only, the energy of related pairs falls to 0.005, but the energy of unrelated pairs, which the model was never asked about, falls with it, to 0.16, and is still falling: the encoder is shrinking toward zero. A hinge term that pushes unrelated pairs above a margin keeps their energy at 17 while related pairs sit at 0.24, and a variance floor that keeps the spread of each embedding coordinate at one or more, without ever looking at an unrelated pair, keeps it at 9.5.
+
+:::figure{src="I-2-1-collapse" #fig:collapse}
+Mean energy of [related pairs]{.blue} and [unrelated pairs]{.orange} during training of a linear joint-embedding model, on a log scale. Trained on related pairs only, both energies fall together and the model loses the ability to tell them apart. With a contrastive hinge on negatives, unrelated pairs stay at an energy of 17; with a variance floor on the embeddings, they stay at 9.5 although the loss never sees them.
+:::
+
+## Contrastive and regularized methods {layer=A}
+
+The two remedies in @fig:collapse are instances of the two families in @fig:tax. *Contrastive methods* add a term that raises the energy of specific points that are not data. Maximum likelihood is one, since the gradient of the log partition function pushes up wherever the model puts probability [[II.1.1]]; noise-contrastive estimation and InfoNCE are others, which push up on samples from a noise distribution or on other examples in the batch [[II.1.3]]. *Regularized methods* instead restrict the model so that only a limited volume of space can have low energy: principal components analysis allows a low-energy line, K-means a few low-energy points [[I.2.2]], and the variance and covariance penalties of VICReg [[III.2.2]] or the Gaussian penalty of LeJEPA [[IV.2.2]] force the embeddings to spread out, which has the same effect.
+
+:::figure{src="I-2-1-taxonomy" #fig:tax}
+The two families of methods for preventing collapse, with examples. [Contrastive methods]{.blue} need negatives that cover the space; [regularized methods]{.teal} need a regularizer that decides which information the model keeps. Distillation methods [[III.2.1]] avoid collapse through their architecture and training dynamics.
+:::
+
+LeCun's argument for regularized methods is about dimension. A contrastive method must place negatives wherever the energy might wrongly be low, and the number of places grows exponentially with the dimension of the space. @fig:neg quantifies the problem for embeddings on a sphere: with a million random negatives, 88 percent of directions in 32 dimensions lie within 45 degrees of some negative, but in 64 dimensions essentially none do, and even a billion negatives cover only 2 percent. A regularizer that bounds the volume of low energy works in any dimension, because it constrains the shape of the energy everywhere at once.
+
+:::figure{src="I-2-1-negatives" #fig:neg}
+Share of directions on the unit sphere that lie within 45 degrees of at least one of $N$ random negatives, against the dimension, for $N$ = [one thousand]{.blue}, [one million]{.teal} and [one billion]{.orange}. Each thousandfold increase in negatives buys only about twenty more dimensions of coverage.
+:::
+
+The argument has limits that the evidence of Part III makes clear. Contrastive methods work far better in practice than the coverage calculation suggests, because the negatives that matter are not random directions but nearby examples that the model confuses, and the other images in a large batch supply many of them [[III.1.2]]. The real practical cost is that contrastive methods need large batches and that their embeddings tend to spread over fewer dimensions than they have, a form of partial collapse [[III.2.2]].
+
+## Environment {layer=B}
+
+:::assumptions
+- **CL1 (Joint-embedding energy).** $E(x, y) = \|f_\theta(x) - f_\theta(y)\|^2$ for an encoder $f_\theta$ in a class that contains constant functions.
+- **CL2 (Positive-only training).** $\theta$ is chosen to minimize $\mathbb E[E(x, y)]$ over related pairs.
+- **CL3 (Random negatives).** For the coverage calculation, $N$ negatives are independent and uniform on the unit sphere in $\mathbb R^d$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:collapse title="positive-only training has a collapsed optimum"}
+Under CL1–CL2, every constant encoder attains the minimum loss of zero, and for a linear encoder $f(x) = W^\top x$ the gradient flow on the positive loss is
+$$\dot W = -2\,\Sigma_\Delta W, \qquad \Sigma_\Delta = \mathbb E[(x - y)(x - y)^\top],$$ {#eq:flow}
+so $W(t) = e^{-2\Sigma_\Delta t} W(0) \to 0$ whenever $\Sigma_\Delta$ is positive definite: the energy of every pair, related or not, tends to zero.
+:::
+
+:::derivation{title="a linear flow toward zero"}
+$$\mathcal L(W) = \mathbb E\,\|W^\top (x - y)\|^2 = \operatorname{tr}(W^\top \Sigma_\Delta W)$$
+> The positive loss depends on the data only through the covariance of the difference between views.
+$$\nabla_W \mathcal L = 2\,\Sigma_\Delta W$$
+> Its gradient is linear in $W$, so gradient flow is the linear differential equation @eq:flow.
+$$\|W(t)\| \le e^{-2\lambda_{\min}(\Sigma_\Delta)\,t}\,\|W(0)\|$$
+> Every direction of $W$ shrinks at least at the rate of the smallest eigenvalue, so the encoder vanishes and so does $E(x, y')$ for any $y'$.
+:::
+
+:::proposition{#prop:cover title="negatives needed for coverage"}
+Under CL3, the probability that a fixed direction lies within angle $\alpha$ of some negative is $1 - (1 - c_d(\alpha))^N$, where the cap fraction $c_d(\alpha) = \tfrac12 I_{\sin^2\alpha}\!\big(\tfrac{d-1}{2}, \tfrac12\big)$ falls roughly like $(\sin\alpha)^{d}$, so the number of negatives needed for coverage grows exponentially with $d$.
+:::
+
+:::keyresult
+Lowering energy on data is not enough, since a flat energy is low everywhere and is the easiest optimum to reach. Contrastive methods prevent collapse by raising the energy of chosen negatives, which in high dimension requires very many of them; regularized methods prevent it by limiting the volume of low energy, which is why the JEPA is trained with regularizers rather than negatives.
+:::
+
+## Computation {layer=B}
+
+The code trains the linear joint-embedding model three ways, with related pairs only, with a contrastive hinge on shuffled pairs, and with a variance floor, and reports the final energies of related and unrelated pairs; it then computes the coverage of the sphere by a million random negatives.
+
+```python
+import numpy as np
+from scipy.special import betainc
+rng = np.random.default_rng(1)
+d, k, n = 10, 4, 512                      # input dimension, embedding dimension, batch size
+scale = np.linspace(2, 0.5, d)
+def batch():                              # two noisy views x, y of the same latent signal s
+    s = rng.normal(size=(n, d)) * scale
+    return s + 0.2 * rng.normal(size=s.shape), s + 0.2 * rng.normal(size=s.shape)
+def train(method, steps=600, lr=0.02):
+    W = rng.normal(size=(d, k)) * 0.3     # linear encoder; energy E(x, y) = ||xW - yW||^2
+    for t in range(steps):
+        x, y = batch(); yn = y[rng.permutation(n)]          # negatives: unrelated pairs
+        hx, hy, hn = x @ W, y @ W, yn @ W
+        g = 2 * (x - y).T @ (hx - hy) / n                    # push down on related pairs
+        if method == "contrastive":                          # hinge: push up on negatives below 4
+            act = (((hx - hn) ** 2).sum(1) < 4.0)[:, None]
+            g -= 2 * (x - yn).T @ ((hx - hn) * act) / n
+        if method == "variance":                             # keep each embedding's std at least 1
+            sd = np.sqrt(hx.var(0) + 1e-4)
+            g -= x.T @ ((hx - hx.mean(0)) * ((sd < 1) / sd)) / n / k * 4
+        W -= lr * g
+    return ((hx - hy) ** 2).sum(1).mean(), ((hx - hn) ** 2).sum(1).mean()
+for m in ("none", "contrastive", "variance"):
+    pos, neg = train(m)
+    print(f"{m:12s} related pairs {pos:.3f}   unrelated pairs {neg:.3f}")
+cap = lambda d, a: 0.5 * betainc((d - 1) / 2, 0.5, np.sin(a) ** 2)   # spherical cap share
+for dim in (16, 32, 64):
+    print(f"d = {dim}: share of directions within 45 degrees of one of 10^6 negatives = {1 - (1 - cap(dim, np.pi / 4)) ** 1e6:.3f}")
+```
+
+Trained on related pairs only, the model ends with energies of 0.005 for related and 0.163 for unrelated pairs, a ratio of about 30 that keeps shrinking in absolute terms as the encoder decays; the model still ranks pairs, but every energy is heading to zero. The hinge keeps unrelated pairs at 17.0 and related ones at 0.24, and the variance floor keeps them at 9.5 and 0.12, separating the two by a factor of about 77 without using a single negative. A million random negatives cover all of the sphere in 16 dimensions, 88 percent in 32 and none to three decimals in 64.
+
+## Evidence {layer=B}
+
+Collapse is not a theoretical curiosity. Early Siamese networks for signature verification (Bromley et al. 1993) and for learning invariant mappings (Hadsell, Chopra and LeCun 2006) relied on contrastive margin losses precisely because training on similar pairs alone produced constant outputs. Grill and coauthors (2020) reported that BYOL without its predictor or moving-average target collapses, and Chen and He (2021) showed that SimSiam collapses within a few epochs when the stop-gradient is removed [[III.2.1]]. Jing, Vincent, LeCun and Tian (2022) documented the partial version, dimensional collapse, in which contrastive embeddings occupy a subspace of much lower dimension than the embedding space [[III.2.2]].
+
+:::validation
+**Data needed:** embeddings of held-out data from a trained self-supervised model. **Tests:** compare the distance distributions of related and unrelated pairs; compute the eigenvalue spectrum of the embedding covariance and its effective rank; a collapsed model has small distances for all pairs or a spectrum concentrated on a few eigenvalues.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Encoder can be constant | Collapse is possible | Architectural constraint prevents it | [[III.2.1]] |
+| Positive pairs only | Collapse is optimal | Contrastive or regularized term | This entry |
+| Random negatives | Exponential coverage cost | Hard negatives cover what matters | [[III.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Loss functionals that do and do not shape the energy"}
+LeCun and coauthors (2006) classify losses by whether they guarantee a gap between the energy of the correct answer and that of the most offending incorrect one. The energy loss, which only lowers the correct answer's energy, gives no such guarantee and collapses; the hinge, the log loss and the negative log-likelihood all contain a term that raises the energy of incorrect answers, and so they shape the landscape when the incorrect answers they raise are the right ones.
+:::
+
+:::details{title="Collapse in economics"}
+The identification problem has the same structure. A structural model fitted only to observed choices, without the restriction that unobserved choices were worse, cannot distinguish preferences that make every option equally good from preferences that rationalize the observed choice; revealed-preference restrictions play the role of negatives, and functional-form restrictions the role of regularizers.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A collapsed energy"}
+If $f(x) = c$ for all $x$, what is $E(x, y)$ for any pair, and what does inference return?
+
+:::solution
+$E = \|c - c\|^2 = 0$ for every pair, so every candidate minimizes the energy and inference returns nothing informative.
+:::
+::::
+
+::::exercise{level=2 title="Speed of collapse"}
+With $\Sigma_\Delta = 0.08\,I$ (noise of variance 0.04 in each view), at what rate does a linear encoder shrink under @eq:flow?
+
+:::solution
+$W(t) = e^{-0.16 t} W(0)$, so it halves every $\ln 2 / 0.16 \approx 4.3$ units of time; with learning rate 0.02 that is about 217 steps, consistent with the steady decline in @fig:collapse.
+:::
+::::
+
+::::exercise{level=3 title="Coverage in two dimensions"}
+In $d = 2$, the sphere is a circle. How many random negatives are needed for a 95 percent chance that a given direction is within 45 degrees of one?
+
+:::solution
+A 45-degree cap covers a quarter of the circle, so $1 - 0.75^N \ge 0.95$ requires $N \ge \ln 0.05 / \ln 0.75 \approx 10.4$, that is, 11 negatives.
+:::
+::::
+
+## History {layer=A}
+
+The problem of collapse was recognized with the first Siamese networks (Bromley et al. 1993) and addressed with contrastive margin losses by Chopra, Hadsell and LeCun (2005). LeCun and coauthors (2006) analyzed which loss functionals prevent it, and LeCun (2022) proposed the division into contrastive and regularized methods that organizes the self-supervised literature, arguing that the future lay with regularized ones.

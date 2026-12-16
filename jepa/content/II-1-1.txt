@@ -1,0 +1,167 @@
+:::summary
+Fitting an energy by maximum likelihood requires the gradient of the log partition function, which is an expectation under the model itself. The gradient therefore has two parts: lower the energy at the data, and raise it wherever the model currently puts probability, at points found by sampling from the model with Markov chain Monte Carlo. Langevin dynamics, gradient descent on the energy plus noise, supplies the samples, and contrastive divergence shortens the chains by starting them at the data. The method works in low dimensions but slows sharply when the energy has high barriers between modes, because the time a chain needs to cross a barrier grows exponentially with its height.
+:::
+
+## Motivation {layer=A}
+
+Maximum likelihood is the default way to fit a probabilistic model, and the Gibbs form makes any energy a probabilistic model [[I.1.2]]. The obstacle is the partition function, which cannot be computed, but its gradient can be estimated, and the estimate leads to the most transparent of the contrastive methods [[I.2.1]]: the negative points it pushes up are samples from the model, so the model is corrected exactly where it is wrong. The same machinery, sampling by following the gradient of the energy with added noise, reappears in score-based diffusion models [[II.1.2]], and its main weakness, slow movement between distant modes, is one reason LeCun (2022) argued for abandoning likelihood in favour of regularized energies.
+
+## The gradient of the likelihood {layer=A}
+
+With $p_\theta(y) = e^{-E_\theta(y)}/Z(\theta)$, the negative log-likelihood of one observation is $E_\theta(y) + \log Z(\theta)$, and its gradient is
+$$\nabla_\theta \big[-\log p_\theta(y)\big] = \underbrace{\nabla_\theta E_\theta(y)}_{\text{push down at the data}} \;-\; \underbrace{\mathbb E_{y' \sim p_\theta}\big[\nabla_\theta E_\theta(y')\big]}_{\text{push up where the model puts mass}}.$$ {#eq:grad}
+The first term lowers the energy at observed points. The second raises it at points drawn from the model, and since the two terms cancel on average when the model matches the data, training stops exactly when the model's samples are indistinguishable from the data in the directions the energy can represent. @fig:grad draws the two forces when the model is a broad bump and the data have two modes: energy goes down at the modes and up across the whole region where the model wrongly puts probability, including the gap between the modes.
+
+:::figure{src="II-1-1-gradient" #fig:grad}
+The two terms of the likelihood gradient, @eq:grad. Energy is lowered at the [data]{.blue} and raised at samples from the [current model]{.orange}, so probability moves from where the model wrongly puts it, the gap between the modes and the tails, to where the data are.
+:::
+
+For an energy that is linear in features, $E_\theta(y) = \theta^\top \phi(y)$, the gradient is the difference between the features' average in the data and their expectation under the model, the moment-matching condition of exponential families that economists know from maximum-entropy and logit estimation: at the optimum, the model reproduces the data's moments.
+
+## Sampling with Langevin dynamics {layer=A}
+
+The model expectation in @eq:grad needs samples from $p_\theta$, and the energy's own gradient provides them. Langevin dynamics updates a point by
+$$y_{t+1} = y_t - \frac{\varepsilon}{2}\nabla_y E_\theta(y_t) + \sqrt{\varepsilon}\,\xi_t, \qquad \xi_t \sim N(0, I),$$ {#eq:langevin}
+gradient descent on the energy with Gaussian noise added at each step. Without the noise the chain would settle into a minimum, which is inference [[I.1.1]]; with it, the chain wanders in proportion to the probability of each region, and for small steps its distribution converges to the Gibbs distribution. @fig:langevin runs six chains on a two-dimensional energy with four wells: each chain falls into a well near its start and explores it, which samples that well correctly but leaves the relative weights of the wells to be found by crossings that are rare.
+
+:::figure{src="II-1-1-langevin" #fig:langevin}
+Six Langevin chains of 300 steps on an energy with four wells (shading, darker is lower). Each chain starts at a dot and ends at a cross; each falls into the nearest well and stays there, so short chains sample within wells well but rarely move between them.
+:::
+
+Maximum likelihood with Langevin samples works on the four-well example. @fig:train fits an energy that is a weighted sum of 81 radial basis functions to samples from the four wells in three ways: with the model expectation computed exactly on a grid, which is possible only in two dimensions; with contrastive divergence, which runs 20 Langevin steps starting from the data; and with persistent chains, which continue the same chains across training steps. Exact likelihood reaches a Kullback–Leibler divergence of 0.022 from the true density and contrastive divergence 0.029, while persistent chains, which move slowly relative to the large learning rate, oscillate between about 0.05 and 0.25 and end at 0.14.
+
+:::figure{src="II-1-1-train" #fig:train}
+The true four-well energy and energies fitted by maximum likelihood with the model expectation computed [exactly]{.blue}, by [contrastive divergence]{.orange} with 20 Langevin steps from the data, and by [persistent chains]{.teal}. The first two recover all four wells; the persistent chains give one well too little weight.
+:::
+
+:::figure{src="II-1-1-kl" #fig:kl}
+Kullback–Leibler divergence of the fitted density from the true one during training, on a log scale, for the [exact gradient]{.blue}, [contrastive divergence]{.orange} and [persistent chains]{.teal}. Contrastive divergence tracks the exact gradient closely here because the data cover all four wells; persistent chains lag behind the changing energy and oscillate.
+:::
+
+## Why high barriers make sampling slow {layer=A}
+
+Contrastive divergence (Hinton 2002) succeeds above because chains started at the data are already in every well that matters. In general the model also needs to be corrected in regions that neither the data nor short chains visit, and its samples need to move between wells in the right proportions, which requires crossing the barriers between them. @fig:mix measures the cost: a Langevin chain started in one well of $E(y) = h(y^2 - 1)^2$ takes a mean time of about 3 to cross when $h = 1$, 15 when $h = 4$ and 71 when $h = 6$, in line with Kramers' (1940) formula, which says the waiting time grows like $e^{h}$. Since the energies of images or videos have barriers many units high between their modes, chains in high dimension mix extremely slowly, and the samples used for the gradient then describe only the neighbourhood of where the chains started.
+
+:::figure{src="II-1-1-mixing" #fig:mix}
+Mean time for a Langevin chain to cross from one well of $E(y) = h(y^2 - 1)^2$ to the other, against the barrier height $h$, on a log scale. The [simulated times]{.blue} follow [Kramers' formula]{.orange}, $2\pi e^{h}/(\sqrt{32}\,h)$, so each unit of barrier height multiplies the waiting time by nearly $e$.
+:::
+
+:::widget{type="je-langevin"}
+The panel runs Langevin chains on a double-well energy and compares the histogram of their positions with the Gibbs density. Raise the barrier to see the chains stay in the well where they started, and shorten the chains or reduce the step size to see the histogram fail to match the density.
+:::
+
+## Environment {layer=B}
+
+:::assumptions
+- **ML1 (Gibbs model).** $p_\theta(y) = e^{-E_\theta(y)}/Z(\theta)$ with $E_\theta$ differentiable in $\theta$ and $y$.
+- **ML2 (Samples).** The model expectation in @eq:grad is replaced by an average over samples from a Markov chain whose stationary distribution is $p_\theta$.
+- **ML3 (Langevin).** The chain is @eq:langevin with step $\varepsilon$; in continuous time, $dy = -\tfrac12 \nabla E\,dt + dW$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:grad title="the likelihood gradient"}
+Under ML1, $\nabla_\theta \log Z(\theta) = -\mathbb E_{p_\theta}[\nabla_\theta E_\theta]$, which gives @eq:grad. For $E_\theta = \theta^\top \phi$, the expected gradient is zero exactly when $\mathbb E_{\text{data}}[\phi] = \mathbb E_{p_\theta}[\phi]$.
+:::
+
+:::derivation{title="differentiating the log partition function"}
+$$\nabla_\theta \log \int e^{-E_\theta(y)}dy = \frac{\int -\nabla_\theta E_\theta(y)\, e^{-E_\theta(y)}dy}{\int e^{-E_\theta(y)}dy}$$
+> Differentiate under the integral sign.
+$$= -\mathbb E_{p_\theta}[\nabla_\theta E_\theta(y)]$$
+> The ratio is an expectation under the Gibbs distribution, as in [[I.1.2]].
+:::
+
+:::proposition{#prop:kramers title="barrier crossing"}
+Under ML3 with a double-well energy whose minima have curvature $U''_{\min}$ and whose barrier of height $\Delta E$ has curvature $U''_{\max}$, the mean time to cross is, for large $\Delta E$, approximately
+$$\tau \approx \frac{2\pi}{\sqrt{U''_{\min}\,|U''_{\max}|}}\; e^{\Delta E}$$ {#eq:kramers}
+in the time units of $dy = -\nabla E\,dt + \sqrt2\,dW$. For $E = h(y^2 - 1)^2$, $U''_{\min} = 8h$ and $|U''_{\max}| = 4h$, so $\tau \approx 2\pi e^{h}/(\sqrt{32}\,h)$.
+:::
+
+:::keyresult
+Maximum likelihood for an energy-based model lowers the energy at the data and raises it at samples from the model, which Langevin dynamics produces by noisy gradient descent on the energy. The samples are reliable only if the chains mix, and the time to cross a barrier grows exponentially with its height, so in high dimensions likelihood training depends on short chains that correct the energy only near where they start.
+:::
+
+## Computation {layer=B}
+
+The code simulates Langevin chains in a double well and compares their crossing times with Kramers' formula, then estimates the likelihood gradient of a Gaussian energy from Langevin samples and compares it with the exact gradient.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+def cross_time(h, n=2000, eps=0.01, steps=60000):   # Langevin from the left well of E = h (y^2 - 1)^2
+    y = np.full(n, -1.0); tc = np.full(n, np.nan)
+    for t in range(steps):
+        y += -eps / 2 * 4 * h * y * (y ** 2 - 1) + np.sqrt(eps) * rng.normal(size=n)
+        tc[np.isnan(tc) & (y > 0.9)] = t * eps / 2
+        if np.isnan(tc).mean() < 0.02: break
+    return np.nanmean(tc)
+for h in (2, 4, 6):
+    print(f"barrier {h}: simulated crossing time {cross_time(h):6.2f}, Kramers {2 * np.pi * np.exp(h) / np.sqrt(32 * h ** 2):6.2f}")
+# the likelihood gradient for E(y) = a y^2 + b y: data moments minus model moments
+data = rng.normal(0.5, 0.8, 5000)
+a, b = 1.0, 0.0                                     # current parameters: model is N(0, 0.5)
+S = rng.normal(size=4000)                           # model samples by Langevin
+for _ in range(500):
+    S += -0.01 / 2 * (2 * a * S + b) + np.sqrt(0.01) * rng.normal(size=S.size)
+grad_mc = np.array([np.mean(data ** 2) - np.mean(S ** 2), np.mean(data) - np.mean(S)])
+grad_exact = np.array([np.mean(data ** 2) - 1 / (2 * a), np.mean(data) - 0.0])
+print("gradient of the negative log-likelihood, Langevin:", np.round(grad_mc, 3), " exact:", np.round(grad_exact, 3))
+```
+
+The simulated crossing times are 4.49, 15.50 and 73.90 for barriers of 2, 4 and 6, against Kramers' 4.10, 15.16 and 74.68; the formula is an asymptotic one and is least accurate for the lowest barrier, and the simulation averages over the 98 percent of chains that crossed first, which slightly understates the longest times. The Langevin estimate of the likelihood gradient is (0.355, 0.487) against the exact (0.365, 0.477), so 4,000 samples after 500 steps estimate the model's moments to about two decimals, which is enough for stochastic gradient descent.
+
+## Evidence {layer=B}
+
+Contrastive divergence made Boltzmann machines trainable and powered the deep belief networks of Hinton, Osindero and Teh (2006), and Tieleman (2008) introduced persistent chains to correct its bias. With convolutional energies, Xie, Lu, Zhu and Wu (2016), Du and Mordatch (2019) and Nijkamp, Hill, Zhu and Wu (2019) trained image energies with short-run Langevin chains and a replay buffer of past samples; Nijkamp and coauthors found that such models produce good samples from short chains started from noise but that longer chains drift away, evidence that the learned energy is right only where the training chains went. Grathwohl and coauthors (2020) showed that a classifier's logits define an energy that can be trained this way, at the cost of unstable training that required careful tuning of the sampler.
+
+:::validation
+**Data needed:** an energy trained with short-run chains. **Tests:** run chains far longer than in training from noise and from data, and compare sample quality and the energies reached; check the share of chains that switch modes as a measure of mixing.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Normalizable energy | Likelihood defined | Energy can fall without bound | [[I.2.1]] |
+| Chains reach stationarity | Unbiased gradient | Contrastive divergence bias | Hinton (2002) |
+| Low barriers | Fast mixing | Modes missed or misweighted | This entry |
+
+## Extensions {layer=C}
+
+:::details{title="Better samplers"}
+Hamiltonian Monte Carlo uses momentum to travel farther per step, and tempering runs chains at several temperatures and exchanges states between them, so that hot chains cross barriers and pass states to cold ones. Both reduce the exponential cost of @eq:kramers but do not remove it, and both are expensive in high dimension.
+:::
+
+:::details{title="Stochastic gradient Langevin dynamics"}
+Welling and Teh (2011) observed that @eq:langevin with the gradient of a minibatch log-posterior samples from a Bayesian posterior as the step size falls, which made Langevin dynamics a standard tool for Bayesian deep learning and connected optimization and sampling.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Moment matching"}
+An energy $E(y) = \theta y$ on $y \ge 0$ is fitted to data with mean 2. What is the maximum-likelihood $\theta$?
+
+:::solution
+The model is exponential with mean $1/\theta$, and moment matching sets $1/\theta = 2$, so $\theta = 0.5$.
+:::
+::::
+
+::::exercise{level=2 title="Kramers' formula"}
+By what factor does the mean crossing time rise when the barrier of $E = h(y^2 - 1)^2$ rises from 5 to 6?
+
+:::solution
+$\frac{e^6/6}{e^5/5} = e \times \frac56 \approx 2.27$.
+:::
+::::
+
+::::exercise{level=3 title="Langevin without noise"}
+What does @eq:langevin converge to without the noise term, and which distribution does it sample if the noise is scaled by $\sqrt{\varepsilon/\beta}$?
+
+:::solution
+Without noise it is gradient descent and converges to a local minimum of the energy, which is inference. With noise $\sqrt{\varepsilon/\beta}\,\xi$, its stationary distribution is $e^{-\beta E}/Z(\beta)$, the Gibbs distribution at inverse temperature $\beta$.
+:::
+::::
+
+## History {layer=A}
+
+Ackley, Hinton and Sejnowski (1985) derived the two-phase learning rule for Boltzmann machines. Hinton (2002) introduced contrastive divergence, Tieleman (2008) persistent chains, Welling and Teh (2011) stochastic gradient Langevin dynamics, and Du and Mordatch (2019) and Nijkamp and coauthors (2019) revived Langevin training for deep image energies.

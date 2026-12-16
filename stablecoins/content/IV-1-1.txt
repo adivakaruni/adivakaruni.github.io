@@ -37,6 +37,70 @@ Nagel (2016) shows that the premium on near-money assets rises with the level of
 An illustrative demand for coin balances. The pink curve is the marginal [convenience yield]{.pink} of each additional coin held, and the dashed lines are [interest rates]{.blue} of 1 and 5 percent. When the rate rises (step 1), holders shed coins until the last one they keep yields services worth 5 percent (step 2), so the near-money premium rises with the rate, as Nagel (2016) finds, while the quantity held falls. The shape of the curve is illustrative.
 :::
 
+## Environment {layer=B}
+
+The identity of @eq:implied becomes a theory of demand once holders differ in how much they value the coin's services.
+
+:::assumptions
+- **CY1 (Heterogeneous convenience).** Each holder $i$ draws a convenience yield $\lambda_i$, the annual value of the coin's monetary services to that holder, from a distribution $F$ with density $f$.
+- **CY2 (Holding rule).** A holder keeps the coin if $\lambda_i + r^L \ge r^f + \pi(1-\rho)$, where the lending return $r^L$ is zero for holders who cannot lend the coin.
+- **CY3 (Groups).** Holders belong to groups that differ in $F$: savers, who compare the coin with a deposit, have low convenience yields, whereas traders and users abroad, with few alternatives, have high ones.
+- **CY4 (Par).** The coin trades at par, so all adjustment to rates is in the quantity held.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:marginal title="the measured yield is the marginal holder's"}
+Under CY1 to CY4, the convenience yield measured by @eq:implied is that of the marginal holder, $\lambda^* = r^f + \pi(1-\rho) - r^L$, and holdings are $Q = N[1 - F(\lambda^*)]$. A rise in the safe rate lowers holdings at the semi-elasticity
+$$ \frac{\partial \ln Q}{\partial r^f} = -\frac{f(\lambda^*)}{1-F(\lambda^*)}, $$ {#eq:semielastic}
+the hazard rate of the convenience distribution at the margin; with several groups it is the holding-weighted average of the groups' hazard rates, which falls in absolute value as rates rise because the most elastic holders leave first.
+:::
+
+:::derivation{title="from the holding rule to the demand curve"}
+$$ Q(r^f) = N \Pr\big[\lambda_i \ge r^f + \pi(1-\rho) - r^L\big] = N\big[1 - F(\lambda^*)\big] $$
+> Holders with convenience above the cutoff keep the coin by CY2, so the cutoff is the marginal holder's yield, which @eq:implied measures.
+$$ \frac{\partial \ln Q}{\partial r^f} = -\frac{f(\lambda^*)}{1 - F(\lambda^*)} $$
+> Differentiating gives the hazard rate; for an exponential distribution with mean $m$ it equals $-1/m$.
+$$ \frac{\partial \ln Q}{\partial r^f} = -\sum_g \frac{Q_g}{Q}\,\frac{1}{m_g} $$
+> With several exponential groups, the aggregate semi-elasticity weights each group's hazard by its share of holdings, and the shares shift toward the high-convenience group as rates rise.
+:::
+
+The proposition reconciles two facts that look contradictory. Nagel's (2016) logic predicts that holdings of a coin paying nothing fall as rates rise, and Ahmed and Aldasoro (2026) find that they do for the coin held by savers, yet aggregate stablecoin supply grew through 2024 and 2025 with bill rates near or above 4 percent. With heterogeneous holders both hold: the rise in rates drives out savers, who are elastic, while traders and users abroad, whose convenience yields far exceed the rate, keep their coins, so the measured marginal yield rises with the rate and aggregate demand becomes less sensitive to it.
+
+:::widget{type="sc-demand"}
+The panel plots holdings against the safe rate for savers, for traders and users abroad, and for both together, with exponential convenience yields of chosen means. The readout reports holdings at the marked rate, the savers' share, the marginal convenience yield measured by @eq:implied and the change in holdings for one more point of the rate.
+:::
+
+## Computation {layer=C}
+
+The code evaluates the demand of @prop:marginal for two equally large groups with mean convenience yields of 1 and 10 percent and an expected loss of 0.5 percent.
+
+```python
+import numpy as np
+
+def holdings(rate, mean_conv, loss=0.005, lend=0.0):
+    """Share of a group that holds the coin when convenience yields are exponential with the given mean.
+
+    A holder keeps the coin if convenience + lending return - expected loss >= the safe rate, so the
+    marginal convenience is rate + loss - lend, the measured yield of the implied-yield identity."""
+    cutoff = max(rate + loss - lend, 0.0)
+    return np.exp(-cutoff / mean_conv)
+
+groups = {"savers": (0.5, 0.01), "traders and users abroad": (0.5, 0.10)}   # (share of holders, mean convenience)
+base = sum(w * holdings(0.0, m) for w, m in groups.values())
+for r in (0.0, 0.025, 0.05):
+    parts = {k: w * holdings(r, m) for k, (w, m) in groups.items()}
+    total = sum(parts.values())
+    elast = -sum(p / m for p, (w, m) in zip(parts.values(), groups.values())) / total
+    print(f"rate {r:.1%}: holdings {total / base:.2f} of their level at zero, "
+          f"savers' share {parts['savers'] / total:.0%}, semi-elasticity {elast:.1f}")
+# rate 0.0%: holdings 1.00 of their level at zero, savers' share 39%, semi-elasticity -45.0
+# rate 2.5%: holdings 0.51 of their level at zero, savers' share 6%, semi-elasticity -15.7
+# rate 5.0%: holdings 0.37 of their level at zero, savers' share 1%, semi-elasticity -10.6
+```
+
+The output shows the composition effect at work. As the safe rate rises from zero to 2.5 percent, holdings halve and the savers' share of them falls from 39 to 6 percent, and at 5 percent holdings are 37 percent of their level at a zero rate, almost all held by traders and users abroad. The semi-elasticity falls from 45 to 11 percent per point of rate over the same range, so an estimate of the rate sensitivity of stablecoin demand depends on the level of rates at which it is measured and on who holds the coins.
+
 ## Evidence {layer=B}
 
 Ahmed and Aldasoro (2026) test this prediction and find that stablecoins and bank deposits are partial substitutes: higher deposit rates are followed by slower stablecoin growth, and the relationship is stronger for USDC than for USDT. The difference across coins is consistent with USDC being held more by users who compare it with bank deposits and USDT more by users abroad and in trading, for whom alternatives are fewer. @fig:elastic shows how the same rise in deposit rates can move the two groups so differently: holders with a close substitute have a flat demand and shed many coins, whereas holders without one keep almost all of theirs.
@@ -49,6 +113,12 @@ Stylized demand for coins by two kinds of holder, facing the same rise in the [d
 A stablecoin's convenience yield equals the safe rate plus the expected loss minus the lending return, and the available measures show an inconvenience yield in crypto-market use. Demand for stablecoins falls when the return on bank deposits rises, so holders do price the interest they give up.
 :::
 
+:::validation
+- **Prediction.** Coins held by savers should be more sensitive to deposit rates. **Evidence.** Ahmed and Aldasoro (2026) find a stronger response for USDC than for USDT.
+- **Prediction.** The marginal convenience yield should rise with the level of rates. **Evidence.** Nagel (2016) finds that the premium on near-money assets rises with the interest rate.
+- **Prediction.** Lending income should substitute for convenience. **Evidence.** Gorton, Ross and Ross (2022) find inconvenience yields when crypto lending rates exceed bill yields [[III.1.3]].
+:::
+
 ## Open questions {layer=B}
 
 The measure in @eq:implied is clean only for holders who can lend their coins; for payment users abroad, the relevant alternative may be a local-currency deposit or cash dollars, whose returns differ. @fig:alt sorts holders by their best alternative and shows which return would take the place of $r^L_t$ for each. Separating the convenience of stablecoins as a means of payment from their use as trading collateral, perhaps with transaction-level data on payments, would show whether regulation has moved them closer to the no-questions-asked standard.
@@ -56,3 +126,40 @@ The measure in @eq:implied is clean only for holders who can lend their coins; f
 :::figure{src="IV-1-1-holders" #fig:alt}
 The return that replaces the [lending rate]{.orange} $r^L_t$ in @eq:implied, by holder. Only for a holder who can lend the coin is the alternative observed in crypto markets; a payment user abroad compares the coin with a local-currency deposit or with cash dollars, which pay a different rate or none. The same coin can therefore carry different convenience yields for different holders, and the measured $\lambda_t$ is clean only for those who lend.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Heterogeneous convenience | Downward-sloping demand | All holders leave at one rate | [[I.1.2]] |
+| Holding rule with lending | Measured yield is the margin | Lending ignored overstates convenience | [[III.1.3]] |
+| Groups of holders | Composition effect | One elasticity at all rates | [[IV.1.3]] |
+| Price at par | Quantity adjusts | Price would absorb part of the change | [[IV.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Interest passed through by platforms"}
+Rules that forbid issuers to pay interest do not stop exchanges and wallets from paying rewards to holders out of the income they share with issuers, which raises the effective $r^L$ of CY2 for their customers. In the model, such rewards lower the marginal convenience yield needed to hold the coin and bring savers back, which is why the treatment of rewards paid by intermediaries became a point of contention in the debate over stablecoin legislation [[VIII.1.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A marginal yield"}
+The bill rate is 4 percent, the expected loss 0.3 percent a year and the lending rate 5.5 percent. What convenience yield does @eq:implied assign to the marginal holder, and what does its sign mean?
+
+:::solution
+$\lambda^* = 0.04 + 0.003 - 0.055 = -1.2$ percent. The marginal holder is paid to hold the coin by the lending return, so the coin carries an inconvenience yield at the margin.
+:::
+::::
+
+::::exercise{level=2 title="An elasticity"}
+Holders' convenience yields are exponential with a mean of 2 percent. By how much do holdings fall when the safe rate rises by one point?
+
+:::solution
+By @eq:semielastic the semi-elasticity is $-1/0.02 = -50$, so holdings fall by a factor of $e^{-0.5} = 0.61$, that is by 39 percent, for a one-point rise.
+:::
+::::
+
+## History {layer=A}
+
+Measuring the convenience of safe assets through spreads goes back to Krishnamurthy and Vissing-Jorgensen (2012), and Nagel (2016) showed that the premium varies with the level of interest rates. Gorton, Ross and Ross (2022) brought the measurement to stablecoins and found inconvenience yields in crypto markets, and Ahmed and Aldasoro (2026) showed that stablecoins compete with bank deposits, with responses that differ across coins in the way heterogeneous holders imply.

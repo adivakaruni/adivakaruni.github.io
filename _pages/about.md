@@ -62,6 +62,7 @@ tools:
       SEC filings, with the European comparison alongside.
 books:
   - id: finance-theory
+    shelf: Economics and finance
     tab: Finance theory
     title: Financial Economics
     url: /compendium/
@@ -72,6 +73,7 @@ books:
       banking and crypto. Each entry derives one result step by step, with figures, Python code,
       the evidence and the papers to read.
   - id: stablecoins
+    shelf: Economics and finance
     tab: Stablecoins
     title: Stablecoins
     url: /stablecoins/
@@ -82,6 +84,7 @@ books:
       they mean for banks, Treasury bills and the dollar. Each entry gives the theory, the
       evidence and the papers to read.
   - id: crypto
+    shelf: Economics and finance
     tab: Crypto
     title: Crypto and Blockchains
     url: /crypto/
@@ -91,6 +94,17 @@ books:
       Blockchains for economists, with the computer science they rest on: consensus and its
       limits, mining and staking, fee markets and MEV, DeFi, tokens, market evidence and
       regulation, with the papers to read.
+  - id: jepa
+    shelf: Machine learning
+    tab: JEPA
+    title: Energy-Based Models and JEPA
+    url: /jepa/
+    unit: Part
+    entries: 23
+    text: >-
+      How machines can learn models of the world without predicting every pixel: energy-based
+      models and how to train them, self-supervised learning with joint embeddings, the JEPA and
+      its theory, I-JEPA and V-JEPA, and planning with latent world models, with the papers to read.
 address:
   - Room 314, Institutt for Økonomi
   - University of Bergen

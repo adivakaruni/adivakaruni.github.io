@@ -1,0 +1,159 @@
+:::summary
+Barlow Twins and VICReg prevent collapse with explicit regularizers on the batch of embeddings instead of negatives or asymmetric architectures. VICReg's three terms say it plainly: make the two views' embeddings agree (invariance), keep the standard deviation of every embedding coordinate above a floor (variance), and make different coordinates uncorrelated (covariance). The variance term alone stops complete collapse but not dimensional collapse, in which all coordinates encode the same few directions; the covariance term spreads the information across dimensions. The effective rank of the embeddings, RankMe, measures the result without labels and tracks downstream accuracy.
+:::
+
+## Motivation {layer=A}
+
+Contrastive methods prevent collapse by raising the energy of negatives, and distillation methods by an architectural asymmetry whose effect has to be worked out from the dynamics [[III.2.1]]. Information-maximization methods take the regularized route of [[I.2.2]] instead: they write down a property that a non-collapsed set of embeddings must have and penalize its absence. Because the penalty is explicit, it is clear what each term does and what goes wrong without it, which makes these methods the cleanest bridge between the energy-based view and practice. They are also the direct ancestors of the regularizer that LeJEPA proposes for JEPAs [[IV.2.2]].
+
+## Barlow Twins and VICReg {layer=A}
+
+Barlow Twins (Zbontar, Jing, Misra, LeCun and Deny 2021) computes the cross-correlation matrix between the embeddings of the two views over a batch and pushes it toward the identity: diagonal entries toward one, so that each coordinate is invariant across views, and off-diagonal entries toward zero, so that coordinates are not redundant. The name honours Horace Barlow's redundancy-reduction hypothesis for sensory coding.
+
+VICReg (Bardes, Ponce and LeCun 2022) separates the same ideas into three terms, shown in @fig:vic. For embeddings $Z, Z'$ of the two views over a batch,
+$$\mathcal L = \lambda\,\frac1n\sum_i \|z_i - z'_i\|^2 + \mu\,\big[v(Z) + v(Z')\big] + \nu\,\big[c(Z) + c(Z')\big],$$ {#eq:vicreg}
+where $v(Z) = \frac1k\sum_j \max(0, 1 - \sqrt{\operatorname{var}(z_{\cdot j}) + \epsilon})$ is a hinge on each coordinate's standard deviation and $c(Z) = \frac1k\sum_{j \ne l} C(Z)_{jl}^2$ penalizes the off-diagonal entries of the covariance matrix. The variance term rules out the constant encoder, since a constant has zero variance; the covariance term rules out the next-worst solution, in which every coordinate is a copy of the same signal.
+
+:::figure{src="III-2-2-vicreg" #fig:vic}
+VICReg's three terms. [Invariance]{.orange} pulls the two views' embeddings together; [variance]{.teal} keeps every embedding coordinate's standard deviation at least one, which rules out collapse to a point; [covariance]{.gold} decorrelates the coordinates, which rules out collapse to a low-dimensional subspace.
+:::
+
+## Complete and dimensional collapse {layer=A}
+
+@fig:spec trains a linear encoder from ten input dimensions to six embedding dimensions with three versions of @eq:vicreg and plots the eigenvalues of the embedding covariance. With invariance alone, every eigenvalue is zero: complete collapse. With the variance term added, the embeddings no longer collapse to a point, but one direction carries an eigenvalue of 18 and the next only 0.37, so the six coordinates are nearly copies of one signal; this is dimensional collapse, which Jing, Vincent, LeCun and Tian (2022) found in contrastive methods as well. With the covariance term, all six eigenvalues lie between 1 and 3.3 and the embeddings use every dimension.
+
+:::figure{src="III-2-2-spectrum" #fig:spec}
+Eigenvalues of the embedding covariance of a linear encoder trained with invariance alone (all zero), with the [variance term]{.orange} added, and with the [covariance term]{.blue} too, on a log scale. The variance term prevents complete collapse but leaves one direction with almost all the variance; the covariance term spreads it over all six.
+:::
+
+Dimensional collapse loses information that a downstream task may need. A linear probe that predicts the ten-dimensional signal from the embeddings, observed with a little noise as any downstream system would see them, explains 46 percent of its variance after variance-only training and 76 percent after full VICReg. A linear probe could in principle recover information from directions of tiny variance, but in practice such directions are swamped by noise and by the finite precision of training, so what is not given variance is lost.
+
+## Measuring collapse without labels: RankMe {layer=A}
+
+Since dimensional collapse shows up in the spectrum, the spectrum can be used to judge representations without labels. Garrido, Balestriero, Najman and LeCun (2023) define RankMe as the exponential of the entropy of the normalized singular values of the embedding matrix,
+$$\text{RankMe}(Z) = \exp\Big(-\sum_j p_j \log p_j\Big), \qquad p_j = \frac{\sigma_j(Z)}{\sum_l \sigma_l(Z)},$$ {#eq:rankme}
+a smooth count of how many dimensions the embeddings use, and show across many methods and hyperparameters that higher RankMe goes with higher downstream accuracy. @fig:rankme sweeps the weight of the covariance term: with no covariance term the effective rank is 2.3 and the probe explains 48 percent of the signal's variance; a weight of 0.02 raises the rank to 4.7 and the share to 68 percent; weights from 0.05 up put the rank near 5.9 and the share at 76 to 78 percent, after which more weight adds nothing.
+
+:::figure{src="III-2-2-rankme" #fig:rankme}
+Effective rank (RankMe) of the embeddings against linear-probe $R^2$ of the underlying signal, across weights of the covariance term from 0 to 2. Raising the effective rank from 2.3 to about 5.9 raises the probe's $R^2$ from 0.48 to about 0.77, so the label-free spectrum tracks the quantity that matters downstream.
+:::
+
+:::widget{type="je-vicreg"}
+The panel trains the linear encoder of @fig:spec in the browser with the weights you choose for the variance and covariance terms and plots the eigenvalues of the embedding covariance on a log scale. The readout reports the effective rank, the share of variance in the top direction and the final invariance loss.
+:::
+
+## Environment {layer=B}
+
+:::assumptions
+- **IM1 (Batch statistics).** The regularizers are computed from a batch of $n$ embeddings large enough for reliable variances and covariances.
+- **IM2 (Linear example).** Views $x, x' = s + $ noise with signal variances decaying from 3 to 0.3 in ten dimensions; a linear encoder to six dimensions trained by gradient descent on @eq:vicreg.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:roles title="what each term rules out"}
+Under IM1, the constant encoder violates the variance hinge, since $\operatorname{var}(z_j) = 0 < 1$ for every $j$. An encoder whose coordinates are all scaled copies of one signal satisfies the variance hinge but has $C(Z)_{jl}^2 = \operatorname{var}(z_j)\operatorname{var}(z_l) \ge 1$ for every $j \neq l$, so the covariance term is at least $k - 1$. Only encoders with $k$ uncorrelated coordinates of standard deviation at least one make both regularizers zero, which requires an embedding covariance of rank $k$.
+:::
+
+:::proposition{#prop:rank title="effective rank bounds"}
+RankMe of @eq:rankme lies between 1 and $\operatorname{rank}(Z)$, equals the rank when the nonzero singular values are equal, and tends to one when a single singular value dominates.
+:::
+
+:::keyresult
+Information-maximization methods prevent collapse with explicit regularizers on batch statistics: a variance floor stops collapse to a point and a decorrelation penalty stops collapse to a subspace. Dimensional collapse loses information in practice, and the effective rank of the embeddings, measured without labels, tracks how much is kept.
+:::
+
+## Computation {layer=B}
+
+The code trains the linear encoder with invariance alone, with the variance term, and with both regularizers, and reports the eigenvalues of the embedding covariance, the effective rank and the $R^2$ of a linear probe of the signal.
+
+```python
+import numpy as np
+rng = np.random.default_rng(10)
+d, k, n = 10, 6, 512
+lam = np.linspace(3, 0.3, d)
+def views():
+    s = rng.normal(size=(n, d)) * np.sqrt(lam)
+    return s, s + 0.4 * rng.normal(size=(n, d)), s + 0.4 * rng.normal(size=(n, d))
+def grads(z1, z2, mu, nu):                          # VICReg: invariance + mu * variance + nu * covariance
+    g1 = 2 * (z1 - z2) / n; g2 = -g1.copy()
+    for z, g in ((z1, g1), (z2, g2)):
+        zc = z - z.mean(0); sd = np.sqrt(zc.var(0) + 1e-4)
+        g += mu * (-((sd < 1) / sd) * zc / n) / k                       # hinge on each coordinate's std
+        C = zc.T @ zc / (n - 1); g += nu * 4 * zc @ (C - np.diag(np.diag(C))) / (n - 1) / k
+    return g1, g2
+def vicreg(mu, nu, steps=1500, lr=0.05):
+    W = rng.normal(size=(k, d)) * 0.3
+    for _ in range(steps):
+        s, x1, x2 = views(); g1, g2 = grads(x1 @ W.T, x2 @ W.T, mu, nu)
+        W -= lr * (g1.T @ x1 + g2.T @ x2)
+    s, x1, _ = views(); z = x1 @ W.T
+    ev = np.maximum(np.sort(np.linalg.eigvalsh(np.cov(z.T)))[::-1], 0)
+    sv = np.sqrt(ev); p = sv / sv.sum() if sv.sum() > 1e-4 else None
+    erank = np.exp(-(p * np.log(p + 1e-12)).sum()) if p is not None else 0.0   # RankMe
+    zn = z + 0.05 * np.sqrt(max(ev.mean(), 1e-12)) * rng.normal(size=z.shape)  # probe on slightly noisy z
+    A = np.c_[zn, np.ones(n)]; B = np.linalg.lstsq(A, s, rcond=None)[0]
+    return ev, erank, 1 - ((s - A @ B) ** 2).sum() / ((s - s.mean(0)) ** 2).sum()
+for mu, nu, name in ((0, 0, "invariance only"), (25, 0, "+ variance"), (25, 1, "+ variance + covariance")):
+    ev, er, r2 = vicreg(mu, nu)
+    print(f"{name:24s} eigenvalues {np.round(ev, 3)}  effective rank {er:.2f}  probe R2 {r2:.3f}")
+```
+
+Invariance alone drives all six eigenvalues to zero and the probe's $R^2$ to 0.013. Adding the variance term gives eigenvalues of 18.2, 0.37, 0.016 and smaller, an effective rank of 1.81 and an $R^2$ of 0.458. Adding the covariance term gives eigenvalues from 3.27 down to 0.95, an effective rank of 5.88 out of a possible six and an $R^2$ of 0.764.
+
+## Evidence {layer=B}
+
+Barlow Twins and VICReg each reached 73.2 percent ImageNet linear-probe accuracy with a ResNet-50, on a par with BYOL and above SimCLR, without negatives, moving averages or large batches. Bardes, Ponce and LeCun (2022) show that removing the variance term collapses training and that removing the covariance term lowers accuracy, and that the variance term also stabilizes BYOL and SimSiam when added to them. Jing and coauthors (2022) document dimensional collapse in SimCLR's embedding spectrum, and Garrido and coauthors (2023) find RankMe to be a reliable guide for choosing hyperparameters without labels across many methods; Thilak and coauthors (2024) propose LiDAR, a related rank measure built for joint-embedding predictive architectures, which they report predicts downstream accuracy better than RankMe in that setting.
+
+:::validation
+**Data needed:** embeddings of held-out data at several checkpoints and hyperparameter settings. **Tests:** compute the covariance spectrum and RankMe, and their rank correlation with linear-probe accuracy across settings; check whether the variance hinge is active (coordinates at the floor) at the end of training.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Variance hinge | No complete collapse | Constant encoder | [[I.2.1]] |
+| Covariance penalty | No dimensional collapse | Redundant coordinates | This entry |
+| Large enough batch | Reliable statistics | Noisy regularizer | Bardes et al. (2022) |
+| Second moments only | Cheap to compute | Higher moments unconstrained | [[IV.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="From second moments to the whole distribution"}
+VICReg constrains only means, variances and covariances, so embeddings with identity covariance can still be badly shaped, for instance concentrated on a few clusters. LeJEPA's SIGReg constrains the whole distribution to be an isotropic Gaussian by testing one-dimensional projections against the normal distribution [[IV.2.2]], which can be read as VICReg extended to all moments.
+:::
+
+:::details{title="VICReg in the energy-based view"}
+VICReg is a regularized energy-based model: the energy of a pair is the invariance term, and the variance and covariance terms limit the volume of embedding space that low-energy pairs can occupy [[I.2.2]]. LeCun (2022) proposes the same terms, applied to the representations of context and target, as the way to train a JEPA without negatives [[IV.1.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="RankMe of equal singular values"}
+What is RankMe when four singular values are equal and the rest are zero?
+
+:::solution
+Each $p_j = 1/4$, the entropy is $\log 4$, and RankMe is 4.
+:::
+::::
+
+::::exercise{level=2 title="Copies of one signal"}
+Six coordinates are all equal to the same signal with variance 2. What are the variance and covariance penalties of @eq:vicreg?
+
+:::solution
+The standard deviation is $\sqrt2 > 1$, so the hinge is zero. Each off-diagonal covariance is 2, so $c(Z) = \frac16 \times 30 \times 4 = 20$.
+:::
+::::
+
+::::exercise{level=3 title="A two-value spectrum"}
+Singular values are 3 and 1. Compute RankMe.
+
+:::solution
+$p = (0.75, 0.25)$, entropy $-(0.75\ln 0.75 + 0.25\ln 0.25) = 0.562$, so RankMe is $e^{0.562} = 1.75$: closer to two than to one, but well below two.
+:::
+::::
+
+## History {layer=A}
+
+Barlow (1961) proposed redundancy reduction as a principle of sensory coding. Zbontar and coauthors (2021) introduced Barlow Twins, Bardes, Ponce and LeCun (2022) VICReg, Jing and coauthors (2022) the analysis of dimensional collapse, Garrido and coauthors (2023) RankMe, and Thilak and coauthors (2024) LiDAR.

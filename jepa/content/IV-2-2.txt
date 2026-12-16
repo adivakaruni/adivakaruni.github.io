@@ -1,0 +1,161 @@
+:::summary
+LeJEPA (Balestriero and LeCun 2025) replaces the collection of tricks that keep JEPAs from collapsing, stop-gradients, moving-average teachers and schedules, with one principled regularizer. It first argues that the best distribution for embeddings, the one that minimizes the worst-case error of downstream probes, is an isotropic Gaussian. It then enforces that distribution cheaply with SIGReg: project the batch of embeddings onto random directions and penalize, for each direction, the distance between the projected distribution and a standard normal, measured by the Epps–Pulley test. The result has a single trade-off parameter, trains stably across architectures, and its loss tracks downstream accuracy.
+:::
+
+## Motivation {layer=A}
+
+The JEPAs that work at scale, I-JEPA and V-JEPA, avoid collapse through the dynamics of distillation [[III.2.1]]: a predictor, a stop-gradient and an exponential-moving-average teacher, plus carefully tuned schedules. These ingredients work, but they have no objective that says what the representation should look like, their hyperparameters interact in ways that are hard to predict, and the training loss says little about the quality of the representation. LeCun's four criteria [[IV.1.2]] call instead for an explicit regularizer that keeps the representations informative, as VICReg does with variances and covariances [[III.2.2]]. LeJEPA asks what the ideal distribution of embeddings is and enforces it directly.
+
+## Why an isotropic Gaussian {layer=A}
+
+Embeddings are used downstream by probes, typically linear classifiers or regressions fitted on a modest number of labelled examples with some regularization. Balestriero and LeCun show that, among embedding distributions with a given total variance, the isotropic Gaussian minimizes the bias and variance of such probes in the worst case over downstream tasks, for linear and for some nonlinear probes. Intuitively, a direction with little variance is one in which a regularized probe must use large coefficients, which it shrinks, so information carried there is poorly used; a distribution with equal variance in every direction treats all tasks alike.
+
+@fig:iso illustrates the linear case with a ridge probe on 16-dimensional embeddings, averaged over random tasks. With the total variance fixed, the probe's test error is 0.032 when the covariance is isotropic, barely changes up to a condition number of 8, and rises to 0.037 at 32 and 0.058 at 128, when one direction has 128 times the variance of another. Dimensional collapse [[III.2.2]] is the extreme of the same problem.
+
+:::figure{src="IV-2-2-isotropy" #fig:iso}
+Test error of a [ridge probe]{.blue} fitted on 60 labelled examples of 16-dimensional embeddings, averaged over 1,500 random linear tasks, against the condition number of the embedding covariance with total variance fixed. Isotropic embeddings give the lowest error, and the error rises steeply once the spread of variances exceeds about 30.
+:::
+
+## SIGReg: testing Gaussianity one direction at a time {layer=A}
+
+Matching a high-dimensional distribution to a Gaussian is hard, but by the Cramér–Wold theorem a distribution is determined by its one-dimensional projections, so it suffices to make every projection standard normal. SIGReg, sketched isotropic Gaussian regularization, draws a set of random unit directions at each step, projects the batch of embeddings onto each, and computes the Epps–Pulley (1983) statistic, a weighted squared distance between the empirical characteristic function of the projected sample and that of $N(0, 1)$:
+$$\text{EP}(h_{1:n}) = n\int \big|\hat\varphi_n(t) - e^{-t^2/2}\big|^2 e^{-t^2/2}\,dt, \qquad \hat\varphi_n(t) = \frac1n\sum_{k} e^{i t h_k}.$$ {#eq:ep}
+The regularizer is the average statistic over directions, @fig:sig. It is differentiable, costs time and memory linear in the batch size, and is bounded with bounded gradients because characteristic functions are, which LeJEPA credits for its stability.
+
+:::figure{src="IV-2-2-sigreg" #fig:sig}
+SIGReg. The batch of embeddings is projected onto random directions; for each, the Epps–Pulley statistic compares the projected distribution with a [standard normal]{.orange}; the regularizer averages the statistics, so any direction in which the embeddings are not standard normal is penalized.
+:::
+
+@fig:proj shows what the statistic sees. For 2,000 embeddings in 32 dimensions, the average Epps–Pulley statistic over 64 random directions is 1.0 when the embeddings are isotropic Gaussian, 21 when they are Gaussian but anisotropic, with standard deviations ranging tenfold, and 181 when they have collapsed onto two dimensions, although in every case the average variance per dimension is the same. Variance and covariance penalties would catch the second and third cases, but SIGReg also penalizes departures in higher moments, such as clustering, that leave the covariance untouched.
+
+:::figure{src="IV-2-2-projections" #fig:proj}
+Histograms of three random one-dimensional projections of 2,000 embeddings in 32 dimensions, against the standard normal density (dashed), for [isotropic Gaussian]{.blue}, [anisotropic Gaussian]{.teal} and [dimensionally collapsed]{.orange} embeddings with the same average variance. The mean Epps–Pulley statistic over 64 directions is 1.0, 21 and 181.
+:::
+
+## LeJEPA {layer=A}
+
+LeJEPA combines a JEPA prediction loss, in which the embeddings of several views of an image are predicted from one another, with SIGReg weighted by a single coefficient: $\mathcal L = (1 - \lambda)\,\mathcal L_{\text{pred}} + \lambda\,\text{SIGReg}$. There is no stop-gradient, no teacher network and no special schedule. The anti-collapse mechanism is the regularizer, which is the regularized strategy of [[I.2.1]] applied in the most complete form so far: not just second moments, as in VICReg, but the whole distribution.
+
+:::widget{type="je-sigreg"}
+The panel draws 1,000 embeddings in 16 dimensions, projects them onto random directions and compares the projections with a standard normal. Stretch the spectrum or collapse the embeddings onto fewer dimensions and watch the Epps–Pulley statistic, which is what SIGReg penalizes, rise.
+:::
+
+## Environment {layer=B}
+
+:::assumptions
+- **LJ1 (Probes).** Embeddings are used by linear or kernel probes fitted with regularization on limited labelled data; tasks are drawn from a rotation-invariant distribution.
+- **LJ2 (Sketch).** At each step, $M$ random unit directions $a_m$; projections $h_{km} = a_m^\top z_k$ of the $n$ embeddings in the batch.
+- **LJ3 (Objective).** $\mathcal L = (1 - \lambda)\mathcal L_{\text{pred}} + \lambda\,\frac1M\sum_m \text{EP}(h_{\cdot m})$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:iso title="isotropy minimizes probe risk"}
+Under LJ1, for ridge probes with penalty $\gamma$ on embeddings with covariance $\Sigma$ of fixed trace, the expected risk averaged over task directions is minimized by $\Sigma \propto I$; Balestriero and LeCun (2025) extend the result to worst-case risk and to some nonlinear probes, and show that the isotropic Gaussian is the optimal distribution.
+:::
+
+:::derivation{title="ridge bias in the eigenbasis"}
+$$\hat\beta = (Z^\top Z + \gamma I)^{-1}Z^\top y, \qquad \mathbb E\,Z^\top Z = n\Sigma$$
+> The ridge estimator on embeddings with covariance $\Sigma = \operatorname{diag}(\sigma_j^2)$ in its eigenbasis.
+$$\text{bias}_j \approx \frac{\gamma}{n\sigma_j^2 + \gamma}\,\beta_j$$
+> Each coefficient is shrunk by a factor that is larger where the embedding variance is smaller.
+$$\min_{\sigma^2:\ \sum_j \sigma_j^2 = S}\ \sum_j \Big(\frac{\gamma}{n\sigma_j^2 + \gamma}\Big)^2 \ \Rightarrow\ \sigma_j^2 = S/d$$
+> Averaged over task directions with $\mathbb E\beta_j^2$ equal, the squared bias is a convex, symmetric function of the variances, minimized at equal variances.
+:::
+
+:::proposition{#prop:cw title="Cramér–Wold and the cost of the sketch"}
+A distribution on $\mathbb R^d$ equals $N(0, I)$ if and only if every one-dimensional projection is $N(0, 1)$. SIGReg with $M$ directions and batch size $n$ costs $O(nMK)$ for $K$ quadrature points of @eq:ep, linear in $n$, and its gradient with respect to each projection is bounded because $|\hat\varphi_n| \le 1$.
+:::
+
+:::keyresult
+LeJEPA derives the target distribution of embeddings, an isotropic Gaussian, from the needs of downstream probes, and enforces it with SIGReg, a cheap and stable statistical test applied to random projections. The regularizer replaces the stop-gradient, the moving-average teacher and their schedules with a single trade-off parameter.
+:::
+
+## Computation {layer=B}
+
+The code computes SIGReg, the mean Epps–Pulley statistic over 64 random directions, for isotropic, anisotropic and collapsed embeddings, and the test error of ridge probes on embeddings of increasing anisotropy.
+
+```python
+import numpy as np
+def epps_pulley(h, t=np.linspace(-5, 5, 41)):            # distance between empirical and N(0,1) characteristic functions
+    c, s = np.cos(np.outer(t, h)).mean(1), np.sin(np.outer(t, h)).mean(1)
+    return len(h) * np.trapezoid(np.exp(-t ** 2 / 2) * ((c - np.exp(-t ** 2 / 2)) ** 2 + s ** 2), t)
+rng = np.random.default_rng(14)
+n, D = 2000, 32
+cases = {"isotropic": rng.normal(size=(n, D)),
+         "anisotropic": rng.normal(size=(n, D)) * np.geomspace(2.2, 0.2, D),
+         "collapsed": np.c_[rng.normal(size=(n, 2)) * 4, np.zeros((n, D - 2))] + 0.05 * rng.normal(size=(n, D))}
+for k in ("anisotropic", "collapsed"):                     # same average variance per dimension
+    cases[k] /= np.sqrt((cases[k] ** 2).sum(1).mean() / D)
+dirs = rng.normal(size=(D, 64)); dirs /= np.linalg.norm(dirs, axis=0)       # 64 random directions: the sketch
+for k, Z in cases.items():
+    print(f"{k:12s} SIGReg (mean Epps-Pulley over 64 directions): {np.mean([epps_pulley(h) for h in (Z @ dirs).T]):7.2f}")
+rng = np.random.default_rng(15)                            # ridge probes on embeddings of varying anisotropy
+D, n, R = 16, 60, 1500
+Wt = rng.normal(size=(R, D)); Wt /= np.linalg.norm(Wt, axis=1, keepdims=True)
+Btr, Etr, Bte = rng.normal(size=(R, n, D)), 0.3 * rng.normal(size=(R, n)), rng.normal(size=(R, 400, D))
+for kappa in (1, 8, 32, 128):
+    sq = np.sqrt(np.geomspace(1, 1 / kappa, D) / np.geomspace(1, 1 / kappa, D).mean())
+    err = [np.mean((Bte[r] * sq @ np.linalg.solve((Btr[r] * sq).T @ (Btr[r] * sq) + np.eye(D), (Btr[r] * sq).T @ (Btr[r] @ Wt[r] + Etr[r]))
+                    - Bte[r] @ Wt[r]) ** 2) for r in range(R)]
+    print(f"condition number {kappa:3d}: ridge probe test error {np.mean(err):.4f}")
+```
+
+SIGReg is 1.03 for isotropic Gaussian embeddings, close to the value of about one expected under the null, 21.38 for anisotropic ones and 181.45 for collapsed ones. The ridge probe's test error is 0.0324 for isotropic embeddings, 0.0328 at a condition number of 8, 0.0367 at 32 and 0.0581 at 128, so the cost of anisotropy is small for mild spreads of variance and grows quickly beyond them.
+
+## Evidence {layer=B}
+
+Balestriero and LeCun report experiments on more than ten datasets and sixty architectures, stable training up to a 1.8-billion-parameter ViT-g, and 79 percent ImageNet linear-probe accuracy with a ViT-H/14 pretrained on ImageNet-1k, comparable to I-JEPA's 79.3 percent with the same architecture [[V.1.1]]. They find that the training loss correlates strongly with downstream linear-probe accuracy, a Spearman correlation of about 0.95 for a ViT-Base, so the loss itself can be used for model selection without labels, and that in-domain pretraining with LeJEPA on a small scientific dataset, Galaxy10, beats transfer from DINOv2 and DINOv3 trained on natural images. SIGReg has since been adopted elsewhere: LeWorldModel trains a JEPA world model end to end from pixels with only a prediction loss and SIGReg [[VI.1.1]], and LeVLJEPA uses it for vision–language pretraining without negatives [[V.1.3]]. On the theory side, Klindt, LeCun and Balestriero (2026) prove that the LeJEPA objective recovers a world's latent variables up to a rotation when those latents are Gaussian, and that no non-Gaussian latent distribution admits the guarantee; Xu (2026) gives counterexamples showing that good views alone do not suffice for Gaussian-regularized JEPAs in general.
+
+:::validation
+**Data needed:** pretraining runs with LeJEPA and with a distillation JEPA of the same size. **Tests:** compare linear-probe accuracy and its sensitivity to hyperparameters; compute the correlation between training loss and probe accuracy across checkpoints for both; measure SIGReg on the distillation model's embeddings to see how far from Gaussian they are.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Regularized probes, rotation-invariant tasks | Isotropy is optimal | Task-specific shapes could be better | This entry |
+| Enough random directions | Sketch detects departures | Undetected anisotropy | Balestriero–LeCun (2025) |
+| Batch large enough for the test | Reliable statistic | Noisy regularizer | [[III.2.2]] |
+| Gaussian latents (identifiability theory) | Linear recovery of the world's variables | Guarantee fails | Klindt et al. (2026) |
+
+## Extensions {layer=C}
+
+:::details{title="Why the Epps–Pulley test"}
+Tests based on moments penalize heavy tails without bound and give unstable gradients, and tests based on the empirical distribution function, such as Kolmogorov–Smirnov, are not smooth. The characteristic-function test of Epps and Pulley is smooth, bounded and sensitive to all moments at once, which makes it well suited to a gradient-trained regularizer.
+:::
+
+:::details{title="Isotropy and economics"}
+The argument for isotropy is the familiar one for standardizing regressors before ridge or lasso: penalized estimators are not scale invariant, so the scale of each variable decides how much it is shrunk. SIGReg makes the representation pre-standardized and pre-whitened, so that downstream regularized regressions, including those an economist might run on embedding-derived variables [[VI.2.1]], treat every direction alike.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Cramér–Wold"}
+Why is checking the marginal distribution of each coordinate not enough to establish that embeddings are $N(0, I)$?
+
+:::solution
+Coordinates can each be standard normal while being correlated or jointly non-Gaussian; all one-dimensional projections, not just the coordinate axes, must be standard normal.
+:::
+::::
+
+::::exercise{level=2 title="Shrinkage by direction"}
+With $n = 60$ and ridge penalty $\gamma = 1$, by what factor is a coefficient shrunk in a direction of variance 0.1, and in one of variance 4?
+
+:::solution
+$\gamma/(n\sigma^2 + \gamma) = 1/7 \approx 0.14$ for variance 0.1, and $1/241 \approx 0.004$ for variance 4: low-variance directions are shrunk much more.
+:::
+::::
+
+::::exercise{level=3 title="The statistic for a constant"}
+What is the Epps–Pulley integrand when every projection equals zero, and why does this make collapse costly?
+
+:::solution
+Then $\hat\varphi_n(t) = 1$ for all $t$, and the integrand is $(1 - e^{-t^2/2})^2 e^{-t^2/2}$, positive for every $t \neq 0$, so the statistic grows in proportion to $n$: a collapsed batch is penalized heavily and in every direction.
+:::
+::::
+
+## History {layer=A}
+
+Cramér and Wold (1936) showed that a distribution is determined by its projections, and Epps and Pulley (1983) proposed the characteristic-function test of normality. Balestriero and LeCun (2025) introduced SIGReg and LeJEPA, Maes and coauthors (2026) used SIGReg to train LeWorldModel, and Klindt, LeCun and Balestriero (2026) proved identifiability results for the LeJEPA objective.

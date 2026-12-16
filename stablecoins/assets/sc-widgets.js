@@ -365,3 +365,66 @@
     tip: (p, x) => `π = <b>${(100 * x).toFixed(0)}%</b><br>value ${vOf(p, x).toFixed(4)}`
   });
 }
+
+/* ---------- Widgets for prices and demand (IV.1.1 to IV.1.3) ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+  const pc = (x, d = 1) => (100 * x).toFixed(d) + '%';
+  /* IV.1.1 Demand for a coin from two kinds of holder with exponential convenience yields. */
+  const hold = (p, r, m) => Math.exp(-Math.max(r + p.loss / 100 - p.lend / 100, 0) / (m / 100));
+  const parts = (p, r) => [p.w / 100 * hold(p, r, p.ms), (1 - p.w / 100) * hold(p, r, p.mt)];
+  const tot = (p, r) => { const [a, b] = parts(p, r); return a + b; };
+  W['sc-demand'] = W.__line({
+    title: 'Who sheds stablecoins when rates rise?', prefix: 'sc-demand',
+    sub: 'Holdings of a coin that pays nothing, relative to their level at a zero safe rate, against the safe rate, for savers who compare it with a deposit and for traders and users abroad with few alternatives. Each group\'s convenience yields are exponential with the chosen mean, and a holder keeps the coin while convenience plus lending income covers the rate and the expected loss.',
+    legend: [['All holders', C1], ['Savers', C2, '4 3'], ['Traders and users abroad', C3, '4 3']],
+    sliders: [{ id: 'sc-demand-ms', key: 'ms', label: 'Savers\' mean convenience (%)', min: 0.2, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-demand-mt', key: 'mt', label: 'Traders\' mean convenience (%)', min: 2, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-demand-w', key: 'w', label: 'Savers\' share of holders at a zero rate (%)', min: 0, max: 100, step: 5, value: 50, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-demand-loss', key: 'loss', label: 'Expected loss π(1 − ρ) (%)', min: 0, max: 3, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-demand-lend', key: 'lend', label: 'Lending return (%)', min: 0, max: 8, step: 0.1, value: 0, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-demand-r', key: 'r', label: 'Safe rate (marker, %)', min: 0, max: 8, step: 0.1, value: 5, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 0.08], xl: 'Safe rate', yl: 'Holdings (relative to a zero rate)', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(1), ylim: () => [0, 1.05],
+    series: p => { const b = tot(p, 0); return [{ pts: lin(0, 0.08).map(r => [r, parts(p, r)[0] / b]), color: C2, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 0.08).map(r => [r, parts(p, r)[1] / b]), color: C3, dash: '4 3', width: 1.4 },
+                  { pts: lin(0, 0.08).map(r => [r, tot(p, r) / b]), color: C1, width: 2.5 }]; },
+    marks: p => [{ x: p.r / 100, y: tot(p, p.r / 100) / tot(p, 0), color: C1 }],
+    readout: p => { const r = p.r / 100, [a, b] = parts(p, r), t = a + b, el = -(a / (p.ms / 100) + b / (p.mt / 100)) / t / 100;
+      return [['Holdings relative to a zero rate', t / tot(p, 0) >= 0 ? (t / tot(p, 0)).toFixed(2) : '–', true], ['Savers\' share of holdings', pc(a / t, 0)], ['Measured convenience yield at the margin', pc(Math.max(r + p.loss / 100 - p.lend / 100, 0), 1)], ['Change in holdings for one more point of rate', (100 * el).toFixed(1) + '%']]; },
+    tip: (p, x) => `rate <b>${(100 * x).toFixed(1)}%</b><br>holdings ${(tot(p, x) / tot(p, 0)).toFixed(2)}`
+  });
+  /* IV.1.2 Implied probability of failure with a redemption fee. */
+  const impl = (p, price) => Math.min(Math.max(1 - p.c / 100 - price, 0) / (1 - p.rho / 100), 1);
+  W['sc-implied'] = W.__line({
+    title: 'What a discount says about failure', prefix: 'sc-implied',
+    sub: 'Probability of failure at which buying the coin and redeeming it at par, net of a redemption fee, just breaks even, against the coin\'s price, for a chosen recovery in failure. Prices inside the fee band imply nothing about failure, and the value at the marker is an upper bound if part of the discount reflects illiquidity.',
+    legend: [['Implied probability of failure', C2]],
+    sliders: [{ id: 'sc-implied-rho', key: 'rho', label: 'Recovery in failure (cents)', min: 0, max: 98, step: 1, value: 80, fmt: v => v.toFixed(0) + '¢' },
+              { id: 'sc-implied-c', key: 'c', label: 'Redemption fee (%)', min: 0, max: 2, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) + '%' },
+              { id: 'sc-implied-p', key: 'p', label: 'Price of the coin (marker, cents)', min: 80, max: 100, step: 0.1, value: 97, fmt: v => v.toFixed(1) + '¢' }],
+    x: () => [0.8, 1.0], xl: 'Price of the coin (dollars)', yl: 'Implied probability of failure', xf: v => v.toFixed(2), yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 1],
+    series: p => [{ pts: lin(0.8, 1.0, 300).map(x => [x, impl(p, x)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: p.p / 100, y: impl(p, p.p / 100), color: C2 }],
+    readout: p => [['Implied probability of failure', pc(impl(p, p.p / 100), 1), true], ['Lower edge of the fee band', (100 * (1 - p.c / 100)).toFixed(2) + ' cents'], ['Change for each cent of discount', pc(0.01 / (1 - p.rho / 100), 1) + ' a cent']],
+    tip: (p, x) => `price <b>${x.toFixed(3)}</b><br>implied ${pc(impl(p, x), 1)}`
+  });
+  /* IV.1.3 Share of savings held in dollar stablecoins against local inflation. */
+  const shr = (p, infl) => 1 / (1 + Math.exp(-((infl - p.us / 100) - p.i / 100 * (infl / Math.max(p.inf / 100, 1e-9)) - p.k / 100) / (p.s / 100)));
+  W['sc-dollarize'] = W.__line({
+    title: 'When do savers switch to dollar stablecoins?', prefix: 'sc-dollarize',
+    sub: 'Share of savings held in dollar stablecoins rather than local deposits, from logit preferences over the coin\'s expected return in local currency, local minus US inflation, against the deposit rate and an access cost covering fees, legal risk and inconvenience. Along the curve the local deposit rate is scaled in proportion to inflation, keeping the ratio of the marker point.',
+    legend: [['Share of savings in stablecoins', C1]],
+    sliders: [{ id: 'sc-dollarize-inf', key: 'inf', label: 'Local inflation (marker, %)', min: 0, max: 150, step: 1, value: 60, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-dollarize-i', key: 'i', label: 'Local deposit rate at the marker (%)', min: 0, max: 100, step: 1, value: 40, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-dollarize-us', key: 'us', label: 'US inflation (%)', min: 0, max: 6, step: 0.5, value: 2, fmt: v => v.toFixed(1) + '%' },
+              { id: 'sc-dollarize-k', key: 'k', label: 'Access cost (%)', min: 0, max: 30, step: 1, value: 12, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-dollarize-s', key: 's', label: 'Dispersion of preferences (%)', min: 1, max: 20, step: 1, value: 5, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 1.5], xl: 'Local inflation', yl: 'Share in stablecoins', xf: v => (100 * v).toFixed(0) + '%', yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 1],
+    series: p => [{ pts: lin(0, 1.5, 300).map(x => [x, shr(p, x)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.inf / 100, y: shr(p, p.inf / 100), color: C1 }],
+    readout: p => { const s = shr(p, p.inf / 100); return [['Share of savings in stablecoins', pc(s, 0), true], ['Coin\'s excess return over the deposit, net of access cost', pc((p.inf - p.us - p.i - p.k) / 100, 0)], ['Points of share added by one more point of inflation', (s * (1 - s) / (p.s / 100)).toFixed(1)]]; },
+    tip: (p, x) => `inflation <b>${(100 * x).toFixed(0)}%</b><br>share ${pc(shr(p, x), 0)}`
+  });
+}

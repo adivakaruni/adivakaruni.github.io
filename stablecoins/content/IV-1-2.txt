@@ -38,6 +38,63 @@ The probability of failure implied by @eq:implied-pi at a price of 95 cents and 
 Small deviations from par measure the frictions of arbitrage, and large ones measure doubt about the issuer. Read through @eq:implied-pi, a large discount implies a probability of failure, conditional on an assumed recovery.
 :::
 
+## Environment {layer=B}
+
+The two regimes of @fig:regimes follow from four assumptions about arbitrage and failure.
+
+:::assumptions
+- **PD1 (Redemption).** Arbitrageurs can redeem coins at par for a fee $c$ and create them at par for the same fee.
+- **PD2 (Failure).** The issuer fails with probability $\pi$ over the horizon of a redemption, paying $\rho$ per coin.
+- **PD3 (Flows).** Inside the band $[1-c, 1+c]$, deviations from par follow $d_{t+1} = \phi d_t + \varepsilon_{t+1}$, with persistence $\phi < 1$ set by how quickly issuance and redemption respond.
+- **PD4 (Risk neutrality).** Arbitrageurs are risk neutral over the short horizon of a redemption.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:band title="the band and the implied probability"}
+Under PD1 to PD4, a price inside the band carries no information about failure, and deviations within it have a half-life of $\ln 0.5/\ln\phi$ periods. A price below $1-c$ is consistent with arbitrage only if
+$$ \pi = \frac{1 - c - p}{1-\rho}, $$ {#eq:impliedfee}
+which generalizes @eq:implied-pi to a redemption fee and is lower than it by $c/(1-\rho)$.
+:::
+
+:::derivation{title="the arbitrageur's break-even"}
+$$ (1-\pi)\cdot 1 + \pi\rho - c - p = 0 $$
+> Buying at $p$ and redeeming pays par less the fee if the issuer survives and the recovery less the fee otherwise, by PD1, PD2 and PD4.
+$$ \pi = \frac{1-c-p}{1-\rho} $$
+> Solving gives @eq:impliedfee; with $c = 0$ it reduces to @eq:implied-pi.
+$$ E[d_{t+h}] = \phi^h d_t = \tfrac12 d_t \iff h = \frac{\ln 0.5}{\ln \phi} $$
+> Inside the band arbitrage does not act, and a deviation decays at the rate set by PD3.
+:::
+
+The proposition separates what a price says about an issuer from what it says about the plumbing. With a fee of 0.1 percent and a recovery of 80 cents, a price of 99.9 cents implies nothing about failure, whereas 99 cents implies 4.5 percent and 95 cents 24.5 percent, so the fee matters only for prices close to par. Inside the band, persistence of 0.9 an hour gives a half-life of 6.6 hours and persistence of 0.98 a half-life of 34 hours, which is the kind of difference that separates coins with open primary markets from coins whose issuers redeem only for a few large customers [[III.1.2]].
+
+:::widget{type="sc-implied"}
+The panel plots the probability of failure implied by @eq:impliedfee against the coin's price, for a chosen recovery and redemption fee. Prices inside the fee band imply nothing; below it, each cent of discount adds $1/(1-\rho)$ percentage points of implied probability.
+:::
+
+## Computation {layer=C}
+
+The code evaluates @eq:impliedfee at four prices and the half-life of PD3 at three levels of persistence.
+
+```python
+import numpy as np
+
+def implied_failure(price, recovery, fee=0.0):
+    """Probability of failure at which buying the coin and redeeming it, net of the fee, just breaks even."""
+    return max(1 - fee - price, 0.0) / (1 - recovery)
+
+for p in (0.999, 0.99, 0.97, 0.95):
+    print(f"price {p}: implied failure {implied_failure(p, 0.8):.1%} with no fee, "
+          f"{implied_failure(p, 0.8, fee=0.001):.1%} with a 0.1% redemption fee (recovery 0.8)")
+for phi in (0.5, 0.9, 0.98):
+    print(f"persistence {phi}: half-life {np.log(0.5) / np.log(phi):.1f} periods")
+# price 0.999: implied failure 0.5% with no fee, 0.0% with a 0.1% redemption fee (recovery 0.8)
+# price 0.99: 5.0% and 4.5%; price 0.97: 15.0% and 14.5%; price 0.95: 25.0% and 24.5%
+# persistence 0.5: half-life 1.0 periods; 0.9: 6.6 periods; 0.98: 34.3 periods
+```
+
+The output shows that the implied probability is linear in the discount, five points per cent with a recovery of 80 cents, and that a fee of 0.1 percent lowers it by half a point at every price below the band. Persistence of 0.5, 0.9 and 0.98 a period gives half-lives of 1.0, 6.6 and 34 periods, so the same deviation from par can last an hour or more than a day depending on how freely arbitrageurs can create and redeem.
+
 ## Measurement in practice {layer=B}
 
 Researchers measure deviations as the absolute gap from par, the share of time below thresholds such as 99 cents, and the dispersion of prices across venues, which Makarov and Schoar (2020) show can be large when moving funds between exchanges is costly. @fig:measures computes all three on one stylized path. Ma, Zeng and Zhang (2025) document that deviations are frequent even for the largest coins, which in their model is the price of the issuer's choice to limit arbitrage [[III.1.2]].
@@ -45,3 +102,46 @@ Researchers measure deviations as the absolute gap from par, the share of time b
 :::figure{src="IV-1-2-measures" #fig:measures}
 Three measures of deviation from par computed on one stylized price path (illustrative). The first averages the [shaded gap]{.teal} from par, the second counts the share of time [below 99 cents]{.gold}, and the third tracks the spread between the prices of the same coin on two venues, which Makarov and Schoar (2020) show can be large when moving funds between exchanges is costly. Each captures a different feature of the same episode: the depth of the deviation, its duration below a threshold and its fragmentation across markets.
 :::
+
+:::validation
+- **Prediction.** Deviations inside the band should close as issuance and redemption respond. **Evidence.** Lyons and Viswanath-Natraj (2023) find that primary-market flows pull prices back to par.
+- **Prediction.** Large discounts should coincide with news about the issuer. **Evidence.** Implied probabilities jumped during the collapse of TerraUSD and the USDC depeg of March 2023 [[III.2.2]].
+- **Prediction.** Coins with narrower primary markets should show longer deviations. **Evidence.** Ma, Zeng and Zhang (2025) find more frequent deviations for the coin with more concentrated arbitrage [[III.1.2]].
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Redemption for a fee | Sets the band | Unlimited deviations from flows | [[II.1.1]] |
+| Failure and recovery | Prices beyond the band | No default component | [[III.1.1]] |
+| Persistence inside the band | Half-life of deviations | Instant return to par | [[III.1.2]] |
+| Risk-neutral arbitrage | Linear implied probability | Risk premium raises the discount | [[IV.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Recovery as an unknown"}
+The implied probability depends on the assumed recovery, which is itself uncertain. A reader who treats $\rho$ as random with mean $\bar\rho$ can integrate @eq:impliedfee over its distribution, which by Jensen's inequality gives a higher expected probability than plugging in $\bar\rho$, since $1/(1-\rho)$ is convex. Disclosures of reserve composition narrow the distribution of recoveries and so make market prices more informative about failure, one benefit of the reporting rules discussed in [[VIII.1.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="An implied probability"}
+A coin trades at 98 cents, the redemption fee is 0.2 percent and holders expect a recovery of 70 cents. What probability of failure does the price imply?
+
+:::solution
+By @eq:impliedfee, $\pi = (1 - 0.002 - 0.98)/0.3 = 0.018/0.3 = 6$ percent.
+:::
+::::
+
+::::exercise{level=2 title="A half-life"}
+Deviations inside the band have persistence of 0.95 per hour. How long does a deviation take to halve, and what would halve it in two hours?
+
+:::solution
+The half-life is $\ln 0.5/\ln 0.95 = 13.5$ hours. Halving it in two hours requires $\phi = 0.5^{1/2} = 0.71$, which needs much faster issuance and redemption, for example by opening the primary market to more arbitrageurs.
+:::
+::::
+
+## History {layer=A}
+
+Reading default probabilities from prices of claims with a fixed promised payoff is standard for sovereign and corporate debt, and the arbitrage band follows the logic of commodity points under the gold standard. Lyons and Viswanath-Natraj (2023) studied how primary markets keep stablecoins near par, Eichengreen, Nguyen and Viswanath-Natraj (2023) built market-based measures of devaluation risk, and Ma, Zeng and Zhang (2025) linked the frequency of deviations to the issuer's choice of arbitrage capacity.

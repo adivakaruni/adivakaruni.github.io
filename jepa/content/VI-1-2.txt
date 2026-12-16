@@ -1,0 +1,141 @@
+:::summary
+Energy minimization is also a model of inference itself. A Hopfield network stores memories as minima of an energy and retrieves one by descending from a noisy cue; the classical version holds about 0.14 memories per unit, but the modern version, whose update is a softmax over stored patterns, holds exponentially many and retrieves in one step, and that update is exactly the attention mechanism of transformers. Energy-based transformers (Gladstone et al. 2025) take the idea to prediction: the network scores a candidate prediction, and the prediction is refined by gradient descent on the score, so the model can think longer on harder inputs. These lines connect the oldest energy-based models to the newest arguments about reasoning.
+:::
+
+## Motivation {layer=A}
+
+Parts I and II treated the energy as something to learn and inference as a search that uses it [[I.1.1]]. Two questions remain. Can energy descent itself be a computation that a network performs, rather than an outer loop around it? And can spending more descent steps buy better answers, as reasoning models buy better answers with longer chains of thought? Hopfield networks answered the first question in 1982, and their modern form showed that the attention layer at the heart of every transformer is one step of energy descent. Energy-based transformers address the second.
+
+## Hopfield networks: memories as minima {layer=A}
+
+A classical Hopfield network has $N$ binary units and symmetric weights $W = \frac1N\sum_\mu \xi^\mu \xi^{\mu\top}$ built from $K$ stored patterns $\xi^\mu$; its energy $E(q) = -\tfrac12 q^\top W q$ has minima near the stored patterns, and updating units to lower the energy retrieves the pattern nearest to a noisy cue. Its capacity is limited: beyond about $0.14N$ patterns, interference between memories creates spurious minima and retrieval fails (Amit, Gutfreund and Sompolinsky 1985).
+
+Ramsauer and coauthors (2021) replaced the quadratic energy with a log-sum-exp, $E(q) = -\frac1\beta\log\sum_\mu e^{\beta\,\xi^{\mu\top} q} + \tfrac12\|q\|^2 + \text{const}$, whose minimization step is
+$$q \leftarrow \Xi^\top \operatorname{softmax}(\beta\,\Xi q),$$ {#eq:modern}
+with $\Xi$ the matrix of stored patterns. @fig:hop compares the two on 64 units with 10 percent of a pattern's bits flipped: the classical network retrieves about nine patterns in ten with 8 stored, two in three with 10 and fewer than one in five with 16, while the modern update retrieves every pattern up to 128, twice as many patterns as units. The modern network's capacity grows exponentially in $N$, and it typically retrieves in a single step.
+
+:::figure{src="VI-1-2-hopfield" #fig:hop}
+Share of stored patterns retrieved exactly from cues with 10 percent of bits flipped, against the number stored, for a [classical Hopfield network]{.orange} and the [modern Hopfield update]{.blue} of @eq:modern, with 64 binary units. The classical network fails near its capacity of $0.138N \approx 9$ patterns; the modern one retrieves all 128 tested.
+:::
+
+Read with the query $q$ as a token's query vector and the stored patterns as the keys and values, @eq:modern is the attention operation of transformers, $\operatorname{softmax}(QK^\top/\sqrt d)V$, with $\beta = 1/\sqrt d$. Each attention layer is therefore one step of descent on an energy that retrieves, from the context, the information that best matches the query. Ramsauer and coauthors titled their paper "Hopfield networks is all you need" to make the point.
+
+## Energy-based transformers: thinking as descent {layer=A}
+
+A standard transformer produces its prediction in one forward pass, with a fixed amount of computation whatever the difficulty of the input. An energy-based transformer (Gladstone et al. 2025) instead takes the input and a candidate prediction and outputs a scalar energy, their compatibility, and predicts by starting from an initial guess and taking gradient steps on the candidate to lower the energy [[I.1.1]]. @fig:ebt shows the idea: descent from a poor initial guess reaches the minimum in a dozen steps, and an input whose energy has a flat minimum, a harder problem, needs more steps to reach the same accuracy than one with a sharp minimum. The number of steps becomes a dial for computation at inference, and the energy reached is a built-in measure of the model's confidence.
+
+:::figure{src="VI-1-2-ebt" #fig:ebt}
+Left: inference by [gradient descent on the energy]{.orange} of a candidate prediction, from a poor initial guess to the minimum of a [learned energy]{.blue}. Right: the error after each step for an [easy input]{.teal}, whose energy has a sharp minimum, and a [hard input]{.orange}, whose minimum is flat, which needs many more steps.
+:::
+
+Gladstone and coauthors report that energy-based transformers scale up to 35 percent faster than a standard transformer recipe during pretraining with respect to data, parameters and compute, that extra inference steps improve language-modelling performance by up to 29 percent more than the same extra computation helps a standard transformer, and that they outperform diffusion transformers on image denoising with far fewer forward passes. The paper was an oral presentation at ICLR 2026. Training requires backpropagating through the inner descent steps and several stabilizing techniques, and the gains are reported at modest scale.
+
+## Environment {layer=B}
+
+:::assumptions
+- **HN1 (Patterns).** $K$ random binary patterns of $N$ units; cues with a fraction of bits flipped.
+- **HN2 (Modern energy).** $E(q) = -\beta^{-1}\log\sum_\mu \exp(\beta\,\xi^{\mu\top}q) + \tfrac12 q^\top q + \beta^{-1}\log K + \tfrac12 M^2$, with $M$ the largest pattern norm.
+- **EB1 (Energy-based prediction).** A network $E_\theta(x, \hat y)$; prediction by $\hat y_{k+1} = \hat y_k - \alpha\nabla_{\hat y}E_\theta(x, \hat y_k)$ from an initial $\hat y_0$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:attention title="the modern Hopfield update is attention"}
+Under HN2, the concave–convex procedure for minimizing $E$ gives the update @eq:modern, which converges to a fixed point near a stored pattern, typically in one step when patterns are well separated; with queries, keys and values $Q = qW_Q$, $K = \Xi W_K$, $V = \Xi W_V$ and $\beta = 1/\sqrt{d}$, it is the attention operation.
+:::
+
+:::derivation{title="a concave–convex step"}
+$$\nabla_q\Big[\tfrac12\|q\|^2\Big] = q, \qquad \nabla_q\Big[-\tfrac1\beta\log\sum_\mu e^{\beta\xi^{\mu\top}q}\Big] = -\Xi^\top\operatorname{softmax}(\beta\Xi q)$$
+> The energy is a convex quadratic plus a concave log-sum-exp; the gradient of the latter is the softmax-weighted average of patterns, as in the Gibbs distribution of [[I.1.2]].
+$$q^{t+1} = \Xi^\top\operatorname{softmax}(\beta\,\Xi q^t)$$
+> The concave–convex procedure sets the gradient of the convex part at $q^{t+1}$ equal to minus the gradient of the concave part at $q^t$, which is @eq:modern.
+:::
+
+:::keyresult
+Hopfield networks retrieve memories by descending an energy; the modern version with a log-sum-exp energy stores exponentially many patterns and its update is the attention operation, so transformers already perform energy descent in every layer. Energy-based transformers make prediction itself an energy minimization, which lets them spend more computation on harder inputs and gives them a measure of confidence.
+:::
+
+## Computation {layer=B}
+
+The code stores random binary patterns in a classical Hopfield network and retrieves them with the modern softmax update, and reports the share retrieved exactly from cues with 10 percent of bits flipped.
+
+```python
+import numpy as np
+from scipy.special import logsumexp
+rng = np.random.default_rng(19); N = 64                    # 64 binary units; queries have 10% of bits flipped
+def classical(K, trials=400):                               # Hebbian weights, sign updates
+    ok = []
+    for _ in range(trials):
+        X = rng.choice([-1, 1], size=(K, N)); W = X.T @ X / N; np.fill_diagonal(W, 0)
+        q = X[0] * np.where(rng.random(N) < 0.1, -1, 1)
+        for _ in range(20): q = np.where(W @ q >= 0, 1, -1)
+        ok.append(np.mean(q == X[0]) > 0.99)
+    return np.mean(ok)
+def modern(K, beta=1.0, trials=400):                        # softmax update: q <- X^T softmax(beta X q), i.e. attention
+    ok = []
+    for _ in range(trials):
+        X = rng.choice([-1, 1], size=(K, N)).astype(float); q = X[0] * np.where(rng.random(N) < 0.1, -1, 1)
+        for _ in range(3): q = X.T @ np.exp(beta * X @ q - logsumexp(beta * X @ q))
+        ok.append(np.mean(np.sign(q) == X[0]) > 0.99)
+    return np.mean(ok)
+for K in (4, 8, 10, 16, 64, 128):
+    print(f"{K:3d} stored patterns: classical {classical(K):.2f}, modern {modern(K):.2f}")
+```
+
+Over 400 trials per setting, the classical network retrieves all patterns with 4 stored, 86 percent with 8, 71 percent with 10 and 17 percent with 16, and none with 64 or 128; the modern update retrieves every pattern in every case. The cue overlaps its own pattern in about 51 of 64 bits and a random other pattern in about 8, so the softmax at $\beta = 1$ puts essentially all its weight on the right pattern, which is why one step suffices.
+
+## Evidence {layer=B}
+
+Modern Hopfield layers have been used for immune-repertoire classification and other memory-heavy tasks (Widrich et al. 2020), and the energy view of attention has inspired energy-based analyses of transformers. For energy-based transformers the evidence is a single, well-received paper at modest scale; Gladstone and coauthors also report that inference-time descent helps more on inputs farther from the training distribution, consistent with the idea that thinking matters most on unfamiliar problems. Whether these gains persist at frontier scale, and how they compare with chain-of-thought reasoning in language models, is open.
+
+:::validation
+**Data needed:** an energy-based transformer and a standard one of equal size. **Tests:** accuracy against inference steps, separately for in-distribution and out-of-distribution inputs; correlation between the final energy and correctness, as a measure of calibrated confidence.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Log-sum-exp energy | Exponential capacity, one-step retrieval | Classical capacity limit | This entry |
+| Well-separated patterns | Single-step convergence | Metastable mixtures of patterns | Ramsauer et al. (2021) |
+| Differentiable energy over predictions | Inference by descent | Single forward pass | [[I.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Energy-based diffusion and composition"}
+Diffusion models are trained score functions [[II.1.2]]; when they are parameterized as energies, separately trained models can be combined by adding their energies, which composes concepts at inference. Energy-based transformers and energy-parameterized diffusion share the view that a learned energy, not a feed-forward map, is the reusable object.
+:::
+
+:::details{title="Associative memory in economics"}
+Retrieval by similarity to stored cases is the logic of case-based decision theory (Gilboa and Schmeidler 1995), in which agents evaluate an act by its outcomes in similar past cases weighted by similarity; the softmax-weighted retrieval of @eq:modern is a smooth version of the same rule.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Classical capacity"}
+Roughly how many patterns can a classical Hopfield network with 1,000 units store?
+
+:::solution
+About $0.138 \times 1000 \approx 138$.
+:::
+::::
+
+::::exercise{level=2 title="Softmax weights"}
+A cue overlaps its own pattern by 51 and another by 8, with $\beta = 1$. What weight does the softmax put on the other pattern relative to the right one?
+
+:::solution
+$e^{8 - 51} = e^{-43} \approx 2 \times 10^{-19}$: negligible.
+:::
+::::
+
+::::exercise{level=3 title="Temperature"}
+What happens to the modern update as $\beta \to 0$?
+
+:::solution
+The softmax becomes uniform, so the update returns the average of all stored patterns, a single metastable state that retrieves nothing; $\beta$ must be large enough relative to the pattern overlaps for retrieval to work.
+:::
+::::
+
+## History {layer=A}
+
+Hopfield (1982) introduced the energy-based associative memory, Amit, Gutfreund and Sompolinsky (1985) derived its capacity, Krotov and Hopfield (2016) proposed dense associative memories with higher capacity, Ramsauer and coauthors (2021) connected the modern Hopfield update to attention, and Gladstone and coauthors (2025) introduced energy-based transformers.

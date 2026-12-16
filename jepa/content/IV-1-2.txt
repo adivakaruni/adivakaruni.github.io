@@ -1,0 +1,142 @@
+:::summary
+A joint-embedding predictive architecture encodes a context $x$ and a target $y$ into representations $s_x$ and $s_y$, predicts $s_y$ from $s_x$ with a predictor that may take a latent variable $z$, and uses the prediction error in representation space as its energy. It is an energy-based model whose energy is computed between learned representations, so it can ignore whatever about $y$ is unpredictable. Training must satisfy four criteria at once: keep information about $x$ and about $y$, make $s_y$ predictable from $s_x$, and keep the information in $z$ small. The first two prevent collapse and the last prevents the latent from doing the predicting.
+:::
+
+## Motivation {layer=A}
+
+The world model at the centre of LeCun's architecture [[IV.1.1]] must predict what happens next without predicting every pixel, represent several possible futures, and be trainable from observation alone. Each requirement corresponds to a piece of the earlier parts of this material: an energy instead of a single prediction [[I.1.1]], a latent variable for multimodality [[I.1.3]], a comparison in representation space rather than input space [[III.1.1]], and a mechanism against collapse [[I.2.1]]. The JEPA is the architecture that combines them, and this entry states it precisely before Parts IV.2 and V examine its theory and its instances.
+
+## The architecture {layer=A}
+
+@fig:jepa draws a JEPA. Two encoders, often sharing weights or with one a moving average of the other, map the context and the target to representations, $s_x = \text{Enc}_x(x)$ and $s_y = \text{Enc}_y(y)$. A predictor maps $s_x$ and a latent variable $z$ to a predicted target representation, $\hat s_y = \text{Pred}(s_x, z)$. The energy of the pair is the prediction error in representation space,
+$$E(x, y, z) = D\big(s_y, \text{Pred}(s_x, z)\big), \qquad F(x, y) = \min_z E(x, y, z),$$ {#eq:jepa}
+with $D$ a squared or $L_1$ distance and $F$ the free energy after the latent is eliminated [[I.1.3]]. The context and target can be two crops of an image, the visible and masked parts of an image [[V.1.1]], past and future frames of a video [[V.1.2]], a sentence and its code [[V.1.3]], or a state and the state after an action [[VI.1.1]].
+
+:::figure{src="IV-1-2-jepa" #fig:jepa}
+A joint-embedding predictive architecture. The context and target are encoded, a [predictor]{.orange} maps the context representation and a [latent variable]{.pink} $z$ to a predicted target representation, and the energy is the distance between the prediction and the target representation. The numbered criteria are the four conditions that training must satisfy.
+:::
+
+Because the energy is computed between representations, the encoder of $y$ decides what about the target must be predicted. If part of $y$ cannot be predicted from $x$, such as the exact texture of leaves in the next frame, the encoder can leave it out of $s_y$ and the energy is not penalized for missing it. This is the property LeCun emphasizes and the one that distinguishes a JEPA from a generative world model: it predicts in the space it learns rather than in the space it is given.
+
+## The latent variable {layer=A}
+
+When the context leaves the target genuinely open, as when a car approaching an intersection may turn left, go straight or turn right, a deterministic predictor must average the possibilities, and the average is not a possibility [[I.1.1]]. The latent $z$ indexes them. @fig:latent shows a predictor with a three-valued latent: from one context representation it predicts three target representations, and the observed targets, all from cars that turned right, have energy 0.024 under $z = $ right, against 2.0 and 6.8 under the other values. A predictor without $z$ would predict the average of the three, at an energy of 1.73 for the same targets.
+
+:::figure{src="IV-1-2-latent" #fig:latent}
+A JEPA predictor with a discrete latent. From the [context representation]{.blue}, each value of $z$ gives a [predicted target representation]{.orange}; the free energy (shading, darker is lower) is low near all three predictions. Observed targets near the right-hand prediction are explained by $z = $ right.
+:::
+
+The latent is also a hazard. If $z$ can carry as much information as $s_y$, the predictor can copy the target from $z$ and the energy is zero for every pair [[I.1.3]]. LeCun proposes limiting $z$ by making it discrete with few values, by adding noise, or by penalizing its norm, and in practice the large JEPAs of Part V sidestep the problem by replacing $z$ with information that is known, such as the position of the target region or the action taken [[V.1.1]], [[VI.1.1]].
+
+## Four criteria for training {layer=A}
+
+A JEPA trained only to minimize $D(s_y, \hat s_y)$ over observed pairs collapses: constant encoders make the prediction trivially perfect [[I.2.1]]. LeCun (2022) therefore states four criteria that training must satisfy together: (1) maximize the information content of $s_x$ about $x$; (2) maximize the information content of $s_y$ about $y$; (3) make $s_y$ easily predictable from $s_x$; (4) minimize the information content of $z$. The first two are the regularized way of preventing collapse [[I.2.2]], implemented by VICReg-style variance and covariance terms [[III.2.2]] or by SIGReg [[IV.2.2]]; the fourth keeps the predictor honest. The JEPAs actually trained at scale, I-JEPA and V-JEPA, satisfy the first two criteria implicitly, through the predictor, stop-gradient and moving-average target of distillation methods [[III.2.1]], which is why their theory is the subject of [[IV.2.1]].
+
+## Environment {layer=B}
+
+:::assumptions
+- **JP1 (Encoders and predictor).** Encoders $\text{Enc}_x, \text{Enc}_y$ and a predictor $\text{Pred}(s_x, z)$, all trainable; $D$ a distance on representations.
+- **JP2 (Latent).** $z \in \mathcal Z$ with limited information content, eliminated by minimization.
+- **JP3 (Anti-collapse).** A regularizer $R(s_x, s_y)$ that is large when the representations carry little information, or an architectural asymmetry with the same effect.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:loss title="the JEPA training objective"}
+Under JP1–JP3, training minimizes
+$$\mathcal L = \mathbb E_{(x, y)}\big[F(x, y)\big] + \gamma\,R(s_x, s_y),$$ {#eq:loss}
+the free energy of observed pairs plus a regularizer. Without $R$ and without architectural asymmetry, constant encoders attain $\mathcal L = 0$; with a latent of unlimited capacity, $F(x, y) = 0$ for all pairs whatever the encoders.
+:::
+
+:::proposition{#prop:average title="a deterministic predictor averages"}
+If $z$ is removed and $D$ is the squared distance, the optimal predictor is $\text{Pred}(s_x) = \mathbb E[s_y \mid s_x]$, so where several target representations are possible the prediction is their average, at an expected energy equal to their dispersion $\operatorname{tr}\operatorname{var}(s_y \mid s_x)$.
+:::
+
+:::derivation{title="the conditional mean in representation space"}
+$$\min_{g}\ \mathbb E\,\|s_y - g(s_x)\|^2 \ \Rightarrow\ g^*(s_x) = \mathbb E[s_y \mid s_x]$$
+> The squared loss in representation space is minimized by the conditional mean, as in input space [[I.1.1]].
+$$\mathbb E\,\|s_y - g^*(s_x)\|^2 = \mathbb E\,\operatorname{tr}\operatorname{var}(s_y \mid s_x)$$
+> The residual energy is the conditional dispersion; the encoder can lower it by dropping unpredictable information from $s_y$, which the regularizer must stop from going as far as collapse.
+:::
+
+:::keyresult
+A JEPA is an energy-based model whose energy is the error in predicting one representation from another, optionally through a latent variable. It can ignore unpredictable detail because it learns the space it predicts in, and it must be trained to keep information in its representations, to make them predictable, and to keep its latent from carrying the answer.
+:::
+
+## Computation {layer=B}
+
+The code evaluates the energy of observed targets under each value of a three-valued latent, the free energy after minimizing over the latent, and the energy of the averaged prediction a predictor without a latent would make.
+
+```python
+import numpy as np
+rng = np.random.default_rng(12)
+s_x = np.zeros(2)                                          # context representation
+pred = {"left": np.array([-1.3, 1.0]), "straight": np.array([0.0, 1.6]), "right": np.array([1.3, 1.0])}
+s_y = pred["right"] + 0.12 * rng.normal(size=(12, 2))     # observed target representations
+E = {z: ((s_y - p) ** 2).sum(1) for z, p in pred.items()}   # energy for each value of the latent
+F = np.min(list(E.values()), axis=0)                       # free energy: minimize over z
+best = np.array(list(pred))[np.argmin(list(E.values()), axis=0)]
+print("mean energy by latent value:", {z: round(float(e.mean()), 3) for z, e in E.items()})
+print(f"free energy of the observed targets: mean {F.mean():.3f}; inferred z: {sorted(set(best.tolist()))}")
+mean_pred = np.mean(list(pred.values()), axis=0)           # a predictor without z must average
+print(f"energy of the averaged prediction {np.round(mean_pred, 2)}: {((s_y - mean_pred) ** 2).sum(1).mean():.3f}")
+```
+
+The observed targets have mean energy 0.024 under $z = $ right, 2.02 under straight and 6.77 under left, so minimizing over the latent infers right for all twelve and gives a free energy of 0.024. The averaged prediction, at (0, 1.2), has energy 1.73, about seventy times higher, which is the cost of forcing a deterministic predictor to cover three futures.
+
+## Evidence {layer=B}
+
+The JEPA family is the subject of Part V: I-JEPA for images, V-JEPA and V-JEPA 2 for video, and variants for audio, point clouds, graphs, language and vision–language. Most of them use a deterministic predictor conditioned on known information, such as mask positions, rather than a latent variable; MC-JEPA (Bardes, Ponce and LeCun 2023) learns motion and content jointly, and V-JEPA 2-AC conditions on robot actions. Sobal and coauthors (2022) showed in controlled experiments that a JEPA trained with VICReg on moving objects learns the slowly changing, predictable features and can be distracted by noise that is itself predictable, a reminder that "predictable" and "relevant" are not the same.
+
+:::validation
+**Data needed:** a trained JEPA and held-out pairs. **Tests:** compare the energy of true pairs and of shuffled pairs; measure how much information about nuisance factors (texture, lighting) and about task-relevant factors the representations retain, with probes for each.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Prediction in representation space | Unpredictable detail ignored | Generative world model | [[III.1.1]] |
+| Latent variable | Multiple futures | Averaged predictions | [[I.1.3]] |
+| Limited latent information | Predictor does the work | Zero energy everywhere | [[I.1.3]] |
+| Anti-collapse mechanism | Informative representations | Constant encoders | [[I.2.1]], [[IV.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Action-conditioned JEPAs"}
+When the target is the state after an action, the predictor takes the action as an extra input, $\hat s_{t+1} = \text{Pred}(s_t, a_t)$, and the JEPA becomes a world model that can be used for planning by minimizing the distance between predicted and goal representations [[VI.1.1]]. V-JEPA 2-AC and LeWorldModel are of this form.
+:::
+
+:::details{title="JEPA and data2vec"}
+data2vec (Baevski et al. 2022) predicts the averaged layer outputs of a moving-average teacher at masked positions, for speech, images and text; it is a JEPA in all but name, with the teacher as the target encoder, and it preceded I-JEPA by a year.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The average of three futures"}
+Three equally likely target representations are $(-1, 0)$, $(0, 1)$ and $(1, 0)$. What does a deterministic predictor trained with squared error predict?
+
+:::solution
+Their mean, $(0, \tfrac13)$, which is none of them.
+:::
+::::
+
+::::exercise{level=2 title="Residual energy"}
+For the targets of the previous exercise, what is the expected energy of that prediction?
+
+:::solution
+The average squared distance to $(0, \tfrac13)$: $\tfrac13[(1 + \tfrac19) + \tfrac49 + (1 + \tfrac19)] = \tfrac13 \times \tfrac{24}{9} = 0.89$.
+:::
+::::
+
+::::exercise{level=3 title="A latent that cheats"}
+Suppose $z \in \mathbb R^d$ is unrestricted and the predictor is $\text{Pred}(s_x, z) = z$. What is $F(x, y)$, and which criterion is violated?
+
+:::solution
+$F(x, y) = \min_z D(s_y, z) = 0$ for every pair, so the energy carries no information; criterion (4), minimal information in $z$, is violated.
+:::
+::::
+
+## History {layer=A}
+
+LeCun (2022) introduced the term JEPA, the four training criteria and the hierarchical H-JEPA. Earlier predictive joint embeddings include contrastive predictive coding (Oord et al. 2018), BYOL (Grill et al. 2020) and data2vec (Baevski et al. 2022); Assran and coauthors (2023) built the first JEPA named as such for images.

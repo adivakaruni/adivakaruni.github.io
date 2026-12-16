@@ -1,0 +1,161 @@
+:::summary
+Any energy can be turned into a probability by exponentiating its negative and normalizing, $p(y) = e^{-\beta E(y)}/Z(\beta)$, the Gibbs distribution of statistical physics. The inverse temperature $\beta$ controls how sharply the probability concentrates on low energies, and the normalizing constant $Z$, the partition function, is a sum or integral over every possible $y$, which is usually impossible to compute. For an economist, the Gibbs distribution over a finite set of alternatives is exactly the multinomial logit, with utility playing the role of negative energy and the scale of the taste shocks playing the role of temperature.
+:::
+
+## Motivation {layer=A}
+
+An energy ranks candidates but does not say how likely each one is, and many uses require exactly that: sampling plausible futures, combining evidence, or fitting the model by maximum likelihood. The bridge from scores to probabilities is the Gibbs (or Boltzmann) distribution, which physics uses to describe a system in thermal equilibrium and which economics knows, without the name, as the logit model of discrete choice. Understanding the bridge explains two things that recur through this material: why probabilistic training of energy-based models is hard, since it requires the partition function, and why many successful methods deliberately avoid it [[I.2.1]].
+
+## The Gibbs distribution and temperature {layer=A}
+
+Given an energy $E(y)$, for brevity without the context $x$, the Gibbs distribution at inverse temperature $\beta = 1/T$ is
+$$p_\beta(y) = \frac{e^{-\beta E(y)}}{Z(\beta)}, \qquad Z(\beta) = \int e^{-\beta E(y)}\,dy.$$ {#eq:gibbs}
+Low energy means high probability, and $\beta$ sets the exchange rate between the two: a difference of one unit of energy multiplies the odds by $e^{\beta}$. As $\beta \to \infty$ the distribution piles up on the global minimum, which recovers energy-based inference [[I.1.1]] as a limit, and as $\beta \to 0$ it spreads uniformly over the space, ignoring the energy altogether.
+
+@fig:temp draws the Gibbs distribution of a two-well energy whose left well is slightly deeper. At $\beta = 0.5$ the two wells receive 61 and 39 percent of the probability and much mass lies on the barrier between them; at $\beta = 2$ the deeper well has 87 percent; at $\beta = 8$ it has essentially all of it. The same energy therefore describes a hedged belief or a confident one depending on the temperature, which is why temperature appears as a tuning parameter in contrastive learning [[III.1.2]] and in sampling from language models.
+
+:::figure{src="I-1-2-temperature" #fig:temp}
+Gibbs densities of the dashed energy, whose left well is deeper by about one unit, at inverse temperatures [0.5]{.gold}, [2]{.teal} and [8]{.blue}. The probability of the left well rises from 61 to 87 percent and then to essentially one, so lowering the temperature turns a two-peaked belief into a near-certain one.
+:::
+
+## The partition function {layer=A}
+
+The normalizing constant $Z(\beta)$ is a sum over every configuration of $y$, and that is the problem. For a binary image with $d$ pixels there are $2^d$ configurations, so even a 28 by 28 black-and-white digit has about $10^{236}$ terms. @fig:partition puts the number in perspective: a computer summing a billion terms per second since the Big Bang would have summed about $10^{26}$, and the number of atoms in the observable universe is about $10^{80}$. For continuous $y$ the integral is no easier, since numerical quadrature also scales exponentially with the dimension.
+
+:::figure{src="I-1-2-partition" #fig:partition}
+The number of terms in the partition function of $d$ binary variables, on a log scale, against two reference numbers: [terms summable at a billion per second since the Big Bang]{.orange}, about $10^{26}$, and [atoms in the observable universe]{.teal}, about $10^{80}$. A [28 × 28 binary image]{.blue} already has $10^{236}$ terms.
+:::
+
+Two facts make the partition function less of an obstacle than it appears. Inference needs only ratios of probabilities, in which $Z$ cancels, so finding the most probable $y$ never requires it. And learning can often be arranged to need only the gradient of $\log Z$, which is an expectation under the model and can be estimated by sampling [[II.1.1]], or can be avoided by changing the objective [[II.1.2]], [[II.1.3]], or by abandoning probabilities and shaping the energy directly [[I.2.1]].
+
+## The logit as a Gibbs distribution {layer=A}
+
+An economist has met @eq:gibbs before. In McFadden's (1974) conditional logit, a decision maker chooses among alternatives $j = 1, \dots, J$ with utilities $U_j + \varepsilon_j$, where the taste shocks $\varepsilon_j$ are independent extreme-value (Gumbel) draws with scale $1/\beta$. The choice probabilities are
+$$\Pr(\text{choose } j) = \frac{e^{\beta U_j}}{\sum_k e^{\beta U_k}},$$ {#eq:logit}
+which is the Gibbs distribution with energy $E_j = -U_j$. The denominator is the partition function, and its logarithm divided by $\beta$, $\frac{1}{\beta}\log \sum_k e^{\beta U_k}$, is the expected maximum utility, the inclusive value or log-sum used to measure consumer surplus. @fig:logit draws the binary case: the scale of the taste shocks is the temperature, and as it falls the choice becomes a deterministic comparison of utilities.
+
+:::figure{src="I-1-2-logit" #fig:logit}
+Binary logit choice probabilities against the utility difference, for taste-shock scales of [0.5]{.blue}, [1]{.teal} and [2]{.orange}, which correspond to inverse temperatures $\beta = 2, 1, 0.5$. The utility difference is minus the energy difference, so a Gibbs distribution over two states and a binary logit are the same object.
+:::
+
+The correspondence is more than a curiosity. It means that the estimation problems of energy-based models have counterparts in discrete-choice econometrics that economists solved long ago: a choice set too large to enumerate is a partition function too large to sum, and McFadden's (1978) estimation from a random sample of the non-chosen alternatives is a form of the negative sampling that drives contrastive learning [[II.1.3]].
+
+:::widget{type="je-gibbs"}
+The panel draws the Gibbs density of a two-well energy. Raise the inverse temperature to watch the density concentrate on the deeper well, tilt the energy to change which well is deeper, and raise the barrier to separate the wells. The readout reports the probability of the left well, the mean, the entropy and the log partition function.
+:::
+
+## Environment {layer=B}
+
+:::assumptions
+- **GB1 (Energy).** An energy $E : \mathcal Y \to \mathbb R$ with $\int e^{-\beta E(y)}dy < \infty$ for the temperatures considered.
+- **GB2 (Random utility).** In the choice model, utilities $U_j + \varepsilon_j$ with $\varepsilon_j$ independent Gumbel with scale $1/\beta$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:gibbs title="the Gibbs distribution maximizes entropy for a given mean energy"}
+Among all densities with a given expected energy $\mathbb E_p[E]$, the one with the largest entropy is $p_\beta$ of @eq:gibbs, for the $\beta$ that delivers that expected energy. The log partition function satisfies
+$$\frac{d \log Z}{d\beta} = -\mathbb E_{p_\beta}[E], \qquad \frac{d^2 \log Z}{d\beta^2} = \operatorname{var}_{p_\beta}(E) \ge 0,$$ {#eq:logz}
+so $\log Z$ is convex in $\beta$, and the free energy $F = -\frac1\beta \log Z$ equals $\mathbb E_p[E] - \frac1\beta H(p)$.
+:::
+
+:::derivation{title="a Lagrangian and two derivatives"}
+$$\max_p\ -\!\int p \log p \quad \text{s.t.} \quad \int p\,E = \bar E,\ \int p = 1$$
+> Maximize entropy subject to the mean-energy and normalization constraints.
+$$-\log p(y) - 1 - \beta E(y) - \mu = 0 \ \Rightarrow\ p(y) \propto e^{-\beta E(y)}$$
+> The first-order condition, with multiplier $\beta$ on the energy constraint, gives the Gibbs form.
+$$\frac{d}{d\beta}\log \int e^{-\beta E} = \frac{\int (-E)\,e^{-\beta E}}{\int e^{-\beta E}} = -\mathbb E_{p_\beta}[E]$$
+> Differentiating once more gives the variance, which proves @eq:logz.
+$$-\tfrac{1}{\beta}\log Z = \mathbb E_p[E] - \tfrac1\beta H(p)$$
+> Substitute $\log p = -\beta E - \log Z$ into $H = -\mathbb E_p[\log p]$ and rearrange.
+:::
+
+:::proposition{#prop:logit title="the logit is a Gibbs distribution"}
+Under GB2, $\Pr(\arg\max_k \{U_k + \varepsilon_k\} = j)$ equals @eq:logit, and $\mathbb E[\max_k \{U_k + \varepsilon_k\}] = \frac1\beta \log \sum_k e^{\beta U_k} + \frac{\gamma_E}{\beta}$, where $\gamma_E \approx 0.577$ is Euler's constant.
+:::
+
+The second derivative in @eq:logz is the reason maximum likelihood for energy-based models needs samples: the gradient of $\log Z$ with respect to the parameters of the energy is an expectation under the model [[II.1.1]], just as the gradient of the log-sum with respect to utilities is the vector of choice probabilities.
+
+:::keyresult
+The Gibbs distribution turns an energy into probabilities at a chosen temperature, and the multinomial logit is the special case with a finite set of alternatives and energy equal to minus utility. Its normalizing constant is a sum over every configuration, astronomically large in high dimensions, which is why learning methods for energy-based models are organized around avoiding or approximating it.
+:::
+
+## Computation {layer=B}
+
+The code computes the probability of the deeper well at three temperatures, checks by simulation that the Gibbs distribution over three alternatives coincides with the choices of random-utility maximizers with Gumbel shocks, and counts the terms of a partition function.
+
+```python
+import numpy as np
+y = np.linspace(-3, 3, 6001)
+E = 0.6 * (y ** 2 - 2.25) ** 2 / 2.25 + 0.35 * y
+for beta in (0.5, 2, 8):
+    w = np.exp(-beta * (E - E.min())); p = w / np.trapezoid(w, y)
+    print(f"beta = {beta}: P(left well) = {np.trapezoid(p[y < 0], y[y < 0]):.3f}, mean y = {np.trapezoid(p * y, y):+.2f}")
+# a Gibbs distribution over three alternatives is a multinomial logit with utility -E
+E3 = np.array([1.0, 1.5, 3.0])
+rng = np.random.default_rng(0)
+for beta in (0.5, 1, 4):
+    p = np.exp(-beta * E3) / np.exp(-beta * E3).sum()
+    eps = rng.gumbel(size=(200_000, 3)) / beta               # random-utility simulation
+    freq = np.bincount(np.argmax(-E3 + eps, axis=1), minlength=3) / 200_000
+    print(f"beta = {beta}: Gibbs {np.round(p, 3)}, simulated choices {np.round(freq, 3)}")
+print(f"terms in Z for 784 binary pixels: 10^{784 * np.log10(2):.0f}")
+```
+
+The probability of the deeper well is 0.607 at $\beta = 0.5$, 0.867 at $\beta = 2$ and 1.000 at $\beta = 8$, and the mean of $y$ moves from −0.33 to −1.54 as the density collapses into the left well. For energies of 1, 1.5 and 3, the Gibbs probabilities at $\beta = 1$ are 0.574, 0.348 and 0.078, and 200,000 simulated decision makers with Gumbel shocks choose the three alternatives with frequencies 0.573, 0.349 and 0.078; at $\beta = 4$ the third alternative is essentially never chosen. A 784-pixel binary image has $10^{236}$ configurations.
+
+## Evidence {layer=B}
+
+The logit's success in economics is the best empirical support for the Gibbs form as a model of noisy choice among scored options: it underlies demand estimation from Berry, Levinsohn and Pakes (1995) onward and the dynamic discrete-choice models of Rust (1987). In machine learning, the softmax output layer of every classifier and language model is the same distribution, with the network's scores as negative energies, and sampling at different temperatures is a standard control over the diversity of generated text. The intractability of the partition function is equally well documented: exact likelihoods are available only for models built to make $Z$ computable, such as normalizing flows and autoregressive models, which pay for tractability with architectural restrictions.
+
+:::validation
+**Data needed:** choices among a known set of scored alternatives, or samples from a model at several temperatures. **Tests:** check that log odds are linear in score differences with a common slope (the inverse temperature); check that entropy falls and mean energy falls as $\beta$ rises, as @eq:logz requires.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Integrable $e^{-\beta E}$ | Probabilities exist | Energy too flat to normalize | [[I.2.1]] |
+| Independent Gumbel shocks | Logit form | Nested or mixed logit | McFadden (1978) |
+| Fixed temperature | One distribution per energy | Temperature learned or annealed | [[II.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Free energy and the log-sum"}
+The free energy $F = -\frac1\beta \log Z$ is a soft minimum of the energy: it tends to $\min_y E(y)$ as $\beta \to \infty$ and lies below it by $\frac1\beta$ times the entropy otherwise. In discrete choice the same object, with a sign change, is the expected maximum utility. Latent-variable models use it to eliminate the latent variable [[I.1.3]].
+:::
+
+:::details{title="Why not always normalize?"}
+Models that are normalized by construction, such as autoregressive language models that multiply one softmax per token, avoid the partition function over whole sequences by fixing an order of generation. LeCun (2022) argues that the cost is a commitment to predicting every token or pixel, including unpredictable ones, and that energy-based models trained without probabilities [[I.2.1]] avoid that commitment.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Odds and energy"}
+Two candidates differ in energy by 0.5 at $\beta = 4$. What are their odds?
+
+:::solution
+$e^{4 \times 0.5} = e^2 \approx 7.4$ to one in favour of the lower-energy candidate.
+:::
+::::
+
+::::exercise{level=2 title="Limits of the temperature"}
+What does $p_\beta$ converge to as $\beta \to \infty$ when $E$ has two global minima of equal depth and equal curvature?
+
+:::solution
+To equal point masses of one half on each minimum: the ratio of the masses near the two minima depends only on their energies and curvatures, which are equal.
+:::
+::::
+
+::::exercise{level=3 title="Consumer surplus"}
+Show that the change in expected maximum utility when $U_1$ rises by a small $\delta$ equals $\delta$ times the probability of choosing alternative 1.
+
+:::solution
+Differentiate $\frac1\beta \log \sum_k e^{\beta U_k}$ with respect to $U_1$: the derivative is $e^{\beta U_1}/\sum_k e^{\beta U_k}$, the logit probability of @eq:logit.
+:::
+::::
+
+## History {layer=A}
+
+Boltzmann and Gibbs (1902) derived the distribution for systems in thermal equilibrium. Jaynes (1957) reinterpreted it as the maximum-entropy distribution given a mean energy. McFadden (1974) derived the conditional logit from random utility, and Ackley, Hinton and Sejnowski (1985) used the Gibbs distribution to define the Boltzmann machine, the first energy-based model trained by maximum likelihood.

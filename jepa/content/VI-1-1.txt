@@ -1,0 +1,144 @@
+:::summary
+A JEPA becomes a world model when its predictor takes an action: from the representation of the current state and a proposed action, it predicts the representation of the next state. Planning is then energy minimization: search over action sequences for the one whose predicted final representation is closest to the representation of a goal image, execute the first action, observe, and plan again. V-JEPA 2-AC did this on real robot arms with a model trained on 62 hours of unlabelled robot video, succeeding at pick-and-place tasks where a behaviour-cloning baseline mostly failed and planning about fifteen times faster than a video-generating world model. DINO-WM and LeWorldModel do the same in simulated control tasks, the latter trained end to end from pixels with one regularizer.
+:::
+
+## Motivation {layer=A}
+
+LeCun's architecture puts a world model at the centre of an agent and makes acting a minimization of predicted cost [[IV.1.1]]. Learning a policy directly from demonstrations, behaviour cloning, needs demonstrations of the task in settings like the test setting and generalizes poorly outside them. A world model can be trained on any interaction data, with no rewards and no task labels, and reused for any goal that can be expressed as a cost. The question is whether a model that predicts representations rather than pixels is good enough to plan with, and whether planning in its latent space is fast enough to act.
+
+## Planning by energy minimization {layer=A}
+
+With an encoder $f$ and an action-conditioned predictor $P$, the predicted representation after actions $a_{0:H-1}$ from state $s_0 = f(o_0)$ is obtained by rolling the predictor forward, and a goal image $o_g$ gives a goal representation $s_g = f(o_g)$. Planning minimizes the energy
+$$\mathcal E(a_{0:H-1}) = \big\|P(a_{0:H-1};\, s_0) - s_g\big\|_1,$$ {#eq:energy}
+the $L_1$ distance used by V-JEPA 2-AC. @fig:mpc shows the loop: encode the current observation and the goal, search over action sequences, execute the first action, observe again and repeat. This is model-predictive control with a receding horizon, which economists know from solving dynamic programmes by re-optimizing at each date.
+
+:::figure{src="VI-1-1-mpc" #fig:mpc}
+Model-predictive control with a latent world model. The [observation and goal]{.blue} are encoded, the [planner]{.orange} searches for actions that minimize the distance between the predicted and goal embeddings, the [first action]{.teal} is executed, and the loop repeats at the next step.
+:::
+
+The search usually uses the cross-entropy method (Rubinstein 1999): sample many action sequences from a Gaussian, roll each through the world model, keep the lowest-energy few, refit the Gaussian to them, and repeat. @fig:cem runs it on a toy problem, a point that must move to a goal on the other side of a wall, with 300 sequences of 14 steps per iteration and the best 30 kept. In the first iteration the sampled paths scatter around the start and the elite energy is 0.60; by the third the elites go around the wall with energy 0.19, and the best path ends close to the goal.
+
+:::figure{src="VI-1-1-cem" #fig:cem}
+The cross-entropy method in a world model with a wall (dark bar) between the [start]{.blue} and the [goal]{.teal}, the star. Grey lines are sampled action sequences rolled through the model, [orange]{.orange} lines the lowest-energy ones, which define the next iteration's sampling distribution. The mean energy of the elite sequences falls from 0.60 to about 0.17 within four iterations.
+:::
+
+:::widget{type="je-cem"}
+The panel runs the cross-entropy method in the wall world. Change the number of sampled sequences, the number kept and the planning horizon, and watch how the elite paths find their way around the wall and how the energy of the best plan falls with each iteration.
+:::
+
+## Evidence from real robots: V-JEPA 2-AC {layer=A}
+
+V-JEPA 2-AC (Assran et al. 2025) froze the V-JEPA 2 video encoder [[V.1.2]] and trained a 300-million-parameter action-conditioned predictor on less than 62 hours of video from the DROID dataset of robot arms, with no reward and no task labels. It was then deployed zero-shot on Franka arms in two labs not seen in training, with tasks specified by goal images, planning with the cross-entropy method over the energy of @eq:energy. @fig:robot compares its success rates with those of Octo, a policy trained by behaviour cloning on large robot datasets: both reach 100 percent on simple reaching, but on grasping a cup V-JEPA 2-AC succeeds 65 percent of the time against Octo's 15, and on pick-and-place of a cup 80 percent against 15.
+
+:::figure{src="VI-1-1-robot" #fig:robot}
+Zero-shot success rates on robot manipulation in two labs, averaged, for Octo, a behaviour-cloning policy (grey), and [V-JEPA 2-AC]{.orange}, which plans with a latent world model, as reported by Assran and coauthors (2025), Table 2. Planning wins on every task that involves grasping or placing.
+:::
+
+Planning in representation space is also cheap. The authors compare with Cosmos, a world model that generates video frames: with the same planner, Cosmos took about four minutes per action on one GPU, while V-JEPA 2-AC took about 16 seconds while evaluating ten times as many candidate sequences, and V-JEPA 2-AC also had the higher success rates. Predicting a representation is much cheaper than generating a frame, which is LeCun's efficiency argument made concrete.
+
+## Simulated control: DINO-WM, PLDM and LeWorldModel {layer=A}
+
+Zhou, Pan, LeCun and Pinto (2025) built DINO-WM, a world model that predicts the frozen DINOv2 patch features of the next frame given an action, trained on offline trajectories, and showed that planning in this space solves maze navigation, pushing and deformable-object tasks zero-shot, with the goal given as an image. Sobal and coauthors (2025) compared planning with a latent dynamics model trained end to end with VICReg-style regularization (PLDM) against model-free reinforcement learning on reward-free offline data, and found planning more robust when the data were of low quality or the test tasks differed from the data. LeWorldModel (Maes et al. 2026) trains the encoder and predictor together from pixels with only a prediction loss and SIGReg [[IV.2.2]], with 15 million parameters on one GPU, and its authors report planning up to 48 times faster than world models built on large pretrained encoders while remaining competitive on 2-D and 3-D control tasks.
+
+## Environment {layer=B}
+
+:::assumptions
+- **PL1 (World model).** Encoder $f$ and action-conditioned predictor $s_{t+1} = P(s_t, a_t)$ trained on interaction data without rewards.
+- **PL2 (Goal).** A goal observation $o_g$ with representation $s_g = f(o_g)$; cost $\|s_H - s_g\|_1$.
+- **PL3 (Search).** Cross-entropy method with $N$ samples, $K$ elites and a fixed number of iterations; receding-horizon execution.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:cem title="the cross-entropy update"}
+Under PL3, the cross-entropy method replaces the sampling distribution $N(\mu, \sigma^2)$ by the Gaussian fitted to the $K$ lowest-energy samples, which minimizes the Kullback–Leibler divergence from the elite empirical distribution to the Gaussian family; the expected elite energy is non-increasing if the model is deterministic and the elites of one iteration remain feasible in the next.
+:::
+
+:::proposition{#prop:identify title="planning in an identified latent space"}
+If the encoder recovers the true state up to a rotation, as Klindt, LeCun and Balestriero (2026) prove for LeJEPA with Gaussian latents [[IV.2.2]], then distances in representation space equal distances in state space, and a plan that minimizes @eq:energy in the learned space is optimal in the true space.
+:::
+
+:::keyresult
+An action-conditioned JEPA turns planning into minimizing the distance between predicted and goal representations, solved by sampling-based search with a receding horizon. On real robots this outperformed a behaviour-cloning policy on grasping and placing with a world model trained on 62 hours of unlabelled video, and it planned an order of magnitude faster than a pixel-generating world model.
+:::
+
+## Computation {layer=B}
+
+The code plans a path around a wall with the cross-entropy method, using the known dynamics of the toy world as the world model and the $L_1$ distance to the goal as the energy.
+
+```python
+import numpy as np
+wall = (0.45, 0.55, 0.25)                                  # a wall from x = 0.45 to 0.55, up to y = 0.25
+def step(s, a):                                            # the world model: move, but not through the wall
+    s2 = s + 0.1 * np.clip(a, -1, 1)
+    hit = (s2[..., 0] > wall[0]) & (s2[..., 0] < wall[1]) & (s2[..., 1] < wall[2])
+    return np.clip(np.where(hit[..., None], s, s2), 0, 1)
+start, goal, H, N, K = np.array([0.15, 0.15]), np.array([0.85, 0.15]), 14, 300, 30
+r = np.random.default_rng(0); mu, sd = np.zeros((H, 2)), np.full((H, 2), 0.8)
+for it in range(6):                                        # cross-entropy method over action sequences
+    A = mu + sd * r.normal(size=(N, H, 2)); S = [np.broadcast_to(start, (N, 2))]
+    for t in range(H): S.append(step(S[-1], A[:, t]))
+    S = np.stack(S, 1)
+    energy = np.abs(S[:, -1] - goal).sum(-1) + 0.2 * np.abs(S[:, 1:] - goal).sum(-1).mean(-1)   # L1 distance to goal
+    elite = np.argsort(energy)[:K]; mu, sd = A[elite].mean(0), A[elite].std(0) + 0.05
+    print(f"iteration {it + 1}: mean elite energy {energy[elite].mean():.3f}, best {energy.min():.3f}")
+```
+
+The mean elite energy falls from 0.604 to 0.271, 0.193 and 0.165 over the first four iterations and then fluctuates around 0.17 to 0.18, while the best sequence reaches 0.086; the small floor added to the standard deviation keeps the search exploring, which prevents premature convergence but adds noise, the usual trade-off in sampling-based planning.
+
+## Evidence {layer=B}
+
+The robot results are encouraging but small-sample, and the tasks are short-horizon: the planner looks one step ahead in V-JEPA 2-AC's setting, with goals given as images, and longer tasks were handled by giving a sequence of subgoal images. The authors note sensitivity to the camera position and the absence of a learned hierarchy for long-horizon tasks, which are the parts of LeCun's architecture [[IV.1.1]] that remain open. Generative world models are improving in parallel, and the comparison with Cosmos is one data point on one task family.
+
+:::validation
+**Data needed:** a world model, a task suite with goal images and a baseline policy. **Tests:** success rate and planning time against the number of sampled sequences and the horizon; robustness to changes in camera and objects; performance when goals are far enough to require subgoals.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Action-conditioned predictor | Consequences of actions predicted | Passive prediction only | [[IV.1.2]] |
+| Goal as an image | Cost without reward engineering | Reward functions or language goals | This entry |
+| Short horizon | Search tractable | Hierarchy needed | [[IV.1.1]] |
+| Well-shaped latent distances | Energy reflects progress | Misleading costs | [[IV.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Gradient-based planning"}
+Because the world model is differentiable, actions can also be improved by gradient descent on @eq:energy, as LeCun's architecture proposes. Sampling is more robust to the local minima and flat regions of learned energies, and the two are often combined, with sampling to find a basin and gradients to refine.
+:::
+
+:::details{title="Dynamic programming and MPC"}
+Receding-horizon control solves a finite-horizon problem at each date and applies only the first decision, the same approximation macroeconomists use when they re-solve a model with updated information. Its weakness is myopia beyond the horizon, which a learned value function, LeCun's trainable critic, would address.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Samples evaluated"}
+With 800 samples, 10 iterations and horizon 1, how many predictor calls does one planning step of V-JEPA 2-AC make?
+
+:::solution
+$800 \times 10 \times 1 = 8000$ predictor calls, all of which can be batched.
+:::
+::::
+
+::::exercise{level=2 title="Speed"}
+Using the reported figures, how many times faster per action was V-JEPA 2-AC than Cosmos?
+
+:::solution
+About $240/16 = 15$ times, while evaluating ten times as many candidates (800 against 80).
+:::
+::::
+
+::::exercise{level=3 title="Why L1"}
+Why might an $L_1$ rather than squared distance be preferred as the planning energy?
+
+:::solution
+The $L_1$ distance grows linearly with large errors, so a few badly predicted coordinates do not dominate the cost, and its gradient does not vanish near the goal; both make search and gradient refinement more robust to imperfect predictions.
+:::
+::::
+
+## History {layer=A}
+
+Model-predictive control dates from industrial process control in the 1970s, and the cross-entropy method from Rubinstein (1999). Hafner and coauthors (2019) planned with a learned latent model in PlaNet; Zhou and coauthors (2025) planned in a pretrained JEPA-style feature space with DINO-WM; Assran and coauthors (2025) deployed V-JEPA 2-AC on real robots; and Maes and coauthors (2026) trained LeWorldModel end to end from pixels.

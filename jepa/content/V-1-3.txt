@@ -1,0 +1,130 @@
+:::summary
+The JEPA idea has spread from images and video to audio, motion, point clouds, graphs, time series, language and vision–language. Two recent lines matter most. LLM-JEPA adds a JEPA term to language-model training, predicting the embedding of one view of a problem (its code) from another (its description), and reports gains over standard fine-tuning. VL-JEPA answers questions about videos by predicting the embedding of the answer rather than generating its tokens, matching a token-generating model with half the trainable parameters. Balestriero and LeCun (2026) go further and argue that next-token prediction is a JEPA with poor views, and that JEPAs trained on separate modalities with good views converge to the same representation up to a rotation.
+:::
+
+## Motivation {layer=A}
+
+A JEPA needs only two things: pairs of related observations and encoders for each. Images supply pairs by masking [[V.1.1]], video by masking in space and time [[V.1.2]], and other data by their own structure, the past and future of a time series, the two halves of a graph, a problem and its solution. The breadth of applications is a test of the claim that predicting in representation space is a general principle rather than a trick for images, and language is the hardest test, since the dominant language models are generative and spectacularly successful.
+
+## The family {layer=A}
+
+@fig:timeline lists the main JEPAs in order of appearance. After I-JEPA, MC-JEPA (Bardes, Ponce and LeCun 2023) learned motion and content jointly in one encoder; A-JEPA (2023) applied masked prediction to audio spectrograms; V-JEPA brought it to video. The theory caught up in 2024 and 2025 [[IV.2.1]], [[IV.2.2]], and 2025 and 2026 brought world models that plan [[VI.1.1]], language and vision–language JEPAs, and theoretical results on what JEPAs learn.
+
+:::figure{src="V-1-3-timeline" #fig:timeline}
+The JEPA family from LeCun's 2022 proposal to the end of 2026: [vision models]{.blue}, [world models]{.orange}, [language and vision–language models]{.teal} and [theory]{.pink}, by month of first release.
+:::
+
+## Language: LLM-JEPA {layer=A}
+
+Language models are trained to reconstruct the next token, and it is not obvious what a JEPA for text would predict, since a sentence has no natural second view. Huang, LeCun and Balestriero (2025) found views in tasks that come with two descriptions of the same thing: a natural-language request and the SQL query or regular expression that implements it, or a math problem stated in two ways. LLM-JEPA, @fig:lang (left), keeps the usual next-token loss and adds a JEPA term: the language model's embedding of the text view, passed through a predictor, should be close to its embedding of the code view. The authors report that the combined objective outperforms standard fine-tuning across several model families and datasets (NL-RX, GSM8K, Spider, RottenTomatoes) and is more robust to overfitting; the paper appeared at ICLR 2026.
+
+:::figure{src="V-1-3-llmjepa" #fig:lang}
+Left: [LLM-JEPA]{.teal} adds to next-token training a loss that predicts the embedding of one view of a problem, such as its code, from another, its description. Right: [VL-JEPA]{.teal} predicts the embedding of the answer to a question about a video and decodes it into words only when words are needed.
+:::
+
+## Vision and language: VL-JEPA {layer=A}
+
+A vision–language model normally generates its answer token by token, which forces it to model surface choices, wording, style, paraphrase, that do not change whether the answer is right. VL-JEPA (Chen et al. 2026), @fig:lang (right), encodes the video with a vision encoder and the question with a predictor, and predicts the embedding of the answer text as produced by a text encoder; a light decoder turns the predicted embedding into words only when needed. In a controlled comparison with the same vision encoder and data, the authors report stronger performance than token-generative training with 50 percent fewer trainable parameters, and the embedding output supports classification, retrieval and question answering without changes to the architecture. LeVLJEPA (Kuhn et al. 2026) trains a similar model end to end without negatives, regularizing each modality with SIGReg [[IV.2.2]].
+
+## Platonic representations {layer=A}
+
+Huh, Cheung, Wang and Isola (2024) observed that representations learned by different models, even on different modalities, become more similar as models grow, and called the convergence the Platonic representation hypothesis. Balestriero and LeCun (2026) claim to prove a version of it for JEPAs: models trained separately on any number of modalities learn the same representation up to a single rotation, provided their positive pairs are two observations of the same scene ("good views") and other misalignment is bounded. They argue that next-token prediction is a JEPA whose views are two parts of one document ("bad views"), and report that a text JEPA of 109 million parameters trained with good views aligns better with image encoders than language models of up to 72 billion parameters. The claim is new and has been challenged: a preprint by other authors argues that one version of the proof becomes vacuous when the views coincide, so the result should be read as a strong conjecture with partial proofs.
+
+The computation below gives the intuition: two encoders that whiten the principal components of two noisy views of the same latent scene produce embeddings that a single rotation aligns almost perfectly, while views that share less of the scene cannot be aligned.
+
+## Environment {layer=B}
+
+:::assumptions
+- **MV1 (Views).** For each modality, pairs of observations that share a latent scene $s$; "good views" share all of $s$, "bad views" share part of it.
+- **MV2 (Isotropic embeddings).** Each modality's encoder outputs whitened, isotropic embeddings of the shared latent, as SIGReg encourages [[IV.2.2]].
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:rot title="isotropic encoders of the same latent differ by a rotation"}
+Under MV1–MV2, if two encoders map their modalities to embeddings $z_1 = Q_1 s$ and $z_2 = Q_2 s$ with $s$ isotropic and $Q_1, Q_2$ invertible, whitening forces $Q_1, Q_2$ to be orthogonal, so $z_2 = Q_2 Q_1^{-1} z_1$ with $Q_2 Q_1^{-1}$ a rotation, found by orthogonal Procrustes without paired training.
+:::
+
+:::keyresult
+JEPAs now exist for most data types, including language, where they are added to rather than substituted for next-token prediction, and vision–language, where predicting answer embeddings matches token generation with fewer parameters. Recent theory argues that JEPAs with good views converge across modalities to one representation up to rotation, a claim that is promising and contested.
+:::
+
+## Computation {layer=B}
+
+The code builds two modalities as noisy linear views of a four-dimensional latent scene, encodes each with whitened principal components (isotropic Gaussian embeddings), and measures how well the best rotation aligns them as the share of the scene the views have in common falls.
+
+```python
+import numpy as np
+rng = np.random.default_rng(23)
+n, k = 4000, 4
+s = rng.normal(size=(n, k))                                # the scene's latent variables
+def modality(dim, shared=1.0):                             # a view: nonlinear-free mixing of the scene plus noise
+    A = rng.normal(size=(k, dim)); u = rng.normal(size=(n, k))
+    return (shared * s + np.sqrt(1 - shared ** 2) * u) @ A + 0.3 * rng.normal(size=(n, dim))
+def encode(X):                                             # isotropic Gaussian embedding: whitened top-k components
+    X = X - X.mean(0); U, S, Vt = np.linalg.svd(X, full_matrices=False); return U[:, :k] * np.sqrt(n)
+def aligned_corr(Z1, Z2):                                  # best rotation from Z1 to Z2 (orthogonal Procrustes)
+    U, _, Vt = np.linalg.svd(Z1.T @ Z2); R = U @ Vt
+    return np.trace((Z1 @ R).T @ Z2) / (n * k)               # mean correlation of matched coordinates
+Z_img = encode(modality(30))
+for shared, name in ((1.0, "good views: same scene"), (0.6, "partly shared"), (0.0, "bad views: unrelated content")):
+    print(f"{name:30s} correlation after the best rotation: {aligned_corr(Z_img, encode(modality(20, shared))):.3f}")
+```
+
+When the two modalities see the same scene, one rotation aligns their embeddings with a mean correlation of 0.995; when they share the scene with weight 0.6 the correlation falls to 0.60; when they share nothing it is 0.02. Rotation-equivalence is a property of the views, not of the encoders, which is the core of the "good views" argument.
+
+## Evidence {layer=B}
+
+The evidence for JEPAs beyond vision is younger and thinner. LLM-JEPA's gains are reported on fine-tuning tasks with natural paired views and on smaller-scale pretraining; whether a JEPA objective helps frontier-scale language pretraining is untested in public. VL-JEPA's comparison is controlled but at modest scale. Graph-JEPA (Skenderi et al. 2023), Point-JEPA for point clouds and JEPAs for time series and tabular data report competitive results on their benchmarks, and Balestriero and LeCun's alignment results are measured with established metrics but on a new theory that is still being tested.
+
+:::validation
+**Data needed:** paired multimodal data and separately trained encoders. **Tests:** measure alignment after the best rotation and its scaling with data; compare JEPA-trained and next-token-trained text encoders at equal compute on alignment and downstream tasks.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Natural paired views | JEPA loss defined for text | No second view to predict | This entry |
+| Isotropic embeddings | Alignment by rotation | General linear or nonlinear maps | [[IV.2.2]] |
+| Good views | Same representation across modalities | Partial alignment | Balestriero–LeCun (2026) |
+
+## Extensions {layer=C}
+
+:::details{title="Selective decoding"}
+Because VL-JEPA produces a stream of answer embeddings, it can watch a video continuously and decode into text only when the embedding changes meaningfully, which its authors report cuts the number of decoding operations substantially without loss of accuracy, an efficiency that token-generating models cannot have.
+:::
+
+:::details{title="Embeddings for social science"}
+A text JEPA trained with good views, such as a firm's filing and its press release, or a patent and its claims, would learn representations of what documents are about rather than how they are worded, which is the property economists want from text measures [[VI.2.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Views"}
+Give a natural pair of views for a JEPA on corporate disclosures.
+
+:::solution
+For example, the text of an earnings call and the same quarter's 10-Q, or a filing's risk-factor section and the subsequent news coverage: two observations of the same underlying firm state.
+:::
+::::
+
+::::exercise{level=2 title="Procrustes"}
+If $Z_2 = Z_1 R$ exactly for a rotation $R$, what does the Procrustes solution return, and what correlation does the computation report?
+
+:::solution
+It returns $R$ itself, and the mean correlation of matched coordinates is one.
+:::
+::::
+
+::::exercise{level=3 title="Bad views"}
+Why does next-token prediction count as a JEPA with bad views in Balestriero and LeCun's argument?
+
+:::solution
+Its context and target are two parts of the same document, which share some latent content (topic, entities) but differ in much else, so the representation is pushed to encode what makes text predictable from text, not the shared scene that a picture and its caption both describe.
+:::
+::::
+
+## History {layer=A}
+
+Bardes, Ponce and LeCun (2023) introduced MC-JEPA, Skenderi and coauthors (2023) Graph-JEPA, Huang, LeCun and Balestriero (2025) LLM-JEPA, Chen and coauthors (2026, first released 2025) VL-JEPA, Kuhn and coauthors (2026) LeVLJEPA, and Balestriero and LeCun (2026) the Platonic representation theorem for JEPAs.

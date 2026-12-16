@@ -1,0 +1,140 @@
+:::summary
+I-JEPA (Assran et al. 2023) was the first JEPA trained at scale. From one large block of an image, the context, a vision transformer predicts the representations of several other blocks, the targets, as computed by a moving-average copy of itself that sees the whole image. It uses no hand-designed augmentations and reconstructs no pixels. With frozen features and a linear classifier it beat pixel-reconstruction methods on ImageNet at every model size, reaching 79.3 percent with a ViT-H/14, and it trained in under 72 hours on 16 GPUs, roughly a tenth of the compute of a masked autoencoder of the same size. Its design choices, large semantic target blocks and an informative context, are what make the prediction task teach semantics rather than texture.
+:::
+
+## Motivation {layer=A}
+
+Before I-JEPA, the best self-supervised image features came from two families with complementary weaknesses. Joint-embedding methods such as DINO and iBOT learned semantic features but relied on hand-designed augmentations, crops, colour jitter and blur, that encode assumptions about what should not matter [[III.1.2]]. Masked autoencoders needed no augmentations but reconstructed pixels, which spends capacity on detail and gives features that need fine-tuning [[III.1.1]]. I-JEPA keeps the masking of the second family and the representation-space target of the first, the combination LeCun's proposal calls for [[IV.1.2]].
+
+## The method {layer=A}
+
+An image is cut into 16 by 16 pixel patches, a 14 by 14 grid for a 224-pixel image. Four target blocks are sampled, each covering 15 to 20 percent of the image with an aspect ratio between 0.75 and 1.5, and one context block covering 85 to 100 percent of the image, from which any patches in the targets are removed. @fig:mask shows three samples: the context keeps about 46 percent of the patches on average, a large but spatially spread view, and the targets cover about 48 percent.
+
+:::figure{src="V-1-1-mask" #fig:mask}
+Three samples of I-JEPA's multi-block masking on a 14 × 14 grid of patches. The [context]{.blue} is a large block with the [four target blocks]{.orange} removed; the model must predict the targets' representations from the context. Targets are large enough to contain object parts, so predicting them requires semantic information.
+:::
+
+@fig:ijepa shows the architecture. The context encoder, a vision transformer, processes only the context patches. The target encoder, with the same architecture and weights equal to an exponential moving average of the context encoder's, processes the whole image, and its outputs at the target patches are the targets. A narrower transformer, the predictor, takes the context encoder's output plus learnable mask tokens carrying the positions of one target block and outputs a predicted representation for each of its patches. The loss is the average squared distance between predicted and target representations, with the gradient stopped on the target side, the distillation recipe of [[III.2.1]].
+
+:::figure{src="V-1-1-ijepa" #fig:ijepa}
+I-JEPA. The [context encoder]{.blue} sees the visible patches, the [predictor]{.orange} receives their representations and the positions of a target block, and the loss compares its output with the [target encoder's]{.teal} representations of that block. The target encoder is a moving average of the context encoder and receives no gradient.
+:::
+
+Two design choices carry much of the result. The targets are large blocks, not scattered patches, so they cannot be predicted from neighbouring pixels by interpolation and must be predicted from what the context shows about objects and scenes. The context is large and spatially spread, so it contains enough information to make the prediction possible. Assran and coauthors report that small targets or small contexts give much worse linear-probe accuracy, consistent with the view that the prediction task determines what the representation learns.
+
+:::widget{type="je-mask"}
+The panel samples I-JEPA masks on a 14 × 14 grid of patches. Change the scale of the target blocks, their number and the scale of the context block, and resample, to see how much of the image the context encoder sees and how much the predictor must fill in.
+:::
+
+## Results {layer=A}
+
+@fig:res collects the main comparisons, all with frozen features and a linear classifier on ImageNet. At every size I-JEPA beats the masked autoencoder: 72.9 against 68.0 percent with ViT-B, 77.5 against 76.0 with ViT-L, and 79.3 against 77.2 with ViT-H/14, and 81.1 percent with a ViT-H/16 at 448-pixel resolution. With only 1 percent of the labels, a ViT-H/14 reaches 73.3 percent against MAE's 71.5. The efficiency gain is larger than the accuracy gain: a ViT-H/14 trains in under 1,200 GPU-hours, which the authors report as more than ten times less than MAE with the same architecture and less than a ViT-S/16 trained with iBOT, because I-JEPA converges in about five times fewer iterations.
+
+:::figure{src="V-1-1-results" #fig:res}
+ImageNet top-1 accuracy of frozen features with a linear classifier (left) and with 1 percent of the labels (right), for [MAE]{.orange}, which reconstructs pixels, and [I-JEPA]{.blue}, which predicts representations, from Assran and coauthors (2023), Tables 1 and 2. I-JEPA is ahead at every size.
+:::
+
+The comparison has limits. Methods that use hand-crafted augmentations still do better on linear probing of ImageNet, iBOT reaching 81.0 percent with a ViT-L/16 and DINO 80.1 with a ViT-B/8, and on several transfer datasets the augmentation-based features remain ahead. I-JEPA's advantage is largest on tasks that need spatial and semantic structure, such as object counting and depth prediction, where it outperforms the augmentation-based methods.
+
+## Environment {layer=B}
+
+:::assumptions
+- **IJ1 (Masking).** Four target blocks with scale in $(0.15, 0.2)$ and aspect ratio in $(0.75, 1.5)$; one context block with scale in $(0.85, 1)$, minus the targets.
+- **IJ2 (Networks).** Vision-transformer context encoder $f_\theta$, target encoder $f_{\bar\theta}$ with $\bar\theta \leftarrow m\bar\theta + (1 - m)\theta$, narrow transformer predictor $g_\phi$.
+- **IJ3 (Loss).** $\frac{1}{M}\sum_{i=1}^{M}\sum_{j \in B_i}\|g_\phi(f_\theta(x_{\text{ctx}}), p_j) - \operatorname{sg}(f_{\bar\theta}(x))_j\|^2$ over targets $B_i$ and their patch positions $p_j$.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:share title="how much the context sees"}
+Under IJ1, the expected share of patches in the context is the context block's share times the probability that a patch escapes all four targets, roughly $0.93 \times 0.5 \approx 0.46$; the realized share varies widely across samples because the targets overlap.
+:::
+
+:::proposition{#prop:energy title="I-JEPA as an energy-based model"}
+I-JEPA is a JEPA [[IV.1.2]] in which the latent variable is replaced by the known target positions $p_j$, so the energy $E(x_{\text{ctx}}, x_{\text{tgt}}) = \sum_j\|g_\phi(f_\theta(x_{\text{ctx}}), p_j) - f_{\bar\theta}(x)_j\|^2$ is deterministic given the positions, and collapse is avoided by the predictor, stop-gradient and moving average rather than by a regularizer.
+:::
+
+:::keyresult
+I-JEPA predicts the representations of large masked blocks from a large context block, with a moving-average target encoder and no augmentations. It learns better frozen features than pixel reconstruction at every model size, with about a tenth of the compute, and the size of its targets and context is what steers it toward semantic features.
+:::
+
+## Computation {layer=B}
+
+The code samples I-JEPA masks with the paper's default settings and measures how much of the image the context and the targets cover.
+
+```python
+import numpy as np
+rng = np.random.default_rng(16)
+G = 14                                                     # 224-pixel image in 16-pixel patches
+def block(scale, ratio):
+    s = rng.uniform(*scale); r = np.exp(rng.uniform(*np.log(ratio)))
+    h = min(G, max(1, round(np.sqrt(s * G * G * r)))); w = min(G, max(1, round(np.sqrt(s * G * G / r))))
+    m = np.zeros((G, G), bool); i, j = rng.integers(0, G - h + 1), rng.integers(0, G - w + 1); m[i:i + h, j:j + w] = True
+    return m
+ctx_share, tgt_share = [], []
+for _ in range(5000):
+    targets = np.any([block((0.15, 0.2), (0.75, 1.5)) for _ in range(4)], axis=0)   # four target blocks
+    context = block((0.85, 1.0), (1, 1)) & ~targets                                 # context minus any overlap
+    ctx_share.append(context.mean()); tgt_share.append(targets.mean())
+print(f"patches seen by the context encoder: {np.mean(ctx_share):.1%} (5th-95th percentile {np.percentile(ctx_share, 5):.1%}-{np.percentile(ctx_share, 95):.1%})")
+print(f"patches covered by the four targets: {np.mean(tgt_share):.1%}; context patches per image: {np.mean(ctx_share) * G * G:.0f} of {G * G}")
+```
+
+The context encoder sees 45.7 percent of the patches on average, 89 of 196, with a 5th to 95th percentile range of 31 to 61 percent, and the four targets cover 48.2 percent. Since the context encoder processes only its patches, it costs about half as much per image as encoding the whole image, part of the method's efficiency.
+
+## Evidence {layer=B}
+
+Beyond ImageNet, Assran and coauthors report that I-JEPA transfers well to CIFAR-100, Places205 and iNaturalist under linear probing, that it beats augmentation-based methods on CLEVR object counting and depth prediction, and that it scales to a ViT-G/16. Littwin and coauthors (2024) offer a mechanism for the advantage over MAE [[IV.2.1]]. Later variants address its weaknesses: DMT-JEPA (2024) improves dense prediction by discriminating masked targets, and I-JEPA's recipe underlies V-JEPA [[V.1.2]]. LeJEPA reports a comparable 79 percent with a ViT-H/14 without the moving-average teacher [[IV.2.2]].
+
+:::validation
+**Data needed:** I-JEPA and MAE checkpoints of equal size. **Tests:** compare linear-probe accuracy per training GPU-hour; vary target scale and context scale and measure accuracy; probe for low-level (colour, texture) and high-level (object category, count) information.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Large target blocks | Semantic prediction task | Interpolation from neighbours | This entry |
+| Large, spread context | Enough information to predict | Ill-posed prediction | This entry |
+| Moving-average target, stop-gradient | No collapse | Collapse | [[III.2.1]] |
+| Prediction in representation space | No pixel detail | MAE-like features | [[IV.2.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="The predictor as a world model"}
+I-JEPA's predictor maps a context representation and a position to a representation of what is there, a small world model of static scenes. Garrido and coauthors (2024) extended it to predict the effect of image transformations, a step toward action-conditioned prediction [[VI.1.1]].
+:::
+
+:::details{title="Why a narrow predictor"}
+The predictor has fewer channels than the encoder. A predictor as large as the encoder could do much of the semantic work itself and leave the encoder's representations weaker; keeping it narrow pushes the semantics into the encoder, whose features are what is used downstream.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Patches"}
+How many patches does a 448-pixel image have with 16-pixel patches, and with 14-pixel ones at 224 pixels?
+
+:::solution
+$(448/16)^2 = 784$ and $(224/14)^2 = 256$.
+:::
+::::
+
+::::exercise{level=2 title="Moving average"}
+With momentum rising from 0.996 to 1 over training, what happens to the target encoder at the end?
+
+:::solution
+It freezes: with $m = 1$ the target weights no longer move, so the final target encoder is a long-run average of the context encoder's trajectory, which is why the target encoder is often used for evaluation.
+:::
+::::
+
+::::exercise{level=3 title="Targets covering the context"}
+Why are target patches removed from the context block rather than allowed to overlap?
+
+:::solution
+If a target patch were in the context, the predictor could copy its representation from the context encoder's output, and the task would be trivial for that patch; removing overlaps forces every target to be predicted from other parts of the image.
+:::
+::::
+
+## History {layer=A}
+
+Masked image modelling began with BEiT (Bao et al. 2022) and MAE (He et al. 2022); data2vec (Baevski et al. 2022) predicted a teacher's representations of masked inputs. Assran and coauthors (2023) introduced I-JEPA with multi-block masking, presented at CVPR 2023 as the first image model built on LeCun's JEPA proposal.

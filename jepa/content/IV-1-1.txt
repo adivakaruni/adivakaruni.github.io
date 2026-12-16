@@ -1,0 +1,136 @@
+:::summary
+In 2022 LeCun proposed an architecture for machines that learn how the world works mostly by observation and then reason and plan with what they learned. Its centre is a world model that predicts the consequences of actions in an abstract representation space; around it sit a perception module, a cost module that scores states, a short-term memory, an actor that searches for actions minimizing the predicted cost, and a configurator that sets goals. The world model is to be built from joint-embedding predictive architectures stacked into a hierarchy, the H-JEPA, so that long-horizon plans are made in abstract terms and refined in detail. The proposal is a research programme rather than a finished system, and the rest of this material asks how much of it has been realized.
+:::
+
+## Motivation {layer=A}
+
+Large language models learn from text by predicting the next token, and their abilities are remarkable, but LeCun has argued that they lack four things that animals and people have: an understanding of the physical world, persistent memory, the ability to reason, and the ability to plan sequences of actions toward a goal. A teenager learns to drive in about twenty hours, and a young child learns intuitive physics, object permanence and gravity, mostly by watching, long before it has language. The position paper *A Path Towards Autonomous Machine Intelligence* (LeCun 2022) proposes an architecture meant to have these abilities and argues that its key component, a predictive world model, should be trained by self-supervised learning on observation, as a JEPA [[IV.1.2]].
+
+## The modules {layer=A}
+
+@fig:arch draws the architecture. The *perception* module encodes the current observation into a representation of the state of the world, $s(0)$. The *world model* predicts how the state will evolve, $s(t + 1) = \text{Pred}(s(t), a(t))$, given proposed actions. The *cost* module computes a scalar energy of each state, the sum of an *intrinsic cost* that is hard-wired, such as discomfort or a safety constraint, and a *trainable critic* that predicts future intrinsic cost. The *actor* proposes action sequences and improves them to lower the total cost predicted by the world model. The *short-term memory* stores states and costs, and the *configurator* sets goals and adjusts the other modules for the task at hand.
+
+:::figure{src="IV-1-1-architecture" #fig:arch}
+LeCun's (2022) architecture. [Perception]{.blue} estimates the state, the [world model]{.orange} (1) predicts future states given actions, the [cost]{.pink} module scores them, the actor improves its actions along the gradient of the cost, [short-term memory]{.teal} stores predictions and costs, and the [configurator]{.gold} sets goals and modulates the rest.
+:::
+
+Every module except the intrinsic cost is learned, and the whole system is an energy-based model in the sense of [[I.1.1]]: the cost is an energy over states, and choosing actions is inference by minimizing that energy through the world model. The cost is differentiable, so the actor can improve a plan by gradient descent on the actions as well as by search, which is model-predictive control with a learned model.
+
+## Two modes of action {layer=A}
+
+@fig:modes contrasts the two ways the system can act. In *Mode 1*, a policy network maps the perceived state directly to an action in one pass, fast and without reasoning, like an expert's reflex. In *Mode 2*, the actor rolls the world model forward over a sequence of candidate actions, sums the predicted costs and minimizes the sum, which is slow but works for situations the policy has never seen. A plan found in Mode 2 can be used as a training target for the Mode-1 policy, so that deliberate reasoning turns into skill with practice, the distinction psychologists draw between System 2 and System 1 thinking.
+
+:::figure{src="IV-1-1-modes" #fig:modes}
+[Mode 1]{.blue}: a policy computes the action from the state in one pass. [Mode 2]{.orange}: the world model is rolled forward over candidate actions, a cost C scores each predicted state, and the actions are optimized to lower the total; the plan can then be distilled into the policy.
+:::
+
+## The hierarchy: H-JEPA {layer=A}
+
+Planning at the level of muscle commands is hopeless for anything that takes more than a few seconds, because the number of action sequences grows exponentially with the horizon. LeCun therefore proposes a hierarchical JEPA, @fig:hier, in which a low level predicts detailed states over short time steps and a higher level predicts abstract states over long ones. A plan is made at the top ("go to the station"), whose intermediate states become subgoals, expressed as costs, for the level below ("turn left now").
+
+:::figure{src="IV-1-1-hierarchy" #fig:hier}
+A two-level H-JEPA. The [upper level]{.orange} works with abstract states and long steps; each of its predicted states becomes a subgoal, passed down as a cost, for the [lower level]{.blue}, which works with detailed states and short steps.
+:::
+
+The gain is combinatorial. @fig:plancost counts the action sequences a brute-force planner would have to examine with four actions per step. Over a horizon of 20 steps a flat search faces $4^{20} \approx 1.1 \times 10^{12}$ sequences, while a two-level search that plans four abstract steps and then refines each over five low-level steps faces about 4,400; over 40 steps the gap is $10^{24}$ against 74,000. Real planners do not enumerate, but the same exponent governs how hard sampling-based search becomes, which is why the hierarchy is central to the proposal and why it is also its least realized part [[VI.2.2]].
+
+:::figure{src="IV-1-1-plancost" #fig:plancost}
+Action sequences to examine against the planning horizon, with four actions per step, for a [flat search]{.orange} and a [two-level search]{.blue} whose abstract steps each cover five low-level steps. The flat count grows like $4^H$; the hierarchical one like $4^{H/5}$ plus a term linear in $H$.
+:::
+
+## Environment {layer=B}
+
+:::assumptions
+- **AM1 (World model).** A learned predictor $s(t + 1) = \text{Pred}(s(t), a(t), z(t))$ in representation space, with latent $z$ for what the state does not determine.
+- **AM2 (Cost).** $C(s) = \text{IC}(s) + \text{TC}(s)$: a fixed intrinsic cost and a trainable critic, both differentiable in $s$.
+- **AM3 (Planning).** The actor chooses $a(0), \dots, a(T - 1)$ to minimize $\sum_t C(s(t))$ subject to the world model, by gradient descent or by sampling.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:mpc title="planning as energy minimization"}
+Under AM1–AM3 with $z$ fixed, the plan minimizes the energy
+$$\mathcal E(a_{0:T-1}) = \sum_{t=1}^{T} C\big(s(t)\big), \qquad s(t) = \text{Pred}\big(s(t-1), a(t-1)\big),$$ {#eq:plan}
+whose gradient with respect to $a(t)$ is computed by backpropagation through the unrolled world model; with uncertainty, the energy is minimized over actions and either minimized or averaged over $z$ [[I.1.3]].
+:::
+
+:::proposition{#prop:hier title="hierarchical search"}
+With $b$ actions per step and horizon $H$, exhaustive search examines $b^H$ sequences; a two-level search with abstract steps of length $k$ and $b$ abstract actions examines $b^{H/k} + (H/k)\,b^{k}$, which is polynomial in $b^{H/k}$ rather than exponential in $H$.
+:::
+
+:::keyresult
+LeCun's architecture puts a predictive world model at the centre of an intelligent agent and makes acting a matter of minimizing a cost predicted by that model, in a reactive mode or a deliberate planning mode. The world model is to be a JEPA trained by self-supervision on observation, stacked into a hierarchy so that long-horizon plans are made in abstract terms; the architecture is a programme, and each of its parts is a research question.
+:::
+
+## Computation {layer=B}
+
+The code counts the action sequences a brute-force planner faces with and without a two-level hierarchy.
+
+```python
+import numpy as np
+# number of action sequences a brute-force planner must consider with 4 actions per step
+for H in (10, 20, 40):
+    flat = 4.0 ** H
+    k = 5                                   # two levels: H/k abstract steps, each refined over k low-level steps
+    hier = 4.0 ** (H / k) + (H / k) * 4.0 ** k
+    print(f"horizon {H:2d}: flat {flat:.2e} sequences, two-level {hier:,.0f}  (ratio {flat / hier:.1e})")
+```
+
+Over ten steps the flat search faces about a million sequences and the two-level search 2,064; over 20 steps $1.1 \times 10^{12}$ against 4,352; over 40 steps $1.2 \times 10^{24}$ against 73,728, a ratio of $1.6 \times 10^{19}$. The hierarchy turns an exponent in the horizon into an exponent in the number of abstract steps, which is the whole case for learning abstract states.
+
+## Evidence {layer=B}
+
+Parts of the architecture have been built. V-JEPA 2 [[V.1.2]] is a world model trained on more than a million hours of video, and its action-conditioned version plans robot arm movements by minimizing a distance to a goal representation, the cost of @eq:plan, with the cross-entropy method [[VI.1.1]]; DINO-WM and LeWorldModel plan in the latent spaces of JEPA-style models. Earlier systems had already shown the value of learned latent world models for control: Dreamer (Hafner et al. 2020) and MuZero (Schrittwieser et al. 2020) plan or learn policies inside learned latent dynamics, although they are trained with reconstruction or reward signals rather than as JEPAs. What has not been built is the full system: no published model combines a learned hierarchy of abstract states, a trainable critic and a configurator, and the hierarchy in particular remains an open problem.
+
+:::validation
+**Data needed:** a learned world model and a set of tasks with goals at different horizons. **Tests:** compare planning success and computation of flat and hierarchical planners as the horizon grows; check whether learned abstract states make the upper-level search tractable.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| World model in representation space | Predicts what matters, not pixels | Generative video models | [[III.1.1]] |
+| Differentiable cost | Gradient-based planning | Sampling-based search only | [[VI.1.1]] |
+| Latent variable for uncertainty | Several futures | Averaged, blurry predictions | [[I.1.3]] |
+| Hierarchy | Long horizons tractable | Exponential search | [[VI.2.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Intellectual ancestry"}
+The idea that an agent carries a small-scale model of the world in its head and uses it to try out actions goes back to Craik (1943); model-predictive control has been standard in engineering since the 1970s; Sutton's Dyna (1991) and Schmidhuber's work on learned world models in the 1990s brought the idea to learning systems, and Ha and Schmidhuber (2018) revived it with neural networks. LeCun's contribution is the specific combination of energy-based costs, JEPA world models trained without reconstruction, and the hierarchy.
+:::
+
+:::details{title="Objective-driven safety"}
+Because the system acts only to minimize its cost, LeCun argues that guardrails can be written into the intrinsic cost as hard constraints, which the actor cannot trade away, in contrast to systems whose behaviour emerges from imitation. Whether learned critics and configurators would respect such constraints in practice is untested.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Flat search"}
+With three actions per step, how many sequences does a flat search over 12 steps examine?
+
+:::solution
+$3^{12} = 531{,}441$.
+:::
+::::
+
+::::exercise{level=2 title="Two levels"}
+For the same problem with abstract steps of length 4 and three abstract actions, how many sequences does the two-level search examine?
+
+:::solution
+$3^{3} + 3 \times 3^{4} = 27 + 243 = 270$.
+:::
+::::
+
+::::exercise{level=3 title="Gradient planning"}
+With a linear world model $s(t+1) = A s(t) + B a(t)$ and cost $\|s(T) - g\|^2$, what is the gradient of the cost with respect to $a(0)$?
+
+:::solution
+$s(T) = A^T s(0) + \sum_t A^{T-1-t} B a(t)$, so the gradient is $2 B^\top (A^{T-1})^\top (s(T) - g)$: the error at the goal propagated back through the model, as backpropagation through time computes it.
+:::
+::::
+
+## History {layer=A}
+
+Craik (1943) described mental models used to simulate action, Sutton (1991) combined learning and planning in Dyna, and Ha and Schmidhuber (2018) trained neural world models in which agents could learn. LeCun argued for predictive world models in talks from 2016, published the architecture in 2022, and after leaving Meta at the end of 2025 co-founded AMI Labs to pursue it.
