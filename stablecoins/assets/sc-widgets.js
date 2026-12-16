@@ -428,3 +428,54 @@
     tip: (p, x) => `inflation <b>${(100 * x).toFixed(0)}%</b><br>share ${pc(shr(p, x), 0)}`
   });
 }
+
+/* ---------- Widgets for stablecoins in crypto markets (V.1.1 and V.1.2) ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+  /* V.1.1 Regressions that separate demand-driven from supply-driven issuance, by simulation. */
+  const rng = seed => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const gauss = u => () => { let a = 0; while (a === 0) a = u(); return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * u()); };
+  const sim = (share, impact, theta, T = 20000) => {
+    const g = gauss(rng(7)); let prem = 0, ret = 0, unb = 0, unbPrev = 0; const P = [], R = [], I = [];
+    for (let t = 0; t < T; t++) { const eta = g(), eps = g(); const premPrev = prem; prem = 0.5 * prem + eta; unbPrev = unb; unb = share * theta * Math.max(-ret, 0); const iss = premPrev + unb; ret = eta + eps + impact * unbPrev; P.push(prem); R.push(ret); I.push(iss); }
+    // issuance on lagged premium and lagged return; next return on issuance
+    let n = 0, sx1 = 0, sx2 = 0, sy = 0, s11 = 0, s22 = 0, s12 = 0, s1y = 0, s2y = 0, a = 0, b = 0, ab = 0, aa = 0, bb = 0;
+    for (let t = 2; t < T - 1; t++) { const y = I[t], x1 = P[t - 1], x2 = R[t - 1]; n++; sx1 += x1; sx2 += x2; sy += y; s11 += x1 * x1; s22 += x2 * x2; s12 += x1 * x2; s1y += x1 * y; s2y += x2 * y; a += I[t]; b += R[t + 1]; ab += I[t] * R[t + 1]; aa += I[t] * I[t]; }
+    const c11 = s11 - sx1 * sx1 / n, c22 = s22 - sx2 * sx2 / n, c12 = s12 - sx1 * sx2 / n, c1y = s1y - sx1 * sy / n, c2y = s2y - sx2 * sy / n, det = c11 * c22 - c12 * c12;
+    const bRet = (c11 * c2y - c12 * c1y) / det, bPrem = (c22 * c1y - c12 * c2y) / det, bPred = (ab - a * b / n) / (aa - a * a / n);
+    return { bPrem, bRet, bPred };
+  };
+  let cacheKey = '', cache = null;
+  const curve = p => { const k = p.lam + '|' + p.th; if (k !== cacheKey) { cacheKey = k; cache = lin(0, 1, 10).map(s => [s, sim(s, p.lam, p.th)]); } return cache; };
+  W['sc-issuance'] = W.__line({
+    title: 'What separates the two accounts of issuance?', prefix: 'sc-issuance',
+    sub: 'Coefficients from simulated data in which a share of issuance is created without dollars after crypto prices fall and buys crypto the next period, while the rest closes the coin\'s premium over par. Lagged returns predict issuance only when part of issuance is supply-driven, and issuance predicts a rise in the next return only when supply-driven issuance dominates; with a small share the coefficient can be negative, because unbacked coins follow the price falls that coincide with low premia.',
+    legend: [['Issuance on the lagged crypto return', C2], ['Next crypto return on issuance', C1]],
+    sliders: [{ id: 'sc-issuance-s', key: 's', label: 'Supply-driven share of issuance (marker, %)', min: 0, max: 100, step: 10, value: 100, fmt: v => v.toFixed(0) + '%' },
+              { id: 'sc-issuance-lam', key: 'lam', label: 'Price impact of unbacked coins', min: 0, max: 1, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) },
+              { id: 'sc-issuance-th', key: 'th', label: 'Issuance per unit of price fall', min: 0, max: 2, step: 0.1, value: 1, fmt: v => v.toFixed(1) }],
+    x: () => [0, 1], xl: 'Supply-driven share of issuance', yl: 'Regression coefficient', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(2), zero: true,
+    series: p => { const c = curve(p); return [{ pts: c.map(([s, r]) => [s, r.bRet]), color: C2, width: 2.3 }, { pts: c.map(([s, r]) => [s, r.bPred]), color: C1, width: 2.5 }]; },
+    marks: p => { const r = curve(p).find(([s]) => Math.abs(s - p.s / 100) < 1e-9)[1]; return [{ x: p.s / 100, y: r.bRet, color: C2 }, { x: p.s / 100, y: r.bPred, color: C1 }]; },
+    readout: p => { const r = curve(p).find(([s]) => Math.abs(s - p.s / 100) < 1e-9)[1]; return [['Issuance on the lagged premium', r.bPrem.toFixed(2)], ['Issuance on the lagged crypto return', r.bRet.toFixed(2), true], ['Next crypto return on issuance', r.bPred.toFixed(3)]]; },
+    tip: (p, x) => `supply-driven share <b>${(100 * x).toFixed(0)}%</b>`
+  });
+  /* V.1.2 Marginal price in a two-coin StableSwap pool. */
+  const ssD = (x, y, A) => { let D = x + y; for (let i = 0; i < 100; i++) { const f = 4 * A * D + D ** 3 / (4 * x * y) - 4 * A * (x + y) - D; D -= f / (4 * A + 3 * D * D / (4 * x * y) - 1); } return D; };
+  const ssP = (s, A) => { const x = s, y = 1 - s, D = ssD(x, y, A); return (4 * A + D ** 3 / (4 * x * x * y)) / (4 * A + D ** 3 / (4 * x * y * y)); };
+  const below = (A, lvl) => { for (let s = 0.5; s < 0.999; s += 0.001) if (ssP(s, A) < lvl) return s; return null; };
+  W['sc-stableswap'] = W.__line({
+    title: 'When does a stable pool\'s price reveal a flight?', prefix: 'sc-stableswap',
+    sub: 'Marginal price of the abundant coin in a two-coin StableSwap pool, against its share of the pool, for a chosen amplification A, beside the constant product (dashed). Near balance the price moves 2A + 1 times less than under the constant product, so the pool\'s composition signals a flight long before its price does.',
+    legend: [['StableSwap', C1], ['Constant product', INK2, '4 3']],
+    sliders: [{ id: 'sc-stableswap-A', key: 'A', label: 'Amplification A', min: 1, max: 2000, step: 1, value: 100, fmt: v => v.toFixed(0) },
+              { id: 'sc-stableswap-s', key: 's', label: 'Share of the abundant coin (marker, %)', min: 50, max: 99, step: 1, value: 80, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0.5, 0.99], xl: 'Share of the abundant coin in the pool', yl: 'Price of the abundant coin', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(2), ylim: () => [0, 1.02],
+    series: p => [{ pts: lin(0.5, 0.99).map(s => [s, (1 - s) / s]), color: INK2, dash: '4 3', width: 1.3 }, { pts: lin(0.5, 0.99, 300).map(s => [s, ssP(s, p.A)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.s / 100, y: ssP(p.s / 100, p.A), color: C1 }],
+    readout: p => { const s = p.s / 100, b99 = below(p.A, 0.99), b95 = below(p.A, 0.95); return [['Price at the marker', ssP(s, p.A).toFixed(4), true], ['Linear approximation near balance', (1 - 4 * (s - 0.5) / (2 * p.A + 1)).toFixed(4)], ['Share at which the price falls below 0.99', b99 ? (100 * b99).toFixed(1) + '%' : 'above 99.9%'], ['Share at which it falls below 0.95', b95 ? (100 * b95).toFixed(1) + '%' : 'above 99.9%']]; },
+    tip: (p, x) => `share <b>${(100 * x).toFixed(0)}%</b><br>price ${ssP(x, p.A).toFixed(4)}`
+  });
+}

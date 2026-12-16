@@ -26,6 +26,75 @@ The cost of selling one coin for the other in a balanced two-coin pool, as a per
 The marginal price of the abundant coin, in units of the other, as its share of a two-coin pool rises, from @eq:stableswap with $\cgold{A = 1}$, $\cteal{10}$ and $\cblue{100}$, against the constant product (gray) and the constant sum (dashed). Small $A$ behaves almost like the constant product; with $A = 100$ the price is still above 0.98 when the abundant coin makes up 80 percent of the pool and then breaks sharply.
 :::
 
+## Environment {layer=B}
+
+The mechanism of @eq:stableswap can be analyzed with a two-coin pool, which is enough to show why its balances move before its price. The pool holds $x$ units of the coin that holders are abandoning and $y$ units of the other, both nominally worth one dollar, and we measure the state of the pool by the share $s = x/(x+y)$ of the abandoned coin.
+
+:::assumptions
+- **SS1 (Invariant).** Trades keep the two-coin invariant $4A(x+y) + D = 4AD + D^3/(4xy)$ constant, with amplification $A \ge 0$.
+- **SS2 (Marginal price).** The pool's price of the abandoned coin, in units of the other, is the slope of the invariant curve at the current holdings.
+- **SS3 (Arbitrage).** Outside markets trade the coins at the pool's marginal price, so the pool price is the price observers see.
+- **SS4 (Flight).** Holders fleeing the coin sell it to the pool, raising $s$ above one half.
+:::
+
+SS1 is the StableSwap rule for $n = 2$; with $A = 0$ it reduces to the constant product $xy = D^2/4$, and as $A$ grows it approaches the constant sum. SS2 and SS3 make the pool's marginal price the observable price of the coin, which is what a monitor of prices would watch, while SS4 says that a flight shows up as a rising share of the abandoned coin. The question is how much the price moves for a given change in the share.
+
+## Derivations and results {layer=B}
+
+The answer comes from the slope of the invariant near the balanced point. At balance both coins trade at par whatever $A$, but the rate at which the price falls as the pool fills with one coin depends on how far $A$ flattens the curve.
+
+:::proposition{#prop:flatness title="the price is 2A + 1 times less sensitive than the share"}
+Under SS1 and SS2, near balance the price of the abandoned coin is
+$$ p(s) \approx 1 - \frac{4}{2A+1}\Big(s - \tfrac12\Big), $$ {#eq:flat}
+so its sensitivity to the pool's composition is $2A+1$ times smaller than under the constant product, for which the slope is $-4$. With $A = 100$ the price moves by about 0.2 cents for each 10 points of share near balance, and stays above 98.5 cents until the abandoned coin makes up 80 percent of the pool.
+:::
+
+:::derivation{title="the slope of the invariant at balance"}
+$$ p = \frac{4A + D^3/(4x^2y)}{4A + D^3/(4xy^2)} $$
+> Implicit differentiation of SS1 gives the marginal rate at which the pool exchanges the two coins.
+$$ x = D(\tfrac12 + e),\; y = D(\tfrac12 - e) \;\Longrightarrow\; \frac{D^3}{4x^2y} \approx 2 - 4e, \quad \frac{D^3}{4xy^2} \approx 2 + 4e $$
+> Near balance, with $e = s - \tfrac12$ small, a first-order expansion of the two terms around $x = y = D/2$.
+$$ p \approx \frac{4A + 2 - 4e}{4A + 2 + 4e} \approx 1 - \frac{8e}{4A+2} = 1 - \frac{4e}{2A+1} $$
+> The price falls linearly in the share, with a slope that shrinks as $A$ rises; $A = 0$ gives the constant-product slope of $-4$.
+:::
+
+The proposition explains why pool balances became the preferred real-time indicator of stress among stablecoins. A pool with $A = 100$ dampens the price response by a factor of about 200, so the share of a coin being abandoned can rise from a half to four-fifths while its price falls by little more than a cent, after which the curve bends and the price collapses. Observers who watch only prices learn of a flight late; those who watch balances see it as it happens.
+
+## Computation {layer=C}
+
+The code solves the invariant for $D$ by Newton's method and computes the exact marginal price at four shares for three amplifications, beside the linear approximation of @eq:flat.
+
+```python
+import numpy as np
+
+def invariant_D(x, y, A):
+    """Solve the two-coin StableSwap invariant 4A(x + y) + D = 4AD + D^3/(4xy) for D by Newton's method."""
+    D = x + y
+    for _ in range(100):
+        f = 4 * A * D + D ** 3 / (4 * x * y) - 4 * A * (x + y) - D
+        D -= f / (4 * A + 3 * D ** 2 / (4 * x * y) - 1)
+    return D
+
+def price(share, A):
+    """Marginal price of the abundant coin (units of the other) when it makes up `share` of the pool."""
+    x, y = share, 1 - share
+    D = invariant_D(x, y, A)
+    return (4 * A + D ** 3 / (4 * x * x * y)) / (4 * A + D ** 3 / (4 * x * y * y))
+
+for A in (1, 10, 100):
+    row = ", ".join(f"{s:.0%}: {price(s, A):.4f} (linear {1 - 4 * (s - 0.5) / (2 * A + 1):.4f})" for s in (0.6, 0.8, 0.9, 0.95))
+    print(f"A = {A}: {row}")
+# A = 1: 60%: 0.8702 (linear 0.8667), 80%: 0.5456 (linear 0.6000), 90%: 0.2947, 95%: 0.1440
+# A = 10: 60%: 0.9797 (linear 0.9810), 80%: 0.8814 (linear 0.9429), 90%: 0.6603, 95%: 0.3630
+# A = 100: 60%: 0.9978 (linear 0.9980), 80%: 0.9857 (linear 0.9940), 90%: 0.9430, 95%: 0.8074
+```
+
+The output confirms that the approximation is accurate near balance and that the curvature sets in later the larger $A$ is. With $A = 100$ the exact price is 99.78 cents at a share of 60 percent, 98.57 cents at 80 percent, 94.3 at 90 percent and 80.7 at 95 percent, whereas with $A = 1$ it is already 54.6 cents at 80 percent, so a pool designed for coins at par keeps their prices close until it is nearly full of one of them and then lets them fall abruptly.
+
+:::widget{type="sc-stableswap"}
+The panel plots the marginal price of the abandoned coin against its share of a two-coin StableSwap pool for a chosen amplification, beside the constant product, and reports the price at the marker, the linear approximation of @eq:flat and the shares at which the price falls below 99 and 95 cents.
+:::
+
 ## Stress transmission {layer=B}
 
 Because the shared pools hold several coins, a holder fleeing one coin swaps it for the others, and the pool fills with the coin being abandoned. During the collapse of TerraUSD and the USDC depeg, the composition of such pools showed the flight in real time. @fig:flight shows why composition is the better signal: under @eq:stableswap the pool price of the abandoned coin barely moves until the pool is heavily unbalanced.
@@ -43,3 +112,50 @@ Three channels through which stress in one coin spreads. In a [shared pool]{.ora
 :::keyresult
 Stablecoins are the dollar of decentralized finance and are traded among themselves in pools designed for near-zero price impact at the peg. These pools and the lending protocols that accept stablecoins as collateral transmit a depeg in one coin to the others.
 :::
+
+## Evidence {layer=B}
+
+The composition of the largest stable pool, Curve's pool of DAI, USDC and USDT, tracked the stress episodes of 2022 and 2023 as @prop:flatness predicts. During the collapse of TerraUSD the pool filled with USDT as holders exchanged it for the other coins, and during the USDC depeg of March 2023 it filled with USDC, in each case well before the coin's price in the pool moved far from par.
+
+:::validation
+- **Prediction.** Pool balances should shift before prices during a flight. **Evidence.** The pool's share of USDT rose sharply in May 2022 while its pool price stayed near par.
+- **Prediction.** A coin's pool price should fall abruptly once the pool is nearly full of it. **Evidence.** USDC's price in stable pools fell sharply on 11 March 2023, after the pool had filled with it [[III.2.2]].
+- **Prediction.** Coins backed by an abandoned coin should be drawn into the flight. **Evidence.** DAI, backed largely by USDC, fell with USDC in March 2023 [[III.2.2]].
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| StableSwap invariant | Flat price near balance | Constant product moves price at once | [[IV.1.2]] |
+| Marginal price as observed price | Price signal is the pool's | Outside prices could lead | [[II.1.1]] |
+| Arbitrage with outside markets | Pool price is the market price | Segmented prices | [[III.1.2]] |
+| Flight as selling to the pool | Share rises | Flight through other venues | [[III.1.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Dynamic amplification"}
+Pools can lower $A$ when a coin's peg is in doubt, which makes the price react earlier and protects liquidity providers from absorbing the abandoned coin at near par. The trade-off is that a lower $A$ raises the cost of ordinary swaps near the peg, so governance must decide in advance how to recognize stress, a choice that resembles setting the haircut on collateral in a repo market.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A linear approximation"}
+Using @eq:flat, what price does a pool with $A = 50$ quote for the abandoned coin when it makes up 60 percent of the pool?
+
+:::solution
+$p \approx 1 - 4(0.1)/101 = 1 - 0.0040 = 0.996$, about 99.6 cents.
+:::
+::::
+
+::::exercise{level=2 title="Choosing the amplification"}
+A pool operator wants the price of either coin to stay above 99 cents until it makes up 70 percent of the pool. Using @eq:flat, what is the smallest amplification that achieves this, and why is the approximation conservative?
+
+:::solution
+The condition is $4(0.2)/(2A+1) \le 0.01$, so $2A+1 \ge 80$ and $A \ge 39.5$. The approximation is conservative in the sense that the exact price falls faster than the linear approximation away from balance, as the computation shows, so the operator should choose a somewhat larger $A$ to be safe.
+:::
+::::
+
+## History {layer=A}
+
+Egorov (2019) introduced the StableSwap invariant, and Curve launched in January 2020 with pools of dollar stablecoins. Its pool of DAI, USDC and USDT became the main venue for exchanging stablecoins on Ethereum and a standard indicator of their relative demand, and its balances were watched closely during the collapse of TerraUSD in 2022 and the USDC depeg of 2023.

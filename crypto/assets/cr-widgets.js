@@ -711,3 +711,55 @@
     tip: (p, x) => `${x.toFixed(1)} days<br>Pr = ${(100 * ploss(p, x)).toFixed(1)}%`
   });
 }
+
+/* ---------- Part VIII.2 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+
+  /* VIII.2.2 Selling tokens: risk sharing against incentives. */
+  const ce = (p, sold) => { const a = 1 - sold; return (a - a * a / 2) - p.g / 2 * a * a; };
+  mk('cr-sale', {
+    title: 'How much of the project should a founder sell?',
+    sub: 'The founder keeps a share a of the project\'s future value, chooses effort a at cost e²/2 and bears a risk premium (γσ²/2)a² on what it keeps, while investors pay a fair price for what is sold. Selling more shares risk but weakens effort.',
+    legend: [['Founder\'s certainty equivalent', C1]],
+    sliders: [{ key: 'g', label: 'Risk aversion × variance γσ²', min: 0, max: 5, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) },
+              { key: 's', label: 'Share sold (marker, %)', min: 0, max: 100, step: 1, value: 33, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 1], xl: 'Share of future value sold', yl: 'Certainty equivalent', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(2), zero: true,
+    series: p => [{ pts: lin(0, 1).map(s => [s, ce(p, s)]), color: C1, width: 2.5 }],
+    marks: p => { const a = 1 / (1 + p.g); return [{ x: p.s / 100, y: ce(p, p.s / 100), color: C1 }, { x: 1 - a, y: ce(p, 1 - a), color: C3 }]; },
+    readout: p => { const a = 1 / (1 + p.g); return [['Best share to sell', pct(1 - a, 0), true], ['Effort at the best share', a.toFixed(2)], ['Certainty equivalent at the best share', ce(p, 1 - a).toFixed(3)], ['Certainty equivalent at the marker', ce(p, p.s / 100).toFixed(3)]]; },
+    tip: (p, x) => `sold <b>${(100 * x).toFixed(0)}%</b><br>CE ${ce(p, x).toFixed(3)}`
+  });
+
+  /* VIII.2.3 Price of a token under anticipated net issuance. */
+  const px = (p, g) => 1 / ((1 + p.r / 100) * (1 + g) - 1);
+  mk('cr-issue', {
+    title: 'What anticipated issuance does to a token\'s price',
+    sub: 'Price of a token, in multiples of current revenue per token, when revenue is constant and supply grows at the net issuance rate g (negative for a net burn): P = R/(S[(1 + r)(1 + g) − 1]). The dashed line is the approximation R/(S(r + g)).',
+    legend: [['Exact price', C1], ['Approximation', INK2, '4 3']],
+    sliders: [{ key: 'r', label: 'Discount rate (%)', min: 2, max: 25, step: 0.5, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 'g', label: 'Net issuance (marker, %)', min: -5, max: 20, step: 0.5, value: 5, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [-0.05, 0.2], xl: 'Net issuance a year', yl: 'Price / revenue per token', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(0), ylim: p => [0, Math.min(1.1 * px(p, -0.05) > 0 ? 1.1 * px(p, -0.05) : 60, 60)],
+    series: p => [{ pts: lin(-0.05, 0.2).filter(g => (p.r / 100 + g) > 0.004).map(g => [g, Math.min(1 / (p.r / 100 + g), 60)]), color: INK2, dash: '4 3', width: 1.3 },
+                  { pts: lin(-0.05, 0.2).filter(g => ((1 + p.r / 100) * (1 + g) - 1) > 0.004).map(g => [g, Math.min(px(p, g), 60)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.g / 100, y: Math.min(px(p, p.g / 100), 60), color: C1 }],
+    readout: p => { const g = p.g / 100, e = px(p, g), z = px(p, 0); return [['Price at the marker', e > 0 ? e.toFixed(2) : 'unbounded', true], ['Approximation', (p.r / 100 + g) > 0 ? (1 / (p.r / 100 + g)).toFixed(2) : 'unbounded'], ['Change relative to fixed supply', e > 0 ? pct(e / z - 1, 0) : '—']]; },
+    tip: (p, x) => `issuance <b>${(100 * x).toFixed(1)}%</b><br>price ${px(p, x).toFixed(2)}`
+  });
+
+  /* VIII.2.4 Collusion among n sellers when price cuts are detected with probability p. */
+  const dmin = (n, pr) => (n - 1) / (n - 1 + pr);
+  mk('cr-collude', {
+    title: 'Does transparency help collusion?',
+    sub: 'Smallest discount factor at which n Bertrand sellers sustain collusion with grim-trigger strategies, (n − 1)/(n − 1 + p), against the probability p that a price cut is detected in the period it occurs. Recording prices on a public ledger raises p toward one.',
+    legend: [['Two sellers', C3, '4 3'], ['Chosen number of sellers', C1]],
+    sliders: [{ key: 'n', label: 'Number of sellers', min: 2, max: 20, step: 1, value: 4, fmt: v => v.toFixed(0) },
+              { key: 'p', label: 'Detection probability (marker)', min: 0.05, max: 1, step: 0.05, value: 1, fmt: v => v.toFixed(2) }],
+    x: () => [0.05, 1], xl: 'Probability that a price cut is detected at once', yl: 'Minimum discount factor', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: () => [0, 1],
+    series: p => [{ pts: lin(0.05, 1).map(q => [q, dmin(2, q)]), color: C3, dash: '4 3', width: 1.4 }, { pts: lin(0.05, 1).map(q => [q, dmin(p.n, q)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.p, y: dmin(p.n, p.p), color: C1 }],
+    readout: p => [['Minimum discount factor', dmin(p.n, p.p).toFixed(3), true], ['With two sellers', dmin(2, p.p).toFixed(3)], ['If cuts were detected only half the time', dmin(p.n, p.p / 2).toFixed(3)]],
+    tip: (p, x) => `p = <b>${x.toFixed(2)}</b><br>δ ≥ ${dmin(p.n, x).toFixed(3)}`
+  });
+}

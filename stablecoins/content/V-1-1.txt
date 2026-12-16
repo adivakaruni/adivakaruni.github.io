@@ -16,6 +16,82 @@ The hypotheses differ in their timing predictions: demand-driven issuance follow
 The timing predictions of the two hypotheses, in stylized event time with issuance at the dashed line. [Demand-driven issuance]{.blue} comes after the coin trades above par and closes the premium, whereas [supply-driven issuance]{.orange} comes after crypto prices fall and before they rise. Both accounts produce a correlation between issuance and prices, so the order of events is what separates them.
 :::
 
+## Environment {layer=B}
+
+The two hypotheses can be written as one model in which the share of issuance created without dollars is a parameter, so that the data can tell them apart. Time is divided into short periods, such as hours, and in each period three things are observed on chain or on exchanges: the coin's premium over par, the number of new coins issued and the return on crypto. The model specifies how each depends on the others under the two accounts.
+
+:::assumptions
+- **IS1 (Demand shocks).** Investors' demand for exposure to crypto arrives as shocks $\eta_t$ that raise the coin's premium $\delta_t = \rho\,\delta_{t-1} + \eta_t$ and crypto returns at the same time, since investors buy coins and crypto together.
+- **IS2 (Demand-driven issuance).** Arbitrageurs deliver dollars and receive new coins in proportion to last period's premium, $D_t = \kappa\,\delta_{t-1}$, which closes the premium.
+- **IS3 (Supply-driven issuance).** A share $s$ of issuance is created without dollars after crypto prices fall, $U_t = s\,\theta\max(-r_{t-1}, 0)$, and the new coins buy crypto in the following period.
+- **IS4 (Returns).** Crypto returns are $r_t = \gamma\,\eta_t + \varepsilon_t + \lambda U_{t-1}$, where $\varepsilon_t$ is news unrelated to the coin and $\lambda$ is the price impact of purchases with unbacked coins.
+:::
+
+IS1 and IS2 describe the benign account: investors who want crypto first bid up the coin, and arbitrage then creates coins against dollars, so issuance follows a premium that has already moved prices. IS3 and IS4 describe the account of Griffin and Shams (2020), in which coins are created without dollars when prices fall and are spent on crypto afterwards. The parameter $s$ nests the two, and the assumption that unbacked coins are spent in the following period, rather than in the period of issuance, is what gives the supply-driven account its testable timing; if they were spent at once, issuance and returns would move together under both accounts and timing could not separate them.
+
+## Derivations and results {layer=B}
+
+The test follows from asking what each kind of issuance knows. Demand-driven issuance responds to a premium that was set by shocks already reflected in prices, so it contains no information about future crypto news, whereas supply-driven issuance is itself a future purchase of crypto and so predicts the next return.
+
+:::proposition{#prop:issuance title="the timing test"}
+Under IS1 to IS4, issuance $I_t = D_t + U_t$ satisfies
+$$ \operatorname{Cov}(r_{t+1}, I_t) = \lambda\big[\operatorname{Var}(U_t) + \operatorname{Cov}(U_t, D_t)\big], \qquad \frac{\partial E[I_t]}{\partial r_{t-1}}\Big|_{\delta_{t-1}} = -s\,\theta \;\text{ when } r_{t-1} < 0, $$ {#eq:timing}
+so with purely demand-driven issuance ($s = 0$) issuance does not predict returns and, given the lagged premium, does not respond to lagged returns, whereas issuance that is mostly supply-driven responds to past falls and predicts future rises.
+:::
+
+:::derivation{title="the two covariances"}
+$$ r_{t+1} = \gamma\eta_{t+1} + \varepsilon_{t+1} + \lambda U_t $$
+> By IS4, next period's return depends on new shocks, which are independent of anything known at $t$, and on this period's unbacked issuance.
+$$ \operatorname{Cov}(r_{t+1}, I_t) = \lambda \operatorname{Cov}(U_t, D_t + U_t) $$
+> The shocks at $t+1$ are uncorrelated with $I_t$, so only the unbacked part of issuance moves the next return; with $s = 0$ the covariance is zero. The second term is negative, since unbacked coins are created after the price falls that coincide with low premia, so the covariance is positive only when unbacked issuance is a large enough part of the total.
+$$ E[I_t \mid \delta_{t-1}, r_{t-1}] = \kappa\,\delta_{t-1} + s\,\theta\max(-r_{t-1}, 0) $$
+> By IS2 and IS3, the lagged return enters issuance only through the unbacked part, with a negative slope after falls.
+:::
+
+The proposition turns a debate about intentions into a question about the order of events. A correlation between issuance and crypto prices is predicted by both accounts, but only the supply-driven account predicts that issuance follows price falls once the premium is controlled for and that it precedes price rises, which is the pattern Griffin and Shams (2020) report for 2017 and that later studies, controlling for deviations from par, do not find. The negative second term in @eq:timing also warns that a regression of returns on total issuance can understate the price effect of unbacked coins when they are a small part of issuance, so the test is sharper when it uses the issuance not explained by the premium.
+
+## Computation {layer=C}
+
+The code simulates the model with all issuance demand-driven and with all of it supply-driven and runs the two regressions of @prop:issuance.
+
+```python
+import numpy as np
+
+def simulate(supply_share, T=100_000, rho=0.5, kappa=1.0, gamma=1.0, theta=1.0, impact=0.5, seed=1):
+    """Coin premium, issuance and crypto returns when issuance is demand-driven, supply-driven or a mix.
+
+    Demand shocks raise the coin's premium and crypto prices together; demand-driven issuance closes
+    last period's premium. Supply-driven issuance is created after price falls and buys crypto next period."""
+    rng = np.random.default_rng(seed)
+    eta, eps = rng.standard_normal(T), rng.standard_normal(T)
+    prem, ret, issue, unbacked = np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T)
+    for t in range(1, T):
+        prem[t] = rho * prem[t - 1] + eta[t]
+        unbacked[t] = supply_share * theta * max(-ret[t - 1], 0.0)
+        issue[t] = kappa * prem[t - 1] + unbacked[t]
+        ret[t] = gamma * eta[t] + eps[t] + impact * unbacked[t - 1]
+    return prem, ret, issue
+
+def ols(y, *xs):
+    X = np.column_stack([np.ones_like(y)] + list(xs))
+    return np.linalg.lstsq(X, y, rcond=None)[0][1:]
+
+for share in (0.0, 1.0):
+    prem, ret, issue = simulate(share)
+    b_prem, b_ret = ols(issue[2:-1], prem[1:-2], ret[1:-2])
+    b_pred = ols(ret[3:], issue[2:-1])[0]
+    print(f"supply-driven share {share:.0%}: issuance on lagged premium {b_prem:.2f}, on lagged return {b_ret:.2f}; "
+          f"next-period return on issuance {b_pred:.3f}")
+# supply-driven share 0%: issuance on lagged premium 1.00, on lagged return 0.00; next-period return on issuance -0.003
+# supply-driven share 100%: issuance on lagged premium 0.99, on lagged return -0.43; next-period return on issuance 0.085
+```
+
+With demand-driven issuance only, issuance loads one for one on the lagged premium, not at all on the lagged return, and does not predict the next return. When all unbacked issuance responds to price falls, the coefficient on the lagged return becomes $-0.43$ and issuance predicts the next return with a coefficient of 0.085, so the two accounts leave distinct footprints even though both produce a correlation between issuance and prices.
+
+:::widget{type="sc-issuance"}
+The panel plots, against the share of issuance that is created without dollars, the coefficient of issuance on the lagged crypto return and the coefficient of the next crypto return on issuance, from simulated data with a chosen price impact and response to price falls. The readout adds the coefficient on the lagged premium. Coefficients vary slightly with the simulated sample.
+:::
+
 ## Evidence {layer=B}
 
 Griffin and Shams (2020) used blockchain data to show that, in 2017 and early 2018, Tether flowed from the issuer through one large account on the Bitfinex exchange, that Bitcoin purchases with Tether were timed to follow market downturns, and that these purchases were followed by large price increases, with a small share of hours accounting for a large part of Bitcoin's rise. They concluded that the pattern was consistent with the supply-driven hypothesis. @fig:traced shows the path they traced and how concentrated the rise was.
@@ -36,6 +112,12 @@ Under the demand-driven account, issuance moves crypto prices only through the d
 Whether stablecoin issuance moves crypto prices depends on whether coins are created against dollars. Evidence from 2017 is consistent with unbacked issuance supporting prices, whereas issuance in later periods behaves like demand-driven arbitrage.
 :::
 
+:::validation
+- **Prediction.** Supply-driven issuance should follow price falls and precede rises. **Evidence.** Griffin and Shams (2020) find this pattern for Tether in 2017 and early 2018.
+- **Prediction.** Demand-driven issuance should follow premia over par. **Evidence.** Lyons and Viswanath-Natraj (2023) find that issuance responds to deviations from par in later periods.
+- **Prediction.** Unbacked issuance requires weak reserves. **Evidence.** The CFTC found USDT was not fully backed on most days between 2016 and 2018 [[II.1.2]].
+:::
+
 ## Why it matters {layer=B}
 
 This history explains why reserve verification is central to regulation [[VIII.1.1]] and why researchers studying crypto prices treat stablecoin issuance as endogenous: in a regime with verified backing, issuance is a measure of dollar inflows into crypto rather than a shock to them. @fig:backing contrasts what issuance measures in the two regimes.
@@ -43,3 +125,40 @@ This history explains why reserve verification is central to regulation [[VIII.1
 :::figure{src="V-1-1-backing" #fig:backing}
 What issuance measures depends on backing. With [verified backing]{.blue}, dollar inflows into crypto drive both issuance and crypto prices, so issuance is correlated with prices and measures the inflow. [Without backing]{.orange}, new coins buy crypto and issuance becomes a shock to prices, which is why the history makes reserve verification central to regulation.
 :::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| Demand shocks move premium and prices | Benign correlation | No common driver | [[IV.1.2]] |
+| Arbitrage creates coins against dollars | Issuance follows premia | No demand-driven channel | [[II.1.1]] |
+| Unbacked coins spent a period later | Timing separates the accounts | Accounts observationally equivalent | [[II.1.2]] |
+| Price impact of purchases | Issuance predicts returns | No price effect even if unbacked | [[V.1.2]] |
+
+## Extensions {layer=C}
+
+:::details{title="Issuance as a measure of dollar inflows"}
+With verified reserves, issuance is a measure of dollars entering crypto rather than a shock to prices, and researchers use it as such. In the model, setting $s = 0$ makes issuance a lagged function of demand shocks, which explains why it correlates with prices without causing them, and why its value as a measure of inflows depends on the reserve regime of [[VIII.1.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Reading a regression"}
+A regression of hourly Tether issuance on the lagged premium and the lagged Bitcoin return gives coefficients of 0.9 and 0.0, and issuance does not predict the next return. Which account does this support?
+
+:::solution
+The demand-driven account. By @prop:issuance, issuance that responds only to the premium and does not predict returns is what arbitrage against dollars produces, with $s = 0$.
+:::
+::::
+
+::::exercise{level=2 title="Timing and aggregation"}
+Explain why the test of @prop:issuance needs data at a high frequency, and what happens if unbacked coins are spent within the same period in which they are issued.
+
+:::solution
+The test relies on the order of events within short intervals. If data are daily while unbacked coins are spent within hours, issuance and the price rise fall in the same period, so issuance appears contemporaneous with returns under both accounts and no longer predicts the next period's return, which removes the test's power.
+:::
+::::
+
+## History {layer=A}
+
+Concern that Tether supported Bitcoin's price dates from the boom of 2017. Wei (2018) found that Tether grants were associated with trading volume, Griffin and Shams (2020) traced flows on chain and found the supply-driven pattern, and the New York Attorney General and the CFTC later found that Tether's reserves had not fully backed its coins in that period. Lyons and Viswanath-Natraj (2023) showed that issuance in later periods behaves like demand-driven arbitrage, and the debate shifted to the quality of reserves.
