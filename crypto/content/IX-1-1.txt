@@ -2,6 +2,12 @@
 Crypto assets are volatile, move together and, for most of their history, had little exposure to the factors that price stocks, bonds and currencies. Their returns are predicted instead by crypto-specific forces: time-series momentum, investor attention and measures of network adoption. A small factor model of market, size and momentum explains much of the cross-section of coins, and since 2020 their correlation with equities has risen as institutional investors have entered.
 :::
 
+## Motivation {layer=A}
+
+For an investor, a new asset class raises three questions before any other: what risk it carries, whether that risk is priced by the factors that price existing assets, and how much of it belongs in a portfolio. Crypto assets made these questions unusually sharp, since their volatility is several times that of stocks, their returns were for years almost unrelated to those of traditional assets, and their history is short enough that estimates of expected returns are very imprecise.
+
+Empirical asset pricing has answered the first two questions with the tools developed for stocks. Liu and Tsyvinski (2021) showed that crypto returns are not explained by traditional factors, and Liu, Tsyvinski and Wu (2022) showed that three crypto-specific factors explain the cross-section of coins. This entry adds the third answer, which follows from the first two: because crypto is so volatile, its contribution to a portfolio's risk is far larger than its share of the portfolio's capital, and its long-run outcomes are dispersed enough that the median investor fares much worse than the mean.
+
 ## Exposure to traditional factors {layer=A}
 
 Liu and Tsyvinski (2021) asked whether bitcoin, ether and ripple behave like stocks, currencies or commodities. They found that crypto returns have little exposure to the stock market, to standard equity factors, to macroeconomic variables, to currencies and to precious metals, so that crypto is not a disguised version of an existing asset class. What predicts crypto returns is specific to crypto: time-series momentum, with past weekly returns predicting future returns; investor attention, measured by internet searches and social media; and measures of network adoption, such as the number of active addresses. Proxies for the cost of producing coins, such as electricity costs and mining capacity, do not predict returns, which fits the view that supply responds to price rather than anchoring it [[III.1.5]].
@@ -18,6 +24,12 @@ Probability of a daily move larger than a given size for a return with 80 percen
 
 :::figure{src="IX-1-1-drawdown" #fig:drawdown}
 Simulated distribution of the maximum drawdown over four years for a [stock-like asset]{.blue} and a [crypto-like asset]{.orange}, both following geometric Brownian motion. The crypto-like asset falls more than 70 percent from a peak in about two-thirds of simulations despite a 30 percent annual drift.
+:::
+
+@fig:drag shows what high volatility does to long-run outcomes. With an expected return of 40 percent a year and volatility of 70 percent, the median investor's wealth after four years is 1.86 times the initial investment while the mean is 4.95 times, because the median grows at the expected return less half the variance, and a third of outcomes are losses even though the expected return is very high.
+
+:::figure{src="IX-1-1-drag" #fig:drag}
+Distribution of wealth after four years per dollar invested in an asset following geometric Brownian motion with an expected return of 40 percent a year and volatility of 70 percent. The [median]{.teal} is 1.86 and the [mean]{.gold} 4.95, since volatility lowers the median growth rate by $\sigma^2/2 = 24.5$ percent a year while a few very large outcomes raise the mean; in [33 percent of outcomes]{.orange} the investor ends with less than it started with.
 :::
 
 ## A factor model {layer=A}
@@ -39,9 +51,15 @@ The low correlation with stocks did not last. Iyer (2022) documents that the cor
 [Share of portfolio risk]{.orange} contributed by bitcoin, from @eq:rc, against its share of capital in a portfolio otherwise split 60/40 between stocks and bonds, with volatilities of 60, 16 and 6 percent and a correlation of 0.3 between bitcoin and stocks.
 :::
 
+@fig:budget turns @eq:rc into a rule for sizing positions. An investor who wants bitcoin to carry no more than a given share of the portfolio's risk can solve for the weight that delivers it, and the weight falls steeply with bitcoin's correlation with stocks, so the rise in that correlation after 2020 roughly halved the allocation consistent with a given risk budget.
+
+:::figure{src="IX-1-1-budget" #fig:budget}
+Weight in bitcoin at which it contributes [5]{.blue} or [10 percent]{.orange} of the risk of a portfolio otherwise split 60/40 between stocks and bonds, against bitcoin's correlation with stocks, with volatilities of 60, 16 and 6 percent. Uncorrelated bitcoin can take 3.7 and 5.2 percent of the portfolio for the two risk budgets; with a correlation of 0.3 the weights fall to 2.1 and 3.6 percent.
+:::
+
 ## Environment {layer=B}
 
-The portfolio and risk calculations rest on standard assumptions.
+The calculations in this entry treat crypto as one more risky asset in a portfolio and ask what it does to the portfolio's risk and to the distribution of long-run outcomes. They need only the first two moments of returns, how those moments combine in a portfolio, and, for long horizons, a model of how prices evolve, so the assumptions are the standard ones of portfolio theory.
 
 :::assumptions
 - **RR1 (Returns).** Asset returns have volatilities $\sigma_i$ and correlations $\rho_{ij}$, constant over the horizon considered.
@@ -49,7 +67,11 @@ The portfolio and risk calculations rest on standard assumptions.
 - **RR3 (Prices).** For drawdowns, prices follow geometric Brownian motion with drift $\mu$ and volatility $\sigma$.
 :::
 
+RR1 says that volatilities and correlations are stable over the horizon of the calculation, which is a strong assumption for crypto, whose correlation with stocks rose sharply after 2020; the results should therefore be read as conditional on the moments of a given period. RR2 measures risk by variance, which understates the risk of fat-tailed returns, as @fig:tails shows, so the risk contributions are lower bounds for an investor who cares about crashes. RR3 assumes log returns are normal and independent over time, which rules out the momentum and crashes of real crypto prices but is enough to show how volatility separates the median from the mean.
+
 ## Derivations and results {layer=B}
+
+A portfolio's volatility is a function of its weights that doubles when all weights double, so Euler's theorem splits it exactly into contributions from each asset. The contribution of an asset is its weight times its marginal effect on volatility, which depends on its own volatility and on its covariance with the rest of the portfolio, so a small but volatile and correlated position can carry a large share of risk.
 
 :::proposition{#prop:rc title="risk contributions"}
 Under RR1–RR2, portfolio variance decomposes into contributions
@@ -90,6 +112,8 @@ mdd = 1 - np.exp((lp - np.maximum.accumulate(np.maximum(lp, 0), axis=1)).min(axi
 print(f"crypto-like asset: Pr(max drawdown > 70%) = {np.mean(mdd > 0.7):.2f}, median drawdown {np.median(mdd):.2f}")
 ```
 
+The output gives the magnitudes behind the figures. A daily move of more than 10 percent occurs on 1.7 percent of days under a normal distribution with 80 percent annual volatility and on 2.6 percent under a fat-tailed distribution with the same volatility, so tails add half again to the frequency of large moves. Allocations of 1, 2 and 5 percent of a 60/40 portfolio carry 2.1, 4.7 and 15.1 percent of its risk, about three times their share of capital, and an asset with 70 percent volatility falls more than 70 percent from a peak at some point within four years in 69 percent of simulated paths.
+
 ## Evidence {layer=B}
 
 Bitcoin's realized volatility has trended down as its market has deepened but remains several times that of broad stock indices, and its returns show fat tails, with daily moves of more than 10 percent occurring many times in its history. Its correlation with U.S. technology stocks rose after 2020 and has stayed positive on average since, which reduces the diversification that early studies found. Bitcoin has fallen by about three-quarters or more from its peak in each of its major cycles, consistent with @fig:drawdown.
@@ -97,6 +121,8 @@ Bitcoin's realized volatility has trended down as its market has deepened but re
 :::validation
 **Data needed:** daily returns of major coins and of stock and bond indices. **Tests:** estimate tail indices and rolling correlations; compute risk contributions of crypto allocations by subperiod; test the three-factor model on recent data.
 :::
+
+The investor base has changed in ways that bear on these calculations. Spot bitcoin exchange-traded funds, approved in the United States in January 2024, held more than 100 billion dollars of assets within two years, which brought crypto into portfolios managed with the risk budgets of @fig:budget, and the same investors' rebalancing ties crypto more closely to other risky assets, which is one reason its correlation with stocks has stayed higher than in its first decade.
 
 ## Role of the assumptions {layer=B}
 
@@ -111,6 +137,10 @@ Bitcoin's realized volatility has trended down as its market has deepened but re
 
 :::details{title="Attention, sentiment and the cross-section"}
 Liu and Tsyvinski (2021) find that measures of investor attention, such as internet searches, predict crypto returns, and studies of the cross-section of coins find that network growth predicts returns, consistent with valuation models in which coin prices reflect expected adoption [[VIII.2.1]].
+:::
+
+:::details{title="Rebalancing and the volatility drag"}
+An investor who rebalances to a fixed weight in a volatile asset sells after rises and buys after falls, which earns a rebalancing return of roughly half the difference between the weighted average of the assets' variances and the portfolio's variance. For a small weight in crypto the gain can be a sizable part of crypto's contribution to return, which is one reason a fixed small allocation can outperform holding the same initial amount, at the cost of turnover and taxes.
 :::
 
 ## Exercises {layer=B}

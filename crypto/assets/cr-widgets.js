@@ -763,3 +763,27 @@
     tip: (p, x) => `p = <b>${x.toFixed(2)}</b><br>δ ≥ ${dmin(p.n, x).toFixed(3)}`
   });
 }
+
+/* ---------- Part IX.1 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+  const rng = seed => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const gauss = u => () => { let a = 0; while (a === 0) a = u(); return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * u()); };
+  /* IX.1.2 A premium that wanders inside a no-arbitrage band. */
+  const band = p => 1 / ((1 - p.cc / 100) * (1 - p.cf / 100)) - 1;
+  const path = (p, T) => { const g = gauss(rng(11)), b = band(p); let x = 0; const out = []; let edge = 0; for (let t = 0; t < T; t++) { x = Math.min(Math.max(p.rho * x + p.sd / 100 * g(), -b), b); if (Math.abs(Math.abs(x) - b) < 1e-12) edge++; out.push(x); } return { out, edge: edge / T }; };
+  mk('cr-band', {
+    title: 'A premium inside a no-arbitrage band',
+    sub: 'Simulated daily premium of one exchange over another when local demand shocks push it around and arbitrage caps it at the cost of the round trip in either direction. Narrow bands tie the two prices together; wide bands leave the premium to local demand.',
+    legend: [['Premium', C1], ['Band edges', C2, '4 3']],
+    sliders: [{ key: 'cc', label: 'Cost of moving the coin (%)', min: 0, max: 2, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) + '%' },
+              { key: 'cf', label: 'Cost of moving fiat back (%)', min: 0, max: 30, step: 0.1, value: 20, fmt: v => v.toFixed(1) + '%' },
+              { key: 'rho', label: 'Daily persistence of the premium', min: 0, max: 0.99, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+              { key: 'sd', label: 'Daily demand shocks (%)', min: 0.5, max: 10, step: 0.5, value: 2, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 365], xl: 'Day', yl: 'Premium', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + '%', zero: true,
+    series: p => { const b = band(p), r = path(p, 366).out; return [{ pts: [[0, b], [365, b]], color: C2, dash: '4 3', width: 1.3 }, { pts: [[0, -b], [365, -b]], color: C2, dash: '4 3', width: 1.3 }, { pts: r.map((v, i) => [i, v]), color: C1, width: 1.8 }]; },
+    readout: p => { const long = path(p, 20000); return [['Band half-width', pct(band(p), 2), true], ['Half-life of a shock inside the band', p.rho > 0 ? (Math.log(2) / -Math.log(p.rho)).toFixed(1) + ' days' : 'under a day'], ['Days on which arbitrage binds', pct(long.edge, 1)]]; },
+    tip: (p, x) => `day <b>${x.toFixed(0)}</b>`
+  });
+}
