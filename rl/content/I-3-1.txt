@@ -1,0 +1,192 @@
+:::summary
+A Markov decision process is the formal frame of reinforcement learning: an agent observes a state, takes an action, and the environment responds with a reward and a new state, with probabilities that depend only on the current state and action. This entry sets up that frame with a store that orders stock each period and faces random demand. It defines the pieces precisely: the dynamics $p(s', r \mid s, a)$, the reward signal and what it should and should not encode, the return as the discounted sum of future rewards, episodes and continuing tasks, and the Markov property that makes the current state enough to act on. Discounting has three economic readings, impatience, an interest rate and a hazard that the problem ends, which combine into a single factor. The Markov property is a modelling choice: when demand is persistent, the stock on the shelf alone is not a Markov state, since the chance of a stockout next period triples after a high-demand day, and last period's demand must be added to the state.
+:::
+
+## Motivation {layer=A}
+
+The bandits of [[I.2.1]] to [[I.2.5]] have one state: today's action affects today's reward and what the agent knows, but not the situation it will face tomorrow. Most economic decisions are not like that. A store that orders too little today starts tomorrow with an empty shelf; a household that consumes more today has less wealth tomorrow; a firm that cuts its price today may face a price war tomorrow. Actions have consequences that unfold over time, and an agent that optimizes period by period, as a bandit learner does, ignores them.
+
+A Markov decision process (MDP) adds a state that actions influence. The framework is the same one economists use for dynamic programming [[I.3.2]], [[II.2.2]], and reinforcement learning differs only in assuming that the agent does not know the transition probabilities and rewards and must learn from experience. Before turning to values and optimal policies, it pays to be precise about the pieces, because most failures of reinforcement learning in practice come from getting one of them wrong: a state that leaves out something that matters, a reward that encourages the wrong behaviour, or a discount factor chosen without thought.
+
+## The agent–environment interface {layer=A}
+
+Time is divided into periods $t = 0, 1, 2, \ldots$. At the start of each period the agent observes the state $S_t$, chooses an action $A_t$, and one period later receives a reward $R_{t+1}$ and observes the next state $S_{t+1}$. The convention that the reward is indexed $t+1$ emphasizes that it is a consequence of the action at $t$ and arrives together with the next state. Everything the agent cannot control arbitrarily is part of the environment, including, for an economic agent, the market, other agents and even its own preferences, which generate the reward. The boundary between agent and environment is the boundary of control, not of knowledge: a store knows its holding costs, but it cannot choose them.
+
+Our running example is a store that sells one product. The state is the number of units on the shelf at the start of the day, from 0 to 10. The action is the number of units to order, which arrive at once, up to the shelf's capacity. Demand is Poisson with mean 3; the store sells the smaller of demand and stock, earns 2 per sale, pays 1 per unit ordered plus a fixed cost of 1 for any order, and pays a holding cost of 0.1 per unsold unit. @fig:timing shows the order of events within a period. With an empty shelf, ordering 5 units has an expected reward of −0.48 today, since the order costs 6 and expected sales are worth about 5.7, but it leaves units for tomorrow, which is the point of the state.
+
+:::figure{src="I-3-1-timing" #fig:timing}
+The timing of one period for the store. The agent observes the [state]{.blue}, the units on the shelf, and chooses an [action]{.orange}, the units to order; demand is then realized, and the environment returns a [reward and the next state]{.teal}, the day's profit and the units left over, from which the next period starts.
+:::
+
+The environment's dynamics are summarized by the function
+$$p(s', r \mid s, a) = \Pr\{S_{t+1} = s', R_{t+1} = r \mid S_t = s, A_t = a\},$$
+which gives, for every state and action, the joint probability of each next state and reward. Two derived objects are used constantly: the state-transition probabilities $p(s' \mid s, a) = \sum_r p(s', r \mid s, a)$ and the expected reward $r(s, a) = E[R_{t+1} \mid S_t = s, A_t = a]$. For the store with two units on the shelf and an order of five, the next state ranges from 0 to 7, with the most likely values 4 and 5, each with probability 0.22, since demands of 3 and 2 units are the most likely. A finite MDP is fully described by these probabilities and expected rewards for its 11 states and up to 11 actions per state.
+
+## Rewards and the reward hypothesis {layer=A}
+
+The agent's goal is expressed entirely through rewards: it seeks to maximize the expected value of the cumulative sum of the rewards it receives. Sutton and Barto call this the reward hypothesis, the claim that every goal worth pursuing can be expressed this way. Economists will recognize it as the assumption of an additively separable objective, and they know both its power and its limits. Profit maximization, expected discounted utility and the welfare criteria of public economics fit naturally; preferences over the timing of uncertainty resolution, or over the whole distribution of outcomes, need either a richer state or a different objective, as in the risk-sensitive criteria of [[VI.3.1]].
+
+The reward should say what the agent is to achieve, not how. A store rewarded for sales rather than profit learns to keep its shelf full at any cost; a trading agent rewarded for each profitable trade learns to take many small profits and hold its losses. Rewards that build in the designer's ideas about the route to the goal invite the agent to satisfy the letter of the reward and miss its purpose, a failure known as specification gaming that recurs at every scale, from toy problems to language models [[VI.3.4]], [[X.1.1]]. In economic applications the reward is usually given by the model, as profit or utility, and the design problem moves to the state and the discount factor.
+
+## Returns, episodes and discounting {layer=A}
+
+The return $G_t$ is the quantity the agent maximizes in expectation. In an episodic task, interaction breaks into episodes that end in a terminal state, such as a selling season that ends on a fixed date or a game that ends with a win or a loss, and the return is the sum of rewards until the end, $G_t = R_{t+1} + R_{t+2} + \cdots + R_T$. In a continuing task there is no natural end, and the undiscounted sum may be infinite, so rewards are discounted:
+$$G_t = R_{t+1} + \gamma R_{t+2} + \gamma^2 R_{t+3} + \cdots = \sum_{k=0}^{\infty}\gamma^k R_{t+k+1}, \qquad 0 \le \gamma < 1 .$$
+The two cases can be written as one by treating the end of an episode as an absorbing state that pays zero forever. The return satisfies the recursion $G_t = R_{t+1} + \gamma G_{t+1}$, which is the seed of every Bellman equation in the book.
+
+The discount factor has three economic readings, which can be combined. It can express impatience, the utility weight on next period's consumption relative to today's, as in Samuelson's (1937) discounted-utility model. It can express a market interest rate: a firm that can borrow and lend at rate $i$ values a payment one period ahead at $1/(1+i)$ of its face value. And it can express a hazard: if the problem ends each period with probability $h$, because the firm may be taken over or the product discontinued, a reward one period ahead is received only with probability $1-h$. A firm facing both an interest rate and an exit hazard discounts by $\gamma = (1-h)/(1+i)$, and the expected remaining life of the problem, $1/(1-\gamma)$ periods, is a useful summary of how far ahead the agent looks, as the widget in [[I.1.1]] shows.
+
+@fig:returns simulates the store under a simple reorder rule, ordering up to 7 units whenever fewer than 3 are left, and plots the distribution of the return from an empty shelf, scaled by the length of the horizon so that the three objectives are comparable. With $\gamma = 0.9$, the return has a mean of 17.6, which is 1.76 per period of effective horizon, with a wide spread; with $\gamma = 0.99$, the mean return is 204.7, or 2.05 per period, and much less dispersed, because it averages over a hundred periods; a 20-period undiscounted season earns 38.5, or 1.92 per period. As $\gamma$ approaches one, $(1-\gamma)$ times the value approaches the long-run average reward of the policy, 2.08 per period, which is the objective of the average-reward formulation of [[IV.1.4]].
+
+:::figure{src="I-3-1-returns" #fig:returns}
+Distribution of the return of the store's reorder rule, starting from an empty shelf, under three objectives, each scaled by its horizon: discounting with [γ = 0.9]{.gold} (return × 0.1), discounting with [γ = 0.99]{.blue} (return × 0.01) and an undiscounted [20-period season]{.orange} (return ÷ 20). Short horizons weight the costly first orders heavily and average over few periods, so their returns are lower and more dispersed; as the horizon lengthens, the scaled return concentrates near the long-run average reward of 2.08 (dashed).
+:::
+
+## The Markov property and the choice of state {layer=A}
+
+The state is Markov if it summarizes everything about the past that matters for the future: the probability of each next state and reward depends on the history only through the current state and action. Formally, $\Pr\{S_{t+1}, R_{t+1} \mid S_t, A_t, S_{t-1}, A_{t-1}, \ldots\} = \Pr\{S_{t+1}, R_{t+1} \mid S_t, A_t\}$. The property is not a feature of the world but of the description the modeller chooses, and choosing a Markov state is the economist's familiar task of finding the sufficient statistics of a dynamic problem: wealth and the current income shock in a savings problem, the capital stock and productivity in a growth model, the posterior in a learning problem.
+
+With independent demand, the units on the shelf are a Markov state for the store. Suppose instead that demand switches between a slow regime with mean 2 and a busy regime with mean 5, and that each regime persists from one day to the next with probability 0.9. Then yesterday's demand predicts today's, and two stores with the same stock face different futures depending on how busy the last day was. @fig:markov shows the probability of a stockout next period, computed from a long simulation under the same reorder rule. With one unit on the shelf, the probability is 4 percent after a slow day and 11 percent after a busy one; with two units, 3 and 11 percent. The shelf alone is not a Markov state; adding the previous day's demand, or better the regime itself if it can be inferred, restores the property.
+
+:::figure{src="I-3-1-markov" #fig:markov}
+Probability of a stockout in the next period, by units on the shelf, when demand switches between a slow regime (mean 2) and a busy regime (mean 5) that each persist with probability 0.9: over all histories, [after a slow day]{.blue} (demand of 2 or less) and [after a busy day]{.orange} (5 or more). The same shelf has a stockout risk three or four times higher after a busy day, so the shelf alone is not a Markov state. (With three or four units left, a busy day could not have occurred under the reorder rule, so that bar is absent.)
+:::
+
+When the relevant variable cannot be observed, as when the demand regime is hidden, the agent's belief about it becomes part of the state, and the problem becomes a partially observed MDP [[VI.3.3]]. Reinforcement learning methods that approximate values with functions of observed features [[IV.1.2]] are often used precisely because the true Markov state is too large or partly hidden, and an agent that acts on a non-Markov state can still learn a good policy, though not necessarily the best one.
+
+## Environment {layer=B}
+
+A finite Markov decision process consists of a finite set of states $\mathcal S$, a finite set of actions $\mathcal A(s)$ available in each state, a finite set of rewards $\mathcal R \subset \mathbb R$, the dynamics $p(s', r \mid s, a)$ and, for continuing tasks, a discount factor $\gamma \in [0, 1)$. A policy $\pi(a \mid s)$ gives the probability of each action in each state. Given an initial state and a policy, the MDP generates a random sequence $S_0, A_0, R_1, S_1, A_1, R_2, \ldots$, and the agent's objective is the expected return.
+
+:::assumptions
+- **B1 (Markov dynamics).** Next state and reward depend on the past only through the current state and action.
+- **B2 (Stationarity).** The dynamics $p$ do not change over time.
+- **B3 (Finite sets and bounded rewards).** States, actions and rewards are finite, so expected returns are finite when $\gamma < 1$.
+- **B4 (Additive objective).** The agent maximizes the expected discounted sum of rewards.
+:::
+
+B1 is the substantive modelling assumption, and as the store example shows, it is met by choosing the state well; when it fails, the optimal policy may need the history, and learning methods built on it can converge to the wrong values. B2 rules out seasonality and trends unless time or the season is added to the state, which is how economists handle a life-cycle problem. B3 is a technical convenience: Part IV replaces finite sets by function approximation over continuous states, and the theory of [[I.3.3]] covers infinite state spaces with bounded rewards. B4, as discussed above, rules out some preferences; recursive utility, in which the agent's continuation value enters nonlinearly, extends the framework while keeping the Bellman structure [[VI.3.1]].
+
+## Derivations and results {layer=B}
+
+Three facts used throughout the book follow directly from the definitions. The first is that discounted returns are well defined and bounded, which is why continuing tasks need $\gamma < 1$ or an average-reward criterion.
+
+:::proposition{#prop:bounded title="bounded returns and the return recursion"}
+If $|R_t| \le \bar r$ for all $t$ and $\gamma < 1$, then $|G_t| \le \bar r/(1-\gamma)$, and $G_t = R_{t+1} + \gamma G_{t+1}$.
+:::
+
+:::derivation
+The bound follows from $|G_t| \le \sum_k \gamma^k \bar r = \bar r/(1-\gamma)$. For the recursion, separate the first term of the sum: $G_t = R_{t+1} + \sum_{k \ge 1}\gamma^k R_{t+k+1} = R_{t+1} + \gamma\sum_{j \ge 0}\gamma^j R_{t+j+2} = R_{t+1} + \gamma G_{t+1}$.
+:::
+
+The recursion says that the return from now is today's reward plus the discounted return from tomorrow. Taking expectations under a policy turns it into a system of linear equations for the expected return from each state, which is the Bellman expectation equation of [[I.3.2]].
+
+:::proposition{#prop:policyvalue title="the value of a fixed policy solves a linear system"}
+For a policy $\pi$, let $P_\pi$ be the matrix of transition probabilities $P_\pi(s, s') = \sum_a \pi(a \mid s)p(s' \mid s, a)$ and $r_\pi(s) = \sum_a \pi(a \mid s)r(s, a)$. The expected return from each state, $v_\pi(s) = E_\pi[G_0 \mid S_0 = s]$, is the unique solution of $v_\pi = r_\pi + \gamma P_\pi v_\pi$, that is $v_\pi = (I - \gamma P_\pi)^{-1}r_\pi$.
+:::
+
+:::derivation
+Taking expectations of the return recursion conditional on $S_t = s$ gives $v_\pi(s) = r_\pi(s) + \gamma\sum_{s'}P_\pi(s, s')v_\pi(s')$, using the Markov property to replace $E[G_{t+1} \mid S_t = s, S_{t+1} = s']$ by $v_\pi(s')$. The matrix $I - \gamma P_\pi$ is invertible because $P_\pi$ is a stochastic matrix, whose eigenvalues have modulus at most one, so those of $\gamma P_\pi$ have modulus below one, and $(I - \gamma P_\pi)^{-1} = \sum_k \gamma^k P_\pi^k$.
+:::
+
+For the store's reorder rule, the linear system gives $v_\pi(0) = 17.61$ for $\gamma = 0.9$ and 204.65 for $\gamma = 0.99$, matching the simulated mean returns of 17.62 and 204.69. The last fact links discounting to averages: as $\gamma \to 1$, $(1-\gamma)v_\pi$ converges to the long-run average reward of the policy, for every starting state of a policy that reaches all its states, because the weights $(1-\gamma)\gamma^t$ spread over longer and longer stretches of the stationary distribution. For the store, $(1 - 0.99)v_\pi(0) = 2.047$ against a long-run average of 2.077. This is why patient agents and average-reward agents behave alike, a connection Blackwell (1962) made precise and that [[IV.1.4]] uses.
+
+:::keyresult
+A Markov decision process describes sequential decisions by states, actions, rewards and transition probabilities that depend only on the current state and action. The agent maximizes the expected return, the discounted sum of rewards, where the discount factor combines impatience, the interest rate and the hazard that the problem ends. Whether a state is Markov depends on the modeller's choice of variables: a state that leaves out a persistent variable, such as last period's demand, misstates the risks the agent faces.
+:::
+
+## Computation {layer=B}
+
+The code builds the store's MDP from Poisson demand, evaluates the reorder rule by solving the linear system of @prop:policyvalue and by simulation under three objectives, and simulates persistent demand to test the Markov property of the shelf.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# A store's inventory as a finite MDP. State: units on the shelf (0..10). Action: units ordered (delivered at once).
+# Demand is Poisson(3); unsold units carry over. Reward: revenue 2 per sale, unit cost 1, fixed order cost 1, holding cost 0.1.
+S, mu, price, cost, fixed, hold = 10, 3.0, 2.0, 1.0, 1.0, 0.1
+d = np.arange(0, 41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); R = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y); left = y - sales
+        R[s, a] = pd @ (price * sales - hold * left) - cost * a - fixed * (a > 0)
+        np.add.at(P[s, a], left, pd)
+print(f"MDP: {S + 1} states, up to {S + 1} actions; expected reward of ordering 5 with an empty shelf {R[0, 5]:.3f}; "
+      f"each row of p(s'|s,a) sums to one: {np.allclose(P[R > -np.inf].sum(-1), 1)}")
+# A policy: reorder up to 7 units whenever the shelf has fewer than 3 (an (s, S) rule)
+pi = np.array([7 - s if s < 3 else 0 for s in range(S + 1)])
+Ppi, Rpi = P[np.arange(S + 1), pi], R[np.arange(S + 1), pi]
+def value(gamma): return np.linalg.solve(np.eye(S + 1) - gamma * Ppi, Rpi)       # v = r_pi + gamma P_pi v
+# Returns from simulated histories, starting with an empty shelf
+rng = np.random.default_rng(0)
+def simulate_returns(gamma, horizon, n=20000):
+    s = np.zeros(n, int); G = np.zeros(n); disc = 1.0
+    for t in range(horizon):
+        a = pi[s]; y = s + a; D = rng.poisson(mu, n); sales = np.minimum(D, y)
+        r = price * sales - hold * (y - sales) - cost * a - fixed * (a > 0)
+        G += disc * r; disc *= gamma; s = y - sales
+    return G
+rets = {}
+for gamma, H in [(0.9, 300), (0.99, 3000)]:
+    rets[gamma] = G = simulate_returns(gamma, H, n=20000 if gamma == 0.9 else 4000)
+    print(f"gamma = {gamma}: value of the policy from an empty shelf v(0) = {value(gamma)[0]:.2f}; "
+          f"simulated mean return {G.mean():.2f} (sd {G.std():.2f}); expected horizon 1/(1 - gamma) = {1 / (1 - gamma):.0f} periods")
+rets['season'] = G = simulate_returns(1.0, 20)
+print(f"episodic season of 20 periods, no discounting: mean return {G.mean():.2f} (sd {G.std():.2f}); per period {G.mean() / 20:.2f}")
+stat = np.linalg.matrix_power(Ppi.T, 500)[:, 0]
+print(f"average reward per period in the long run under the policy: {stat @ Rpi:.3f}; (1 - gamma) v(0) for gamma = 0.99: {(1 - 0.99) * value(0.99)[0]:.3f}")
+
+# The Markov property: with persistent demand, the shelf alone is not a Markov state
+lam, stay, T = np.array([2.0, 5.0]), 0.9, 400000
+regime = np.zeros(T, int); D = np.zeros(T, int); stock = np.zeros(T + 1, int)
+for t in range(1, T): regime[t] = regime[t - 1] if rng.random() < stay else 1 - regime[t - 1]
+D = rng.poisson(lam[regime])
+for t in range(T):
+    y = stock[t] + pi[stock[t]]; stock[t + 1] = y - min(D[t], y)
+out = (D[1:] > stock[1:-1] + pi[stock[1:-1]])                           # stockout in period t+1
+cond = {}
+for s0 in range(0, 6):
+    m = stock[1:-1] == s0
+    lo, hi = m & (D[:-1] <= 2), m & (D[:-1] >= 5)
+    cond[s0] = (out[m].mean(), out[lo].mean() if lo.sum() > 200 else np.nan, out[hi].mean() if hi.sum() > 200 else np.nan)
+for s0, (a, b, c) in cond.items():
+    print(f"shelf {s0}: P(stockout next period) {a:.3f}; after low demand (<= 2) {b:.3f}; after high demand (>= 5) {c:.3f}")
+```
+
+The policy's values from an empty shelf are 17.61 and 204.65 for discount factors of 0.9 and 0.99, matching simulated means of 17.62 and 204.69; a 20-period undiscounted season returns 38.49 on average; and the long-run average reward is 2.077 per period. With persistent demand, the probability of a stockout next period with one unit on the shelf is 0.038 after a slow day and 0.112 after a busy one.
+
+## Evidence and applications {layer=B}
+
+Inventory control is the oldest economic application of Markov decision processes. Arrow, Harris and Marschak (1951) formulated the optimal inventory problem as a dynamic program, and Scarf (1960) proved that with a fixed ordering cost the optimal policy is of the reorder-point form used in our example, now called an $(s, S)$ policy: order up to $S$ whenever stock falls below $s$. The same structure describes firms' investment with fixed adjustment costs and households' purchases of durable goods, and $(s, S)$ rules underlie models of lumpy investment and of price setting with menu costs. Modern retailers and logistics firms use reinforcement learning for inventory problems too large for exact dynamic programming, with many products, lead times and correlated demand, where the choice of state and the design of the reward are the main practical difficulties.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Combining interest and exit"}
+A firm borrows at 5 percent a year and faces a 10 percent annual chance of being shut down. What discount factor should it use for annual decisions, and what is its expected horizon?
+
+:::solution
+$\gamma = (1 - 0.10)/1.05 = 0.857$, and the expected horizon is $1/(1 - 0.857) = 7$ years. The exit hazard matters more than the interest rate.
+:::
+::::
+
+::::exercise{level=2 title="Episodes as absorbing states"}
+Show that an episodic task with terminal time $T$ can be written as a continuing task with $\gamma = 1$ by adding an absorbing state that pays zero, and explain why the store's 20-period season needs time in the state to be Markov.
+
+:::solution
+Let the terminal state transition to itself with reward zero; then the infinite sum of rewards equals the sum up to $T$, and the return is finite even with $\gamma = 1$. If the season ends on a fixed date, the optimal order depends on how many days remain, since units left at the end are wasted, so the state must include the number of days left; without it, the same shelf in the first and the last week of the season would have the same value, which is false.
+:::
+::::
+
+::::exercise{level=3 title="Restoring the Markov property"}
+With regime-switching demand, propose two Markov states for the store, one with observed variables only and one with a belief, and discuss the trade-off between them.
+
+:::solution
+The pair (shelf, last demand) is not exactly Markov either, since the regime depends on the whole history, but it captures most of the dependence; adding more lags improves it at the cost of a larger state. The pair (shelf, posterior probability of the busy regime) is exactly Markov, since the posterior summarizes the history, and it is updated by Bayes' rule, a Hamilton filter; it is continuous, so the problem needs function approximation or a grid. This is the standard trade-off between finite but approximate states and exact but continuous belief states in partially observed problems.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) gave the framework its modern form, Howard (1960) named Markov decision processes and developed policy iteration, and Blackwell (1962, 1965) laid their mathematical foundations, including the link between discounted and average-reward criteria. In economics, discounted utility goes back to Samuelson (1937) and was axiomatized by Koopmans (1960), and inventory theory was among the first fields to use the framework (Arrow, Harris and Marschak 1951; Scarf 1960). Sutton and Barto's (2018) treatment of the agent–environment interface and the reward hypothesis is followed here.
