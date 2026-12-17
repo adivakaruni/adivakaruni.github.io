@@ -17,6 +17,7 @@
 .lock button{height:40px;padding:0 18px;border:0;border-radius:9px;background:var(--accent);color:#fff;font:600 15px var(--sans);cursor:pointer}
 .lock .err{color:var(--mark);min-height:1.4em;margin:10px 0 0;font-size:14px;border:0;background:none;padding:0}
 .lock .busy{color:var(--ink2);font-size:14px;margin:10px 0 0}
+.search[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -113,16 +114,8 @@
       document.body.appendChild(s);
     })), Promise.resolve());
   }
-  function remember(rawKey, card) {
-    store.set(KEY, b64.enc(rawKey));
-    let books = [];
-    try { books = JSON.parse(store.get(BOOKS) || '[]').filter(b => b.id !== card.id); } catch (e) {}
-    books.push(card); store.set(BOOKS, JSON.stringify(books));
-  }
-  function forget() {
-    store.del(KEY);
-    try { store.set(BOOKS, JSON.stringify(JSON.parse(store.get(BOOKS) || '[]').filter(b => b.id !== 'kalman'))); } catch (e) {}
-  }
+  function remember(rawKey) { store.set(KEY, b64.enc(rawKey)); }
+  function forget() { store.del(KEY); store.del(BOOKS); }
   $('lockbtn').addEventListener('click', ev => { ev.preventDefault(); forget(); location.replace(location.pathname); });
   $('lock').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -133,7 +126,7 @@
       const v = await loadVault(), key = await derive(pw, v);
       let bundle;
       try { bundle = await open(key, v); } catch (e) { err.className = 'err'; err.textContent = 'That passphrase does not open this page.'; return; }
-      if ($('rem').checked) remember(await crypto.subtle.exportKey('raw', key), bundle.meta.card); else forget();
+      if ($('rem').checked) remember(await crypto.subtle.exportKey('raw', key)); else forget();
       await install(bundle);
     } catch (e) { err.className = 'err'; err.textContent = 'The page could not be opened: ' + e.message; }
   });
@@ -144,7 +137,6 @@
       const v = await loadVault();
       const key = await crypto.subtle.importKey('raw', b64.dec(saved), { name: 'AES-GCM' }, true, ['decrypt']);
       const bundle = await open(key, v);
-      remember(b64.dec(saved), bundle.meta.card);
       await install(bundle);
     } catch (e) { forget(); }
   })();

@@ -118,6 +118,18 @@ books:
       How machines can learn models of the world without predicting every pixel: energy-based
       models and how to train them, self-supervised learning with joint embeddings, the JEPA and
       its theory, I-JEPA and V-JEPA, and planning with latent world models, with the papers to read.
+  - id: kalman
+    shelf: Machine learning
+    tab: Kalman
+    title: Kalman and Bayesian Filters
+    url: /kalman/
+    unit: Part
+    entries: 36
+    text: >-
+      Private: opens with a passphrase. Estimating hidden states from noisy data, condensed from
+      Labbe's book: the g-h and discrete Bayes filters, the Kalman filter, unscented, extended,
+      particle and ensemble filters, smoothing and adaptive filtering, with their uses in
+      economics and finance.
 address:
   - Room 314, Institutt for Økonomi
   - University of Bergen
