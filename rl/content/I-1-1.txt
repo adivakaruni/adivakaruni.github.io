@@ -63,6 +63,8 @@ A Q-learning agent ([[III.2.2]]) faces the same problem without the model. It st
 
 ## Environment {layer=B}
 
+The setting of every entry in this book is a Markov decision process, which the next chapters develop in detail [[I.3.1]]. At each date $t$ the agent observes a state $s_t$, chooses an action $a_t$ and receives a reward $r_{t+1}$ as the environment moves to a new state $s_{t+1}$; a policy $\pi(a \mid s)$ gives the probability of each action in each state, and the agent's objective is the expected return @eq:return, the discounted sum of future rewards. The four assumptions below make that objective well defined and say what the agent can and cannot see.
+
 :::assumptions
 - **RL1 (Markov).** The next state and reward depend on the history only through the current state and action: $\Pr(s_{t+1}, r_{t+1} \mid s_t, a_t, s_{t-1}, a_{t-1}, \dots) = \Pr(s_{t+1}, r_{t+1} \mid s_t, a_t)$.
 - **RL2 (Stationarity).** These probabilities do not change over time.
@@ -70,7 +72,11 @@ A Q-learning agent ([[III.2.2]]) faces the same problem without the model. It st
 - **RL4 (Access).** The agent can act repeatedly in the environment, or in a simulator of it, and observes states and rewards but not the law that generates them.
 :::
 
+RL1 makes the state a sufficient summary of the past: whatever in the history matters for the future must be part of $s_t$, which in economic applications usually means adding a belief, a lagged price or a stock of capital to the state, and it rules out partial information that no state can capture, which [[VI.3.3]] treats. RL2 lets experience gathered yesterday inform the choice today; it fails when other agents learn at the same time, which is why learning among several agents in Part VII is harder than learning alone. RL3 reduces the agent's goals to one number per period and keeps the infinite sum finite, and RL4 is the defining difference from dynamic programming, since the agent can sample the environment but cannot read the transition law $p(s', r \mid s, a)$ that a dynamic programmer takes as given.
+
 ## Derivations and results {layer=B}
+
+Two properties of the return organize everything that follows. The first is that the return splits into today's reward and tomorrow's return, which turns the valuation of an infinite stream into a relation between values at adjacent dates; the second gives the discount factor an interpretation that does not rely on impatience, which matters when the agents are firms or algorithms rather than consumers.
 
 :::proposition{#prop:recursion title="the return is recursive"}
 $G_t = r_{t+1} + \gamma G_{t+1}$, and therefore under RL1–RL3 the value of a policy satisfies $V^\pi(s) = \mathbb{E}_\pi[\,r_{t+1} + \gamma V^\pi(s_{t+1}) \mid s_t = s\,]$.
@@ -80,6 +86,8 @@ $G_t = r_{t+1} + \gamma G_{t+1}$, and therefore under RL1–RL3 the value of a p
 Split off the first term of @eq:return: $G_t = r_{t+1} + \gamma \sum_{k=0}^{\infty} \gamma^k r_{t+k+2} = r_{t+1} + \gamma G_{t+1}$. Take expectations conditional on $s_t = s$ and use the law of iterated expectations on the second term, conditioning on $s_{t+1}$: by the Markov property RL1 and stationarity RL2, $\mathbb{E}_\pi[G_{t+1} \mid s_{t+1}, s_t] = V^\pi(s_{t+1})$. Boundedness of rewards and $\gamma < 1$ make every sum finite.
 :::
 
+The recursion is the Bellman equation for a fixed policy [[I.3.2]]. Dynamic programming uses it with the expectation computed from the known transition law, whereas reinforcement learning replaces the expectation by a single observed transition, so that each step of experience $(s_t, a_t, r_{t+1}, s_{t+1})$ yields a noisy estimate of the right-hand side; this is the idea behind temporal-difference learning [[III.2.1]].
+
 :::proposition{#prop:survival title="discounting as survival"}
 Suppose the problem ends after each period with probability $1 - \gamma$, independently of everything else, and the agent does not discount. Then the expected total reward collected before the end equals the expected discounted return $\mathbb{E}[G_0]$ with discount factor $\gamma$. The expected length of the problem is $1/(1 - \gamma)$ periods.
 :::
@@ -88,9 +96,44 @@ Suppose the problem ends after each period with probability $1 - \gamma$, indepe
 Let $\tau$ be the last period, with $\Pr(\tau \ge k) = \gamma^{k}$. Total reward is $\sum_{k \ge 0} r_{k+1}\,\mathbf{1}\{\tau \ge k\}$. Since $\tau$ is independent of the rewards, its expectation is $\sum_k \gamma^k\,\mathbb{E}[r_{k+1}] = \mathbb{E}[G_0]$. The expected number of periods is $\sum_k \gamma^k = 1/(1-\gamma)$.
 :::
 
+Discounting therefore need not reflect impatience. A pricing algorithm whose market may be disrupted, a bus engine that may be scrapped for other reasons and a trading strategy that may stop working all face a hazard that ends the problem, and the discount factor measures how long the agent expects the problem to last: $\gamma = 0.95$ corresponds to an expected horizon of 20 periods and $\gamma = 0.99$ to 100. The horizon also governs how hard the problem is to learn, since a reward must be credited back through every period between the action that caused it and its arrival, so longer horizons make learning slower.
+
+:::widget{type="rl-horizon"}
+The panel plots the weight on a reward $t$ periods ahead and the share of the value of a constant reward stream that comes from periods 0 to $t$, for a chosen discount factor. The readout reports the expected horizon, the half-life of the weights, the per-period chance that the problem ends, and the share of value collected by the marked period.
+:::
+
 :::keyresult
 Reinforcement learning solves the dynamic programming problem of maximizing an expected discounted sum of rewards when the transition law and the reward function are unknown. The recursion $G_t = r_{t+1} + \gamma G_{t+1}$ makes values recursive, and every method in this material exploits it; what distinguishes reinforcement learning is that the expectations in the recursion are estimated from the agent's own experience, which depends on the policy it follows.
 :::
+
+## Algorithm {layer=B}
+
+The difference between the two routes in @fig:families is clearest in pseudocode. Value iteration applies the Bellman equation with the expectation taken over the known transition law, sweeping over all states at once, whereas Q-learning applies the same equation to one observed transition at a time, with a step size that averages the noisy updates over many visits.
+
+```text
+Value iteration (model known)
+  input: rewards r(s,a), transition law p(s'|s,a), discount γ, tolerance δ
+  V(s) ← 0 for every state s
+  repeat
+      for every state s:
+          V_new(s) ← max over a of [ r(s,a) + γ Σ_s' p(s'|s,a) V(s') ]
+      Δ ← max over s of |V_new(s) − V(s)|;  V ← V_new
+  until Δ < δ
+  return the greedy policy π(s) = argmax over a of [ r(s,a) + γ Σ_s' p(s'|s,a) V(s') ]
+
+Q-learning (model unknown)
+  input: a way to act in the environment, discount γ, exploration rate ε, step sizes α_n
+  Q(s,a) ← 0 and n(s,a) ← 0 for every state and action; observe s
+  repeat for t = 1, 2, ...
+      a ← a random action with probability ε, otherwise argmax over a of Q(s,a)
+      take a; observe the reward r and the next state s'
+      n(s,a) ← n(s,a) + 1
+      Q(s,a) ← Q(s,a) + α_{n(s,a)} [ r + γ max over a' of Q(s',a') − Q(s,a) ]
+      s ← s'
+  return the greedy policy π(s) = argmax over a of Q(s,a)
+```
+
+The bus-engine example minimizes costs rather than maximizing rewards, so its code replaces each maximum by a minimum. Three lines carry the economics. The sum over $s'$ in value iteration is the expectation that the model makes available and the learner lacks; in Q-learning a single draw $s'$ stands in for it, and the step size $\alpha_n = 1/n^{0.7}$ used below averages these draws, so that if every state and action is tried infinitely often and the step sizes satisfy $\sum_n \alpha_n = \infty$ and $\sum_n \alpha_n^2 < \infty$, the estimates converge to the optimal action values (Watkins and Dayan 1992). The exploration line is the price of that condition, since the agent must sometimes take actions it currently believes to be worse, and each such action costs reward.
 
 ## Computation {layer=B}
 
@@ -151,6 +194,67 @@ for t, (c, th) in sorted(curve.items()):
 
 The optimal policy replaces at bin 16 and costs 10.80 from a new engine; never replacing costs 15.93. The Q-learner does not replace at all after 1,000 periods, is 10.5 percent above the optimal cost after 10,000 periods and 4.0 percent above after 100,000, and is within 0.1 to 0.3 percent after one and two million periods, when it replaces first at bin 17. The small rise between one and two million periods comes from states above the threshold that the agent rarely visits, where its estimates are still poor.
 
+How much to explore is the first trade-off that reinforcement learning faces, and the bus problem shows that it is not a simple one. The second block reruns Q-learning with three exploration rates, three times each, and records at several points how good the agent's greedy policy is and how much the agent has paid while learning, both relative to the optimal policy, whose long-run cost is 0.796 per period.
+
+```python
+import numpy as np
+
+# The bus-engine problem of the Computation section, rebuilt so this block runs on its own.
+N, beta, theta, RC = 90, 0.95, 0.06, 8.0
+step_p = np.array([0.35, 0.60, 0.05]); x = np.arange(N)
+cost = np.stack([theta * x, RC + 0 * x])
+P = np.zeros((2, N, N))
+for s in x:
+    for k, p in enumerate(step_p):
+        P[0, s, min(s + k, N - 1)] += p; P[1, s, min(k, N - 1)] += p
+V = np.zeros(N)
+for _ in range(2000):
+    V = np.min(cost + beta * P @ V, axis=0)
+pol_star = (cost + beta * P @ V).argmin(0)
+
+def cost_new_engine(pol):                   # expected discounted cost from a new engine
+    return float(np.linalg.solve(np.eye(N) - beta * P[pol, x], cost[pol, x])[0])
+
+def cost_per_period(pol):                   # long-run average cost per period under a policy
+    M = P[pol, x]; w, v = np.linalg.eig(M.T); pi = np.real(v[:, np.argmin(abs(w - 1))]); pi /= pi.sum()
+    return float(pi @ cost[pol, x])
+
+best, avg_best = cost_new_engine(pol_star), cost_per_period(pol_star)
+
+MARKS = (10**3, 2 * 10**3, 5 * 10**3, 10**4, 2 * 10**4, 5 * 10**4, 10**5, 2 * 10**5, 5 * 10**5)
+
+def learn(eps, T=5 * 10**5, seed=0, marks=MARKS):
+    """Q-learning with epsilon-greedy exploration; returns the quality of the greedy policy
+    and the average cost actually paid while learning, at each mark."""
+    rng = np.random.default_rng(seed)
+    explore, rand_a, jump = rng.random(T) < eps, rng.integers(2, size=T), rng.choice(3, size=T, p=step_p)
+    Q, n, s, paid, out = np.zeros((2, N)), np.zeros((2, N)), 0, 0.0, {}
+    for t in range(1, T + 1):
+        a = rand_a[t - 1] if explore[t - 1] else int(Q[:, s].argmin())
+        s2 = min((0 if a else s) + jump[t - 1], N - 1)
+        paid += cost[a, s]; n[a, s] += 1
+        Q[a, s] += (cost[a, s] + beta * Q[:, s2].min() - Q[a, s]) / n[a, s] ** 0.7
+        s = s2
+        if t in marks:
+            out[t] = (cost_new_engine(Q.argmin(0)) / best - 1, paid / t / avg_best - 1)
+    return out
+
+runs = {eps: [learn(eps, seed=k) for k in range(3)] for eps in (0.01, 0.1, 0.3)}
+med = {eps: {t: np.median([r[t] for r in rs], axis=0) for t in MARKS} for eps, rs in runs.items()}
+print(f'optimal policy: {avg_best:.3f} per period; medians over three runs')
+for eps in med:
+    for t in (10**4, 10**5, 5 * 10**5):
+        gap, paid = med[eps][t]
+        print(f'eps = {eps:<4}: after {t:>7,} periods the greedy policy is {100 * gap:5.1f}% above optimal; '
+              f'cost paid so far {100 * paid:5.1f}% above')
+```
+
+With exploration of 1 percent the greedy policy is within 0.2 percent of the optimum after 100,000 periods, and the cost paid while learning falls from 16.7 percent above the optimum after 10,000 periods to 5.0 percent after 500,000. With exploration of 30 percent the agent pays about 80 percent more than the optimum throughout, and its greedy policy gets worse rather than better, ending 31.1 percent above the optimum: random replacements keep the engine young, so the agent rarely sees the high-mileage states where its decisions matter most, and its estimates there stay poor. More exploration is not more information about the states that count, which is why the methods of [[I.2.1]] and [[VI.3.3]] direct exploration rather than randomize it.
+
+:::figure{src="I-1-1-explore" #fig:explore}
+Q-learning in the bus-engine problem with exploration rates of [1 percent]{.blue}, [10 percent]{.teal} and [30 percent]{.orange}, medians of three runs. Left: cost of the agent's greedy policy from a new engine, in percent above the optimal policy's. Right: average cost paid since the start, in percent above the optimal policy's 0.796 per period. With 1 percent exploration the greedy policy is within 0.2 percent of the optimum after 100,000 periods and the cost paid falls to 5.0 percent above it; with 30 percent the agent pays about 80 percent more throughout, and its greedy policy ends 31 percent above the optimum, because random replacements keep it away from the high-mileage states.
+:::
+
 ## Evidence {layer=B}
 
 The modern successes of reinforcement learning came in games, where a simulator gives unlimited experience. Tesauro's (1995) TD-Gammon learned backgammon by playing against itself and reached the level of the best human players. Mnih and coauthors (2015) trained a deep Q-network that learned to play 49 Atari games from the screen pixels and the score alone and reached a level comparable to a professional human games tester across the set. Silver and coauthors (2016) combined reinforcement learning with tree search in AlphaGo, which beat the European Go champion five games to nothing, and later versions learned Go, chess and shogi from self-play alone. Reinforcement learning from human feedback (Ouyang et al. 2022) is now a standard step in training large language models ([[X.1.1]]).
@@ -207,6 +311,14 @@ In @fig:rust the learned advantage of replacing is wrong above bin 30 even after
 
 :::solution
 A policy that replaces near bin 16 almost never lets mileage reach bin 30, so those states are rarely visited and their action values stay close to their starting values. The cost of the policy weights each state by how often it is reached, discounted, so errors in rarely visited states barely affect it. A higher exploration rate would make the agent keep the engine at random more often, which pushes mileage higher and improves the estimates there, at the price of a costlier policy while it learns.
+:::
+::::
+
+::::exercise{level=2 title="Exploration that hurts"}
+In @fig:explore, why does the greedy policy learned with 30 percent exploration get worse as experience accumulates, and what kind of exploration would avoid this?
+
+:::solution
+Exploration here means replacing or keeping at random, and a random replacement resets mileage to zero. With 30 percent exploration the engine is replaced so often that high-mileage states are rarely reached, so the action values there are estimated from few, noisy updates, and the greedy policy errs exactly where the replacement decision matters. Exploration that targets rarely visited states, such as optimistic initial values or count-based bonuses [[I.2.1]], [[VI.3.3]], would gather information where it is scarce without paying for random replacements everywhere.
 :::
 ::::
 

@@ -147,5 +147,27 @@
               ['Value in Weak, never advertise', fx(V0[0], 2)], ['Largest gain from advertising', fx(Math.max(...gain), 2)]];
     });
   }
+  /* I.1.1 How far ahead the agent looks. */
+  {
+    const C1 = 'var(--series1)', C2 = 'var(--series2)', lin = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+    const H = p => Math.max(20, Math.min(400, 4 / (1 - p.g)));
+    W['rl-horizon'] = W.__line({
+      prefix: 'rl-horizon',
+      title: 'How far ahead does the agent look?',
+      sub: 'Weight $\\gamma^t$ on a reward $t$ periods ahead, and the share of the value of a constant reward stream that comes from periods 0 to $t$. With discounting read as survival, $1-\\gamma$ is the chance each period that the problem ends.',
+      legend: [['Weight on a reward t periods ahead', C1], ['Share of value from periods 0 to t', C2]],
+      sliders: [{ id: 'rl-horizon-g', key: 'g', label: 'Discount factor γ', min: 0.5, max: 0.995, step: 0.005, value: 0.95, fmt: v => v.toFixed(3) },
+                { id: 'rl-horizon-t', key: 't', label: 'Periods ahead (marker)', min: 1, max: 200, step: 1, value: 20, fmt: v => v.toFixed(0) }],
+      x: p => [0, H(p)], xl: 'Periods ahead t', yl: 'Weight or share', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: () => [0, 1.02],
+      series: p => [{ pts: lin(0, H(p), 200).map(t => [t, Math.pow(p.g, t)]), color: C1, width: 2.5 },
+                    { pts: lin(0, H(p), 200).map(t => [t, 1 - Math.pow(p.g, t + 1)]), color: C2, width: 2.5 }],
+      marks: p => [{ x: p.t, y: Math.pow(p.g, p.t), color: C1 }, { x: p.t, y: 1 - Math.pow(p.g, p.t + 1), color: C2 }],
+      readout: p => [['Expected horizon 1/(1 − γ)', fx(1 / (1 - p.g), 1) + ' periods', true],
+                     ['Half-life of the weight', fx(Math.log(0.5) / Math.log(p.g), 1) + ' periods'],
+                     ['Chance the problem ends each period', pct(1 - p.g, 1)],
+                     ['Share of value from periods 0 to ' + p.t, pct(1 - Math.pow(p.g, p.t + 1), 1)]],
+      tip: (p, x) => `t = <b>${Math.round(x)}</b><br>weight ${fx(Math.pow(p.g, Math.round(x)), 3)}`
+    });
+  }
   /* WIDGETS */
 }

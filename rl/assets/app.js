@@ -499,8 +499,8 @@
     const total = model.order.length;
     const chapters = Object.keys(model.chaps).length;
     const nPapers = allPapers().length;
-    const layers = [['Foundations', ['I', 'II']], ['Deep reinforcement learning', ['III']],
-      ['Learning agents in markets', ['IV', 'V']], ['Economics and the frontier', ['VI', 'VII']]];
+    const layers = [['Foundations', ['I', 'II', 'III']], ['Approximation, policies and models', ['IV', 'V', 'VI']],
+      ['Learning agents in games and markets', ['VII', 'VIII']], ['Economics and the frontier', ['IX', 'X']]];
     const placed = new Set(layers.flatMap(l => l[1]));
     const rest = model.vols.filter(v => !placed.has(v.id)).map(v => v.id);
     if (rest.length) layers.push(['Further parts', rest]);
@@ -520,7 +520,7 @@
       const vs = ids.map(id => model.vols.find(v => v.id === id)).filter(Boolean);
       return vs.length ? `<div class="toc-layer">${esc(name)}</div>${vs.map(vrow).join('')}` : '';
     }).join('');
-    const chain = ['I.1.1', 'I.1.3', 'II.1.2', 'III.2.1', 'IV.2.1', 'V.1.1', 'VI.1.3', 'VII.1.2'].filter(id => model.entries[id]?.dev).map(id => {
+    const chain = ['I.1.1', 'I.3.2', 'II.1.2', 'III.2.2', 'IV.2.2', 'V.1.1', 'VII.2.1', 'VIII.1.1'].filter(id => model.entries[id]?.dev).map(id => {
       const e = model.entries[id];
       return `<li><span class="cid">${esc(id)}</span><div><a href="#${slug(id)}">${esc(e.title)}</a></div><p>${esc(e.meta.question)}</p></li>`;
     }).join('');
@@ -545,12 +545,13 @@
           <div class="tablewrap"><table class="tracks article-like">
             <thead><tr><th>Track</th><th>Path</th></tr></thead>
             <tbody>
-              <tr><td>Reinforcement learning in one sitting</td><td>I.1, I.2.1, II.1, III.2.1</td></tr>
-              <tr><td>Deep reinforcement learning</td><td>III</td></tr>
-              <tr><td>Algorithmic collusion and AI trading</td><td>IV.2, V.1</td></tr>
-              <tr><td>Finance applications</td><td>V</td></tr>
-              <tr><td>Economics applications</td><td>IV.1.1, VI</td></tr>
-              <tr><td>For economists who know dynamic programming</td><td>I.1.3, II.1.2, III.2.2, VI.1.3</td></tr>
+              <tr><td>Reinforcement learning in one sitting</td><td>I.1.1, I.2.1, I.3.2, II.1.2, III.2.2</td></tr>
+              <tr><td>Bandits and experimentation</td><td>I.2, IX.3.6</td></tr>
+              <tr><td>Deep reinforcement learning</td><td>IV.2, V</td></tr>
+              <tr><td>Algorithmic collusion and AI trading</td><td>VII.2, VIII.1</td></tr>
+              <tr><td>Finance applications</td><td>VIII</td></tr>
+              <tr><td>Economics applications</td><td>II.2, IX</td></tr>
+              <tr><td>For economists who know dynamic programming</td><td>I.3.3, II.2.2, IV.1.3, V.2.2, IX.2.1</td></tr>
             </tbody></table></div>
           <p style="font:400 14px/1.5 var(--sans);color:var(--ink2)">All cited papers are in the <a href="#reading-list">reading list</a>, and the notation is in <a href="#how-to-read">How to read</a>.</p>
         </section>
@@ -572,7 +573,10 @@
       ['\\alpha', 'Step size (learning rate)'],
       ['\\varepsilon', 'Exploration probability of an ε-greedy policy'],
       ['\\tau', 'Temperature of a softmax (logit) policy'],
-      ['\\theta', 'Parameters of a value function or a policy']
+      ['\\theta', 'Parameters of a value function or a policy'],
+      ['\\lambda', 'Trace-decay parameter of TD(λ) and eligibility traces'],
+      ['\\rho_t', 'Importance-sampling ratio of the target to the behaviour policy'],
+      ['\\mathrm{Regret}_T', 'Reward lost relative to the best action or policy over T periods']
     ];
     setPage(`
       <div class="page"><div class="prose article">
