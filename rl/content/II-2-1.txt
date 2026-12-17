@@ -1,0 +1,176 @@
+:::summary
+An optimal stopping problem asks when to take an irreversible action: accept a job, make an investment, exercise an option, sell an asset. Each period the decision maker compares the value of stopping now with the value of continuing, which includes the option to stop later, and dynamic programming turns the comparison into a threshold rule. Three classic economic problems are solved here by the methods of the previous chapter. In McCall's job search model, an unemployed worker with a benefit of 15 accepts any offer above a reservation wage of 33.5, well above the mean offer of 26.1, and stays unemployed for six periods on average; the reservation wage rises with the benefit and with patience. In Dixit and Pindyck's investment-timing problem, a firm should wait until a project is worth twice its cost when volatility is 20 percent, not invest as soon as the net present value turns positive, because waiting keeps an option alive. And an American put is worth 6.09 against 5.57 for its European counterpart, because the right to exercise early, along a boundary computed by backward induction, is valuable.
+:::
+
+## Motivation {layer=A}
+
+Many economic decisions are about timing rather than quantity. A worker searching for a job must decide which offer to accept; a firm with a project must decide when to build; the holder of an American option must decide when to exercise; a homeowner must decide when to sell and a firm when to exit. In each case the decision maker faces a stochastic process, wage offers, project values or asset prices, and must choose a stopping time: a rule that, at each date, decides on the basis of what has been observed whether to stop and collect a payoff or to continue. Stopping is irreversible, and continuing preserves the option to stop later, so the problem is one of valuing that option.
+
+Optimal stopping problems are Markov decision processes with two actions, stop and continue, and they are solved by the dynamic-programming methods of [[II.1.2]]. Their special structure gives sharp answers: the optimal policy is usually a threshold, the value function is the larger of the stopping payoff and the continuation value, and the threshold balances the gain from stopping now against the option value of waiting. They also show clearly what reinforcement learning adds when the distribution of offers or the dynamics of prices are unknown, as in the learning versions of these problems in [[III.2.2]] and [[VIII.2.5]].
+
+## Job search and the reservation wage {layer=A}
+
+In McCall's (1970) model, an unemployed worker receives a benefit $c$ each period and one wage offer $w$ drawn from a known distribution. If she accepts, she earns $w$ forever; if she rejects, she collects $c$ and draws again next period. With discount factor $\beta$, the value of holding an offer $w$ is
+$$v(w) = \max\Big\{\frac{w}{1-\beta},\ c + \beta\,E[v(w')]\Big\}.$$
+The second term, the value of waiting, does not depend on the current offer, so the worker accepts if and only if $w$ exceeds the reservation wage $\bar w$ at which the two terms are equal. Value iteration on this equation, with offers drawn from a lognormal distribution with mean 26.1, a benefit of 15 and $\beta = 0.95$, gives a reservation wage of 33.5: the worker turns down most offers, accepting only the best 16.6 percent, stays unemployed for 6.0 periods on average, and earns 39.3 on average once employed.
+
+@fig:mccall shows the structure. The value of accepting rises linearly with the offer, the value of waiting is flat, and the value function is their upper envelope, kinked at the reservation wage. The right panel shows the comparative statics that made the model a workhorse of labour economics. A higher benefit raises the reservation wage, from 30.5 with no benefit to 38.2 with a benefit of 30 when $\beta = 0.95$, because it makes waiting cheaper; a more patient worker sets a higher reservation wage at every benefit level, because she values the future stream from a better job more. Both effects lengthen unemployment, which is the mechanism through which unemployment insurance affects durations in search models.
+
+:::figure{src="II-2-1-mccall" #fig:mccall}
+McCall's job search model with lognormal offers (mean 26.1). **Left:** with a benefit of 15 and $\beta = 0.95$, the value of [accepting]{.orange} an offer, the value of [waiting]{.gold} for another, and the [value function]{.blue}, their upper envelope; the reservation wage, where they cross, is 33.5. **Right:** reservation wage as a function of the benefit for discount factors of [0.9]{.gold}, [0.95]{.orange} and [0.98]{.blue}: higher benefits and more patience both make the worker choosier.
+:::
+
+## Investment timing and real options {layer=A}
+
+A firm can pay an irreversible cost $I$ to acquire a project whose value $V$ follows a geometric Brownian motion with volatility $\sigma$ and payout rate $\delta$, and the interest rate is $r$. The textbook net-present-value rule says to invest as soon as $V > I$. It is wrong when investment can be delayed, because investing kills the option to wait and see: if the project's value falls, a firm that waited avoids a loss, while a firm that invested cannot undo it. The value of the option to invest, $F(V)$, satisfies a Bellman equation whose solution is a threshold rule, invest when $V$ first reaches $V^*$, with
+$$V^* = \frac{\beta_1}{\beta_1 - 1}\,I, \qquad \beta_1 = \tfrac12 - \tfrac{r-\delta}{\sigma^2} + \sqrt{\Big(\tfrac{r-\delta}{\sigma^2} - \tfrac12\Big)^2 + \tfrac{2r}{\sigma^2}} > 1 .$$
+
+With $r = \delta = 4$ percent and $\sigma = 0.2$, $\beta_1 = 2$ and the firm should wait until the project is worth twice its cost. The left panel of @fig:options compares the closed form with backward induction on a binomial lattice for the project value, the dynamic-programming solution of the same problem: at $V = I$, where the net present value is zero, the option to invest is worth 0.2485 on the lattice and 0.25 in closed form, and waiting is optimal on the lattice up to a value of 1.9 on a grid with step 0.1. Uncertainty raises the threshold: with $\sigma = 0.1$ the firm invests at $1.42I$, with $\sigma = 0.3$ at $2.76I$. This is the central insight of the real-options literature (McDonald and Siegel 1986; Dixit and Pindyck 1994): when investment is irreversible, uncertainty makes firms wait, which is one channel through which uncertainty shocks depress investment (Bernanke 1983; Bloom 2009).
+
+:::figure{src="II-2-1-options" #fig:options}
+**Left:** the option to invest in a project of value $V$ at cost $I = 1$, with $r = \delta = 4\%$ and $\sigma = 0.2$: the [closed-form option value]{.blue}, the [binomial-lattice values]{.orange} and the payoff of [investing now]{.gold}. The option is worth more than investing now until $V$ reaches $V^* = 2I$, where the two meet tangentially. **Right:** early-exercise boundary of a one-year American put with strike 100 ($r = 5\%$, $\sigma = 20\%$): exercise is optimal when the stock falls into the shaded region, below about 81 early in the option's life and rising toward the strike at maturity.
+:::
+
+## Early exercise of American options {layer=A}
+
+An American put gives the right to sell a stock at the strike price $K$ at any time before maturity. Its value at each node of a binomial tree is the larger of the exercise payoff, $K - S$, and the discounted expected value of continuing, computed backward from maturity; this is value iteration on a finite-horizon stopping problem, and the resulting value is the Snell envelope of the payoff process. For a one-year at-the-money put on a stock with 20 percent volatility and an interest rate of 5 percent, a tree with 1,000 steps gives an American value of 6.09 against 5.57 for the European put, an early-exercise premium of 0.52. The right panel of @fig:options shows where exercise is optimal: below about 81 a few weeks into the option's life, 84 at six months, and close to the strike just before maturity. Early exercise pays because the holder who exercises receives the strike now and earns interest on it, which outweighs the option value of waiting when the stock is low enough.
+
+## Environment {layer=B}
+
+The decision maker observes a Markov process $X_t$, the offer, the project value or the stock price, with known transition law. At each date $t$ she chooses to stop, receiving $g(X_t)$, or to continue, receiving a flow $h(X_t)$ and moving to $X_{t+1}$; the discount factor is $\beta$. A stopping rule is a stopping time $\tau$, a random date whose occurrence depends only on information available at that date, and the objective is $E[\sum_{t<\tau}\beta^th(X_t) + \beta^\tau g(X_\tau)]$. In McCall's model $X_t$ is the current offer, i.i.d. across periods, $g(w) = w/(1-\beta)$ and $h = c$. In the investment problem $X_t$ is the project value, $g(V) = V - I$ and $h = 0$, with continuous-time discounting at rate $r$. For the American put $X_t$ is the stock price, $g(S) = K - S$ and the horizon is finite.
+
+:::assumptions
+- **B1 (Known Markov dynamics).** The decision maker knows the distribution of offers or the law of motion of prices.
+- **B2 (Irreversibility).** Stopping ends the problem; there is no second chance.
+- **B3 (Discounting or a finite horizon).** Values are finite and the Bellman operator is a contraction.
+- **B4 (Monotone payoffs).** The stopping payoff and the continuation value are ordered in a way that makes a threshold rule optimal.
+:::
+
+B1 is the assumption that learning relaxes: a worker who does not know the offer distribution must learn it from the offers she sees, which raises her reservation wage early on, when information is valuable [[I.2.5]], and a reinforcement learner can find the reservation wage by Q-learning without ever estimating the distribution [[III.2.2]]. B2 is what creates the option value; if investment were reversible, the net-present-value rule would be right. B4 is what makes the policy a single threshold; without it, as with offers whose distribution depends on past offers or with several state variables, the stopping region can have a complicated shape, which is where function approximation becomes necessary [[VIII.2.5]].
+
+## Derivations and results {layer=B}
+
+Every stopping problem shares one Bellman equation, and its solution has a characterization that is useful in finance as well as in computation. The value is the larger of stopping now and continuing, and the continuation value already includes the option to stop optimally later.
+
+:::proposition{#prop:snell title="the Bellman equation of optimal stopping"}
+With $\beta < 1$ and bounded payoffs, the value of the stopping problem is the unique bounded solution of
+$$V(x) = \max\Big\{g(x),\ h(x) + \beta\,E[V(X_{t+1}) \mid X_t = x]\Big\},$$
+and it is optimal to stop the first time $X_t$ enters the stopping region $\{x : g(x) \ge h(x) + \beta E[V(X_{t+1}) \mid X_t = x]\}$. With a finite horizon, $V$ is computed by backward induction from the terminal date and is the Snell envelope of the payoff process: the smallest supermartingale that lies above it.
+:::
+
+The equation is a special case of the Bellman optimality equation with two actions, so existence, uniqueness and the convergence of value iteration follow from [[I.3.3]]. The Snell-envelope characterization has a financial reading: the price of an American option is the smallest price at which a seller can hedge the option against every exercise strategy of the buyer.
+
+For McCall's model, the reservation property and the equation that determines the reservation wage follow from the independence of offers. Because the value of waiting is a constant, call it $\bar w/(1-\beta)$, the value function is $v(w) = \max\{w, \bar w\}/(1-\beta)$. Substituting into the definition of the waiting value gives the equation in the proposition below.
+
+:::proposition{#prop:mccall title="the reservation wage (McCall 1970)"}
+The optimal policy accepts an offer if and only if $w \ge \bar w$, where $\bar w$ solves
+$$\bar w - c = \frac{\beta}{1-\beta}\,E\big[(w - \bar w)^+\big].$$
+The left side is the cost of rejecting an offer equal to the reservation wage, the income forgone this period net of the benefit; the right side is the expected discounted gain from searching once more, the option value of a better draw. Since the right side falls in $\bar w$, the solution is unique, and it rises with $c$ and with $\beta$.
+:::
+
+The comparative statics follow by implicit differentiation, and so does a less obvious result: a mean-preserving spread in the offer distribution raises the reservation wage, because the option value $E[(w - \bar w)^+]$ is convex in $w$ and rises with risk. A worker facing more dispersed offers searches longer, for the same reason that a firm facing more volatile project values waits longer.
+
+The investment threshold comes from two conditions at the boundary of the waiting region. In the waiting region the option value satisfies the Hamilton–Jacobi–Bellman equation $rF = (r - \delta)VF' + \tfrac12\sigma^2V^2F''$, whose solution that vanishes as $V \to 0$ is $F(V) = AV^{\beta_1}$, with $\beta_1$ the positive root of the quadratic $\tfrac12\sigma^2\beta(\beta-1) + (r-\delta)\beta - r = 0$. At the threshold, value matching requires $F(V^*) = V^* - I$, since the firm gets the project's net value when it invests, and smooth pasting requires $F'(V^*) = 1$, since an optimal threshold leaves no gain from moving it. Dividing the two conditions gives $V^*/\beta_1 = V^* - I$, which is the formula in the text, and $A = (V^* - I)/V^{*\beta_1}$, which equals 0.25 in our example.
+
+:::keyresult
+Optimal stopping problems are dynamic programs with a stop-or-continue choice, and their solutions are threshold rules that balance the payoff from stopping now against the option value of waiting. The option value explains why searchers turn down acceptable offers, why firms wait to invest until a project is worth well more than its cost, and why American options are worth more than European ones; in each case more uncertainty raises the value of waiting.
+:::
+
+## Computation {layer=B}
+
+The code solves McCall's model by value iteration on a grid of 201 offers, traces the reservation wage over benefit levels and discount factors, computes the investment threshold in closed form and checks it on a binomial lattice with 3,000 steps over 60 years, and prices an American put on a 1,000-step binomial tree, recording the exercise boundary.
+
+```python
+import numpy as np
+from scipy.stats import lognorm
+
+# 1. McCall job search: each period an unemployed worker draws a wage offer, accepts it for ever or waits
+w = np.linspace(10, 60, 201); pw = lognorm.pdf(w, s=0.3, scale=25); pw /= pw.sum()
+def mccall(c, beta):
+    """Value of holding offer w: max(accept w/(1 - beta), wait c + beta E[V(w')]). Returns the reservation wage."""
+    V = w / (1 - beta)
+    for _ in range(5000):
+        wait = c + beta * pw @ V; new = np.maximum(w / (1 - beta), wait)
+        if np.abs(new - V).max() < 1e-10: break
+        V = new
+    return V, wait, w[np.argmax(w / (1 - beta) >= wait)]
+V, wait, wbar = mccall(c=15, beta=0.95)
+acc = pw[w >= wbar].sum()
+print(f"McCall, benefit 15, beta 0.95: reservation wage {wbar:.2f} (mean offer {pw @ w:.2f}); acceptance probability {acc:.3f}; "
+      f"expected duration {1 / acc:.1f} periods; mean accepted wage {(pw * w)[w >= wbar].sum() / acc:.2f}")
+benefits = np.linspace(0, 30, 31)
+resw = {b: np.array([mccall(c, b)[2] for c in benefits]) for b in (0.9, 0.95, 0.98)}
+for b, r in resw.items():
+    print(f"beta {b}: reservation wage at benefits 0, 15, 30: {r[0]:.1f}, {r[15]:.1f}, {r[30]:.1f}")
+
+# 2. Investment timing (Dixit and Pindyck): invest I to receive a project worth V, which follows a geometric Brownian motion
+r_, delta, I = 0.04, 0.04, 1.0
+def threshold_closed(sig):
+    a = (r_ - delta) / sig ** 2; b1 = 0.5 - a + np.sqrt((a - 0.5) ** 2 + 2 * r_ / sig ** 2); return b1 / (b1 - 1) * I, b1
+for sig in (0.1, 0.2, 0.3):
+    Vs, b1 = threshold_closed(sig)
+    print(f"sigma {sig}: invest when V reaches {Vs:.3f} I (closed form, beta1 = {b1:.3f}); the net-present-value rule invests at V = I")
+# numerical check at sigma = 0.2 with a lattice centred on V0: the option is exercised immediately only if V0 >= V*
+def option_value(V0, sig=0.2, T=60.0, n=3000):
+    dt = T / n; u = np.exp(sig * np.sqrt(dt)); dn = 1 / u; q = (np.exp((r_ - delta) * dt) - dn) / (u - dn); disc = np.exp(-r_ * dt)
+    j = np.arange(-n, n + 1, 2); F = np.maximum(V0 * u ** j - I, 0.0)
+    for step in range(n, 0, -1):
+        j = np.arange(-(step - 1), step, 2)
+        F = np.maximum(disc * (q * F[1:] + (1 - q) * F[:-1]), V0 * u ** j - I)
+    return F[0]
+Vgrid = np.linspace(0.4, 3.0, 27); Fgrid = np.array([option_value(v) for v in Vgrid])
+wait_region = Vgrid[Fgrid > Vgrid - I + 1e-6]
+Vs, b1 = threshold_closed(0.2); A = (Vs - I) / Vs ** b1                     # closed form: F(V) = A V^beta1 below the threshold
+print(f"lattice, sigma 0.2: option value at V = 1 is {option_value(1.0):.4f} against {A:.4f} in closed form (the NPV is 0); "
+      f"waiting is optimal up to V = {wait_region.max():.2f}, closed-form threshold {Vs:.2f}")
+
+# 3. An American put on a binomial tree: early-exercise boundary
+S0, K, rf, sig, T, n = 100.0, 100.0, 0.05, 0.2, 1.0, 1000
+dt = T / n; u = np.exp(sig * np.sqrt(dt)); dn = 1 / u; q = (np.exp(rf * dt) - dn) / (u - dn); disc = np.exp(-rf * dt)
+j = np.arange(-n, n + 1, 2); Am = np.maximum(K - S0 * u ** j, 0); Eu = Am.copy(); boundary = []
+for step in range(n, 0, -1):
+    j = np.arange(-(step - 1), step, 2); S = S0 * u ** j
+    Eu = disc * (q * Eu[1:] + (1 - q) * Eu[:-1])
+    cont = disc * (q * Am[1:] + (1 - q) * Am[:-1]); ex = np.maximum(K - S, 0); Am = np.maximum(cont, ex)
+    exer = S[(ex > cont) & (ex > 0)]; boundary.append(((step - 1) * dt, exer.max() if len(exer) else np.nan))
+boundary = np.array(boundary[::-1])
+print(f"American put (S = K = 100, r = 5%, sigma = 20%, one year): {Am[0]:.3f}; European {Eu[0]:.3f}; early-exercise premium {Am[0] - Eu[0]:.3f}")
+print(f"exercise when the stock falls below {np.interp(0.05, boundary[:, 0], boundary[:, 1]):.1f} after a few weeks, {np.interp(0.5, boundary[:, 0], boundary[:, 1]):.1f} at six months, "
+      f"{boundary[-1, 1]:.1f} just before maturity")
+```
+
+The reservation wage is 33.50 with an acceptance probability of 0.166, an expected duration of 6.0 periods and a mean accepted wage of 39.27; with $\beta = 0.95$ it rises from 30.5 to 38.2 as the benefit rises from 0 to 30. The investment thresholds are $1.422I$, $2.000I$ and $2.763I$ for volatilities of 0.1, 0.2 and 0.3, and the lattice gives an option value of 0.2485 at $V = I$ against 0.25 in closed form. The American put is worth 6.090 and the European 5.572, and the exercise boundary is at 80.7 after a few weeks, 83.8 at six months and 99.4 just before maturity.
+
+## Evidence and applications {layer=B}
+
+Search models built on McCall's reservation wage are the standard framework for unemployment. Their prediction that more generous benefits make the unemployed choosier is consistent with evidence from Austria, where workers entitled to 30 rather than 20 weeks of benefits find jobs more slowly in the early weeks of a spell (Card, Chetty and Weber 2007). Surveys that ask the unemployed directly for their reservation wages support the rule itself: offers at or above the stated reservation wage are much more likely to be accepted, and reservation wages fall only slowly over a spell, by roughly 0.05 to 0.14 percent a week (Krueger and Mueller 2016). Real options explain why investment responds sluggishly to good news and sharply to the resolution of uncertainty: firms facing more uncertainty respond less to demand shocks (Bloom, Bond and Van Reenen 2007), and uncertainty shocks produce pauses in investment and hiring (Bloom 2009). In finance, early exercise of American options and the optimal call and conversion of bonds are stopping problems priced every day by backward induction on trees and, in many dimensions, by the regression-based method of Longstaff and Schwartz (2001), a form of approximate dynamic programming developed in [[VIII.2.5]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Duration and the reservation wage"}
+If the probability of an offer above the reservation wage is 0.166 per period, what is the probability that the worker is still unemployed after 12 periods?
+
+:::solution
+Each period she leaves unemployment with probability 0.166, so she is still unemployed after 12 periods with probability $(1 - 0.166)^{12} = 0.834^{12} \approx 0.11$.
+:::
+::::
+
+::::exercise{level=2 title="Volatility and waiting"}
+With $r = \delta = 4\%$, compute $\beta_1$ and the investment threshold when $\sigma = 0.4$, and explain why the threshold rises with volatility.
+
+:::solution
+With $r = \delta$, $\beta_1 = \tfrac12 + \sqrt{\tfrac14 + 2r/\sigma^2} = 0.5 + \sqrt{0.25 + 0.5} = 1.366$, so $V^* = 1.366/0.366 \cdot I = 3.73I$. More volatility raises the value of the option to wait, because a firm that waits avoids the bad outcomes and still captures the good ones, while the cost of waiting, the forgone payout $\delta V$, does not change; the firm therefore requires a larger margin over cost before giving up the option.
+:::
+::::
+
+::::exercise{level=3 title="Learning the reservation wage"}
+A worker does not know the offer distribution. Describe a Q-learning approach to her problem and explain why the learned policy is still a reservation-wage rule.
+
+:::solution
+Let the state be the current offer and the actions accept and reject. Accepting gives the known value $w/(1-\beta)$; rejecting gives $c$ plus the discounted value of the next state. Q-learning updates $Q(w, \text{reject}) \leftarrow Q + \alpha[c + \beta\max_a Q(w', a) - Q]$ after each rejection, which with i.i.d. offers learns a single number, the value of waiting, and the greedy policy accepts any offer whose acceptance value exceeds it, which is a reservation-wage rule. Exploration matters: a worker who always accepts never learns the value of waiting, a direct analogue of the bandit problems of Part I.
+:::
+::::
+
+## History {layer=A}
+
+Snell (1952) characterized optimal stopping through what is now called the Snell envelope, and Stigler (1961) and McCall (1970) brought search into economics. McDonald and Siegel (1986) and Dixit and Pindyck (1994) developed the theory of irreversible investment under uncertainty, building on Bernanke's (1983) analysis of cyclical investment. Cox, Ross and Rubinstein (1979) introduced the binomial method that values American options by backward induction, and Longstaff and Schwartz (2001) extended it to high dimensions by simulation and regression.
