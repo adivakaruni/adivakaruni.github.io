@@ -1,0 +1,221 @@
+:::summary
+Policy iteration and value iteration are the two classical ways of computing an optimal policy from a known model. Policy iteration alternates full policy evaluation with greedy improvement and stops when the policy no longer changes, which happens after finitely many, and in practice very few, improvements; it is Newton's method applied to the Bellman equation, and it converges quadratically near the solution. Value iteration merges the two steps into a single update, applying the Bellman optimality operator repeatedly; it is simpler and converges geometrically at the rate of the discount factor. On Sutton and Barto's car-rental problem, recast as a firm allocating its fleet between two branches, policy iteration reaches the optimal policy after four improvements, and value iteration reaches the same policy after 170 sweeps. On the gambler's problem, value iteration shows that an agent who must reach a target with unfavourable odds should bet boldly, the logic of gambling for resurrection that economists use to explain risk-shifting by distressed banks and firms.
+:::
+
+## Motivation {layer=A}
+
+[[II.1.1]] gave the two building blocks: evaluating a policy and improving it. Combined, they solve the problem. The question is how to combine them. One can evaluate each policy exactly before improving it, which is policy iteration, or improve after a single sweep of evaluation, which is value iteration, or anything in between. The choice matters in economic applications, where models with millions of states are solved repeatedly inside an estimation routine, and it previews a choice that runs through reinforcement learning: how much effort to spend on evaluating the current behaviour before changing it.
+
+Two classic problems from Sutton and Barto show the methods at work and carry economic content. In the first, a firm with two rental branches must decide each night how many cars to move between them, a fleet-allocation problem of the kind that logistics firms and bike-share operators solve daily. In the second, a gambler with some capital must reach a target by betting on a coin, which turns out to be a model of how an agent facing a convex payoff, such as the owner of a nearly insolvent bank, should take risk.
+
+## Policy iteration {layer=A}
+
+Policy iteration starts from any policy, evaluates it, improves it greedily, and repeats. Each improvement produces a policy that is at least as good in every state, by the policy improvement theorem, and strictly better in some state unless the policy is already optimal. Since a finite MDP has finitely many deterministic policies and no policy can repeat, the process must end, and it ends at an optimal policy.
+
+```text
+Policy iteration
+  1. Initialization: V(s) and π(s) arbitrary for every state s
+  2. Policy evaluation: repeat sweeps V(s) ← Σ_{s',r} p(s',r|s,π(s)) [r + γ V(s')] until the largest change < θ
+  3. Policy improvement:
+        policy-stable ← true
+        for each state s:
+            old ← π(s)
+            π(s) ← argmax over a of Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+            if old ≠ π(s): policy-stable ← false
+        if policy-stable: stop and return V ≈ v*, π ≈ π*;  else go to 2
+```
+
+The car-rental firm has two branches, each holding up to 20 cars. Customers arrive at the first branch at a Poisson rate of 3 a day and at the second at a rate of 4, and each rental earns 10 dollars; returned cars arrive at rates 3 and 2 and become available the next day. Overnight the firm can move up to 5 cars between branches at 2 dollars a car, and it discounts the future at $\gamma = 0.9$. The state is the number of cars at each branch, 441 states in all, and the action is the number of cars moved. @fig:jack shows policy iteration from the policy that never moves cars. The first improvement already moves cars toward the second branch, where demand exceeds returns, whenever the first has many; three more improvements refine the policy, and the fourth is optimal. The optimal policy moves up to 5 cars to the second branch when the first is full and the second nearly empty, moves cars back when the second branch is overstocked, and does nothing in a wide band where the stocks are balanced. The optimal value ranges from 421 dollars with no cars to 637 with both branches full.
+
+:::figure{src="II-1-2-jack" #fig:jack}
+Policy iteration for the two-branch car-rental firm (Sutton and Barto's Example 4.2). Each panel shows, for every combination of cars at the two branches, the number moved overnight from branch 1 to branch 2 (red) or back (blue). Starting from the policy that never moves cars, four improvements reach the optimal policy π₄; the last panel shows its value, from 421 dollars with no cars to 637 with 20 at each branch.
+:::
+
+## Value iteration {layer=A}
+
+Policy iteration evaluates each policy to convergence, which is wasteful early on, when the policy is about to change anyway. At the other extreme, value iteration performs one sweep of evaluation and improvement together, applying the Bellman optimality operator directly,
+$$v_{k+1}(s) = \max_a\sum_{s',r}p(s',r \mid s,a)\big[r + \gamma v_k(s')\big],$$
+which is a contraction with modulus $\gamma$ by [[I.3.3]] and so converges to $v_*$ from any starting point. An optimal policy is read off at the end by acting greedily. On the car-rental problem, value iteration needs 170 sweeps to bring the largest change below $10^{-6}$, ends at values within $6 \times 10^{-6}$ of those of policy iteration, and recommends the same policy.
+
+```text
+Value iteration
+  V(s) ← 0 for every state (terminal states stay at 0)
+  repeat
+      Δ ← 0
+      for each state s:
+          v ← V(s)
+          V(s) ← max over a of Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+          Δ ← max(Δ, |v − V(s)|)
+  until Δ < θ
+  return the greedy policy π(s) = argmax over a of Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+```
+
+Which method is faster depends on the problem. Policy iteration here used 4 improvement steps and 544 evaluation sweeps; each evaluation sweep looks at one action per state and each improvement step at all eleven, so it computed about 600 action values per state. Value iteration computed eleven action values per state in each of its 170 sweeps, about 1,870 in all. Policy iteration wins when maximization is expensive relative to evaluation, as with many actions, and value iteration when evaluation is expensive, as when transitions are dense. Modified policy iteration (Puterman and Shin 1978) evaluates each policy with a fixed number of sweeps instead of to convergence, and generally beats both.
+
+## The gambler's problem {layer=A}
+
+A gambler has capital $s$ between 1 and 99 dollars and wins if she reaches 100. In each round she stakes any whole number of dollars up to $\min(s, 100 - s)$ on a coin that comes up heads with probability $p_h$, winning her stake on heads and losing it on tails. The reward is 1 on reaching 100 and zero otherwise, with no discounting, so the value of a state is the probability of reaching the target. Value iteration on this problem, in the left panel of @fig:gambler for $p_h = 0.4$, shows how information flows backward from the goal: after one sweep, only capital of 50 or more has positive value, because only a single bet can reach 100 from there; after two sweeps capital of 25 and 75 enter, and so on, until the values converge to a staircase-shaped function that equals 0.40 at 50, 0.16 at 25 and 0.64 at 75.
+
+:::figure{src="II-1-2-gambler" #fig:gambler}
+The gambler's problem with a coin that wins with probability 0.4 (Sutton and Barto's Example 4.3). **Left:** value iteration's estimates of the probability of reaching 100, after [one]{.pink}, [two]{.gold} and [three]{.orange} sweeps and at [convergence]{.blue}. **Right:** an optimal stake for each level of capital (the smallest among ties). With an unfavourable coin the gambler bets boldly, staking everything that is needed to reach the next of the levels 25, 50 or 75 or the target.
+:::
+
+The optimal policy, in the right panel, is striking: at 50 the gambler stakes all 50, at 25 she stakes 25, and elsewhere she stakes enough to reach the next of these milestones. With an unfavourable coin, every round of betting loses money on average, so the best she can do is to minimize the number of rounds, staking as much as is useful each time; Dubins and Savage (1965) proved that such bold play is optimal for subfair games. With a favourable coin, $p_h = 0.55$, the same algorithm finds the opposite policy, timid play: stake one dollar at a time, since each round gains on average and more rounds mean a more reliable path to the target, which is then reached with probability 0.993 from 25 dollars. The gambler's attitude to risk is not a preference but a consequence of her objective, a probability of reaching a threshold, which is a convex function of her capital near the threshold.
+
+The economic counterpart is gambling for resurrection. The owners of a bank or a firm close to insolvency are protected by limited liability, so their payoff is convex in the value of the firm's assets: they keep the upside if a risky bet pays off and lose nothing more if it fails. Like the gambler with an unfavourable coin, they prefer large risky bets even when those bets lose money on average. This is the risk-shifting incentive of Jensen and Meckling (1976), and it underlies the analysis of the savings-and-loan crisis and of bank resolution policy.
+
+## Environment {layer=B}
+
+We consider a finite MDP with known dynamics and either discounting, $\gamma < 1$, or an episodic structure in which every policy reaches a terminal state, as in the gambler's problem. The car-rental problem has states $(n_1, n_2) \in \{0, \ldots, 20\}^2$, actions $a \in \{-5, \ldots, 5\}$ constrained by the stocks, Poisson rental requests and returns at each branch, rewards of 10 per rental minus 2 per car moved, and $\gamma = 0.9$. The gambler's problem has states $s \in \{0, \ldots, 100\}$ with terminal states 0 and 100, actions $a \in \{1, \ldots, \min(s, 100-s)\}$, reward 1 on reaching 100, and $\gamma = 1$.
+
+:::assumptions
+- **B1 (Known finite model).** All transition probabilities and expected rewards can be computed.
+- **B2 (Contraction or proper policies).** $\gamma < 1$, or every policy reaches a terminal state with probability one.
+- **B3 (Exact maximization).** The greedy action can be found by enumerating actions.
+:::
+
+B1 and B3 are what make these methods dynamic programming rather than learning; the next part drops B1, and Part IV drops the finiteness that makes B3 easy. B2 matters in the gambler's problem: without discounting, convergence relies on the fact that every betting policy eventually ends the game, which holds because every bet changes capital and the boundaries absorb.
+
+## Derivations and results {layer=B}
+
+The first result is that policy iteration stops, and stops at an optimal policy. It follows from the policy improvement theorem of [[II.1.1]] and from the finiteness of the set of policies.
+
+:::proposition{#prop:pi title="finite termination of policy iteration"}
+In a finite MDP with $\gamma < 1$, policy iteration with exact evaluation generates a sequence of deterministic policies whose values increase strictly in at least one state at every step until the policy repeats, and it terminates after finitely many improvements at an optimal policy.
+:::
+
+:::derivation
+By the policy improvement theorem, $v_{\pi_{k+1}} \ge v_{\pi_k}$ in every state, with strict inequality somewhere unless $\pi_{k+1}$ attains the same values, in which case $v_{\pi_k}$ satisfies the Bellman optimality equation and $\pi_k$ is optimal. A strictly increasing sequence of value functions cannot revisit a policy, and there are at most $\prod_s|\mathcal A(s)|$ deterministic policies, so the process stops.
+:::
+
+The bound in the derivation is astronomically large, yet policy iteration typically stops after a handful of steps, four for the car-rental problem. The reason is that it is Newton's method in disguise, a connection made by Puterman and Brumelle (1979). Write the Bellman optimality equation as $F(v) = Tv - v = 0$. Near a policy $\pi$, the optimality operator is linear, $Tv = r_\pi + \gamma P_\pi v$ for the greedy policy $\pi$ with respect to $v$, so the derivative of $F$ is $\gamma P_\pi - I$. A Newton step from $v_k$ solves $F(v_k) + (\gamma P_\pi - I)(v - v_k) = 0$ for $v$, which simplifies to $v = (I - \gamma P_\pi)^{-1}r_\pi = v_\pi$: exactly the evaluation of the greedy policy.
+
+:::proposition{#prop:newton title="policy iteration is Newton's method"}
+The sequence of value functions generated by policy iteration coincides with Newton's method applied to $Tv - v = 0$, where the Jacobian is taken at the greedy policy. Near the solution, the error of policy iteration falls quadratically, $\|v_{k+1} - v_*\| \le c\|v_k - v_*\|^2$ under smoothness conditions (Puterman and Brumelle 1979; Santos and Rust 2004), whereas value iteration's error falls linearly, by the factor $\gamma$ per sweep.
+:::
+
+The economic reading is a trade-off between the number of iterations and the cost of each. Value iteration is cheap per iteration but needs many when the agent is patient, roughly $\ln(1/\epsilon)/(1-\gamma)$ sweeps for an accuracy of $\epsilon$; policy iteration needs few iterations but each requires solving or iterating a linear system. In heterogeneous-agent macroeconomics, where $\gamma$ is close to one, the Howard improvement step, a few cheap evaluation sweeps between maximizations, is the standard way to obtain most of the speed of policy iteration at a fraction of its cost [[II.2.2]].
+
+For the gambler's problem, the optimality of bold play with an unfavourable coin can be checked against the Bellman equation directly: with $p_h < 1/2$, the probability of reaching the target under bold play, $V(s)$, satisfies $V(s) = \max_a[p_hV(s+a) + (1-p_h)V(s-a)]$ for every $s$, and the maximum is attained by the bold stake. The value function is not unique in its policy: at many capital levels several stakes give the same probability, which is why the policy in @fig:gambler, which shows the smallest optimal stake, has its saw-tooth shape, and why different implementations of value iteration report different optimal policies for the same problem.
+
+:::keyresult
+Policy iteration evaluates each policy fully before improving it, terminates after finitely many improvements, and converges quadratically near the solution because it is Newton's method on the Bellman equation. Value iteration applies the optimality operator directly, is simpler, and converges geometrically at the rate of the discount factor. With an unfavourable game and a target to reach, the optimal policy is bold play, the logic of gambling for resurrection.
+:::
+
+## Computation {layer=B}
+
+The code builds the car-rental model from Poisson requests and returns at each branch, runs policy iteration and value iteration, and solves the gambler's problem by value iteration for an unfavourable and a favourable coin. The car-rental evaluation uses the fact that the two branches evolve independently given the morning stocks, so the expected next-period value for every pair of stocks is a product of two small matrices with the value table.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# 1. Jack's car rental (Sutton and Barto, Example 4.2): two locations, up to 20 cars each, move up to 5 cars overnight
+MAX, MOVE, gamma = 20, 5, 0.9
+def location(req_mean, ret_mean):
+    """Transition matrix over cars from the morning (after moves) to the next morning (before moves), and expected rentals."""
+    T = np.zeros((MAX + 1, MAX + 1)); rent = np.zeros(MAX + 1)
+    q, r = np.arange(26), np.arange(26)
+    pq, pr = poisson.pmf(q, req_mean), poisson.pmf(r, ret_mean); pq[-1] += 1 - pq.sum(); pr[-1] += 1 - pr.sum()
+    for c in range(MAX + 1):
+        served = np.minimum(q, c); rent[c] = pq @ served
+        for i, qi in enumerate(q):
+            nxt = np.minimum(c - served[i] + r, MAX)
+            np.add.at(T[c], nxt, pq[i] * pr)
+    return T, 10 * rent
+T1, R1 = location(3, 3); T2, R2 = location(4, 2)
+acts = np.arange(-MOVE, MOVE + 1)                       # positive: cars moved from location 1 to location 2
+n1, n2 = np.meshgrid(np.arange(MAX + 1), np.arange(MAX + 1), indexing='ij')
+def feasible(a): return (a <= n1) & (-a <= n2)
+def q_values(V):
+    E = T1 @ V @ T2.T                                   # E[c1, c2] = expected next value from morning cars (c1, c2)
+    Q = np.full((len(acts),) + n1.shape, -np.inf)
+    for k, a in enumerate(acts):
+        c1, c2 = np.minimum(n1 - a, MAX), np.minimum(n2 + a, MAX)
+        val = R1[np.clip(c1, 0, MAX)] + R2[np.clip(c2, 0, MAX)] - 2 * abs(a) + gamma * E[np.clip(c1, 0, MAX), np.clip(c2, 0, MAX)]
+        Q[k] = np.where(feasible(a), val, -np.inf)
+    return Q
+def evaluate(pi, V, tol=1e-6):
+    sweeps = 0
+    while True:
+        E = T1 @ V @ T2.T; c1, c2 = np.minimum(n1 - pi, MAX), np.minimum(n2 + pi, MAX)
+        new = R1[c1] + R2[c2] - 2 * np.abs(pi) + gamma * E[c1, c2]; sweeps += 1
+        if np.abs(new - V).max() < tol: return new, sweeps
+        V = new
+pi, V, history, total = np.zeros_like(n1), np.zeros(n1.shape), [], 0
+while True:
+    V, sw = evaluate(pi, V); total += sw; history.append(pi.copy())
+    new = acts[q_values(V).argmax(0)]
+    if np.array_equal(new, pi): break
+    pi = new
+print(f"policy iteration: {len(history) - 1} improvements, {total} evaluation sweeps in all; v*(10, 10) = {V[10, 10]:.1f}, "
+      f"v*(20, 20) = {V[20, 20]:.1f}, v*(0, 0) = {V[0, 0]:.1f}")
+print(f"optimal moves with 20 cars at 1 and 0 at 2: {pi[20, 0]}; with 0 at 1 and 20 at 2: {pi[0, 20]}; at (10, 10): {pi[10, 10]}")
+# value iteration on the same problem
+Vv, k = np.zeros(n1.shape), 0
+while True:
+    new = q_values(Vv).max(0); k += 1
+    if np.abs(new - Vv).max() < 1e-6: break
+    Vv = new
+print(f"value iteration: {k} sweeps; largest difference from policy iteration's values {np.abs(Vv - V).max():.2e}; same policy: {np.array_equal(acts[q_values(Vv).argmax(0)], pi)}")
+
+# 2. The gambler's problem (Example 4.3): reach capital 100; each stake wins with probability ph
+def gambler(ph, tol=1e-12, keep=(1, 2, 3, 10)):
+    v = np.zeros(101); v[100] = 1.0; snaps, sweep = {}, 0
+    while True:
+        delta = 0.0
+        for s in range(1, 100):
+            stakes = np.arange(1, min(s, 100 - s) + 1)
+            best = (ph * v[s + stakes] + (1 - ph) * v[s - stakes]).max()
+            delta = max(delta, abs(best - v[s])); v[s] = best
+        sweep += 1
+        if sweep in keep: snaps[sweep] = v.copy()
+        if delta < tol: break
+    pol = np.zeros(101, int)
+    for s in range(1, 100):
+        stakes = np.arange(1, min(s, 100 - s) + 1); vals = ph * v[s + stakes] + (1 - ph) * v[s - stakes]
+        pol[s] = stakes[np.flatnonzero(vals >= vals.max() - 1e-9)[0]]          # smallest optimal stake
+    return v, pol, snaps, sweep
+for ph in (0.4, 0.55):
+    v, pol, snaps, sweeps = gambler(ph)
+    print(f"ph = {ph}: {sweeps} sweeps; P(reach 100) from 50: {v[50]:.3f}, from 25: {v[25]:.3f}, from 75: {v[75]:.3f}; "
+          f"stakes at 25, 50, 70: {pol[25]}, {pol[50]}, {pol[70]}")
+    if ph == 0.4: v40, pol40, snaps40 = v, pol, snaps
+    else: v55, pol55 = v, pol
+```
+
+Policy iteration stops after 4 improvements and 544 evaluation sweeps, with $v_*(10,10) = 574.9$, $v_*(0,0) = 421.4$ and $v_*(20,20) = 637.0$, and the optimal policy moves 5 cars from a full first branch to an empty second one and 4 in the opposite case. Value iteration takes 170 sweeps and agrees to within $6.3 \times 10^{-6}$. With $p_h = 0.4$, value iteration converges in 22 in-place sweeps, the probabilities of reaching 100 from 25, 50 and 75 are 0.16, 0.40 and 0.64, and the optimal stakes at 25 and 50 are 25 and 50; with $p_h = 0.55$, the optimal stake is always 1.
+
+## Evidence and applications {layer=B}
+
+Fleet and inventory allocation across locations, the structure of the car-rental problem, is solved by dynamic programming and its approximations in logistics, ride-hailing and bike-sharing, where the number of locations makes exact methods infeasible and approximate dynamic programming takes over (Powell 2011) [[II.1.3]]. In macroeconomics, value function iteration with Howard improvement steps is the workhorse for solving consumption–savings problems in heterogeneous-agent models, and policy iteration's quadratic convergence is exploited by methods that iterate on policy functions directly. Gambling for resurrection is documented in the behaviour of thinly capitalized savings-and-loan institutions in the United States in the 1980s and in studies of risk-taking by distressed banks, and it motivates prompt-corrective-action rules that intervene before capital is exhausted.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Counting operations"}
+A problem has 1,000 states and 50 actions. Policy iteration needs 5 improvements with 100 evaluation sweeps each; value iteration needs 300 sweeps. Compare the number of action values computed per state.
+
+:::solution
+Policy iteration computes $5 \times 100 = 500$ evaluations of one action plus $5 \times 50 = 250$ for the improvements, 750 in all; value iteration computes $300 \times 50 = 15{,}000$. With many actions, policy iteration is far cheaper.
+:::
+::::
+
+::::exercise{level=2 title="Bold play by hand"}
+With $p_h = 0.4$ and bold play, compute the probability of reaching 100 from 50 and from 25, and check that staking 25 at 50 does worse than staking 50.
+
+:::solution
+From 50, bold play wins at once with probability 0.4. From 25, it stakes 25: with probability 0.4 it reaches 50, from which it wins with probability 0.4, so $V(25) = 0.16$. Staking 25 at 50 gives $0.4V(75) + 0.6V(25)$, where $V(75) = 0.4 + 0.6V(50) = 0.64$, so $0.4 \cdot 0.64 + 0.6 \cdot 0.16 = 0.352 < 0.4$.
+:::
+::::
+
+::::exercise{level=3 title="Limited liability and risk-taking"}
+A bank's owners receive $\max(A - D, 0)$, where $A$ is the value of assets and $D$ the deposits. Explain, using the gambler's problem, why owners of a bank with $A$ slightly above $D$ prefer a bet with negative expected value but high variance, and what a regulator who closes the bank when $A - D$ falls below a threshold achieves.
+
+:::solution
+The owners' payoff is convex in $A$, kinked at $D$, so a mean-preserving or even slightly mean-reducing spread in $A$ raises its expected value, just as the gambler's probability of reaching the target rises with bold bets in a subfair game. A closure threshold above $D$ moves the kink away from the current asset value and removes the option value of gambling, since losses now cost the owners their remaining equity, which restores incentives for prudent behaviour; this is the rationale of prompt corrective action.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) introduced value iteration as successive approximation, and Howard (1960) introduced policy iteration. Puterman and Shin (1978) proposed modified policy iteration, and Puterman and Brumelle (1979) showed that policy iteration is Newton's method. Dubins and Savage (1965) proved the optimality of bold play in subfair games, and Jensen and Meckling (1976) identified the risk-shifting incentive of limited liability. The car-rental and gambler's examples are Sutton and Barto's (2018).
