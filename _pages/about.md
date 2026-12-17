@@ -124,12 +124,8 @@ books:
     title: Kalman and Bayesian Filters
     url: /kalman/
     unit: Part
-    entries: 36
     text: >-
-      Private: opens with a passphrase. Estimating hidden states from noisy data, condensed from
-      Labbe's book: the g-h and discrete Bayes filters, the Kalman filter, unscented, extended,
-      particle and ensemble filters, smoothing and adaptive filtering, with their uses in
-      economics and finance.
+      Private. Opens with a passphrase.
 address:
   - Room 314, Institutt for Økonomi
   - University of Bergen
