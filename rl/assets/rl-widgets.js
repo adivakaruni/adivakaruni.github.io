@@ -457,5 +457,37 @@
       tip: (p, x) => { const q = solve(p); return `offer <b>${fx(x, 0)}</b><br>accept ${fx(x / (1 - p.b), 0)}<br>wait ${fx(q.Wo, 0)} / ${fx(q.We, 0)}`; }
     });
   }
+  /* III.2.3 The optimizer's curse in strategy selection: expected best backtest Sharpe ratio versus its true value. */
+  {
+    const CI = 'var(--series2)', CT = 'var(--series1)', CN = 'var(--series4)';
+    const g = Array.from({ length: 1401 }, (_, i) => -6 + i * 0.01), phi = g.map(x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI));
+    const Phi = (() => { const c = []; let acc = 0; phi.forEach((v, i) => { acc += v * 0.01; c.push(acc); }); return c; })();
+    const emax = k => { let s = 0; for (let i = 0; i < g.length; i++) s += g[i] * k * phi[i] * Math.pow(Math.min(Phi[i], 1), k - 1) * 0.01; return s; };
+    let cache = {};
+    const curve = p => { const key = p.N; if (cache.key === key) return cache.v;
+      const ks = [...new Set(Array.from({ length: 81 }, (_, i) => Math.max(1, Math.round(Math.pow(10, Math.log10(p.N) * i / 80)))))]; const pts = ks.map(k => [Math.log10(k), emax(k)]);
+      cache = { key, v: pts }; return pts; };
+    W['rl-curse'] = W.__line({
+      prefix: 'rl-curse',
+      title: 'How much of the best backtest is luck?',
+      sub: 'Each strategy has a true annualised Sharpe ratio drawn from $N(0, \\tau^2)$; a backtest of $T$ years estimates it with noise of standard deviation about $1/\\sqrt T$. Choosing the strategy with the best backtest picks up the luckiest noise draw as well as genuine skill.',
+      legend: [['Best backtest Sharpe ratio', CI], ['Its true Sharpe ratio (expected next period)', CT], ['Best backtest if no strategy works', CN]],
+      sliders: [{ id: 'rl-curse-T', key: 'T', label: 'Years of backtest T', min: 1, max: 30, step: 1, value: 5, fmt: v => v.toFixed(0) },
+                { id: 'rl-curse-tau', key: 'tau', label: 'Dispersion of true Sharpe ratios τ', min: 0, max: 0.8, step: 0.05, value: 0.3, fmt: v => v.toFixed(2) },
+                { id: 'rl-curse-N', key: 'N', label: 'Strategies tried', min: 2, max: 1000, step: 1, value: 200, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.log10(p.N)], xl: 'Strategies tried (log scale)', yl: 'Annualised Sharpe ratio', xf: v => Math.round(Math.pow(10, v)).toString(), yf: v => v.toFixed(1),
+      ylim: p => { const s = 1 / Math.sqrt(p.T), c0 = curve(p), m = c0[c0.length - 1][1]; return [0, Math.max(0.5, Math.sqrt(p.tau * p.tau + s * s) * m * 1.1)]; },
+      series: p => { const s = 1 / Math.sqrt(p.T), sd = Math.sqrt(p.tau * p.tau + s * s), c = curve(p);
+        return [{ pts: c.map(([x, m]) => [x, s * m]), color: CN, width: 1.5, dash: '5 4' },
+                { pts: c.map(([x, m]) => [x, sd * m]), color: CI, width: 2.5 },
+                { pts: c.map(([x, m]) => [x, sd > 0 ? p.tau * p.tau / sd * m : 0]), color: CT, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const s = 1 / Math.sqrt(p.T), sd = Math.sqrt(p.tau * p.tau + s * s), c0 = curve(p), m = c0[c0.length - 1][1], ins = sd * m, tru = p.tau * p.tau / sd * m;
+        return [['Expected best backtest Sharpe', fx(ins, 2), true], ['Expected true Sharpe of that strategy', fx(tru, 2)],
+                ['Share of the backtest that is luck', pct(ins > 0 ? 1 - tru / ins : 0, 0)], ['Best backtest if no strategy works', fx(s * m, 2)]]; },
+      tip: (p, x) => { const s = 1 / Math.sqrt(p.T), sd = Math.sqrt(p.tau * p.tau + s * s), k = Math.round(Math.pow(10, x)), m = emax(Math.max(1, k));
+        return `<b>${k}</b> strategies<br>best backtest ${fx(sd * m, 2)}<br>true ${fx(p.tau * p.tau / sd * m, 2)}`; }
+    });
+  }
   /* WIDGETS */
 }

@@ -1,0 +1,215 @@
+:::summary
+Every control method that maximizes over estimated values inherits a bias: the maximum of noisy, individually unbiased estimates overstates the maximum of the true values, because the largest estimate tends to be the one with the most favourable noise. In reinforcement learning this maximization bias makes Q-learning overvalue states with many uncertain actions. In Sutton and Barto's example, an agent that should choose a losing branch only 5 percent of the time chooses it 94 percent of the time early in learning. The remedy, double learning, keeps two independent estimates and uses one to choose the best action and the other to value it. The same bias is familiar in economics as the winner's curse of auctions and the optimizer's curse of decision analysis, and in finance as backtest overfitting. Among 100 strategies with no skill, the best five-year backtest shows an annual Sharpe ratio of 1.12, all of it luck. When true Sharpe ratios do vary across strategies, the best backtest of 1.35 overstates the chosen strategy's true value, 0.42, by a factor of three. Splitting the sample, the statistical version of double learning, removes the bias at the cost of choosing a slightly worse strategy.
+:::
+
+## Motivation {layer=A}
+
+Q-learning's target, $R + \gamma\max_a Q(S', a)$, and the greedy policies of SARSA and Monte Carlo control all take a maximum over estimated action values. Suppose that in some state every action has true value zero, but the estimates are noisy. Each estimate is unbiased, yet the largest of them is positive on average, because the maximum picks whichever estimate happens to be too high. The agent then believes the state is worth more than it is, and since that belief feeds into the values of the states that lead to it, the error spreads backward through bootstrapping. This positive bias in the estimated maximum is the maximization bias, and it is larger the more actions there are and the noisier their estimates.
+
+Economists know the phenomenon under other names. In common-value auctions the winning bidder is the one who most overestimated the object's value, so winners systematically overpay unless they shade their bids, the winner's curse identified in oil-lease auctions by Capen, Clapp and Campbell (1971). In decision analysis, the alternative chosen because it looked best is, on average, worse than it looked, the optimizer's curse of Smith and Winkler (2006). In finance, the strategy, fund or anomaly selected from many candidates because of its past performance disappoints out of sample. In each case the cure takes one of two forms. One is to estimate the value of the chosen option with data not used to choose it. The other is to shrink estimates toward a prior before choosing. Double learning is the reinforcement-learning version of the first.
+
+## An example of maximization bias {layer=A}
+
+Sutton and Barto's Example 6.7 isolates the problem. From state A the agent can go right, ending the episode with reward 0, or left, moving to state B with reward 0. In B there are ten actions, each of which ends the episode with a reward drawn from a normal distribution with mean $-0.1$ and variance 1. Going left is therefore a mistake, worth $-0.1$ in expectation, and an ε-greedy agent with $\varepsilon = 0.1$ should go left only when exploring, 5 percent of the time. The left panel of @fig:maxbias averages 10,000 runs. Q-learning goes left 94 percent of the time at its peak, around episode 19, and still 12.4 percent of the time after 300 episodes. The right panel shows why: its estimate of $Q(A, \text{left})$, built from $\max_b Q(B, b)$, rises to 0.105 although the true value is $-0.1$, because among ten noisy estimates of $-0.1$ the largest is usually positive. Double Q-learning goes left 6.9 percent of the time after 300 episodes, and its estimate never rises more than 0.004 above its starting value of zero, from which it declines toward the true value as data accumulate.
+
+:::figure{src="III-2-3-maxbias" #fig:maxbias}
+Maximization bias in Sutton and Barto's Example 6.7, averaged over 10,000 runs with $\varepsilon = 0.1$ and $\alpha = 0.1$. **Left:** the share of episodes in which the agent goes left from A, toward the branch whose ten actions each pay $-0.1$ on average plus noise, for [Q-learning]{.orange} and [double Q-learning]{.blue}; an ε-greedy agent that knew the values would go left 5 percent of the time. **Right:** the average estimate of $Q(A, \text{left})$, whose true value is $-0.1$; Q-learning's estimate rises to 0.105 because it is built from the maximum of ten noisy estimates.
+:::
+
+## Double learning {layer=A}
+
+The bias arises because the same noisy estimates are used twice: to decide which action is best and to estimate how good that action is. Double learning separates the two uses (van Hasselt 2010). It keeps two independent sets of estimates, $Q_1$ and $Q_2$, learned from different experience. It uses one to pick the best action, $A^* = \arg\max_a Q_1(s, a)$, and the other to value it, $Q_2(s, A^*)$. Since $Q_2$'s noise is independent of the choice, $Q_2(s, A^*)$ is an unbiased estimate of the true value of the chosen action. In double Q-learning, each step updates one of the two tables at random, with the target formed by the other:
+$$Q_1(S_t, A_t) \leftarrow Q_1(S_t, A_t) + \alpha\Big[R_{t+1} + \gamma\,Q_2\big(S_{t+1}, \arg\max_a Q_1(S_{t+1}, a)\big) - Q_1(S_t, A_t)\Big],$$
+and symmetrically for $Q_2$. Behaviour can use both, for example by acting ε-greedily on $Q_1 + Q_2$.
+
+```text
+Double Q-learning, for estimating Q1 ≈ Q2 ≈ q*
+Parameters: step size α in (0, 1]; small ε > 0
+Initialize: Q1(s, a) and Q2(s, a) arbitrary, with Q(terminal, ·) = 0
+Loop for each episode:
+    Initialize S
+    Loop for each step of the episode, until S is terminal:
+        Choose A from S using the ε-greedy policy in Q1 + Q2
+        Take action A; observe R and S'
+        With probability 0.5:
+            Q1(S, A) ← Q1(S, A) + α [R + γ Q2(S', argmax_a Q1(S', a)) − Q1(S, A)]
+        else:
+            Q2(S, A) ← Q2(S, A) + α [R + γ Q1(S', argmax_a Q2(S', a)) − Q2(S, A)]
+        S ← S'
+```
+
+Double learning halves the data each table learns from, but its memory and computation per step are the same as for Q-learning. The same idea applies to SARSA and Expected SARSA, and in its deep form, double DQN, it corrects the overestimation that plagued the first deep Q-networks [[IV.2.3]].
+
+## The optimizer's curse in numbers {layer=A}
+
+The left panel of @fig:curse measures the bias directly. Each of $k$ options is worth zero and is estimated from 20 noisy draws with unit variance. The largest of the $k$ sample means overstates the maximum true value by 0.12 with two options, 0.34 with ten and 0.72 with a thousand, matching the theoretical value, the standard error times the expected maximum of $k$ standard normals, which grows like $\sqrt{2\ln k}$. The double estimator chooses using the first ten draws of each option and reports the mean of the other ten for the chosen option. Its bias is zero to within simulation error for every $k$.
+
+The right panel applies the same logic to a problem every asset manager faces: choosing among trading strategies by backtest. Suppose each strategy's true annual Sharpe ratio is drawn from a normal distribution with mean zero and standard deviation $\tau$, and a five-year backtest estimates it with a standard error of about $1/\sqrt 5 = 0.45$. If no strategy has skill, $\tau = 0$, the best of 10 backtests has a Sharpe ratio of 0.69, the best of 100 has 1.12 and the best of 1,000 has 1.44, all of it luck (dashed line). If true Sharpe ratios do vary, with $\tau = 0.3$, the best of 100 backtests shows 1.35 while its true Sharpe ratio, which is also its expected performance over the next five years, is 0.42. The ratio is the shrinkage factor $\tau^2/(\tau^2 + 1/T) = 0.31$: two-thirds of the best backtest is luck. A split-sample procedure, which chooses with the first half of the data and measures with the second, reports 0.34 for a strategy whose true Sharpe ratio is 0.33. The estimate is now honest, but the choice is worse, because it was made with half the data. The widget varies the length of the backtest, the dispersion of true skill and the number of strategies tried.
+
+:::figure{src="III-2-3-curse" #fig:curse}
+**Left:** bias of the estimated maximum when $k$ options all worth 0 are each estimated from 20 draws: the [single estimator]{.orange}, the largest of the sample means, follows the theoretical value (dashed, hidden beneath it); the [double estimator]{.blue}, which chooses with half the draws and estimates with the other half, is unbiased. **Right:** choosing among strategies by five-year backtests when true Sharpe ratios have standard deviation 0.3: the [best backtest Sharpe ratio]{.orange}, the [same strategy's performance over the next five years]{.blue}, and the [split-sample estimate]{.teal}; the dashed line is the best backtest when no strategy has skill.
+:::
+
+:::widget{type=rl-curse}
+:::
+
+## Environment {layer=B}
+
+There are $k$ options, actions in a state or strategies in a backtest, with true values $\mu_1, \dots, \mu_k$. For each, the agent has an unbiased estimate $\hat\mu_i = \mu_i + e_i$, with independent noise of mean zero. It chooses $\hat a = \arg\max_i \hat\mu_i$ and wants to know $\max_i \mu_i$, or the value of its choice, $\mu_{\hat a}$. In Q-learning the options are the actions in the next state and the estimates are the current action values; the noise comes from sampled rewards and transitions and from the bootstrapped estimates themselves.
+
+:::assumptions
+- **M1 (Unbiased, noisy estimates).** $E[\hat\mu_i] = \mu_i$ for each option, with nondegenerate noise.
+- **M2 (Independent replications).** For double estimation, two estimates $\hat\mu_i^{(1)}, \hat\mu_i^{(2)}$ with independent noise are available for each option.
+- **M3 (A prior, for shrinkage).** True values are drawn from a known distribution across options, for example $\mu_i \sim N(m, \tau^2)$.
+:::
+
+M2 is what double learning buys by splitting experience between two tables; the cost is that each table sees half the data. M3 is the Bayesian alternative: if one is willing to say how dispersed true values are across options, the bias can be removed by shrinking each estimate toward the prior mean before choosing, without splitting the data. In finance M3 corresponds to a prior on how much skill managers or anomalies can have, which is the basis of empirical-Bayes approaches to fund and factor selection.
+
+## Derivations and results {layer=B}
+
+The direction of the bias follows from the convexity of the maximum.
+
+:::proposition{#prop:jensen title="the maximum of unbiased estimates is biased upward"}
+Under M1, $E[\max_i \hat\mu_i] \ge \max_i \mu_i$, with strict inequality whenever more than one option has a positive probability of having the largest estimate. If the estimates are independent normal with common standard error $\sigma$ and all true values are equal, the bias is $\sigma\,E[\max_{i \le k} Z_i]$ with $Z_i$ independent standard normal, which grows like $\sigma\sqrt{2\ln k}$.
+:::
+
+For each $j$, $\max_i \hat\mu_i \ge \hat\mu_j$, so $E[\max_i \hat\mu_i] \ge E[\hat\mu_j] = \mu_j$ for every $j$, and in particular for the best one. The inequality is strict when the maximum is sometimes attained by an option other than the truly best one with an estimate above that option's. With equal true values the bias is the expected maximum of the noise terms, which for normal noise is $\sigma$ times the expected maximum of $k$ standard normals, about 0.56 for two, 1.54 for ten, 2.51 for 100 and 3.24 for 1,000. In Q-learning, the bias enters the target at every step and is propagated by bootstrapping, so states from which many uncertain actions are available look better than they are.
+
+The double estimator trades the upward bias for a downward one.
+
+:::proposition{#prop:double title="the double estimator (van Hasselt 2010)"}
+Under M2, let $\hat a = \arg\max_i \hat\mu_i^{(1)}$. Then $E[\hat\mu_{\hat a}^{(2)}] = E[\mu_{\hat a}] \le \max_i \mu_i$. The double estimator is an unbiased estimate of the value of the option actually chosen and, as an estimate of the maximum, is biased downward, with equality when the first estimate always picks a best option.
+:::
+
+Conditional on the first set of estimates, $\hat a$ is fixed, and the second estimate of that option has mean $\mu_{\hat a}$ because its noise is independent of the choice; taking expectations over the choice gives $E[\mu_{\hat a}]$, which cannot exceed the largest true value. The downward bias is the expected cost of choosing with noisy information, and it shrinks as the first estimates become accurate. In the strategy example, this is the gap between 0.33, the true Sharpe ratio of a strategy chosen with half the data, and 0.42, that of a strategy chosen with all of it.
+
+When a prior is available, shrinkage removes the curse without wasting data.
+
+:::proposition{#prop:shrink title="Bayesian shrinkage cures the optimizer's curse (Smith and Winkler 2006)"}
+Under M3 with normal noise of variance $\sigma^2$, the posterior mean of each option's value is $\tilde\mu_i = m + \lambda(\hat\mu_i - m)$ with $\lambda = \tau^2/(\tau^2 + \sigma^2)$. Choosing the option with the highest posterior mean, which here is the same option as the highest estimate, and reporting its posterior mean gives an estimate whose expected error, given the choice, is zero: $E[\mu_{\hat a} - \tilde\mu_{\hat a}] = 0$.
+:::
+
+The posterior mean is the conditional expectation of the true value given all the estimates, so whatever selection rule is applied to the data, the expected true value of the selected option equals the expected posterior mean of that option; selection on the data cannot bias a quantity that already conditions on the data. With $\tau = 0.3$ and a five-year backtest, $\sigma^2 = 0.2$ and $\lambda = 0.31$, which turns the best backtest of 1.35 among 100 into the correct expectation of 0.42.
+
+:::keyresult
+Maximizing over noisy estimates overstates the best value, by an amount that grows with the noise and, like $\sqrt{2\ln k}$, with the number of options. In reinforcement learning this maximization bias distorts Q-learning's values and choices; double learning removes it by choosing with one estimate and valuing with an independent one. The same bias is the winner's curse in auctions, the optimizer's curse in decision analysis and backtest overfitting in finance, and its cures are the same: evaluate the choice on fresh data, or shrink the estimates toward a prior before choosing.
+:::
+
+## Computation {layer=B}
+
+The code simulates Example 6.7 for 10,000 runs at once with vectorized tables for Q-learning and double Q-learning, computes the expected maximum of $k$ normals by numerical integration, compares the single and double estimators by simulation, and simulates strategy selection with and without dispersion in true Sharpe ratios, checking the results against the analytic shrinkage formulas.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+# ---------- 1. Maximization bias (Sutton and Barto, Example 6.7), 10,000 runs vectorised ----------
+# From A: "right" ends with reward 0; "left" goes to B with reward 0. From B: any of 10 actions ends with reward ~ N(-0.1, 1).
+runs, n_ep, nb, eps, alpha = 10_000, 300, 10, 0.1, 0.1
+def egreedy(Q, rng):
+    best = (Q + 1e-9 * rng.random(Q.shape)).argmax(1)                  # greedy, ties broken at random
+    return np.where(rng.random(Q.shape[0]) < eps, rng.integers(0, Q.shape[1], Q.shape[0]), best)
+def run(double, seed=0):
+    rng = np.random.default_rng(seed); idx = np.arange(runs)
+    QA = np.zeros((2, runs, 2)); QB = np.zeros((2, runs, nb))          # two tables (the second used only by double learning)
+    left_frac, vB = [], []
+    for e in range(n_ep):
+        qa = QA[0] + QA[1] if double else QA[0]
+        a = egreedy(qa, rng)                                            # 0 = left, 1 = right
+        left = a == 0; left_frac.append(left.mean())
+        qb = QB[0] + QB[1] if double else QB[0]
+        b = egreedy(qb, rng); r = rng.normal(-0.1, 1, runs)
+        if not double:
+            target = np.where(left, QB[0].max(1), 0.0)                   # reward 0 on both moves out of A
+            QA[0, idx, a] += alpha * (target - QA[0, idx, a])
+            QB[0, idx[left], b[left]] += alpha * (r[left] - QB[0, idx[left], b[left]])
+        else:
+            k = rng.integers(0, 2, runs)                                 # which table to update
+            other = 1 - k
+            astar = QB[k, idx].argmax(1)                                  # select with one table ...
+            target = np.where(left, QB[other, idx, astar], 0.0)           # ... evaluate with the other
+            QA[k, idx, a] += alpha * (target - QA[k, idx, a])
+            m = left
+            QB[k[m], idx[m], b[m]] += alpha * (r[m] - QB[k[m], idx[m], b[m]])
+        vB.append(((QA[0, :, 0] + QA[1, :, 0]) / 2 if double else QA[0, :, 0]).mean())   # estimate of Q(A, left)
+    return np.array(left_frac), np.array(vB)
+lq, vq = run(False, 1); ld, vd = run(True, 2)
+print(f'share of left from A (optimal with eps = 0.1 is {eps / 2:.0%}): Q-learning peak {lq.max():.0%} at episode {lq.argmax() + 1}, '
+      f'after 300 episodes {lq[-50:].mean():.1%}; double Q-learning peak {ld.max():.0%}, after 300 episodes {ld[-50:].mean():.1%}')
+print(f'estimated Q(A, left): Q-learning peak {vq.max():.3f}, after 300 episodes {vq[-1]:.3f}; double Q-learning peak {vd.max():.3f}, after 300 episodes {vd[-1]:.3f} (true -0.1)')
+
+# ---------- 2. The optimizer's curse: the maximum of unbiased estimates is biased upward ----------
+def emax(k, grid=np.linspace(-8, 8, 4001)):
+    """Expected maximum of k independent standard normals, by numerical integration."""
+    return np.trapezoid(grid * k * norm.pdf(grid) * norm.cdf(grid) ** (k - 1), grid)
+ks = np.array([1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000])
+em = np.array([emax(k) for k in ks])
+print('expected max of k standard normals:', dict(zip(ks.tolist(), np.round(em, 2).tolist())))
+# Single versus double estimator with 2n = 20 draws per action, all true means equal to 0:
+# the single estimator averages all 20; the double estimator chooses on 10 and re-estimates on the other 10
+n = 10; rng = np.random.default_rng(5); bias_single, bias_double = [], []
+for k in ks:
+    X = rng.normal(0, 1, (2000, k, 2 * n))
+    m1, m2 = X[:, :, :n].mean(2), X[:, :, n:].mean(2)
+    bias_single.append(X.mean(2).max(1).mean())
+    bias_double.append(m2[np.arange(2000), m1.argmax(1)].mean())
+print('20 draws per action: single-estimator bias', np.round(bias_single, 3), '; double-estimator bias', np.round(bias_double, 3))
+
+# ---------- 3. Selecting the best of many trading strategies by backtest ----------
+# True annualised Sharpe ratios ~ N(0, tau^2); a backtest of T years estimates each with noise of s.d. about 1/sqrt(T).
+def select(k, T, tau, reps, rng):
+    s = 1 / np.sqrt(T)
+    true = rng.normal(0, tau, (reps, k)); est = true + rng.normal(0, s, (reps, k))
+    j = est.argmax(1); r = np.arange(reps)
+    oos = true[r, j] + rng.normal(0, s, reps)                             # a fresh T-year sample for the chosen strategy
+    # split-sample ("double") estimate: choose on the first half, evaluate on the second half
+    e1 = true + rng.normal(0, s * np.sqrt(2), (reps, k)); e2 = true + rng.normal(0, s * np.sqrt(2), (reps, k))
+    j2 = e1.argmax(1)
+    return est[r, j].mean(), true[r, j].mean(), oos.mean(), e2[r, j2].mean(), true[r, j2].mean()
+T = 5; rng = np.random.default_rng(9)
+sel = {tau: np.array([select(int(k), T, tau, 2000, rng) for k in ks]) for tau in (0.0, 0.3)}
+for tau, res in sel.items():
+    for k, row in zip(ks, res):
+        if k in (1, 10, 100, 1000):
+            print(f'tau {tau}, {k:>4} strategies, {T}-year backtests: best in-sample Sharpe {row[0]:.2f}, its true Sharpe {row[1]:.2f}, '
+                  f'out-of-sample {row[2]:.2f}; split-sample estimate {row[3]:.2f} (true Sharpe of that choice {row[4]:.2f})')
+s = 1 / np.sqrt(T)
+print(f'analytic check, tau 0.3, 100 strategies: E[in-sample max] = {np.sqrt(0.09 + s * s) * emax(100):.2f}, '
+      f'E[true Sharpe of the choice] = {0.09 / np.sqrt(0.09 + s * s) * emax(100):.2f}')
+```
+
+The expected maxima of 2, 10, 100 and 1,000 standard normals are 0.56, 1.54, 2.51 and 3.24. With 20 draws per option, the single estimator's bias is 0.12, 0.34, 0.56 and 0.72 for those numbers of options, against $3.24/\sqrt{20} = 0.72$ in theory for 1,000, and the double estimator's bias is within 0.01 of zero. In strategy selection with $\tau = 0.3$, the best of 10, 100 and 1,000 backtests shows 0.83, 1.35 and 1.74, with true Sharpe ratios of 0.25, 0.42 and 0.55; the analytic values for 100 strategies are 1.35 and 0.42.
+
+## Evidence and applications {layer=B}
+
+The curse is well documented. In the Gulf of Mexico oil-lease auctions, winning bids were followed by low realized returns, which led Capen, Clapp and Campbell (1971) to coin the term winner's curse, and laboratory subjects bidding for an object of uncertain common value fall prey to it even with experience (Bazerman and Samuelson 1983; Thaler 1988). In finance, McLean and Pontiff (2016) find that the returns of 97 published stock-return anomalies are 26 percent lower out of sample and 58 percent lower after publication, a decline that combines statistical bias with arbitrage. Harvey, Liu and Zhu (2016) argue that, given the hundreds of factors tested, a new factor should clear a $t$-statistic of about 3 rather than 2. Bailey and López de Prado (2014) propose deflating a strategy's Sharpe ratio by the expected maximum of the Sharpe ratios of all the strategies tried, the correction of Proposition @prop:jensen. In reinforcement learning, van Hasselt, Guez and Silver (2016) found that deep Q-networks overestimated action values in many Atari games and that the double estimator both reduced the overestimates and improved play.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Two options"}
+Two options are each worth 0 and estimated with independent normal errors of standard deviation 0.2. What is the expected value of the larger estimate?
+
+:::solution
+The expected maximum of two independent standard normals is $1/\sqrt\pi \approx 0.564$, so the expected larger estimate is $0.2 \times 0.564 \approx 0.113$, although both options are worth 0.
+:::
+::::
+
+::::exercise{level=2 title="How long must a backtest be?"}
+True Sharpe ratios across strategies have standard deviation $\tau = 0.3$ and a backtest of $T$ years estimates each with standard error $1/\sqrt T$. How long must the backtest be for half of the chosen strategy's backtest Sharpe ratio, in excess of the mean of zero, to reflect skill rather than luck?
+
+:::solution
+The share that reflects skill is the shrinkage factor $\lambda = \tau^2/(\tau^2 + 1/T)$. Setting $\lambda = 0.5$ gives $1/T = \tau^2$, so $T = 1/0.09 \approx 11$ years. With five years, $\lambda = 0.31$; with twenty, $\lambda = 0.64$.
+:::
+::::
+
+::::exercise{level=3 title="Where Q-learning overestimates most"}
+In which states would you expect Q-learning's maximization bias to be largest, and why might the bias be harmless in some problems and costly in others?
+
+:::solution
+The bias is largest where many actions have similar true values and noisy estimates, since the expected maximum of the noise grows with the number of options and with its spread; noise from stochastic rewards, stochastic transitions and inaccurate bootstrapped values all count. It is harmless if all states are overvalued by similar amounts, since the greedy policy depends only on differences, and costly when it varies across states, as in Example 6.7, where the branch with many noisy options is preferred to a safe one. With function approximation, errors are larger and correlated across states, and the bias can compound through bootstrapping, which is why double estimators matter most in deep reinforcement learning.
+:::
+::::
+
+## History {layer=A}
+
+The winner's curse was named by Capen, Clapp and Campbell (1971), and Harrison and March (1984) described the related post-decision disappointment in organizational choice; Smith and Winkler (2006) analysed the optimizer's curse and its Bayesian cure. In reinforcement learning, Thrun and Schwartz (1993) identified systematic overestimation in Q-learning with function approximation, van Hasselt (2010) introduced double Q-learning, and van Hasselt, Guez and Silver (2016) extended it to deep Q-networks. The maximization-bias example is from Sutton and Barto (2018).
