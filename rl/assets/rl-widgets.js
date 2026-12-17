@@ -388,5 +388,43 @@
         return `n = <b>${b[0]}</b><br>ordinary ${fx(b[1], 3)}`; }
     });
   }
+  /* III.2.1 TD(0) and constant-alpha Monte Carlo on the five-state random walk. */
+  {
+    const CT = 'var(--series1)', CM = 'var(--series2)';
+    const mul = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const truth = [1, 2, 3, 4, 5].map(k => k / 6);
+    let memo = {};
+    const sim = p => {
+      const key = [p.at, p.am, p.n, p.seed].join('|'); if (memo.key === key) return memo.v;
+      const rnd = mul(p.seed * 7907 + 3), T = [0, .5, .5, .5, .5, .5, 0], M = [0, .5, .5, .5, .5, .5, 0];
+      for (let e = 0; e < p.n; e++) {
+        let s = 3; const path = [3];
+        while (s > 0 && s < 6) { s += rnd() < 0.5 ? 1 : -1; path.push(s); }
+        const G = s === 6 ? 1 : 0;
+        for (let i = 0; i < path.length - 1; i++) { const a = path[i], b = path[i + 1], r = b === 6 ? 1 : 0; T[a] += p.at * (r + T[b] - T[a]); }
+        for (let i = 0; i < path.length - 1; i++) M[path[i]] += p.am * (G - M[path[i]]);
+      }
+      const rms = V => Math.sqrt(truth.reduce((s, v, i) => s + (V[i + 1] - v) ** 2, 0) / 5);
+      memo = { key, v: { T: T.slice(1, 6), M: M.slice(1, 6), eT: rms(T), eM: rms(M) } }; return memo.v;
+    };
+    W['rl-td'] = W.__line({
+      prefix: 'rl-td',
+      title: 'Bootstrapping versus waiting for the return',
+      sub: 'Five-state random walk from C, reward 1 for exiting right. TD(0) moves $V(S_t)$ toward $R_{t+1} + V(S_{t+1})$ after every step; constant-α Monte Carlo moves it toward the final return $G_t$ after the episode. Both start at 0.5.',
+      legend: [['TD(0)', CT], ['Constant-α Monte Carlo', CM], ['True values k/6', 'var(--ink2)']],
+      sliders: [{ id: 'rl-td-at', key: 'at', label: 'TD step size α', min: 0.01, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-td-am', key: 'am', label: 'MC step size α', min: 0.01, max: 0.5, step: 0.01, value: 0.02, fmt: v => v.toFixed(2) },
+                { id: 'rl-td-n', key: 'n', label: 'Episodes', min: 0, max: 500, step: 1, value: 50, fmt: v => v.toFixed(0) },
+                { id: 'rl-td-seed', key: 'seed', label: 'Random seed', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [1, 5], xl: 'State (A to E)', yl: 'Estimated value', xf: v => 'ABCDE'[Math.round(v) - 1] || '', yf: v => v.toFixed(1),
+      ylim: p => [0, 1],
+      series: p => { const q = sim(p), xs = [1, 2, 3, 4, 5]; return [{ pts: xs.map((x, i) => [x, truth[i]]), color: 'var(--ink2)', width: 1.5, dash: '6 4' },
+        { pts: xs.map((x, i) => [x, q.M[i]]), color: CM, width: 2.2 }, { pts: xs.map((x, i) => [x, q.T[i]]), color: CT, width: 2.5 }]; },
+      marks: p => { const q = sim(p); return [1, 2, 3, 4, 5].flatMap((x, i) => [{ x, y: q.T[i], color: CT }, { x, y: q.M[i], color: CM }]); },
+      readout: p => { const q = sim(p); return [['RMS error, TD(0)', fx(q.eT, 3), true], ['RMS error, Monte Carlo', fx(q.eM, 3)],
+        ['TD estimate of C (true 0.5)', fx(q.T[2], 3)], ['TD estimate of E (true 0.833)', fx(q.T[4], 3)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(4, Math.round(x) - 1)); return `state <b>${'ABCDE'[i]}</b><br>true ${fx(truth[i], 3)}<br>TD ${fx(q.T[i], 3)} · MC ${fx(q.M[i], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

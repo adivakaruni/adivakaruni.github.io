@@ -1,0 +1,266 @@
+:::summary
+Temporal-difference (TD) learning updates a value estimate toward the reward just received plus the estimated value of the next state, rather than toward the full return. It learns from every step, without waiting for an episode to end and without a model, and it is the central idea of reinforcement learning. It combines the sampling of Monte Carlo methods with the bootstrapping of dynamic programming: each estimate is built partly from other estimates. On the classic five-state random walk TD learns faster than Monte Carlo at every step size tried. With a fixed batch of data the two methods converge to different answers. TD reaches the certainty-equivalence estimate, the exact value of the maximum-likelihood model of the data, while Monte Carlo reaches the sample averages of returns, and the former is more accurate whenever the Markov assumption holds. A finance example makes the economics explicit. Valuing a dividend stream with persistent regimes from one long history, TD's long-run error is a fifth of Monte Carlo's, although it starts more slowly. Its update error, $r + \gamma V(s') - V(s)$, is the surprise in the asset's return, which has mean zero exactly when the values are right.
+:::
+
+## Motivation {layer=A}
+
+Monte Carlo methods wait until the end of an episode to learn, because their target is the return $G_t$. Waiting is costly when episodes are long, impossible when the task never ends, and wasteful when the outcome of a step already says something about the value of the state it started from. A commuter who expects to reach home in 30 minutes and finds, 10 minutes in, that the highway is jammed revises her estimate at once; she does not wait until she gets home to learn that leaving at that time is bad. Temporal-difference learning formalizes this revision. After each step it compares the old prediction $V(S_t)$ with a better-informed one, the reward received plus the discounted prediction from the next state, and moves toward the latter.
+
+Economists have long used updates of this form. Adaptive expectations revise a forecast by a fraction of the latest forecast error (Cagan 1956; Nerlove 1958), and constant-gain learning in macroeconomics does the same for the coefficients of a forecasting rule [[IX.1.4]]. TD learning applies the idea to values, quantities defined by the Bellman equation, so the forecast being revised is itself the target of other forecasts. In finance this is the logic of present-value relations. The price of an asset is the expected payoff plus the discounted expected price next period, and the gap between the realized and the expected return is the TD error.
+
+## TD(0) {layer=A}
+
+The simplest TD method, TD(0) or one-step TD, updates after every transition from $S_t$ to $S_{t+1}$ with reward $R_{t+1}$:
+$$V(S_t) \leftarrow V(S_t) + \alpha\big[R_{t+1} + \gamma V(S_{t+1}) - V(S_t)\big].$$
+The bracketed quantity is the TD error, $\delta_t = R_{t+1} + \gamma V(S_{t+1}) - V(S_t)$. Compare the three targets for $V(S_t)$. Monte Carlo uses $G_t$, an unbiased sample of $v_\pi(S_t)$ that requires the episode to end. Dynamic programming uses $E_\pi[R_{t+1} + \gamma v_\pi(S_{t+1}) \mid S_t]$, an expectation that requires a model. TD uses $R_{t+1} + \gamma V(S_{t+1})$, which samples the expectation like Monte Carlo and replaces the unknown $v_\pi(S_{t+1})$ by the current estimate, bootstrapping like dynamic programming.
+
+```text
+Tabular TD(0), for estimating v_π
+Input: the policy π to be evaluated; a step size α in (0, 1]
+Initialize: V(s) arbitrary for all nonterminal s; V(terminal) = 0
+Loop for each episode:
+    Initialize S
+    Loop for each step of the episode, until S is terminal:
+        A ← action given by π for S
+        Take action A; observe R and S'
+        V(S) ← V(S) + α [R + γ V(S') − V(S)]
+        S ← S'
+```
+
+The target $R_{t+1} + \gamma V(S_{t+1})$ is biased, because $V(S_{t+1})$ is only an estimate, but it has far less variance than $G_t$, because it depends on one random reward and one random transition rather than on all of them until the end of the episode. Whether the reduction in variance outweighs the bias is an empirical question, and in practice the answer is usually yes.
+
+## The random walk {layer=A}
+
+Sutton and Barto's Example 6.2 is a Markov reward process with five states, A to E, in a row between two terminal states. Every episode starts in the centre state C and moves left or right with equal probability; it ends at the left with reward 0 or at the right with reward 1. Since there is no discounting, the value of each state is the probability of exiting right, $1/6, 2/6, \dots, 5/6$. The left panel of @fig:randomwalk shows TD(0) learning these values in one run, starting from 0.5. After one episode, which happened to exit left, only the estimate of A has moved, because TD changes a state's value only when its successor's value differs from its own. After 100 episodes the estimates are close to the true values.
+
+The right panel averages the root mean squared error over the five states and 100 runs. TD is better than constant-α Monte Carlo at every step size: the best TD curve, with $\alpha = 0.05$, reaches 0.036 after 100 episodes, against 0.078 for the best Monte Carlo curve. With constant step sizes neither error goes to zero; larger step sizes learn faster at first and level off higher, because the estimates keep moving with the latest returns. The widget lets you rerun the comparison with any step sizes.
+
+:::figure{src="III-2-1-randomwalk" #fig:randomwalk}
+TD(0) and constant-α Monte Carlo on the five-state random walk. **Left:** TD estimates in one run with $\alpha = 0.1$, from the initial 0.5 to the values after [1]{.gold}, [10]{.orange} and [100]{.blue} episodes, against the true values $k/6$ (dashed). **Right:** root mean squared error across states, averaged over 100 runs, for [TD]{.blue} with $\alpha$ of 0.05, 0.1 and 0.15 and for [Monte Carlo]{.orange} with $\alpha$ of 0.01 to 0.04.
+:::
+
+:::widget{type=rl-td}
+:::
+
+## Batch updating and certainty equivalence {layer=A}
+
+Why is TD better? The cleanest answer comes from batch updating. Suppose a fixed set of episodes is presented repeatedly, with the increments computed over the whole batch and applied together, until the estimates converge. Batch Monte Carlo converges to the sample average of the returns that followed each state. Batch TD converges to something else, which the following example makes concrete.
+
+You observe eight episodes: one goes from A to B with reward 0 and then ends with reward 0; six start in B and end with reward 1; one starts in B and ends with reward 0. The value of B is clearly 0.75, since six of eight exits from B paid 1. What is the value of A? Batch Monte Carlo answers 0, the only return ever observed from A. Batch TD answers 0.75. It reasons that A always led to B, so A must be worth whatever B is worth, which is what one would conclude by first fitting a Markov model to the data (A goes to B with probability 1, and B pays 1 with probability 0.75) and then computing the model's values. The right panel of @fig:batch draws the example. On the random walk, where the Markov structure is real, the left panel shows that batch TD is more accurate than batch Monte Carlo for every batch size, 0.041 against 0.058 after 100 episodes.
+
+:::figure{src="III-2-1-batch" #fig:batch}
+**Left:** root mean squared error on the random walk under batch updating, averaged over 100 runs, for [batch TD]{.blue}, whose fixed point is the certainty-equivalence estimate, and [batch Monte Carlo]{.orange}, which converges to the sample average of returns. **Right:** Sutton and Barto's "you are the predictor" example: batch Monte Carlo values A at 0, the one return observed from it, while batch TD values it at 0.75, the value of B to which it always leads.
+:::
+
+The estimate that batch TD reaches is the certainty-equivalence estimate: the value of the policy computed as if the maximum-likelihood model of the data were the truth. The name comes from economics, where it denotes the practice of solving a decision problem by replacing unknown quantities with point estimates, a practice that is exactly optimal in linear-quadratic problems (Simon 1956; Theil 1957). Computing the certainty-equivalence estimate directly needs memory proportional to the square of the number of states, and solving it costs a cube; TD approximates it with memory proportional to the number of states and constant work per step, which is why it is practical in large problems.
+
+## Valuing a dividend stream {layer=A}
+
+A long-lived asset pays a cash flow each period that depends on one of five regimes, 0.6, 0.8, 1.0, 1.2 and 1.4. The regime persists from one period to the next with probability 0.8 and otherwise moves one step up or down. With $\gamma = 0.95$, the value of the asset in each regime solves the linear Bellman system: 15.5, 17.4, 20.0, 22.6 and 24.5. The price–dividend ratio is highest, 25.9, in the lowest regime and lowest, 17.5, in the highest, because cash flows are expected to revert to the middle. The task is continuing, so Monte Carlo must use truncated returns, here the discounted sum of the next 200 cash flows, which are available only 200 periods later.
+
+The left panel of @fig:dividend learns the values online from one long history with a step size of 0.02, averaged over 20 histories. Monte Carlo is ahead at first: after 1,000 periods its relative error is 6.5 percent against TD's 12.6 percent. TD propagates information one step per update, so with $\gamma = 0.95$, and hence an effective horizon of 20 periods, it takes many updates for its estimates to separate the regimes. Its long-run error is far lower, however, at 1.0 percent after 20,000 periods against Monte Carlo's 4.7 percent. A 200-period discounted return is a noisy target, and a constant step size keeps that noise in the estimates. The right panel compares batch estimates from histories of different lengths: the certainty-equivalence estimate, which fits the regime transition matrix and solves for the values, against the sample average of the returns from each regime. The two are equally accurate with 250 periods, but from 500 periods on the certainty-equivalence error is a fifth to a quarter lower, 0.62 against 0.82 percent with 20,000 periods. Since errors fall like the square root of the data, that advantage is worth about 1.7 times as much data.
+
+:::figure{src="III-2-1-dividend" #fig:dividend}
+Learning the value of a cash-flow stream with five persistent regimes and $\gamma = 0.95$. **Left:** relative root mean squared error of online [TD(0)]{.blue} and constant-α [Monte Carlo]{.orange} with truncated 200-period returns, both with step size 0.02, over a single history, averaged over 20 histories; Monte Carlo cannot update before period 200 (dotted). **Right:** relative error of batch estimates from histories of 250 to 20,000 periods, averaged over 30 histories: the [certainty-equivalence]{.blue} estimate from the fitted transition matrix and the [sample average]{.orange} of returns in each regime.
+:::
+
+## Environment {layer=B}
+
+The task is to estimate $v_\pi$ for a fixed policy in a finite MDP, from a stream of transitions $(S_t, R_{t+1}, S_{t+1})$ generated by following $\pi$, without a model. Episodes may end or the task may continue indefinitely with $\gamma < 1$.
+
+:::assumptions
+- **TD1 (Markov states).** The distribution of $(R_{t+1}, S_{t+1})$ given the history depends only on $S_t$.
+- **TD2 (Step sizes).** For convergence, the step sizes for each state satisfy $\sum_n \alpha_n = \infty$ and $\sum_n \alpha_n^2 < \infty$; for tracking a changing environment, a constant step size is used instead.
+- **TD3 (Visits).** Every state is visited infinitely often.
+:::
+
+TD1 matters more for TD than for Monte Carlo. Monte Carlo averages actual returns and remains unbiased for each state even if the state is not Markov; TD's bootstrapping assumes that the value of the next state summarizes the future, and when it does not, as when the state omits a persistent variable, its estimates can be biased even with infinite data. TD2 is the Robbins–Monro condition (Robbins and Monro 1951) of [[I.2.1]] and [[III.2.4]]: the steps must be large enough to overcome any initial condition and small enough to average out noise.
+
+## Derivations and results {layer=B}
+
+TD(0) is a stochastic-approximation algorithm for the Bellman equation of $\pi$. Its expected update, given the current estimates, moves $V$ in the direction of $T_\pi V - V$, where $T_\pi$ is the Bellman operator of [[II.1.1]], whose unique fixed point is $v_\pi$.
+
+:::proposition{#prop:tdconv title="convergence of tabular TD(0)"}
+Under TD1 to TD3, with $\gamma < 1$ or with episodes that terminate with probability one, tabular TD(0) converges to $v_\pi$ with probability one. With a constant step size, the estimates converge in mean to $v_\pi$ and fluctuate around it with a variance that shrinks with $\alpha$.
+:::
+
+Sutton (1988) proved convergence in the mean, and Dayan (1992), Jaakkola, Jordan and Singh (1994) and Tsitsiklis (1994) proved convergence with probability one, by viewing TD as an asynchronous stochastic approximation of a contraction mapping. The expected update in state $s$ is $\alpha[(T_\pi V)(s) - V(s)]$, and because $T_\pi$ is a $\gamma$-contraction, the noisy iteration converges when the steps satisfy TD2 and every state is updated infinitely often. [[III.2.4]] develops the argument.
+
+The batch result explains why TD can beat Monte Carlo with the same data.
+
+:::proposition{#prop:ce title="batch TD finds the certainty-equivalence estimate"}
+Given a finite batch of transitions, let $\hat p(s' \mid s)$ be the observed transition frequencies and $\hat r(s)$ the average reward observed on leaving $s$. Batch TD(0) with a sufficiently small step size converges to the unique solution of
+$$V(s) = \hat r(s) + \gamma\sum_{s'}\hat p(s' \mid s)\,V(s'),$$
+the value of the maximum-likelihood Markov model, whereas batch Monte Carlo converges to the sample average of the returns from each state, the estimate that minimizes the squared error on the training data.
+:::
+
+The batch TD increment for state $s$ sums $\alpha[r + \gamma V(s') - V(s)]$ over all transitions out of $s$ in the batch, which equals $\alpha n(s)[\hat r(s) + \gamma\sum_{s'}\hat p(s' \mid s)V(s') - V(s)]$, with $n(s)$ the number of such transitions. The increments vanish exactly at the solution of the displayed equation, and with a small enough step the iteration contracts toward it. For the Monte Carlo increment $\sum \alpha[G - V(s)]$, the zero is the sample mean of the returns. The certainty-equivalence estimate uses the Markov structure: it pools every transition out of a state, wherever the episode came from, whereas the Monte Carlo average pools only returns that started from that state. When the Markov property holds this pooling reduces variance without adding bias, which is why batch TD wins on the random walk and in the dividend example; when it fails, the pooling introduces bias.
+
+Finally, the TD error has a property that links it to asset pricing.
+
+:::proposition{#prop:delta title="TD errors are unpredictable at the true values"}
+If $V = v_\pi$, then $E[\delta_t \mid S_t, S_{t-1}, \dots] = 0$, so the TD errors form a martingale difference sequence: they have mean zero and are uncorrelated with anything known at time $t$. Conversely, if $E[\delta_t \mid S_t = s] = 0$ for every state $s$, then $V = v_\pi$.
+:::
+
+At the true values, $E[R_{t+1} + \gamma v_\pi(S_{t+1}) \mid S_t] = v_\pi(S_t)$ is the Bellman equation, and the Markov property makes earlier history irrelevant. The converse holds because $E[\delta_t \mid S_t = s] = (T_\pi V)(s) - V(s)$, which vanishes everywhere only at the fixed point. For an asset whose price is $V(S_t)$ and whose payoff is $R_{t+1}$, $\delta_t$ is the gap between the realized and the required gross return, scaled by the price. The proposition is therefore Samuelson's (1965) result that properly anticipated prices fluctuate randomly, and a TD learner that has converged has learned prices whose return surprises are unpredictable. Predictable TD errors are a sign that the values are wrong, which is how learning models explain the predictability of stock returns [[IX.1.3]].
+
+:::keyresult
+TD learning updates each value toward the immediate reward plus the discounted value of the next state. It needs neither a model nor complete returns, and it learns online in continuing tasks. Its target has less variance than the Monte Carlo return but is biased by the current estimates; with Markov states, the trade usually favours TD. In batch form TD computes the certainty-equivalence estimate, the exact value of the maximum-likelihood model, which uses the data more efficiently than Monte Carlo's sample averages. At the true values its errors are unpredictable, like the return surprises of an efficiently priced asset.
+:::
+
+## Computation {layer=B}
+
+The code runs TD(0) and constant-α Monte Carlo on the random walk for several step sizes over 100 runs, computes batch TD (as the certainty-equivalence solution) and batch Monte Carlo for batches of 1 to 100 episodes, solves the A–B example, and learns the value of the dividend stream online and in batch.
+
+```python
+import numpy as np
+
+# ---------- 1. The five-state random walk (Sutton and Barto, Example 6.2) ----------
+# States A..E (1..5) between two terminals; start in C; move left or right w.p. 1/2; reward +1 on exiting right.
+true_rw = np.arange(1, 6) / 6
+def rw_episode(rng):
+    s, path = 3, [3]
+    while 0 < s < 6:
+        s += 1 if rng.random() < 0.5 else -1; path.append(s)
+    return path, (1.0 if s == 6 else 0.0)
+
+def online(method, alpha, n_ep, rng, track=None):
+    V = np.full(7, 0.5); V[0] = V[6] = 0.0; err = []
+    for k in range(n_ep):
+        path, G = rw_episode(rng)
+        if method == 'TD':                              # TD(0): update after every step toward r + V(s')
+            for s, s2 in zip(path[:-1], path[1:]):
+                r = 1.0 if s2 == 6 else 0.0
+                V[s] += alpha * (r + V[s2] - V[s])
+        else:                                           # constant-alpha MC: update toward the final return
+            for s in path[:-1]: V[s] += alpha * (G - V[s])
+        err.append(np.sqrt(np.mean((V[1:6] - true_rw) ** 2)))
+        if track is not None and k + 1 in track: track[k + 1] = V[1:6].copy()
+    return np.array(err)
+
+runs = 100
+curves = {}
+for method, alphas in (('TD', (0.05, 0.1, 0.15)), ('MC', (0.01, 0.02, 0.03, 0.04))):
+    for a in alphas:
+        curves[(method, a)] = np.mean([online(method, a, 100, np.random.default_rng(1000 + r)) for r in range(runs)], 0)
+for key, c in curves.items():
+    print(f'{key[0]} alpha {key[1]}: RMS error after 10 / 100 episodes = {c[9]:.3f} / {c[99]:.3f}')
+snap = {1: None, 10: None, 100: None}
+online('TD', 0.1, 100, np.random.default_rng(7), track=snap)
+print('TD(0), alpha 0.1, one run: estimates after 1/10/100 episodes:', {k: np.round(v, 2).tolist() for k, v in snap.items()})
+
+# ---------- 2. Batch updating: TD converges to the certainty-equivalence estimate, MC to sample averages ----------
+def batch_estimates(episodes):
+    """Batch TD fixed point = values of the maximum-likelihood Markov model; batch MC = average return per state."""
+    N = np.zeros((7, 7)); Rsum = np.zeros(7); visits = np.zeros(7); Gsum = np.zeros(7)
+    for path, G in episodes:
+        for s, s2 in zip(path[:-1], path[1:]):
+            N[s, s2] += 1; Rsum[s] += 1.0 if s2 == 6 else 0.0
+            visits[s] += 1; Gsum[s] += G
+    n = N[1:6].sum(1); seen = n > 0
+    P = np.zeros((5, 7)); P[seen] = N[1:6][seen] / n[seen, None]; rbar = np.where(seen, Rsum[1:6] / np.maximum(n, 1), 0)
+    A = np.eye(5) - P[:, 1:6]; Vce = np.full(5, 0.5)
+    if seen.all(): Vce = np.linalg.solve(A, rbar)
+    else:
+        idx = np.where(seen)[0]; sub = np.linalg.lstsq(A[np.ix_(idx, idx)], rbar[idx] + P[idx][:, 1:6][:, ~seen] @ np.full((~seen).sum(), 0.5), rcond=None)[0]
+        Vce[idx] = sub
+    Vmc = np.where(visits[1:6] > 0, Gsum[1:6] / np.maximum(visits[1:6], 1), 0.5)
+    return Vce, Vmc
+batch_err = np.zeros((2, runs, 100))
+for r in range(runs):
+    rng = np.random.default_rng(3000 + r); eps = []
+    for k in range(100):
+        eps.append(rw_episode(rng)); Vce, Vmc = batch_estimates(eps)
+        batch_err[0, r, k] = np.sqrt(np.mean((Vce - true_rw) ** 2)); batch_err[1, r, k] = np.sqrt(np.mean((Vmc - true_rw) ** 2))
+be = batch_err.mean(1)
+print(f'batch RMS error after 10 / 50 / 100 episodes: TD (certainty equivalence) {be[0, 9]:.3f} / {be[0, 49]:.3f} / {be[0, 99]:.3f}; '
+      f'MC {be[1, 9]:.3f} / {be[1, 49]:.3f} / {be[1, 99]:.3f}')
+
+# "You are the predictor": eight episodes A,0,B,0 / B,1 (x6) / B,0
+ab = [('A', 0, 'B', 0)] + [('B', 1)] * 6 + [('B', 0)]
+vB = np.mean([e[-1] for e in ab])                     # every episode visits B once; return from B is the last reward
+vA_mc = ab[0][1] + ab[0][3]
+print(f'A-B example: V(B) = {vB:.2f}; batch MC V(A) = {vA_mc:.2f}; batch TD / certainty equivalence V(A) = 0 + V(B) = {vB:.2f}')
+
+# ---------- 3. Learning the value of a dividend stream (continuing task) ----------
+# Five cash-flow regimes with persistent Markov switching; value v = (I - gamma P)^-1 d, gamma = 0.95.
+d = np.array([0.6, 0.8, 1.0, 1.2, 1.4]); gamma = 0.95
+P = np.zeros((5, 5))
+for i in range(5):
+    for j, pr in ((i - 1, 0.1), (i, 0.8), (i + 1, 0.1)):
+        P[i, min(max(j, 0), 4)] += pr
+v_true = np.linalg.solve(np.eye(5) - gamma * P, d)
+print('dividend chain: true values', np.round(v_true, 2), '; price-dividend ratios', np.round(v_true / d, 1))
+def history(T, rng):
+    s = np.zeros(T + 1, int); s[0] = 2; u = rng.random(T)
+    cum = np.cumsum(P, 1)
+    for t in range(T): s[t + 1] = min(np.searchsorted(cum[s[t]], u[t]), 4)
+    return s
+H = 200                                               # MC must wait H periods for a (truncated) return
+def online_div(T, alpha_td, alpha_mc, rng):
+    s = history(T + H, rng); r = d[s[:-1]]
+    disc = gamma ** np.arange(H)
+    Vtd = np.full(5, d.mean() / (1 - gamma)); Vmc = Vtd.copy(); e_td, e_mc = [], []
+    G = np.convolve(r[::-1], disc[::-1] * 0 + 0, 'valid') if False else None
+    # truncated returns G_t = sum_{k<H} gamma^k r_{t+k}, available only at time t + H
+    Gt = np.array([r[t:t + H] @ disc for t in range(T)])
+    for t in range(T):
+        Vtd[s[t]] += alpha_td * (r[t] + gamma * Vtd[s[t + 1]] - Vtd[s[t]])
+        if t >= H: Vmc[s[t - H]] += alpha_mc * (Gt[t - H] - Vmc[s[t - H]])
+        e_td.append(np.sqrt(np.mean(((Vtd - v_true) / v_true) ** 2))); e_mc.append(np.sqrt(np.mean(((Vmc - v_true) / v_true) ** 2)))
+    return np.array(e_td), np.array(e_mc)
+T = 20000
+on = [online_div(T, 0.02, 0.02, np.random.default_rng(50 + k)) for k in range(20)]
+on_td, on_mc = np.mean([o[0] for o in on], 0), np.mean([o[1] for o in on], 0)
+for t in (1000, 5000, 20000):
+    print(f'online, after {t:,} periods: relative RMS error TD {on_td[t - 1]:.3f}, MC {on_mc[t - 1]:.3f}')
+
+def batch_div(T, rng):
+    s = history(T + H, rng); r = d[s[:-1]]; disc = gamma ** np.arange(H)
+    N = np.zeros((5, 5)); np.add.at(N, (s[:T], s[1:T + 1]), 1); n = N.sum(1)
+    Phat = N / np.maximum(n, 1)[:, None]; Vce = np.linalg.solve(np.eye(5) - gamma * Phat, d)   # plug-in model
+    Gt = np.array([r[t:t + H] @ disc for t in range(T)])
+    Vmc = np.array([Gt[s[:T] == i].mean() if (s[:T] == i).any() else np.nan for i in range(5)])
+    rel = lambda V: np.sqrt(np.nanmean(((V - v_true) / v_true) ** 2))
+    return rel(Vce), rel(Vmc)
+Ts = np.array([250, 500, 1000, 2000, 5000, 10000, 20000])
+bd = np.array([[batch_div(int(Tn), np.random.default_rng(900 + k)) for k in range(30)] for Tn in Ts]).mean(1)
+for Tn, (ce, mc) in zip(Ts, bd):
+    print(f'batch, {Tn:>6,} periods: relative RMS error certainty equivalence {ce:.3f}, sample average of returns {mc:.3f}')
+```
+
+The random-walk errors after 10 and 100 episodes are 0.175 and 0.036 for TD with $\alpha = 0.05$, 0.129 and 0.057 with $\alpha = 0.1$, and 0.097 and 0.072 with $\alpha = 0.15$, against 0.200 and 0.078 for the best Monte Carlo step size, $\alpha = 0.02$. Batch errors after 10, 50 and 100 episodes are 0.114, 0.056 and 0.041 for TD and 0.169, 0.081 and 0.058 for Monte Carlo. In the dividend example the true values are 15.54, 17.40, 20.00, 22.60 and 24.46, and the online relative errors after 1,000, 5,000 and 20,000 periods are 12.6, 3.3 and 1.0 percent for TD and 6.5, 5.7 and 4.7 percent for Monte Carlo.
+
+## Evidence and applications {layer=B}
+
+The TD error has a celebrated counterpart in the brain: the firing of dopamine neurons in monkeys tracks reward prediction errors, rising for unexpected rewards, shifting to the cues that predict rewards as learning proceeds, and dipping when a predicted reward fails to arrive (Schultz, Dayan and Montague 1997), a correspondence developed in [[IX.1.2]]. In finance, learning about present values has been used to explain why stock prices are more volatile than dividends warrant. When investors estimate dividend growth recursively, their revisions add volatility and make returns predictable (Timmermann 1993). And when they update beliefs about price growth with a constant gain, the same form of update as constant-α TD, a standard asset-pricing model can match the volatility of the stock market and the predictability of returns from the price–dividend ratio (Adam, Marcet and Nicolini 2016). In computation, TD is the evaluation step of most modern reinforcement-learning systems, from the backgammon program of Tesauro (1995) to the deep Q-networks of [[IV.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="One TD update"}
+With $\gamma = 0.9$ and $\alpha = 0.1$, the estimates are $V(s) = 10$ and $V(s') = 12$. The agent moves from $s$ to $s'$ and receives a reward of 1. Compute the TD error and the new $V(s)$.
+
+:::solution
+$\delta = 1 + 0.9 \times 12 - 10 = 1.8$, so $V(s) \leftarrow 10 + 0.1 \times 1.8 = 10.18$.
+:::
+::::
+
+::::exercise{level=2 title="Adaptive expectations as TD"}
+Show that TD(0) applied to a single state with $\gamma = 0$, in which each period's reward is the observed inflation rate, is the adaptive-expectations rule. What does the step size correspond to, and what does it imply about how past inflation is weighted?
+
+:::solution
+With one state and $\gamma = 0$, the update is $V \leftarrow V + \alpha(\pi_t - V)$: the expectation moves a fraction $\alpha$ of the way toward the latest observation, the adaptive-expectations rule of Cagan (1956) with coefficient of expectations $\alpha$. Unrolling it, the expectation is $\sum_k \alpha(1-\alpha)^k\pi_{t-k}$ plus a vanishing weight on the initial value, so past inflation is weighted with geometrically declining weights, with a mean lag of $(1-\alpha)/\alpha$ periods, as for the constant step size of [[I.2.1]].
+:::
+::::
+
+::::exercise{level=3 title="When certainty equivalence misleads"}
+In the A–B example, suppose that the one episode through A ended with 0 because something about having passed through A makes a payoff of 1 impossible. Which estimate of $V(A)$ is right, and what does this say about the conditions under which TD beats Monte Carlo?
+
+:::solution
+If passing through A changes B's outcome, then B is not a Markov state: its future depends on how it was reached. The Monte Carlo estimate $V(A) = 0$ is then correct, and the certainty-equivalence estimate of 0.75 is biased, because it pools exits from B that are not comparable. TD's advantage relies on the Markov property; when the state omits relevant history, Monte Carlo's unbiasedness for each state is worth more, and in practice the remedy is a richer state, or methods such as n-step returns and eligibility traces that rely less on bootstrapping [[III.3.2]].
+:::
+::::
+
+## History {layer=A}
+
+TD methods grew out of Samuel's (1959) checkers player, which adjusted its evaluation of positions toward evaluations of later positions, and Klopf's work on animal learning, and were formalized by Sutton (1988), whose name for them stressed learning from differences between successive predictions. Witten (1977) had proposed a TD-like rule for adaptive control, and the actor–critic system of Barto, Sutton and Anderson (1983) used a TD error as its critic. Convergence with probability one was established by Dayan (1992), Jaakkola, Jordan and Singh (1994) and Tsitsiklis (1994). The batch analysis and the "you are the predictor" example are from Sutton and Barto (1998).
