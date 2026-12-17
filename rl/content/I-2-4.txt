@@ -1,0 +1,238 @@
+:::summary
+Three extensions take the bandit beyond comparing average payoffs. Gradient bandits learn preferences instead of values and choose actions with logit probabilities, adjusting them by stochastic gradient ascent on expected reward; they are the simplest policy-gradient method and the learning rule behind the reinforcement models that economists fit to laboratory data. Contextual bandits let the best action depend on what the learner observes, a customer's characteristics or the state of the market, and learn a model that maps features to payoffs; with linear models, LinUCB and linear Thompson sampling learn personalised offers with regret that stays small while a rule that ignores the features keeps losing almost one unit per customer. Adversarial bandits drop the assumption that payoffs are drawn from fixed distributions: a rival who knows the learner's rule can make any deterministic rule lose half the time, whereas the randomized Exp3 rule guarantees regret of order $\sqrt{T}$ against the best fixed action, the property that links bandits to learning in games.
+:::
+
+## Motivation {layer=A}
+
+The bandits of [[I.2.1]] to [[I.2.3]] rest on three simplifications: the learner estimates the value of each action, the best action is the same in every period, and payoffs come from fixed distributions. Each fails in important applications. A firm deciding which offer to show should not look for the single best offer, since the best offer for a student is not the best for a retiree; what it needs is a rule mapping customer characteristics to offers. A trader or a price setter facing other strategic agents cannot assume that payoffs are random draws, since rivals respond to what it does. And a learner whose actions are chosen by a stochastic policy, rather than by a ranking of estimates, needs a way to adjust that policy directly.
+
+This entry takes the three extensions in turn. Each previews a large part of the book: gradient bandits lead to the policy-gradient methods of Part V [[V.1.1]], contextual bandits are the one-step version of reinforcement learning with function approximation [[IV.1.1]], and adversarial bandits lead to the no-regret learning that drives the game-theoretic results of Part VII [[VII.1.2]].
+
+## Gradient bandits and logit choice {layer=A}
+
+Instead of estimating each action's value, a gradient-bandit learner holds a numerical preference $H_t(a)$ for each action and chooses actions with the logit, or softmax, probabilities
+$$\pi_t(a) = \frac{e^{H_t(a)}}{\sum_b e^{H_t(b)}}.$$
+Preferences have no meaning as payoffs; only their differences matter, and an action whose preference is two units above another's is chosen $e^2 \approx 7.4$ times as often. After choosing $A_t$ and receiving $R_t$, the learner updates
+$$H_{t+1}(A_t) = H_t(A_t) + \alpha (R_t - \bar R_t)\big(1 - \pi_t(A_t)\big), \qquad H_{t+1}(a) = H_t(a) - \alpha(R_t - \bar R_t)\,\pi_t(a)\ \text{ for } a \ne A_t,$$
+where $\bar R_t$, the baseline, is the average of the rewards received so far. A reward above the baseline raises the probability of the action just taken and lowers the others in proportion to their probabilities; a reward below the baseline does the opposite.
+
+Economists know this rule under other names. Logit choice probabilities are McFadden's (1974) model of discrete choice, with preferences in the role of systematic utilities. Without a baseline and with reinforcement proportional to payoffs, the update is the stimulus–response learning of Bush and Mosteller (1955) and Cross (1973), whose continuous-time limit Börgers and Sarin (1997) showed to be the replicator dynamics of evolutionary game theory; Erev and Roth (1998) fitted closely related reinforcement rules to choices in dozens of laboratory games. What reinforcement learning adds is the observation that the rule is gradient ascent on expected reward, which tells us why it works and how to improve it.
+
+@fig:gradient runs the rule on a version of the ten-armed testbed whose true values are centred at +4 rather than 0, as in Sutton and Barto's experiment. With a baseline and step size 0.1, the learner chooses the best arm 84 percent of the time by rounds 901–1,000; with step size 0.4 it learns faster but settles at 72 percent, because large steps make the policy commit early. Without a baseline, performance collapses to 50 and 27 percent: every reward is positive, so every action taken is reinforced, and the learner mostly reinforces whatever it happened to try first.
+
+:::figure{src="I-2-4-gradient" #fig:gradient}
+Share of 2,000 testbed problems, with true values drawn around +4, in which a gradient-bandit learner chooses the best arm. [With a baseline]{.blue} and step size 0.1 it reaches 84 percent; with [step size 0.4]{.teal}, 72 percent. [Without a baseline]{.orange} (step size 0.1, dashed) every reward reinforces the action taken and the learner reaches only 50 percent, and [27 percent]{.gold} with step size 0.4.
+:::
+
+## Contextual bandits: personalised decisions {layer=A}
+
+A contextual bandit adds an observation before each choice. In period $t$ the learner sees a context $x_t$, such as a customer's age, past purchases and device, chooses an action $A_t$, and receives a reward whose mean depends on both, $E[R_t \mid x_t, A_t = a] = \mu_a(x_t)$. Contexts arrive from a distribution the learner does not control, and its choice does not affect future contexts, so the problem is still a bandit, but now the learner must learn a whole function for each action. The simplest assumption is linearity, $\mu_a(x) = x^\top\theta_a$, under which each action is a linear regression whose data are the customers who received that action.
+
+LinUCB (Li, Chu, Langford and Schapire 2010) keeps the ridge-regression estimate $\hat\theta_a = A_a^{-1}b_a$ for each action, where $A_a = I + \sum x x^\top$ and $b_a = \sum R x$ over the customers who received $a$, and chooses the action with the largest upper confidence bound,
+$$x_t^\top\hat\theta_a + \alpha\sqrt{x_t^\top A_a^{-1}x_t}.$$
+The second term is the standard error of the predicted payoff for this customer, so the bonus is large for customers unlike those already served with action $a$, and exploration is aimed at regions of the feature space the learner knows little about. Linear Thompson sampling (Agrawal and Goyal 2013) instead draws $\tilde\theta_a$ from a normal distribution centred on $\hat\theta_a$ with covariance $A_a^{-1}$ and chooses the action with the largest $x_t^\top\tilde\theta_a$.
+
+```text
+LinUCB (one ridge regression per action)
+  input: exploration width α
+  initialize, for every action a:  A_a ← I (d × d),  b_a ← 0 (d × 1)
+  for each customer t:
+      observe the features x_t
+      for each action a:  θ̂_a ← A_a⁻¹ b_a;  score_a ← x_tᵀ θ̂_a + α √(x_tᵀ A_a⁻¹ x_t)
+      choose A_t ← argmax over a of score_a;  observe R_t
+      A_{A_t} ← A_{A_t} + x_t x_tᵀ;   b_{A_t} ← b_{A_t} + R_t x_t
+```
+
+@fig:context simulates a firm choosing among five offers for customers described by five traits and an intercept, with payoffs linear in the traits and offer-specific coefficients, over 4,000 customers and 100 simulated firms. Thompson sampling that ignores the traits learns which offer is best on average but keeps losing 0.87 units of payoff per customer, because the best offer differs across customers. LinUCB and linear Thompson sampling learn the personalised rule: after 4,000 customers their cumulative regrets are 136 and 216, and in the last thousand customers they lose only 0.009 and 0.015 per customer.
+
+:::figure{src="I-2-4-context" #fig:context}
+Cumulative regret of three rules choosing among five offers for customers with five observed traits, payoffs linear in the traits, averaged over 100 simulated firms. [Thompson sampling that ignores the traits]{.gold} keeps losing about 0.87 per customer (3,536 after 4,000 customers). [Linear Thompson sampling]{.orange} and [LinUCB]{.blue} learn which offer suits which customer, with regrets of 216 and 136 after 4,000 customers.
+:::
+
+## Adversarial bandits: when payoffs respond to the learner {layer=A}
+
+Every bandit so far assumed that each action's payoffs are draws from a fixed distribution. Suppose instead that payoffs are set by a rival, as when a competitor sets its price after anticipating ours, or by an environment that changes in ways no distribution describes. Regret is then measured against the best single action in hindsight, $\max_a \sum_t r_t(a) - \sum_t r_t(A_t)$, which asks whether the learner did at least as well as if it had committed to one action from the start.
+
+Any deterministic rule can be beaten badly. If the rival knows which action the rule will choose next, it sets that action's payoff to zero and every other action's payoff to one, so the learner earns nothing, while some fixed action earned one in at least half the periods. @fig:adversary shows this for UCB1 with two actions: after 20,000 rounds its regret is 10,000, exactly half the horizon. The defence is randomization. Exp3 (Auer, Cesa-Bianchi, Freund and Schapire 2002) keeps exponential weights on importance-weighted payoff estimates and mixes in a little uniform exploration. A rival who knows the rule, and therefore the probabilities, but not the outcome of the coin flip cannot target the action actually chosen, and Exp3's regret stays below $2.63\sqrt{Tk\ln k}$ whatever the rival does; in the simulation it is 88 after 20,000 rounds, against a bound of 438.
+
+:::figure{src="I-2-4-adversary" #fig:adversary}
+Regret against the best fixed action when a rival who knows the learner's rule sets the payoff of the action the learner is most likely to choose to 0 and the other to 1. The deterministic [UCB1]{.orange} rule is exploited every period and its regret grows linearly to 10,000 after 20,000 rounds. The randomized [Exp3]{.blue} rule cannot be targeted, and its regret stays below the theoretical bound (dashed).
+:::
+
+```text
+Exp3 (k actions, horizon T, rewards in [0, 1])
+  γ ← min{1, √(k ln k / ((e − 1) T))};   w(a) ← 1 for every action a
+  for t = 1, ..., T:
+      p(a) ← (1 − γ) w(a) / Σ_b w(b) + γ / k   for every a
+      draw A_t from p and observe its reward r_t(A_t) only
+      r̂ ← r_t(A_t) / p(A_t)                              (unbiased estimate of r_t(A_t))
+      w(A_t) ← w(A_t) · exp(γ r̂ / k)
+```
+
+## Environment {layer=B}
+
+The three problems share the bandit structure of [[I.2.1]]: a single state, a choice each period, and feedback only about the chosen action. They differ in what the learner observes and in how rewards are generated. In the gradient bandit, rewards are stochastic with fixed means and the learner's policy is a logit function of preferences. In the contextual bandit, a context $x_t \in \mathbb{R}^d$ is drawn independently each period from a fixed distribution and observed before the choice, and $E[R_t \mid x_t, a] = x_t^\top\theta_a$ with independent noise. In the adversarial bandit, an arbitrary sequence of reward vectors $r_t \in [0,1]^k$ is chosen by an opponent who may know the learner's algorithm and the history, but not the learner's current random draw.
+
+:::assumptions
+- **B1 (Logit policy).** In the gradient bandit, action probabilities are a softmax of preferences, so they are smooth and always positive.
+- **B2 (Exogenous contexts).** Contexts do not depend on past actions; the learner's choice affects only its own payoff and information.
+- **B3 (Correct payoff model).** In the linear contextual bandit, mean payoffs are linear in the features.
+- **B4 (Hidden randomization).** In the adversarial bandit, the opponent cannot observe the learner's draw before setting payoffs.
+:::
+
+B1 makes the expected reward a differentiable function of the preferences, which is what allows gradient ascent; a greedy policy has no useful gradient. B2 separates contextual bandits from full reinforcement learning, where today's action changes tomorrow's state; a firm whose offer changes the customer's future behaviour faces a Markov decision process [[I.3.1]]. B3 is the substantive economic assumption of the contextual model: with a misspecified model, a learner can be confidently wrong about whole groups of customers, which is why richer models, from trees to neural networks, are used in practice. B4 is the condition under which randomization protects the learner, and it is the same condition under which mixed strategies make sense in game theory.
+
+## Derivations and results {layer=B}
+
+The first result explains why the gradient-bandit update is the right one: in expectation, it moves preferences in the direction that most increases expected reward. The second gives the guarantee of LinUCB, and the third that of Exp3.
+
+The expected reward of the logit policy is $J(H) = \sum_x \pi(x)q_*(x)$. Its derivative with respect to the preference of action $a$ can be computed exactly, but the learner does not know $q_*$, so it needs an estimate of the derivative from one action and one reward per period. The trick is to rewrite the derivative as an expectation under the learner's own policy.
+
+:::proposition{#prop:gb title="the gradient bandit is stochastic gradient ascent"}
+For any baseline $B_t$ that does not depend on $A_t$,
+$$\frac{\partial J}{\partial H(a)} = E\Big[(R_t - B_t)\big(\mathbf 1\{A_t = a\} - \pi_t(a)\big)\Big],$$
+so the update $H_{t+1}(a) = H_t(a) + \alpha(R_t - B_t)(\mathbf 1\{A_t = a\} - \pi_t(a))$ is an unbiased stochastic-gradient step on expected reward.
+:::
+
+:::derivation
+The derivative of the softmax is $\partial\pi(x)/\partial H(a) = \pi(x)(\mathbf 1\{a = x\} - \pi(a))$. Hence $\partial J/\partial H(a) = \sum_x q_*(x)\,\pi(x)(\mathbf 1\{a = x\} - \pi(a))$. Because $\sum_x \pi(x)(\mathbf 1\{a = x\} - \pi(a)) = \pi(a) - \pi(a) = 0$, any constant $B$ can be subtracted from $q_*(x)$ without changing the sum. The sum is now an expectation over $A_t \sim \pi$ of $(q_*(A_t) - B)(\mathbf 1\{a = A_t\} - \pi(a))$, and replacing $q_*(A_t)$ by the realized reward $R_t$, whose conditional mean it is, gives the expression in the proposition.
+:::
+
+The baseline does not change the expected update but changes its variance enormously, which is what @fig:gradient shows. When all rewards are around 4, the update without a baseline pushes up whatever action was taken by about $4\alpha$, and only the small differences between actions carry information; subtracting the average reward removes the common part and leaves the informative part. The same argument, extended to many states, gives the policy-gradient theorem and the actor–critic methods of [[V.1.1]] and [[V.1.2]], where the baseline becomes a learned value function.
+
+:::proposition{#prop:linucb title="regret of linear contextual bandits (Abbasi-Yadkori, Pál and Szepesvári 2011)"}
+If mean payoffs are linear in $d$ features with bounded coefficients and rewards have sub-Gaussian noise, an optimistic rule using confidence ellipsoids for the coefficients, such as LinUCB with an appropriately growing width, has regret of order $d\sqrt{T}\log T$ over $T$ periods, with high probability, whatever the distribution of contexts.
+:::
+
+The rate says that personalisation is learnable: regret grows with the number of features $d$ and the square root of time, but not with the number of distinct customers, because the regression pools information across customers with similar features. A rule that ignores the features has regret that grows linearly, at a rate equal to the average gap between the best offer for each customer and the single best offer, 0.87 per customer in @fig:context.
+
+:::proposition{#prop:exp3 title="regret of Exp3 (Auer, Cesa-Bianchi, Freund and Schapire 2002)"}
+For any sequence of rewards in $[0,1]$ chosen without knowledge of the learner's random draws, Exp3 with $\gamma = \min\{1, \sqrt{k\ln k/((e-1)T)}\}$ satisfies
+$$\max_a \sum_{t=1}^T r_t(a) - E\Big[\sum_{t=1}^T r_t(A_t)\Big] \le 2\sqrt{e-1}\sqrt{Tk\ln k} \approx 2.63\sqrt{Tk\ln k}.$$
+:::
+
+The proof tracks the sum of the weights. Because the estimate $\hat r = r_t(A_t)/p(A_t)$ is unbiased for every action's reward, the weights grow, in expectation, in proportion to each action's cumulative reward, so the weight of the best action alone bounds the total from below; the variance of the estimates, of order $1/p$, is controlled by the uniform exploration $\gamma/k$, and balancing the two terms gives the $\sqrt{T}$ rate. The guarantee is weaker than the logarithmic regret of stochastic bandits, but it holds without any assumption on how payoffs are generated, which is why it matters for strategic settings. When every player in a repeated game uses a no-regret rule of this kind, the empirical distribution of play converges to the set of coarse correlated equilibria, a result developed in [[VII.1.2]] and behind the analysis of pricing algorithms in [[VII.2.1]].
+
+:::keyresult
+Gradient bandits choose with logit probabilities and adjust preferences by unbiased stochastic-gradient steps, which need a baseline to work well; they are the simplest policy-gradient method and the reinforcement rule of experimental economics. Contextual bandits learn which action suits which observed situation, with regret of order $d\sqrt{T}$ for linear models. Adversarial bandits require randomization: any deterministic rule can be exploited, while Exp3 guarantees regret of order $\sqrt{Tk\ln k}$ against any payoff sequence.
+:::
+
+## Computation {layer=B}
+
+The code runs the gradient bandit with and without a baseline, the three rules for personalised offers, and UCB1 and Exp3 against a rival who targets the most likely action. The contextual simulation keeps one inverse matrix $A_a^{-1}$ per offer and per simulated firm and updates it with the Sherman–Morrison formula, so no matrix is ever inverted.
+
+```python
+import numpy as np
+
+# 1. Gradient bandit on the ten-armed testbed with true values centred at +4 (Sutton and Barto, Figure 2.5)
+def gradient_bandit(alpha, baseline, runs=2000, steps=1000, k=10, seed=0):
+    rng = np.random.default_rng(seed); q = rng.normal(4, 1, (runs, k)); best = q.argmax(1); idx = np.arange(runs)
+    H = np.zeros((runs, k)); rbar = np.zeros(runs); opt = np.zeros(steps)
+    for t in range(steps):
+        pi = np.exp(H - H.max(1, keepdims=True)); pi /= pi.sum(1, keepdims=True)       # softmax (logit) policy
+        A = (pi.cumsum(1) > rng.random((runs, 1))).argmax(1)
+        R = q[idx, A] + rng.normal(size=runs)
+        if baseline: rbar += (R - rbar) / (t + 1)                                       # running average reward
+        onehot = np.zeros((runs, k)); onehot[idx, A] = 1
+        H += alpha * (R - rbar)[:, None] * (onehot - pi)                                # stochastic gradient ascent
+        opt[t] = (A == best).mean()
+    return opt
+grad = {(a, b): gradient_bandit(a, b) for a in (0.1, 0.4) for b in (True, False)}
+for (a, b), o in grad.items():
+    print(f"gradient bandit, alpha = {a}, {'with' if b else 'without'} baseline: best arm in rounds 901-1000 {o[900:].mean():.0%}")
+
+# 2. Contextual bandit: personalised offers. Customer features x (intercept + 5 traits), 5 offers, reward = x'theta_a + noise
+d, K, T, runs = 6, 5, 4000, 100
+def contextual(rule, seed=1, alpha_ucb=1.0):
+    rng = np.random.default_rng(seed)
+    theta = rng.normal(0, 1, (runs, K, d)) * np.r_[0.3, np.ones(d - 1)] / np.sqrt(d)
+    Ainv = np.tile(np.eye(d), (runs, K, 1, 1)); b = np.zeros((runs, K, d)); m0 = np.zeros((runs, K)); n0 = np.zeros((runs, K))
+    regret = np.zeros(T); ridx = np.arange(runs)
+    for t in range(T):
+        x = np.c_[np.ones(runs), rng.normal(size=(runs, d - 1))]
+        mean = np.einsum('rkd,rd->rk', theta, x)
+        th_hat = np.einsum('rkij,rkj->rki', Ainv, b)
+        if rule == 'linucb':
+            width = np.sqrt(np.einsum('rd,rkde,re->rk', x, Ainv, x))
+            score = np.einsum('rkd,rd->rk', th_hat, x) + alpha_ucb * width
+        elif rule == 'lints':
+            L = np.linalg.cholesky(Ainv)
+            draw = th_hat + np.einsum('rkij,rkj->rki', L, rng.normal(size=(runs, K, d)))
+            score = np.einsum('rkd,rd->rk', draw, x)
+        else:                                       # Thompson sampling that ignores the customer's features
+            score = m0 / (n0 + 1) + rng.normal(size=(runs, K)) / np.sqrt(n0 + 1)
+        A = score.argmax(1); R = mean[ridx, A] + rng.normal(size=runs)
+        regret[t] = (mean.max(1) - mean[ridx, A]).mean()
+        Ax = np.einsum('rij,rj->ri', Ainv[ridx, A], x)                                 # Sherman-Morrison update
+        Ainv[ridx, A] -= np.einsum('ri,rj->rij', Ax, Ax) / (1 + np.einsum('ri,ri->r', x, Ax))[:, None, None]
+        b[ridx, A] += R[:, None] * x; m0[ridx, A] += R; n0[ridx, A] += 1
+    return np.cumsum(regret)
+ctx = {r: contextual(r) for r in ('context-free', 'linucb', 'lints')}
+for r, c in ctx.items():
+    print(f"{r:>12}: regret after 1,000 customers {c[999]:.0f}, after 4,000 {c[-1]:.0f}; regret per customer in the last 1,000 {(c[-1] - c[-1001]) / 1000:.3f}")
+
+# 3. Adversarial bandit: a rival that knows the learner's rule sets the payoff of the arm the learner is most likely to choose to 0
+def adversarial(rule, T=20000, k=2, seed=2):
+    rng = np.random.default_rng(seed); S = np.zeros(k); N = np.zeros(k); w = np.zeros(k)
+    gamma = min(1, np.sqrt(k * np.log(k) / ((np.e - 1) * T))); got = 0.0; arm_tot = np.zeros(k); path = []
+    for t in range(T):
+        if rule == 'ucb1':
+            sc = np.where(N == 0, np.inf, S / np.maximum(N, 1) + np.sqrt(2 * np.log(t + 1) / np.maximum(N, 1)))
+            probs = np.eye(k)[np.argmax(sc)]
+        else:                                                                     # Exp3
+            e = np.exp(w - w.max()); probs = (1 - gamma) * e / e.sum() + gamma / k
+        r = np.ones(k); r[np.argmax(probs)] = 0.0                                 # the rival sees the probabilities, not the draw
+        A = rng.choice(k, p=probs); got += r[A]; arm_tot += r
+        S[A] += r[A]; N[A] += 1
+        if rule == 'exp3': w[A] += gamma * (r[A] / probs[A]) / k                  # importance-weighted reward estimate
+        path.append(arm_tot.max() - got)
+    return arm_tot.max() - got, gamma, np.array(path)
+for rule in ('ucb1', 'exp3'):
+    reg, g, _ = adversarial(rule)
+    print(f"adversarial payoffs, {rule}: regret against the best fixed arm after 20,000 rounds {reg:.0f}" + (f" (exploration rate {g:.3f}; bound 2.63 sqrt(T k ln k) = {2.63 * np.sqrt(20000 * 2 * np.log(2)):.0f})" if rule == 'exp3' else ''))
+```
+
+The gradient bandit chooses the best arm in 84 and 72 percent of problems with a baseline (step sizes 0.1 and 0.4) and in 50 and 27 percent without. The cumulative regrets after 4,000 customers are 3,536 for context-free Thompson sampling, 136 for LinUCB and 216 for linear Thompson sampling. Against the targeting rival, UCB1's regret is 10,000 after 20,000 rounds and Exp3's is 88, within its bound of 438.
+
+## Evidence {layer=B}
+
+Contextual bandits run personalisation at scale. Li, Chu, Langford and Schapire (2010) deployed LinUCB on the Yahoo front page and raised clicks on news articles by 12.5 percent relative to a context-free rule, and evaluated it offline by replaying logged data from a randomized policy, a method developed in [[VI.2.1]]. Reinforcement-learning models with logit choice describe behaviour in laboratory games well: Erev and Roth (1998) fitted a simple reinforcement rule to twelve games with unique mixed-strategy equilibria and predicted out-of-sample play better than equilibrium, and Camerer and Ho's (1999) experience-weighted attraction model combines such reinforcement with belief learning [[VII.1.5]]. Exp3-style algorithms are used where payoffs are set strategically, as in bidding in repeated auctions, where the bidder's payoffs depend on rivals' bids [[IX.3.5]].
+
+## Role of the assumptions {layer=B}
+
+| Assumption | What it buys | When it fails | Where it is relaxed |
+| --- | --- | --- | --- |
+| Logit policy (B1) | Differentiable expected reward | Deterministic policies need other methods | [[V.1.4]] |
+| Exogenous contexts (B2) | One-step problem | Actions change future contexts | [[I.3.1]], [[IV.1.1]] |
+| Correct payoff model (B3) | Fast pooled learning | Misspecification biases whole groups | [[IV.2.1]] |
+| Hidden randomization (B4) | No-regret guarantees | Opponent sees the draw: no guarantee | [[VII.1.2]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Logit odds"}
+With preferences of 1.0, 0.5 and 0.0 for three actions, what are the choice probabilities? If the first action pays 6 when the baseline is 5 and α = 0.1, what are the new preferences?
+
+:::solution
+The probabilities are $e^{1}, e^{0.5}, e^{0}$ normalized: 0.506, 0.307 and 0.186. The update adds $0.1 \cdot 1 \cdot (1 - 0.506) = 0.049$ to the first preference and subtracts $0.1 \cdot 1 \cdot 0.307 = 0.031$ and $0.1 \cdot 1 \cdot 0.186 = 0.019$ from the others, giving 1.049, 0.469 and −0.019.
+:::
+::::
+
+::::exercise{level=2 title="Why the baseline does not bias the update"}
+Show that $E[B(\mathbf 1\{A_t = a\} - \pi(a))] = 0$ for any constant $B$, and explain why using the average reward as the baseline reduces the variance of the update.
+
+:::solution
+$E[\mathbf 1\{A_t = a\}] = \pi(a)$, so the expectation is $B(\pi(a) - \pi(a)) = 0$. The variance of $(R_t - B)(\mathbf 1\{A_t = a\} - \pi(a))$ grows with $E[(R_t - B)^2]$, which is smallest when $B$ is close to the mean reward; with rewards around 4 and differences between actions of about 1, removing the common level cuts the size of the noise in the update by a factor of several.
+:::
+::::
+
+::::exercise{level=3 title="Exploiting a predictable price setter"}
+A seller alternates between two prices using a deterministic rule that a rival can predict, and the rival undercuts whichever price the seller is about to charge. Relate the seller's losses to @fig:adversary, and explain what a seller using Exp3 gains and what it gives up.
+
+:::solution
+The rival plays the role of the targeting adversary: whatever price the seller charges loses the sale, so the seller's regret against the best fixed price grows linearly. With Exp3, the seller's price is random given the history, so the rival cannot target it, and the seller's regret against the best fixed price grows only like $\sqrt{T}$. The cost is a guarantee against the best fixed price only: against a rival who reacts, the best fixed price may itself be poor, which is why strategic interaction needs the game-theoretic analysis of Part VII.
+:::
+::::
+
+## History {layer=A}
+
+Stimulus–response learning goes back to Bush and Mosteller (1955) and entered economics through Cross (1973); Williams (1992) showed that rules of this type follow the gradient of expected reward, which became the REINFORCE algorithm. Contextual bandits were introduced under several names in the 2000s and became practical with LinUCB (Li et al. 2010). The adversarial bandit and Exp3 are due to Auer, Cesa-Bianchi, Freund and Schapire (1995, published 2002), building on the Hedge algorithm of Freund and Schapire (1997) and on Hannan's (1957) work on regret in repeated games.
