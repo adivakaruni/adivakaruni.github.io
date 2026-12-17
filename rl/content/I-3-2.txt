@@ -1,0 +1,213 @@
+:::summary
+A Markov decision process is the formal model behind both reinforcement learning and recursive economics: states, actions, transition probabilities, rewards and a discount factor. The value of a policy satisfies the Bellman expectation equation, a linear system that can be solved directly when the model is known, and the best attainable value satisfies the Bellman optimality equation, in which the decision maker picks the action with the highest action value $Q^*(s,a)$. Two facts make the framework work. One stationary, deterministic policy is optimal from every state at once, and it is obtained by acting greedily on $Q^*$. In a three-state example of a firm deciding when to advertise, the optimal policy advertises when demand is weak or normal but not when it is strong, and it does so only when the firm is patient enough, with a discount factor above 0.72.
+:::
+
+## Motivation {layer=A}
+
+The agent of [[I.1.1]] needs a precise model of its environment before anything can be proved about how it should act or what it can learn. The model that both economics and reinforcement learning settled on is the Markov decision process. Its assumption is that the current state summarizes everything about the past that matters for the future, so that the decision maker can forget history once it knows where it is. The assumption is less restrictive than it sounds, because the state can be enlarged to include whatever history matters: past prices, a stock of goodwill, or the decision maker's beliefs.
+
+This entry sets out the objects that the rest of the material uses: the value of a policy, the action value, and the two Bellman equations. Readers who know recursive methods from macroeconomics will recognize every one of them; the novelty is notation, and the payoff is that the same equations, with expectations replaced by sample averages, become learning rules in Part III.
+
+## Markov decision processes {layer=A}
+
+A finite Markov decision process consists of a set of states $\mathcal S$, a set of actions $\mathcal A$, transition probabilities $P(s' \mid s, a)$, an expected reward $r(s,a)$ for taking action $a$ in state $s$, and a discount factor $\gamma \in [0, 1)$. Time runs in periods; in state $s_t$ the decision maker chooses $a_t$, receives reward $r(s_t, a_t)$ and moves to $s_{t+1}$ drawn from $P(\cdot \mid s_t, a_t)$.
+
+A running example makes this concrete. A firm's demand is Weak, Normal or Strong, earning profits of 0, 2 and 4 per period. Each period the firm either does nothing or advertises, which costs 1 and shifts next period's demand toward better states. @fig:mdp gives the transition probabilities. Doing nothing, Weak demand stays Weak with probability 0.7; advertising, it does so with probability 0.3 and becomes Normal with probability 0.6. Advertising therefore trades a certain cost today for a better distribution of demand tomorrow, which is the kind of intertemporal choice the framework is built for.
+
+:::figure{src="I-1-3-mdp" #fig:mdp}
+Transition probabilities of the firm's problem, from this period's demand (rows, with the period's profit net of advertising) to next period's (columns). [Doing nothing]{.blue} leaves weak demand weak with probability 0.7; [advertising]{.orange} costs 1 per period and moves demand up.
+:::
+
+## The value of a policy {layer=A}
+
+A stationary policy $\pi$ chooses actions as a function of the current state only. Its value $V^\pi(s)$ is the expected discounted sum of rewards from state $s$. Splitting the first period from the rest, as in [[I.1.1]], gives the Bellman expectation equation
+$$V^\pi(s) = \sum_a \pi(a \mid s)\Big[r(s,a) + \gamma \sum_{s'} P(s' \mid s, a)\, V^\pi(s')\Big].$$ {#eq:bexp}
+The value today is the expected reward today plus the discounted expected value tomorrow. With finitely many states this is a system of linear equations. Writing $r_\pi$ for the vector of expected rewards and $P_\pi$ for the transition matrix under the policy,
+$$V^\pi = r_\pi + \gamma P_\pi V^\pi \quad\Longrightarrow\quad V^\pi = (I - \gamma P_\pi)^{-1} r_\pi .$$ {#eq:linear}
+For the firm that never advertises, with $\gamma = 0.9$, solving @eq:linear gives values of 12.27, 16.81 and 21.85 in the Weak, Normal and Strong states. Strong demand is worth 9.6 more than weak demand, far less than a profit gap of 4 per period over the firm's horizon would suggest, because demand is persistent but not permanent.
+
+The action value $Q^\pi(s,a)$ is the expected return from taking action $a$ in state $s$ and following $\pi$ thereafter, $Q^\pi(s,a) = r(s,a) + \gamma\sum_{s'} P(s' \mid s,a)\, V^\pi(s')$. It answers the question a decision maker actually faces, which is what happens if it deviates from its policy for one period, and it is the quantity Q-learning estimates ([[III.2.2]]).
+
+## The Bellman optimality equation {layer=A}
+
+The best value attainable from each state, $V^*(s) = \max_\pi V^\pi(s)$, satisfies the Bellman optimality equation
+$$V^*(s) = \max_a \Big[r(s,a) + \gamma \sum_{s'} P(s' \mid s, a)\, V^*(s')\Big], \qquad Q^*(s,a) = r(s,a) + \gamma \sum_{s'} P(s' \mid s,a) \max_{a'} Q^*(s',a').$$ {#eq:bopt}
+The only change from @eq:bexp is that the average over the policy's actions becomes a maximum, which makes the system nonlinear. @fig:backup draws the two equations as backup diagrams: the value at the top node is assembled from the values of the successor states, either by averaging over the actions the policy would take or by choosing the best one.
+
+:::figure{src="I-1-3-backup" #fig:backup}
+Backup diagrams. Open circles are states and filled circles are actions. The [expectation equation]{.blue} averages over the actions the policy chooses and then over next states; the [optimality equation]{.orange} takes the best action and then averages over next states.
+:::
+
+Two properties make @eq:bopt the foundation of the subject (@prop:opt). The first is that one policy is optimal from every starting state simultaneously. There is no conflict between doing well in Weak demand and doing well in Strong demand, because the decision in each state can be made separately once the values of the next states are known. The second is that the optimal policy is greedy with respect to $Q^*$: in each state, choose the action with the highest optimal action value. A decision maker who knows $Q^*$ needs nothing else, not even the model.
+
+The firm has eight deterministic policies, one action for each of three states. @fig:policies evaluates all eight with @eq:linear. The policy that advertises in Weak and Normal demand but not in Strong has the highest value in every state, 17.48, 21.26 and 25.34, as @prop:opt promises. Its action values confirm that it is greedy: advertising is worth 17.48 against 16.75 for doing nothing in Weak demand and 21.26 against 20.85 in Normal demand, while in Strong demand doing nothing is worth 25.34 against 25.07 for advertising. Advertising in strong demand is wasted because demand is already likely to stay strong.
+
+:::figure{src="I-1-3-policies" #fig:policies}
+The value of each of the firm's eight policies in the [Weak]{.pink}, [Normal]{.gold} and [Strong]{.teal} demand states, with γ = 0.9. The labels give the action in each state (A for advertise). The [optimal policy]{.blue}, advertising in Weak and Normal demand only, is best in every state at once.
+:::
+
+How much the firm advertises depends on its patience. With a cost of 1, a firm with $\gamma$ below 0.62 never advertises, because the benefit arrives next period and is discounted too heavily; between 0.62 and 0.72 it advertises only when demand is weak; above 0.72 it advertises in weak and normal demand. The widget lets you vary the discount factor and the cost.
+
+:::widget{type="rl-firm"}
+:::
+
+## The economist's Bellman equation {layer=A}
+
+In the notation of Stokey, Lucas and Prescott (1989), the same equation reads $v(x) = \max_{y \in \Gamma(x)} \{F(x, y) + \beta\, \mathbb{E}[v(y') \mid x, y]\}$, with the state $x$, a feasible set $\Gamma(x)$ that may depend on the state, a payoff $F$ and a discount factor $\beta$. The classic example is consumption and saving under income risk. A household with wealth $w$ and income $y$ chooses consumption $c \le w$, saves the rest at gross return $R$, and solves
+$$V(w, y) = \max_{0 \le c \le w}\ \log c + \beta\, \mathbb{E}\big[V(R(w - c) + y', y') \mid y\big].$$ {#eq:cons}
+With income of 0.7 or 1.3, persistent from year to year with probability 0.9, $\beta = 0.95$ and $R = 1.03$, value iteration ([[II.1.2]]) converges in 206 sweeps. @fig:consumption shows the solution. A household with little wealth consumes all of it, because it cannot borrow; above a wealth of about one, it saves part of each additional unit. At wealth 5 it consumes 1.35 with low income and 1.51 with high income, and it consumes only about 8 cents of each additional unit of wealth, saving the rest as a buffer against bad income draws.
+
+:::figure{src="I-1-3-consumption" #fig:consumption}
+Solution of the consumption–savings problem @eq:cons with [high income]{.blue} and [low income]{.orange}. Left: the value function. Right: the policy function, consumption as a function of wealth; below the kink the borrowing constraint binds and the household consumes all its wealth (dashed line).
+:::
+
+The example is small, but it shows why reinforcement learning is needed. Here the state has two dimensions and the model is known. Add a second asset, an income process with several components and an aggregate shock, and the number of grid points explodes, the curse of dimensionality that Bellman named. Drop the assumption that the household knows the income process, and the expectation in @eq:cons cannot be computed at all. Learning from samples and approximating values with flexible functions are the two answers that reinforcement learning gives ([[III.2.1]], [[IV.1.1]], [[IX.3.1]]).
+
+## Environment {layer=B}
+
+:::assumptions
+- **M1 (Finite model).** $\mathcal S$ and $\mathcal A$ are finite, $P$ and $r$ are known, and rewards are bounded.
+- **M2 (Discounting).** $0 \le \gamma < 1$.
+- **M3 (Markov).** Transitions and rewards depend on the past only through the current state and action.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:eval title="policy evaluation"}
+Under M1–M3, for any stationary policy $\pi$ the matrix $I - \gamma P_\pi$ is invertible, and $V^\pi = (I - \gamma P_\pi)^{-1} r_\pi = \sum_{t \ge 0} \gamma^t P_\pi^t\, r_\pi$ is the unique solution of @eq:bexp.
+:::
+
+:::derivation{title="invertibility"}
+$P_\pi$ is a stochastic matrix, so every power $P_\pi^t$ has rows that sum to one and entries in $[0,1]$. The series $\sum_t \gamma^t P_\pi^t$ converges because each term is bounded by $\gamma^t$ in the max-row-sum norm, and multiplying it by $I - \gamma P_\pi$ telescopes to the identity. The $t$-th term of $\sum_t \gamma^t P_\pi^t r_\pi$ is the discounted expected reward in period $t$, so the series is the expected return.
+:::
+
+:::proposition{#prop:opt title="optimality"}
+Under M1–M3, the optimality equation @eq:bopt has a unique solution $V^*$. Any deterministic stationary policy that chooses $\pi^*(s) \in \arg\max_a Q^*(s,a)$ in every state attains $V^{\pi^*}(s) = V^*(s)$ for all $s$, and no policy, even one that uses the history or randomizes, does better from any state.
+:::
+
+:::derivation{title="why greedy is optimal"}
+Uniqueness follows from the contraction property of the Bellman operator, proved in [[II.1.2]]. Let $\pi^*$ be greedy with respect to $Q^*$. Then $V^*(s) = \max_a Q^*(s,a) = r(s,\pi^*(s)) + \gamma\sum_{s'}P(s' \mid s,\pi^*(s))V^*(s')$, so $V^*$ solves the expectation equation for $\pi^*$, and by @prop:eval it is $V^{\pi^*}$. For any other policy, even one that depends on history, the expected reward today plus the discounted expected value of tomorrow's state is at most $\max_a Q^*(s,a)$ at each date; applying this inequality period after period shows its value cannot exceed $V^*$. Since the maximum is taken state by state, the same policy is optimal from every state.
+:::
+
+:::keyresult
+In a Markov decision process the value of a policy solves a linear system, the Bellman expectation equation, and the optimal value solves the Bellman optimality equation. A single deterministic, stationary policy is optimal from every state, and it chooses in each state the action with the highest optimal action value $Q^*(s,a)$. Knowing $Q^*$ is therefore enough to act optimally, without knowing the model.
+:::
+
+## Computation {layer=B}
+
+The code evaluates the firm's eight policies by solving @eq:linear, checks that the best one is greedy with respect to its own action values, and solves the consumption–savings problem by value iteration on a grid.
+
+```python
+import numpy as np
+from itertools import product
+
+# A firm's demand is Weak, Normal or Strong. Each period it either does nothing (action 0)
+# or advertises (action 1), which costs 1 and makes better demand states more likely next period.
+states, gamma = ['Weak', 'Normal', 'Strong'], 0.9
+profit = np.array([0.0, 2.0, 4.0])
+r = np.stack([profit, profit - 1.0])                     # r[a, s]
+P = np.array([[[0.7, 0.3, 0.0], [0.3, 0.5, 0.2], [0.0, 0.4, 0.6]],     # P[0, s, s']
+              [[0.3, 0.6, 0.1], [0.1, 0.5, 0.4], [0.0, 0.2, 0.8]]])    # P[1, s, s']
+
+def evaluate(pol):
+    """Policy evaluation: solve V = r_pi + gamma P_pi V as a linear system."""
+    s = np.arange(3)
+    return np.linalg.solve(np.eye(3) - gamma * P[pol, s], r[pol, s])
+
+for pol in product([0, 1], repeat=3):                     # all 8 deterministic policies
+    V = evaluate(np.array(pol))
+    print(''.join('A' if a else '.' for a in pol), np.round(V, 2))
+best = max(product([0, 1], repeat=3), key=lambda p: evaluate(np.array(p)).sum())
+Vb = evaluate(np.array(best))
+Q = r + gamma * P @ Vb                                     # action values under the best policy
+print('optimal policy advertises in:', [s for s, a in zip(states, best) if a])
+print('Q(s, do nothing) =', np.round(Q[0], 2), ' Q(s, advertise) =', np.round(Q[1], 2))
+print('greedy policy w.r.t. Q is the optimal one:', tuple(Q.argmax(0)) == best)
+
+# A consumption-savings problem: wealth w, income y in {0.7, 1.3} (persistent), gross return R.
+# V(w, y) = max_{0 <= c <= w} log c + beta E[V(R (w - c) + y', y') | y]
+beta, R = 0.95, 1.03
+y, Py = np.array([0.7, 1.3]), np.array([[0.9, 0.1], [0.1, 0.9]])
+w = np.linspace(0.05, 12, 200)
+V = np.zeros((2, w.size))
+for it in range(1000):
+    EV = Py @ V                                            # EV[j, :] = E[V(., y') | y_j]
+    Vn = np.empty_like(V); pol = np.empty_like(V)
+    for j in range(2):
+        c = w[:, None] - np.linspace(0, 1, 1001)[None, :] * w[:, None]    # consume a share
+        nxt = R * (w[:, None] - c)                                       # savings times R
+        cont = sum(Py[j, k] * np.interp(nxt + y[k], w, V[k]) for k in range(2))
+        val = np.log(np.maximum(c, 1e-9)) + beta * cont
+        Vn[j], pol[j] = val.max(1), c[np.arange(w.size), val.argmax(1)]
+    if np.abs(Vn - V).max() < 1e-6:
+        break
+    V = Vn
+i5 = np.searchsorted(w, 5.0)  # grid point nearest wealth 5
+print(f'value iteration converged after {it} sweeps')
+print(f'at wealth 5: consumption {pol[0, i5]:.2f} with low income, {pol[1, i5]:.2f} with high income')
+print(f'marginal propensity to consume out of wealth near w = 5 (high income): '
+      f'{(pol[1, i5 + 5] - pol[1, i5 - 5]) / (w[i5 + 5] - w[i5 - 5]):.2f}')
+```
+
+The policy that advertises in Weak and Normal demand has values 17.48, 21.26 and 25.34 and dominates the other seven in every state; never advertising is worth 12.27, 16.81 and 21.85. Under the optimal policy, $Q$ of doing nothing is 16.75, 20.85 and 25.34 and $Q$ of advertising is 17.48, 21.26 and 25.07, so the policy is greedy. Value iteration for the household converges in 206 sweeps; at wealth 5 consumption is 1.35 with low income and 1.51 with high income, and the marginal propensity to consume out of wealth is 0.08.
+
+## Evidence {layer=B}
+
+Markov decision processes are the workhorse of structural microeconometrics. Rust (1987) estimated the bus-engine replacement problem; Keane and Wolpin (1997) estimated young men's choices among schooling, work and occupations as a dynamic program; and Gourinchas and Parker (2002) estimated consumption over the life cycle with the buffer-stock saving model of Deaton (1991) and Carroll (1997), which is @eq:cons with a life cycle. In macroeconomics and asset pricing, the Bellman equation underlies the stochastic growth model and Lucas's (1978) asset pricing model, and in operations research it underlies inventory, queueing and maintenance policy. In all of these the model is specified by the researcher; reinforcement learning enters when the model is too large to solve on a grid ([[IX.3.1]]) or when the decision maker is itself a learning algorithm (Parts IV and V).
+
+:::validation
+**Data needed:** a candidate state space and observed actions. **Tests:** the Markov assumption implies that, given the current state, lagged states and actions do not predict the next state or the action; if they do, the state is missing something and should be enlarged, for example with lagged variables or beliefs.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| M1 Known model | Values computed exactly | Learn from experience | Part III |
+| M1 Finite states | Linear algebra on vectors | Function approximation | [[IV.1.1]], [[IX.3.1]] |
+| M2 Discounting | Unique bounded solution | Average reward or finite horizon | [[I.1.1]] |
+| M3 Markov | One policy optimal from every state | Enlarge the state; beliefs as states | Extensions |
+
+## Extensions {layer=C}
+
+:::details{title="Constraints that depend on the state"}
+In economic problems the feasible actions often depend on the state, as consumption is limited by wealth in @eq:cons. Nothing changes in the theory: the maximum in @eq:bopt is taken over the feasible set $\Gamma(s)$. Constraints on long-run averages, such as a bank's limit on expected default losses, are different, since they bind across states; such constrained problems may need randomized policies and are solved with Lagrange multipliers.
+:::
+
+:::details{title="The linear programming formulation"}
+$V^*$ is the smallest vector satisfying $V(s) \ge r(s,a) + \gamma\sum_{s'} P(s' \mid s,a)V(s')$ for every state and action, so it solves a linear program. The dual program has as variables the discounted frequencies with which the policy visits each state–action pair, the occupancy measure. That dual view reappears in inverse reinforcement learning, which matches observed occupancy measures to recover rewards ([[IX.2.1]]).
+:::
+
+:::details{title="Recursive preferences"}
+With Epstein–Zin preferences, the aggregator in the Bellman equation becomes a nonlinear combination of current utility and a certainty equivalent of next period's value, which separates risk aversion from the elasticity of intertemporal substitution. The recursive structure, and hence dynamic programming, survives; risk-sensitive reinforcement learning ([[VI.3.1]]) uses related aggregators.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A perpetuity"}
+A one-state process pays a reward of 1 every period with $\gamma = 0.9$. Use @eq:linear to find its value.
+
+:::solution
+$V = 1/(1 - 0.9) = 10$, the value of a perpetuity.
+:::
+::::
+
+::::exercise{level=2 title="A myopic firm"}
+Show that a firm with $\gamma = 0$ never advertises, whatever the transition probabilities.
+
+:::solution
+With $\gamma = 0$, $Q^*(s,a) = r(s,a)$. Advertising lowers today's reward by its cost and its benefits come only through next period's state, which receives no weight, so doing nothing has the higher action value in every state.
+:::
+::::
+
+::::exercise{level=3 title="Why not advertise when demand is strong?"}
+Using the action values under the optimal policy (25.34 for doing nothing and 25.07 for advertising in Strong demand), compute how much advertising would have to cost for the firm to be indifferent in Strong demand, holding the continuation values fixed.
+
+:::solution
+Advertising in Strong demand is worth 25.07 at a cost of 1, so its value before the cost is 26.07. The firm is indifferent when $26.07 - c = 25.34$, that is at a cost of $c = 0.73$; below that, advertising in strong demand would pay as well.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) developed dynamic programming and the principle of optimality, and Howard (1960) introduced policy iteration for Markov decision processes. Blackwell (1962, 1965) established the existence of optimal stationary policies for discounted problems, and Denardo (1967) gave the contraction-mapping treatment. Lucas and Prescott (1971) brought the methods into economics with their model of investment under uncertainty, and Stokey, Lucas and Prescott (1989) became the standard reference for economists. Puterman (1994) and Bertsekas's texts are the standard references in operations research, and Sutton and Barto (2018) present the same material as the foundation of reinforcement learning.

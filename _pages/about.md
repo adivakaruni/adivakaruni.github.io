@@ -94,6 +94,19 @@ books:
       Blockchains for economists, with the computer science they rest on: consensus and its
       limits, mining and staking, fee markets and MEV, DeFi, tokens, market evidence and
       regulation, with the papers to read.
+  - id: rl
+    shelf: Machine learning
+    tab: RL
+    title: Reinforcement Learning
+    url: /rl/
+    unit: Part
+    entries: 91
+    text: >-
+      Reinforcement learning from the ground up, with Sutton and Barto as the guide: bandits,
+      dynamic programming, Monte Carlo and temporal-difference learning, function approximation,
+      policy gradients and learning in games, applied to trading, market making, algorithmic
+      pricing, macroeconomics and structural estimation. In progress: the first entries are
+      written, and new ones are added every few days.
   - id: jepa
     shelf: Machine learning
     tab: JEPA

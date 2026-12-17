@@ -1,0 +1,215 @@
+:::summary
+Reinforcement learning studies a decision maker that learns to act well from the rewards its actions bring, without ever being told which action would have been right. Each period the agent observes a state, chooses an action, and receives a reward and a new state, and its goal is a policy, a rule from states to actions, that maximizes the expected discounted sum of rewards. Economists know this problem as dynamic programming, and the Bellman equation is common to both fields. What reinforcement learning adds is a family of methods that solve the problem when the model of the environment is unknown and must be learned from experience, and when there are too many states to list. In a stylized version of Rust's (1987) bus-engine replacement problem, a Q-learning agent that never sees the model arrives at the replacement rule that the Bellman equation gives, but it needs about a million periods of experience to get there.
+:::
+
+## Motivation {layer=A}
+
+Many economic decisions are made in sequence and with an incomplete model of the world. A firm sets prices without knowing its demand curve, a trader splits a large order without knowing how the price will respond to each piece, and a household saves without knowing its future income. The textbook route writes down the model, with its transition probabilities and payoffs, and solves for the optimal policy by dynamic programming. Reinforcement learning takes the opposite route: it treats the environment as a black box that returns rewards and new states in response to actions, and it improves the policy by trial and error, using nothing but that stream of experience.
+
+Economists have two reasons to care. The first is that reinforcement learning is a tool: it solves dynamic programs and games that are too large or too loosely specified for classical methods, and it gives a way to estimate preferences from observed choices (Part IX). The second is that reinforcement learning algorithms are now economic agents in their own right. Pricing software sets the prices of fuel, hotel rooms and goods on online platforms, and algorithms execute orders and make markets in financial assets. These learning agents need not behave like the rational agents of economic models, and a growing literature shows that they can arrive at outcomes, such as collusive prices, that no one programmed them to reach (Calvano, Calzolari, Denicolò and Pastorello 2020; Dou, Goldstein and Ji 2025). Parts VII and VIII are about those outcomes.
+
+## The agent and its environment {layer=A}
+
+@fig:loop draws the interaction. At each date $t$ the agent observes the state $s_t$, chooses an action $a_t$, and the environment responds with a reward $r_{t+1}$ and a next state $s_{t+1}$. A policy $\pi(a \mid s)$ gives the probability of each action in each state; a deterministic policy picks one action per state. The agent's objective is the expected return, the discounted sum of future rewards,
+$$G_t = r_{t+1} + \gamma\, r_{t+2} + \gamma^2 r_{t+3} + \cdots = \sum_{k=0}^{\infty} \gamma^k\, r_{t+k+1}, \qquad 0 \le \gamma < 1.$$ {#eq:return}
+The discount factor $\gamma$ plays the role of the economist's $\beta$. It can stand for impatience, or for the probability that the decision problem continues for another period, and the two readings give the same objective (@prop:survival).
+
+:::figure{src="I-1-1-loop" #fig:loop}
+The reinforcement learning loop. The [agent]{.blue} chooses an action from what it observes, following its policy; the [environment]{.teal}, which may be a market, an economy or other agents, returns a reward and the next state. The agent sees only this stream of states, actions and rewards, not the rules that generate it.
+:::
+
+The value of a policy is the expected return it earns from each state, $V^\pi(s) = \mathbb{E}_\pi[G_t \mid s_t = s]$, and the action value $Q^\pi(s, a)$ is the expected return from taking action $a$ in state $s$ and following $\pi$ afterwards. These two functions are the central objects of the subject. Knowing $Q$ is enough to act, since the best action in a state is the one with the highest action value, and most of the methods in this material are ways of estimating $V$ or $Q$ from experience.
+
+## Three features that make the problem hard {layer=A}
+
+Reinforcement learning differs from the supervised learning of a regression or a classifier in three ways, and each of them generates a part of the subject. The first is that feedback is evaluative rather than instructive. A supervised learner is told the correct answer for every example; a reinforcement learner is told only how good the action it took turned out to be, and learns nothing directly about the actions it did not take. To find out whether another action is better it must try it, at the cost of not exploiting what it already knows, and this tension between exploration and exploitation is the subject of [[I.2.2]].
+
+The second is that consequences are delayed. A reward today may be the result of a decision taken many periods ago, as the profit from a customer base reflects past advertising, so the learner must assign credit across time. The Bellman equation of [[I.3.2]] solves this problem by summarizing the whole future in the value of the next state, and temporal-difference learning ([[III.2.1]]) turns that recursion into a learning rule.
+
+The third is that the data depend on the agent's own choices. The states an agent visits, and therefore what it learns about, are determined by the policy it follows, so the data are neither independent nor identically distributed, and they shift as the policy improves. An agent learns accurately only about the parts of the world its behaviour takes it to, a point that the example below makes concrete and that returns in every applied part of this material.
+
+## Reinforcement learning and dynamic programming {layer=A}
+
+The vocabulary differs, but the objects are those of recursive economics (Stokey, Lucas and Prescott 1989). The table translates.
+
+| Reinforcement learning | Economics | Example |
+| --- | --- | --- |
+| Agent | Decision maker | A firm, a household, a trader |
+| State $s$ | State variables | Wealth and income; capital and productivity |
+| Action $a$ | Control | Consumption; investment; a price |
+| Reward $r$ | Period payoff | Utility of consumption; profit |
+| Policy $\pi$ | Decision rule, policy function | Consumption as a function of wealth |
+| Value $V^\pi$, $Q^\pi$ | Value function | Expected lifetime utility from a state |
+| Discount factor $\gamma$ | Discount factor $\beta$ | 0.95 per year |
+| Environment | Law of motion, market, other agents | Income process, demand curve |
+
+The difference lies in what is assumed known. In dynamic programming the transition probabilities and the payoff function are part of the problem, and the task is computation. In reinforcement learning they are unknown, the agent learns from samples, and the task is statistical as well as computational. @fig:families places the methods of this material on that divide. When the model is known, value and policy iteration solve it exactly ([[II.1.2]]). When it is not, the learner can estimate values and act greedily on them (Part III and [[IV.1.1]]), adjust a parametrized policy directly in the direction that raises its return ([[V.1.1]]), or learn a model of the environment and plan with it ([[VI.1.2]]). Part VII adds other learners to the environment, and Parts VIII and IX apply the methods to finance and economics.
+
+:::figure{src="I-1-1-families" #fig:families}
+A map of the methods and of the parts of this material. [Dynamic programming]{.gold} computes the optimal policy from a known model; [reinforcement learning]{.blue} learns it from experience, by learning values, a policy or a model. [Several learning agents]{.orange} interacting form a game, and the [applications]{.teal} come last.
+:::
+
+## An example: replacing a bus engine {layer=A}
+
+Rust (1987) studied Harold Zurcher, the superintendent of maintenance at the Madison, Wisconsin, bus company, who each month decided whether to replace a bus's engine or keep running it. Running costs rise with mileage, and a replacement costs a fixed sum and resets the mileage to zero. The problem is a classic of structural econometrics, and it is also a small reinforcement learning problem. The state is the mileage, in bins of 5,000 miles; the actions are keep and replace; and the reward is minus the period's cost. In the stylized version used here, maintenance costs 0.06 per bin of mileage per period, replacement costs 8, mileage rises by zero, one or two bins each period with probabilities 0.35, 0.60 and 0.05, and $\gamma = 0.95$.
+
+With the model known, solving the Bellman equation takes a fraction of a second and gives a threshold rule: keep the engine below 16 bins, 80,000 miles, and replace it from there on. The right panel of @fig:rust shows why. The expected discounted cost of [keeping]{.blue} rises with mileage, while the cost of [replacing]{.orange} does not depend on it, and the optimal policy picks the cheaper of the two. Starting from a new engine, the optimal policy has an expected discounted cost of 10.80, against 15.93 for never replacing.
+
+:::figure{src="I-1-1-rust" #fig:rust}
+Left: the advantage of replacing, $Q(\text{keep}) - Q(\text{replace})$ in expected discounted cost, as learned by Q-learning after [10 thousand]{.gold}, [100 thousand]{.teal} and [2 million]{.blue} periods of experience, against the true advantage from the Bellman equation (dashed). Replacing is optimal where the advantage is positive. Right: the expected discounted cost of [keeping]{.blue} and of [replacing]{.orange} at each mileage, computed from the known model; the optimal threshold is bin 16.
+:::
+
+A Q-learning agent ([[III.2.2]]) faces the same problem without the model. It starts with no knowledge, tries actions, mostly the one that currently looks cheapest and at random one time in ten, and nudges its estimate of $Q(s, a)$ toward the realized cost plus the discounted estimated cost of the state it lands in. After 1,000 periods it has not yet learned to replace at all. After 10,000 periods its policy costs 10.5 percent more than the optimum, after 100,000 periods 4.0 percent more, and after a million periods it replaces first at bin 17 and comes within 0.1 percent of the optimal cost. The left panel of @fig:rust shows how the learned advantage of replacing converges to the truth below the threshold, where the agent spends its time, and stays wrong above it, where a policy that replaces at 80,000 miles rarely goes. The learner needs nothing but experience, and it needs a great deal of it: a million periods is 80,000 years of monthly decisions for a single bus, which is why reinforcement learning in practice relies on simulators.
+
+## Environment {layer=B}
+
+:::assumptions
+- **RL1 (Markov).** The next state and reward depend on the history only through the current state and action: $\Pr(s_{t+1}, r_{t+1} \mid s_t, a_t, s_{t-1}, a_{t-1}, \dots) = \Pr(s_{t+1}, r_{t+1} \mid s_t, a_t)$.
+- **RL2 (Stationarity).** These probabilities do not change over time.
+- **RL3 (Reward).** The goal is to maximize the expected return @eq:return of a scalar reward, with rewards bounded and $\gamma < 1$.
+- **RL4 (Access).** The agent can act repeatedly in the environment, or in a simulator of it, and observes states and rewards but not the law that generates them.
+:::
+
+## Derivations and results {layer=B}
+
+:::proposition{#prop:recursion title="the return is recursive"}
+$G_t = r_{t+1} + \gamma G_{t+1}$, and therefore under RL1–RL3 the value of a policy satisfies $V^\pi(s) = \mathbb{E}_\pi[\,r_{t+1} + \gamma V^\pi(s_{t+1}) \mid s_t = s\,]$.
+:::
+
+:::derivation{title="the recursion"}
+Split off the first term of @eq:return: $G_t = r_{t+1} + \gamma \sum_{k=0}^{\infty} \gamma^k r_{t+k+2} = r_{t+1} + \gamma G_{t+1}$. Take expectations conditional on $s_t = s$ and use the law of iterated expectations on the second term, conditioning on $s_{t+1}$: by the Markov property RL1 and stationarity RL2, $\mathbb{E}_\pi[G_{t+1} \mid s_{t+1}, s_t] = V^\pi(s_{t+1})$. Boundedness of rewards and $\gamma < 1$ make every sum finite.
+:::
+
+:::proposition{#prop:survival title="discounting as survival"}
+Suppose the problem ends after each period with probability $1 - \gamma$, independently of everything else, and the agent does not discount. Then the expected total reward collected before the end equals the expected discounted return $\mathbb{E}[G_0]$ with discount factor $\gamma$. The expected length of the problem is $1/(1 - \gamma)$ periods.
+:::
+
+:::derivation{title="survival"}
+Let $\tau$ be the last period, with $\Pr(\tau \ge k) = \gamma^{k}$. Total reward is $\sum_{k \ge 0} r_{k+1}\,\mathbf{1}\{\tau \ge k\}$. Since $\tau$ is independent of the rewards, its expectation is $\sum_k \gamma^k\,\mathbb{E}[r_{k+1}] = \mathbb{E}[G_0]$. The expected number of periods is $\sum_k \gamma^k = 1/(1-\gamma)$.
+:::
+
+:::keyresult
+Reinforcement learning solves the dynamic programming problem of maximizing an expected discounted sum of rewards when the transition law and the reward function are unknown. The recursion $G_t = r_{t+1} + \gamma G_{t+1}$ makes values recursive, and every method in this material exploits it; what distinguishes reinforcement learning is that the expectations in the recursion are estimated from the agent's own experience, which depends on the policy it follows.
+:::
+
+## Computation {layer=B}
+
+The code solves the stylized replacement problem by value iteration and then lets a Q-learning agent learn it from simulated experience, evaluating the agent's greedy policy exactly at several points.
+
+```python
+import numpy as np
+
+# A stylized version of Rust's (1987) bus-engine problem. The state is mileage in bins of
+# 5,000 miles; each period the manager keeps the engine (paying maintenance that rises with
+# mileage) or replaces it (paying a fixed cost and resetting mileage).
+N, beta = 90, 0.95
+theta, RC = 0.06, 8.0                       # maintenance cost per bin, replacement cost
+step_p = np.array([0.35, 0.60, 0.05])       # mileage rises by 0, 1 or 2 bins
+x = np.arange(N)
+cost = np.stack([theta * x, RC + 0 * x])    # action 0 keeps, action 1 replaces
+
+def move(x, a):                             # next-state distribution as a matrix row
+    P = np.zeros(N); base = 0 if a == 1 else x
+    for k, p in enumerate(step_p):
+        P[min(base + k, N - 1)] += p
+    return P
+P = np.array([[move(s, a) for s in x] for a in (0, 1)])     # shape (2, N, N)
+
+# The economist's route: the model is known, so solve the Bellman equation directly.
+V = np.zeros(N)
+for _ in range(2000):
+    V = np.min(cost + beta * P @ V, axis=0)
+Qstar = cost + beta * P @ V
+pol_star = Qstar.argmin(0)
+threshold = int(np.argmax(pol_star == 1))
+
+def cost_new_engine(pol):                   # expected discounted cost from a new engine
+    return float(np.linalg.solve(np.eye(N) - beta * P[pol, x], cost[pol, x])[0])
+
+# The reinforcement learner's route: no model, only experience. Q-learning with
+# epsilon-greedy exploration and step size 1/n(s,a)^0.7.
+T, eps = 2 * 10**6, 0.1
+rng = np.random.default_rng(0)
+explore, rand_a, jump = rng.random(T) < eps, rng.integers(2, size=T), rng.choice(3, size=T, p=step_p)
+Q, n = np.zeros((2, N)), np.zeros((2, N))
+s, checkpoints, curve = 0, {10**3, 10**4, 10**5, 10**6, T}, {}
+for t in range(1, T + 1):
+    a = rand_a[t - 1] if explore[t - 1] else int(Q[:, s].argmin())
+    s2 = min((0 if a else s) + jump[t - 1], N - 1)
+    n[a, s] += 1
+    Q[a, s] += (cost[a, s] + beta * Q[:, s2].min() - Q[a, s]) / n[a, s] ** 0.7
+    s = s2
+    if t in checkpoints:
+        pol = Q.argmin(0); curve[t] = (cost_new_engine(pol), int(np.argmax(pol == 1)) if pol.any() else None)
+
+best = cost_new_engine(pol_star)
+print(f'optimal: replace at bin {threshold} ({5 * threshold}k miles); cost of a new engine {best:.2f}')
+print(f'never replace: cost of a new engine {cost_new_engine(np.zeros(N, int)):.2f}')
+for t, (c, th) in sorted(curve.items()):
+    print(f'after {t:>9,} periods: replaces first at bin {th if th is not None else "(never)"}; cost {c:.2f} ({100 * (c / best - 1):.1f}% above optimal)')
+```
+
+The optimal policy replaces at bin 16 and costs 10.80 from a new engine; never replacing costs 15.93. The Q-learner does not replace at all after 1,000 periods, is 10.5 percent above the optimal cost after 10,000 periods and 4.0 percent above after 100,000, and is within 0.1 to 0.3 percent after one and two million periods, when it replaces first at bin 17. The small rise between one and two million periods comes from states above the threshold that the agent rarely visits, where its estimates are still poor.
+
+## Evidence {layer=B}
+
+The modern successes of reinforcement learning came in games, where a simulator gives unlimited experience. Tesauro's (1995) TD-Gammon learned backgammon by playing against itself and reached the level of the best human players. Mnih and coauthors (2015) trained a deep Q-network that learned to play 49 Atari games from the screen pixels and the score alone and reached a level comparable to a professional human games tester across the set. Silver and coauthors (2016) combined reinforcement learning with tree search in AlphaGo, which beat the European Go champion five games to nothing, and later versions learned Go, chess and shogi from self-play alone. Reinforcement learning from human feedback (Ouyang et al. 2022) is now a standard step in training large language models ([[X.1.1]]).
+
+In economics and finance the evidence is of two kinds. Simulation studies show what learning algorithms do when placed in economic environments, such as Q-learning sellers that sustain collusive prices ([[VII.2.1]]) or Q-learning informed traders who make prices less informative ([[VIII.1.1]]). Empirical studies, fewer so far, measure what happens when firms adopt algorithmic pricing, such as German gasoline stations ([[VII.2.4]]). Surveys by Charpentier, Élie and Remlinger (2023) and Hambly, Xu and Yang (2023) cover the applications in economics and in finance.
+
+:::validation
+**Data needed:** an environment in which the optimal policy can also be computed, or a credible benchmark policy. **Tests:** compare the learned policy with the dynamic programming solution or the benchmark on fresh simulated experience, not on the experience used for learning; report the learning curve, not only the final policy, and check the states the learner rarely visited, where its estimates are least reliable.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | Role | Without it | Discussed in |
+| --- | --- | --- | --- |
+| RL1 Markov | Values depend on the current state only | Use beliefs or a history summary as the state | Extensions; [[I.3.2]] |
+| RL2 Stationarity | Experience from the past informs the present | Learning must track a moving target; other learners make the environment non-stationary | [[VII.1.3]], [[X.1.5]] |
+| RL3 Discounted reward | Values are finite and recursive | Average-reward or finite-horizon criteria | Extensions |
+| RL4 Access | The agent can collect experience | Learn from logged data only | [[VI.2.1]] |
+
+## Extensions {layer=C}
+
+:::details{title="Partial observability"}
+When the agent observes a signal rather than the state, as an investor sees prices but not fundamentals, the problem is a partially observed Markov decision process. Åström (1965) showed that the posterior distribution over states, the belief, is itself a Markov state, so the problem becomes an ordinary one with beliefs as states. The bandits of [[I.2.2]] are the simplest example, and in practice deep reinforcement learning feeds a summary of recent observations, or a recurrent network's memory, to the policy.
+:::
+
+:::details{title="Average reward and finite horizons"}
+Some problems have a natural end, such as executing an order by the close ([[VIII.1.4]]) or hedging an option until expiry ([[VIII.2.4]]), and the policy then depends on time as well as the state. Others, such as a market maker quoting all day, are better described by the long-run average reward per period, which is the limit of $(1-\gamma)$ times the discounted value as $\gamma \to 1$.
+:::
+
+:::details{title="Continuous time"}
+In continuous time the Bellman equation becomes the Hamilton–Jacobi–Bellman partial differential equation of stochastic control, familiar from Merton's portfolio problem. Reinforcement learning in continuous time, with exploration built in, is the subject of [[VIII.2.2]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A return"}
+An agent receives rewards 1, 0 and 2 in its first three periods and nothing afterwards. What is its return $G_0$ with $\gamma = 0.9$?
+
+:::solution
+$G_0 = 1 + 0.9 \times 0 + 0.81 \times 2 = 2.62$.
+:::
+::::
+
+::::exercise{level=2 title="Discounting as survival"}
+A firm discounts at 5 percent per year and faces a 2 percent annual chance of being shut down by events outside its control. What single discount factor describes its problem, and what expected lifetime does the shutdown risk alone imply?
+
+:::solution
+By @prop:survival, survival multiplies the discount factor: $\gamma = 0.98/1.05 = 0.933$. The shutdown risk alone implies an expected lifetime of $1/0.02 = 50$ years.
+:::
+::::
+
+::::exercise{level=3 title="Learning where it goes"}
+In @fig:rust the learned advantage of replacing is wrong above bin 30 even after two million periods, yet the learned policy costs within 0.3 percent of the optimum. Explain both facts, and say what would happen to the learned values above bin 30 if the exploration rate were raised.
+
+:::solution
+A policy that replaces near bin 16 almost never lets mileage reach bin 30, so those states are rarely visited and their action values stay close to their starting values. The cost of the policy weights each state by how often it is reached, discounted, so errors in rarely visited states barely affect it. A higher exploration rate would make the agent keep the engine at random more often, which pushes mileage higher and improves the estimates there, at the price of a costlier policy while it learns.
+:::
+::::
+
+## History {layer=A}
+
+Thorndike's (1911) law of effect, that actions followed by satisfaction are more likely to be repeated, is the psychological root of the subject. Bellman (1957) introduced dynamic programming and the functional equation that bears his name, and Samuel (1959) wrote a checkers program that improved its evaluation of positions by playing against itself. The modern field took shape in the 1980s: Barto, Sutton and Anderson (1983) proposed actor–critic learning, Sutton (1988) temporal-difference learning, and Watkins (1989) Q-learning. Bertsekas and Tsitsiklis (1996) connected these methods with approximate dynamic programming, and Sutton and Barto's textbook (1998, second edition 2018) defined the field. Deep reinforcement learning arrived with the deep Q-network (Mnih et al. 2015) and AlphaGo (Silver et al. 2016), and Barto and Sutton received the 2024 Turing Award for the foundations of reinforcement learning. In economics, Rust (1987) made the dynamic programming problem of an individual decision maker an object of estimation, learning in macroeconomics developed from Marcet and Sargent (1989), and Erev and Roth (1998) fitted reinforcement learning to how people play games. Calvano and coauthors (2020) started the literature on pricing algorithms that learn to collude.

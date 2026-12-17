@@ -1,0 +1,151 @@
+/* Interactive figures for the reinforcement learning material. Line charts use the helper
+   of ../compendium/assets/widgets.js (which must load first); the others use the small panel helper
+   below, which builds the same markup (title, note, figure, sliders, readout). */
+{
+  const W = window.CompWidgets;
+  const pct = (x, d = 1) => Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–';
+  const fx = (x, d = 2) => Number.isFinite(x) ? x.toFixed(d) : '–';
+  const mtx = s => String(s).replace(/\$([^$]+)\$/g, (_, t) => window.CompTex ? window.CompTex(t, false) : t);
+
+  /* seeded random numbers, so a widget draws the same sample every time */
+  const rng = seed => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const gauss = r => () => { let u = 0, v = 0; while (u === 0) u = r(); v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+  function panel(mount, spec, draw) {
+    const legend = (spec.legend || []).map(([l, c, d]) => `<span><i style="background:${c};${d ? 'height:1px' : ''}"></i>${l}</span>`).join('');
+    mount.innerHTML = `<div class="w-title">${spec.title}</div><p class="w-sub">${mtx(spec.sub || '')}</p>
+      <div class="w-grid"><div class="fig"${spec.height ? ` style="height:${spec.height}px"` : ''}><svg role="img" aria-label="${spec.title}"></svg></div><div class="w-ctl"></div></div>
+      ${legend ? `<div class="w-legend">${mtx(legend)}</div>` : ''}`;
+    const svg = mount.querySelector('.fig > svg'), ctl = mount.querySelector('.w-ctl'), fig = mount.querySelector('.fig');
+    const vals = {};
+    ctl.innerHTML = spec.sliders.map(s => `
+      <label for="${s.id}"><span class="lv"><span>${mtx(s.label)}</span><output id="${s.id}-o"></output></span>
+      <input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}"></label>`).join('') +
+      `<dl class="readout" id="${spec.prefix}-ro"></dl><button type="button" class="w-reset">Reset</button>`;
+    const sync = () => { for (const s of spec.sliders) { const el = ctl.querySelector('#' + s.id); vals[s.key] = +el.value; ctl.querySelector('#' + s.id + '-o').textContent = s.fmt(+el.value); } };
+    const readout = rows => { ctl.querySelector(`#${spec.prefix}-ro`).innerHTML = rows.map(([k, v, hi]) => `<dt>${mtx(k)}</dt><dd${hi ? ' class="hi"' : ''}>${v}</dd>`).join(''); };
+    const run = () => { const W_ = svg.clientWidth || 600, H_ = svg.clientHeight || 340; svg.innerHTML = ''; const rows = draw(vals, svg, W_, H_); if (rows) readout(rows); };
+    let raf = 0;
+    ctl.addEventListener('input', () => { sync(); cancelAnimationFrame(raf); raf = requestAnimationFrame(run); });
+    ctl.querySelector('.w-reset').addEventListener('click', () => { for (const s of spec.sliders) ctl.querySelector('#' + s.id).value = s.value; sync(); run(); });
+    sync();
+    new ResizeObserver(() => run()).observe(fig);
+  }
+
+  function nice(lo, hi, n = 5) {
+    const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => span / s <= n) || 10 * mag;
+    const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10)); return out;
+  }
+  /* axes inside a box (x0, y0, w, h) of the svg; returns scales and the markup */
+  function frame(box, xd, yd, o = {}) {
+    const m = { l: o.l ?? 50, r: o.r ?? 10, t: o.t ?? 22, b: o.b ?? 40 };
+    const X = v => box.x + m.l + (v - xd[0]) / (xd[1] - xd[0]) * (box.w - m.l - m.r);
+    const Y = v => box.y + box.h - m.b - (v - yd[0]) / (yd[1] - yd[0]) * (box.h - m.t - m.b);
+    let s = '';
+    if (o.yticks !== false) for (const t of nice(yd[0], yd[1], o.ny || 4)) s += `<line x1="${X(xd[0])}" x2="${X(xd[1])}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${X(xd[0]) - 6}" y="${Y(t) + 4}" text-anchor="end">${(o.yf || String)(t)}</text>`;
+    if (o.xticks !== false) for (const t of nice(xd[0], xd[1], o.nx || 5)) s += `<text x="${X(t)}" y="${Y(yd[0]) + 16}" text-anchor="middle">${(o.xf || String)(t)}</text>`;
+    s += `<line x1="${X(xd[0])}" x2="${X(xd[1])}" y1="${Y(yd[0])}" y2="${Y(yd[0])}" stroke="var(--axis)"/>`;
+    if (o.xl) s += `<text class="lab" x="${(X(xd[0]) + X(xd[1])) / 2}" y="${box.y + box.h - 6}" text-anchor="middle">${o.xl}</text>`;
+    if (o.yl) s += `<text class="lab" x="${box.x + 4}" y="${box.y + 12}" text-anchor="start">${o.yl}</text>`;
+    if (o.title) s += `<text class="lab" x="${box.x + m.l}" y="${box.y + 12}">${o.title}</text>`;
+    return { X, Y, s, m };
+  }
+  const line = (pts, X, Y, c, w = 2, dash = '') => `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
+  const txt = (x, y, t, c = 'var(--ink2)', a = 'start', cls = 'halo') => `<text class="${cls}" x="${x}" y="${y}" text-anchor="${a}" style="fill:${c}">${t}</text>`;
+  window.RlKit = { panel, frame, line, txt, rng, gauss, pct, fx, nice };
+
+
+  /* ---------- I.1.2  Bandit algorithms and regret ---------- */
+  {
+    const gamma = (r, g, k) => {           // Marsaglia–Tsang, shape k >= 1
+      const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+      for (;;) { let x, v; do { x = g(); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = r();
+        if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; }
+    };
+    const sim = p => {
+      const K = p.K, T = p.T, R = 60, mu = Array.from({ length: K }, (_, k) => k === 0 ? 0.5 + p.gap / 2 : 0.5 - p.gap / 2);
+      const rules = ['greedy', 'eps', 'ucb', 'ts'], out = {};
+      for (const rule of rules) {
+        const r = rng(11), g = gauss(r), reg = new Float64Array(T); let best = 0;
+        for (let run = 0; run < R; run++) {
+          const S = new Float64Array(K), N = new Float64Array(K);
+          for (let t = 0; t < T; t++) {
+            let a = 0;
+            if (rule === 'ts') {
+              let bv = -1; for (let k = 0; k < K; k++) { const x = gamma(r, g, S[k] + 1), y = gamma(r, g, N[k] - S[k] + 1), v = x / (x + y); if (v > bv) { bv = v; a = k; } }
+            } else if (rule === 'ucb' && t < K) a = t;
+            else if (rule === 'eps' && r() < p.eps) a = Math.floor(r() * K);
+            else {
+              let bv = -Infinity; for (let k = 0; k < K; k++) {
+                const m = N[k] ? S[k] / N[k] : 1, v = rule === 'ucb' ? m + Math.sqrt(2 * Math.log(t + 1) / N[k]) : m;
+                if (v > bv + 1e-12 * r()) { bv = v; a = k; } }
+            }
+            const win = r() < mu[a] ? 1 : 0; S[a] += win; N[a] += 1;
+            reg[t] += (a === 0 ? 0 : p.gap) / R;
+          }
+          best += N[0] / T / R;
+        }
+        for (let t = 1; t < T; t++) reg[t] += reg[t - 1];
+        out[rule] = { reg, best };
+      }
+      return out;
+    };
+    W['rl-bandit'] = mount => panel(mount, {
+      title: 'Exploration and regret in a Bernoulli bandit', prefix: 'rb',
+      sub: 'The best arm pays 1 with probability $0.5+\\Delta/2$ and every other arm with $0.5-\\Delta/2$. Regret is the expected payoff lost relative to always pulling the best arm, averaged over 60 runs.',
+      legend: [['Greedy', 'var(--series5)'], ['ε-greedy', 'var(--series4)'], ['UCB1', 'var(--series3)'], ['Thompson sampling', 'var(--series1)']],
+      sliders: [{ id: 'rb-gap', key: 'gap', label: 'Gap between arms Δ', min: 0.02, max: 0.4, step: 0.01, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rb-K', key: 'K', label: 'Number of arms K', min: 2, max: 20, step: 1, value: 5, fmt: v => String(v) },
+                { id: 'rb-eps', key: 'eps', label: 'Exploration rate ε', min: 0, max: 0.3, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rb-T', key: 'T', label: 'Periods T', min: 200, max: 3000, step: 100, value: 2000, fmt: v => String(v) }]
+    }, (p, svg, Wd, Hd) => {
+      const o = sim(p), ymax = Math.max(5, ...Object.values(o).map(v => v.reg[p.T - 1])) * 1.08;
+      const A = frame({ x: 0, y: 0, w: Wd, h: Hd }, [0, p.T], [0, ymax], { xl: 'Period', yl: 'Cumulative regret', yf: v => String(Math.round(v)) });
+      let s = A.s;
+      const col = { greedy: 'var(--series5)', eps: 'var(--series4)', ucb: 'var(--series3)', ts: 'var(--series1)' };
+      for (const k of Object.keys(o)) { const pts = []; for (let t = 0; t < p.T; t += Math.max(1, Math.floor(p.T / 300))) pts.push([t + 1, o[k].reg[t]]); pts.push([p.T, o[k].reg[p.T - 1]]); s += line(pts, A.X, A.Y, col[k], 2.2); }
+      svg.innerHTML = s;
+      const f = k => fx(o[k].reg[p.T - 1], 1);
+      return [['Regret, greedy', f('greedy')], ['Regret, ε-greedy', f('eps')], ['Regret, UCB1', f('ucb')], ['Regret, Thompson', f('ts'), true],
+              ['Thompson: share of pulls on the best arm', pct(o.ts.best, 0)]];
+    });
+  }
+
+  /* ---------- I.1.3  The firm's advertising problem ---------- */
+  {
+    const prof = [0, 2, 4], P = [[[0.7, 0.3, 0], [0.3, 0.5, 0.2], [0, 0.4, 0.6]], [[0.3, 0.6, 0.1], [0.1, 0.5, 0.4], [0, 0.2, 0.8]]];
+    const solve3 = (M, b) => {                 // Gaussian elimination for a 3x3 system
+      const A = M.map((r, i) => [...r, b[i]]);
+      for (let i = 0; i < 3; i++) { let piv = i; for (let j = i + 1; j < 3; j++) if (Math.abs(A[j][i]) > Math.abs(A[piv][i])) piv = j; [A[i], A[piv]] = [A[piv], A[i]];
+        for (let j = i + 1; j < 3; j++) { const f = A[j][i] / A[i][i]; for (let k = i; k < 4; k++) A[j][k] -= f * A[i][k]; } }
+      const x = [0, 0, 0]; for (let i = 2; i >= 0; i--) { let s = A[i][3]; for (let k = i + 1; k < 3; k++) s -= A[i][k] * x[k]; x[i] = s / A[i][i]; } return x;
+    };
+    const value = (pol, g, c) => solve3([0, 1, 2].map(s => [0, 1, 2].map(j => (s === j ? 1 : 0) - g * P[pol[s]][s][j])), [0, 1, 2].map(s => prof[s] - c * pol[s]));
+    W['rl-firm'] = mount => panel(mount, {
+      title: 'When does advertising pay? The firm\'s optimal policy', prefix: 'rf',
+      sub: 'The three-state demand problem of this entry. For each discount factor and advertising cost, all eight policies are evaluated by solving $V=r_\\pi+\\gamma P_\\pi V$; the optimal policy is the one that is best in every state.',
+      legend: [['Optimal policy', 'var(--series1)'], ['Never advertise', 'var(--ink2)']],
+      sliders: [{ id: 'rf-g', key: 'g', label: 'Discount factor γ', min: 0, max: 0.98, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rf-c', key: 'c', label: 'Cost of advertising', min: 0, max: 3, step: 0.05, value: 1, fmt: v => v.toFixed(2) }]
+    }, (p, svg, Wd, Hd) => {
+      let best = null;
+      for (let m = 0; m < 8; m++) { const pol = [m >> 2 & 1, m >> 1 & 1, m & 1], V = value(pol, p.g, p.c); if (!best || V[0] + V[1] + V[2] > best.V[0] + best.V[1] + best.V[2]) best = { pol, V }; }
+      const V0 = value([0, 0, 0], p.g, p.c), ymax = Math.max(...best.V, ...V0) * 1.15 || 1;
+      const A = frame({ x: 0, y: 0, w: Wd, h: Hd }, [0, 3], [0, ymax], { xl: 'Demand state', yl: 'Value V(s)', xticks: false, yf: v => v.toFixed(0) });
+      let s = A.s; const names = ['Weak', 'Normal', 'Strong'], bw = (A.X(1) - A.X(0)) * 0.3;
+      names.forEach((n, i) => {
+        const x = A.X(i + 0.5);
+        s += `<rect x="${x - bw - 2}" y="${A.Y(best.V[i])}" width="${bw}" height="${A.Y(0) - A.Y(best.V[i])}" fill="var(--series1)"/>`;
+        s += `<rect x="${x + 2}" y="${A.Y(V0[i])}" width="${bw}" height="${A.Y(0) - A.Y(V0[i])}" fill="var(--ink2)" fill-opacity="0.45"/>`;
+        s += txt(x, A.Y(0) + 16, n, 'var(--ink2)', 'middle');
+        s += txt(x - bw / 2 - 2, A.Y(best.V[i]) - 6, best.pol[i] ? 'advertise' : 'wait', 'var(--series1)', 'middle');
+      });
+      svg.innerHTML = s;
+      const gain = best.V.map((v, i) => v - V0[i]);
+      return [['Optimal policy (Weak, Normal, Strong)', best.pol.map(a => a ? 'A' : '–').join(' '), true], ['Value in Weak, optimal', fx(best.V[0], 2)],
+              ['Value in Weak, never advertise', fx(V0[0], 2)], ['Largest gain from advertising', fx(Math.max(...gain), 2)]];
+    });
+  }
+  /* WIDGETS */
+}
