@@ -1,0 +1,173 @@
+:::summary
+Economists studied the exploration–exploitation trade-off as a problem of optimal behaviour long before computer scientists studied it as a problem of algorithms. This entry covers three results that shape how economists think about experimentation. The Gittins index theorem says that a patient Bayesian decision maker facing independent arms should value each arm by an index, its posterior mean plus an exploration premium that is large for little-known arms and for patient decision makers, and pull the arm with the highest index. Incomplete learning, from Rothschild's (1974) monopolist onwards, says that optimal experimentation stops before the truth is known, so a rational decision maker can abandon a good option forever: in our example a myopic agent abandons a good risky project two times in three and a patient one about one time in nine. Strategic experimentation says that when experiments are observed by others, information is a public good and teams free-ride: in the exponential bandits of Keller, Rady and Cripps (2005), a team of four stops experimenting exactly where a lone agent would, and abandons a good project with probability 11 percent instead of the efficient 3 percent.
+:::
+
+## Motivation {layer=A}
+
+A pharmaceutical firm decides whether to keep funding a research line that has produced nothing yet. A worker decides whether to keep a job whose quality she is still learning, as in Jovanovic's (1979) matching model. A monopolist decides whether to try a new price that might reveal a more profitable demand curve. A group of venture investors, each watching the others' portfolio companies, decides how much to invest in an untested technology. Each is a bandit problem, but the questions economists ask are not about regret rates. They ask what the optimal policy looks like, how much information a rational agent chooses to acquire, whether it learns the truth in the end, and how incentives and competition change the amount of experimentation.
+
+The algorithms of [[I.2.1]] to [[I.2.4]] are designed to have good regret against any problem in a class. The economic approach of this entry is Bayesian and decision-theoretic: the agent has a prior, discounts the future, and maximizes expected discounted payoff. This is the setting of the Gittins index, and it is also the setting of dynamic programming that the rest of Part I develops [[I.3.2]]: a Bayesian bandit is a Markov decision process whose state is the agent's belief.
+
+## The Gittins index {layer=A}
+
+Consider $k$ independent arms, each with an unknown success probability and a Beta prior, and an agent who maximizes the expected sum of discounted rewards with discount factor $\gamma$. The problem is a dynamic program whose state is the vector of all posteriors, and its size grows exponentially in $k$, so it seems hopeless to solve directly. Gittins (1979) showed that it decomposes. Each arm, in each posterior state, has an index that depends only on that arm and that state, and the optimal policy pulls, every period, the arm with the highest index.
+
+The index of an arm is the constant per-period reward of a safe alternative that would make the agent indifferent between that safe reward forever and playing the arm optimally, with the option to retire to the safe reward at any time. An arm whose payoffs are well known has an index close to its posterior mean, since playing it reveals little and the option to retire is worth little. An arm that is barely known has an index above its posterior mean, because playing it can reveal that it is good, in which case the agent keeps it, or bad, in which case it retires; the retirement option makes the information valuable. The difference between the index and the posterior mean is the exploration premium.
+
+@fig:premium shows the premium for an arm with posterior mean one half, computed by calibration against a safe arm. A fresh arm with a uniform prior has an index of 0.70 at a discount factor of 0.9, 0.76 at 0.95 and 0.87 at 0.99, so its premium is 0.20, 0.26 and 0.37. The premium falls quickly as observations accumulate, to 0.06, 0.08 and 0.15 after ten observations and to 0.015, 0.023 and 0.048 after fifty. Patience raises the premium at every stage, since a patient agent enjoys the benefit of discovering a good arm for longer.
+
+:::figure{src="I-2-5-premium" #fig:premium}
+Exploration premium, the Gittins index minus the posterior mean, for a Bernoulli arm whose posterior mean is one half, as observations accumulate, for discount factors of [0.9]{.gold}, [0.95]{.orange} and [0.99]{.blue}. A fresh arm's premium is 0.20 to 0.37; after fifty observations it is below 0.05. Patience raises the value of information at every stage.
+:::
+
+The theorem is a remarkable piece of economics: a complicated dynamic problem with many interacting options reduces to a ranking of the options one by one. It also marks the limits of the decomposition. It requires that arms be independent, that only the arm pulled changes state, and that rewards be discounted geometrically; arms that share parameters, switching costs, or several arms played at once break it, and then the index rule is only a heuristic. Bergemann and Välimäki (2008) survey the economic applications, and Weitzman's (1979) search problem, in which the agent opens boxes at a cost and keeps the best prize found, is a close relative with an index of its own.
+
+## Incomplete learning {layer=A}
+
+Optimal experimentation does not mean experimenting until the truth is known. Rothschild (1974) studied a monopolist who does not know its demand and can charge one of two prices; each period's sales reveal something about the demand at the price charged. He showed that the optimal policy may, with positive probability, settle on the worse price forever: after a run of bad luck at the better price, its estimated value falls low enough that the expected gain from further experimentation no longer covers the expected cost, and the monopolist stops trying it. Because it never tries the better price again, it never learns that the bad luck was bad luck. Easley and Kiefer (1988) and Aghion, Bolton, Harris and Jullien (1991) showed that incomplete learning is general: an optimizing agent learns the truth only when experimentation is costless or the payoff function has special properties.
+
+The simplest model that shows the mechanism exactly is the exponential bandit. A safe option pays a flow $s$. A risky project is either good, in which case it produces a success at Poisson rate $\lambda$, worth a flow of $g$ in expectation, or bad, in which case it never succeeds. The agent's belief $p$ that the project is good is all that matters. While the agent experiments without success, the belief falls, $\dot p = -\lambda p(1-p)$, because each moment without a success is evidence that the project is bad; at the first success the belief jumps to one and stays there. The optimal policy is a cutoff: experiment while $p$ exceeds a threshold $p^*$, switch to the safe option forever once it falls below.
+
+The left panel of @fig:cutoff traces the belief of an agent who starts at $p_0 = 0.6$, with a safe flow of half the good project's flow and an impatience ratio $r/\lambda = 0.2$. A myopic agent, who compares only current expected payoffs, stops at $p = 0.5$, after 0.41 units of experimentation. A patient agent, who values the information, stops at $p^* = 0.143$, after 2.20 units. Because the agent stops at a belief that is still positive, a good project is abandoned whenever its first success has not arrived by the stopping time, which happens with probability $(1-p_0)p^*/(p_0(1-p^*))$: 67 percent for the myopic agent and 11 percent for the patient one. Incomplete learning is the rule, and patience reduces it without eliminating it.
+
+:::figure{src="I-2-5-cutoff" #fig:cutoff}
+**Left:** belief that a risky project is good while no success arrives, starting at 0.6, against the experimentation already done, with the stopping cutoffs of a [myopic agent]{.pink}, a [lone patient agent]{.blue} (which is also where a free-riding team stops), and a planner for teams of [2]{.teal} and [4]{.gold} agents. **Right:** probability of abandoning a project that is in fact good. The myopic agent abandons it 67 percent of the time, a lone agent or a free-riding team 11 percent, and an efficient team of four 3.2 percent.
+:::
+
+:::widget{type="rl-cutoff"}
+:::
+
+## Strategic experimentation {layer=A}
+
+When several agents face the same uncertain project and see each other's results, as with competing firms watching a new technology or investors watching a sector, each agent's experiment produces information that benefits the others. Information is then a public good, and the economics of public goods predicts too little of it. Bolton and Harris (1999) introduced the problem with Brownian payoffs, and Keller, Rady and Cripps (2005) with the exponential bandits above, where the results are especially sharp.
+
+A planner who controls $N$ agents and values their combined payoffs experiments longer than a single agent, because a success benefits all $N$; its cutoff falls with $N$, to 0.083 for two agents and 0.045 for four in our example, and a good project is abandoned with probability 6.1 and 3.2 percent. In the symmetric equilibrium of the game in which each agent chooses its own experimentation, Keller, Rady and Cripps show that experimentation stops exactly at the single-agent cutoff, whatever the size of the team, and that above it agents experiment less intensely than the planner would, each hoping that the others will produce the news. A team of four free riders therefore abandons a good project with the same probability as a lone agent, 11 percent, more than three times the efficient rate, and takes longer to get there. In the Brownian model of Bolton and Harris, an encouragement effect partly offsets the free-riding: an agent experiments a little more than it would alone, because good news would encourage the others to experiment further; in the exponential model a single success resolves all uncertainty, so there is no such encouragement.
+
+## Environment {layer=B}
+
+The decision maker maximizes expected discounted payoffs, holds Bayesian beliefs about unknown payoff parameters, and observes the outcomes of its own experiments and, in the strategic case, those of others. In the Gittins problem there are $k$ independent Bernoulli arms with Beta priors, a discount factor $\gamma$, and one arm pulled per period. In the exponential-bandit problem time is continuous, the discount rate is $r$, the safe option pays a flow $s$, and the risky project, common to all agents, is good with prior probability $p_0$, in which case each agent who uses it obtains successes at Poisson rate $\lambda$ with an expected flow $g > s$; if it is bad, it never pays. We write $\mu = r/\lambda$ for the ratio of impatience to the speed of learning.
+
+:::assumptions
+- **B1 (Bayesian, discounted objective).** The agent maximizes expected discounted payoffs under a correct prior.
+- **B2 (Independent arms).** For the Gittins theorem, arms' parameters are independent and only the arm pulled changes.
+- **B3 (Conclusive good news).** In the exponential bandit, a single success proves the project good, and a bad project never succeeds.
+- **B4 (Public outcomes).** In strategic experimentation, every agent's actions and outcomes are observed by all.
+:::
+
+B1 is what makes the problem one of optimal behaviour rather than of guarantees; with a misspecified prior, the Gittins policy can perform badly, which is one reason the regret-based algorithms of [[I.2.2]] and [[I.2.3]] are used in practice. B2 is necessary for the index theorem, and B3 makes the exponential bandit solvable in closed form: with inconclusive news, as in Bolton and Harris's Brownian model, the belief moves up as well as down and cutoffs must be computed numerically. B4 is what creates the externality; when outcomes are private, agents must infer others' information from their actions, which leads to the herding and information-cascade literature.
+
+## Derivations and results {layer=B}
+
+The index theorem needs a careful statement because of the many conditions on which it rests; its content is that the value of a whole portfolio of options can be computed option by option.
+
+:::proposition{#prop:gittins2 title="the Gittins index theorem (Gittins 1979; Whittle 1980; Weber 1992)"}
+For $k$ independent arms whose states evolve only when they are pulled, with bounded rewards and geometric discounting, the policy that pulls the arm with the highest index
+$$G(x) = \sup_{\tau > 0}\frac{E\big[\sum_{t=0}^{\tau-1}\gamma^t R_t \mid x_0 = x\big]}{E\big[\sum_{t=0}^{\tau-1}\gamma^t \mid x_0 = x\big]},$$
+where $\tau$ ranges over stopping times, maximizes expected discounted reward. Equivalently, $G(x)$ is the constant reward of a safe arm that makes the agent indifferent between retiring to it at once and playing the arm optimally with the option to retire.
+:::
+
+The first expression says that the index is the best average reward per unit of discounted time that can be obtained from the arm, choosing optimally when to stop; the second, the calibration form, is how the indices in @fig:premium are computed, by solving a one-arm stopping problem for each candidate safe reward. Weber's (1992) proof is the most economic: the index is a fair price that the agent would pay per period to play the arm, and an arm whose state improves has its price lowered to keep the deal fair, so the optimal policy plays arms in order of their fair prices.
+
+For the exponential bandit, the cutoff follows from the agent's value function $u(p)$. While experimenting, the value satisfies a Hamilton–Jacobi–Bellman equation that equates the return on the value, $ru(p)$, to the expected flow payoff $pg$, plus the expected jump in value at a success, $p\lambda(g/r - u(p))$, plus the drift in value from the falling belief, $-\lambda p(1-p)u'(p)$. At the cutoff the agent is indifferent between experimenting and the safe option, $u(p^*) = s/r$, and smooth pasting requires $u'(p^*) = 0$. Substituting both conditions into the equation gives the cutoff in closed form.
+
+:::proposition{#prop:krc title="cutoffs in exponential bandits (Keller, Rady and Cripps 2005)"}
+A single agent experiments if and only if $p > p_1^* = \dfrac{\mu s}{(\mu + 1)g - s}$, which is below the myopic cutoff $s/g$. A planner for $N$ agents who share a common project experiments with all of them if and only if $p > p_N^* = \dfrac{\mu s}{(\mu + N)g - Ns}$, which falls with $N$. In the symmetric Markov perfect equilibrium of the experimentation game among $N$ agents, no agent experiments below $p_1^*$, and above it total experimentation is lower than the planner's.
+:::
+
+:::derivation
+For the single agent, $u(p^*) = s/r$ and $u'(p^*) = 0$ turn the equation into $s = p^*g + p^*\tfrac{\lambda}{r}(g - s)$, that is $s = p^*\big(g + (g-s)/\mu\big)$, which solves to the expression above. The second term is the option value of information: a success moves the agent from the safe flow $s$ to the risky flow $g$ forever, a gain of $(g-s)/r$, which arrives at rate $p\lambda$. For the planner with $N$ agents on the risky arm, payoffs and the arrival rate of the first success both scale by $N$, while the gain from a success becomes $N(g-s)/r$, so the information term is multiplied by $N$ relative to the flow term, giving $s = p^*\big(g + N(g-s)/\mu\big)$. In the game, an agent at a belief just above $p_1^*$ compares its own flow and its own share of the information value, which is exactly the single-agent comparison, since the others' experiments, which it does not pay for, would have to be counted for it to continue; hence the equilibrium cutoff is $p_1^*$.
+:::
+
+The probability of incomplete learning follows from the belief path. Without a success, $p_t/(1-p_t) = p_0 e^{-\lambda e_t}/(1-p_0)$, where $e_t$ is the cumulative experimentation, so the effort needed to reach a cutoff $p^*$ is $\lambda^{-1}\ln[p_0(1-p^*)/((1-p_0)p^*)]$. A good project produces no success during that effort with probability $e^{-\lambda e}$, which equals $(1-p_0)p^*/(p_0(1-p^*))$. The formula makes the economics plain: anything that lowers the cutoff, such as patience, a smaller safe payoff or the internalization of spillovers, lowers the probability of abandoning a good project, but none drives it to zero.
+
+:::keyresult
+A patient Bayesian decision maker facing independent options values each by its Gittins index, the posterior mean plus an exploration premium that is large for little-known options and for patient agents. Optimal experimentation stops before the truth is known, so good options are abandoned with positive probability, a probability that falls with patience but never reaches zero. When experiments are public, information is a public good: in exponential bandits, a team experimenting in equilibrium stops where a lone agent would, so free riding makes the team abandon good projects far more often than is efficient.
+:::
+
+## Computation {layer=B}
+
+The code computes Gittins indices by calibration, tabulates the exploration premium, evaluates the exponential-bandit cutoffs and abandonment probabilities, and checks one of them by Monte Carlo.
+
+```python
+import numpy as np
+
+# 1. Gittins indices of a Bernoulli arm by calibration against a safe arm (as in I.2.2), and the exploration premium
+lam = np.linspace(0, 1, 2001)
+def gittins(gamma, N=300):
+    G = np.full((N + 1, N + 1), np.nan); p = np.arange(1, N) / N
+    V = np.maximum(lam[:, None], p[None, :]) / (1 - gamma)
+    for n in range(N - 1, 1, -1):
+        a = np.arange(1, n); p = a / n
+        cont = p * (1 + gamma * V[:, a]) + (1 - p) * gamma * V[:, a - 1]
+        retire = lam[:, None] / (1 - gamma)
+        G[a, n - a] = lam[(cont >= retire).sum(0) - 1]; V = np.maximum(cont, retire)
+    return G
+prem = {}
+for g in (0.9, 0.95, 0.99):
+    G = gittins(g); prem[g] = np.array([G[k, k] - 0.5 for k in range(1, 61)])        # posterior mean 0.5 after 2k-2 trials
+    print(f"discount {g}: exploration premium at mean 0.5 with 0, 10, 50 and 118 observations: "
+          f"{prem[g][0]:.3f}, {prem[g][5]:.3f}, {prem[g][25]:.3f}, {prem[g][59]:.3f}")
+
+# 2. Exponential bandits (Keller, Rady and Cripps 2005): a risky arm is good (payoff lumps at rate lam*h... normalised g = 1)
+#    or bad (never pays); the safe arm pays s. mu = r / lambda measures impatience relative to the speed of learning.
+g_, s, mu, lam_, p0 = 1.0, 0.5, 0.2, 1.0, 0.6
+cut = {'myopic': s / g_}
+for N in (1, 2, 4):
+    cut[f'planner N={N}' if N > 1 else 'single agent'] = mu * s / ((mu + N) * g_ - N * s)
+abandon = lambda pc: (1 - p0) * pc / (p0 * (1 - pc))                                 # P(no success before the cutoff | good arm)
+stop_time = lambda pc: np.log(p0 * (1 - pc) / ((1 - p0) * pc)) / lam_                  # experimentation effort without success until the cutoff
+for k, pc in cut.items():
+    print(f"{k:>14}: cutoff belief {pc:.3f}; total experimentation without a success before stopping {stop_time(pc):.2f} (agent-time); "
+          f"abandons a good risky arm with probability {abandon(pc):.3f}")
+print("free riding: in Keller-Rady-Cripps the symmetric equilibrium stops at the single-agent cutoff whatever N, "
+      f"so 4 players abandon a good arm with probability {abandon(cut['single agent']):.3f} instead of {abandon(cut['planner N=4']):.3f}")
+# Monte Carlo check of the abandonment probability for the single agent, in discrete time
+rng = np.random.default_rng(0); dt, M = 0.001, 200000; T_stop = stop_time(cut['single agent'])
+first = rng.exponential(1 / lam_, M)                                                  # first success time of a good arm
+print(f"Monte Carlo: share of good arms with no success before the stopping time {np.mean(first > T_stop):.3f}")
+```
+
+The premium for a fresh arm is 0.203, 0.261 and 0.370 at discount factors of 0.9, 0.95 and 0.99, and 0.015, 0.023 and 0.048 after fifty observations. The cutoffs are 0.500 for the myopic agent, 0.143 for a single agent and 0.083 and 0.045 for planners of two and four agents, with abandonment probabilities of 0.667, 0.111, 0.061 and 0.032; the Monte Carlo share of good projects without a success before the single agent's stopping point is 0.111.
+
+## Evidence and applications {layer=B}
+
+The economics of experimentation runs through several literatures. In industrial organization, monopoly experimentation with prices (Mirman, Samuelson and Urbano 1993) and the incomplete learning it implies help explain why firms keep prices that are far from optimal. In finance, Bergemann and Hege (2005) model venture capital as a sequence of experiments with an uncertain project, where the entrepreneur's control of funds creates an agency problem that shortens experimentation, and Manso (2011) shows that motivating innovation requires contracts that tolerate early failure and reward long-term success, because a manager paid for short-term results exploits known methods instead of exploring new ones. In labour economics, learning about the quality of job matches drives turnover and wage dynamics (Jovanovic 1979). The free-riding prediction has been tested directly: Hoelzemann and Klein (2021) implemented the Keller–Rady–Cripps game in the laboratory and found behaviour consistent with free-riding for strategic reasons, together with features of Markov perfect equilibrium such as non-cutoff behaviour, lonely pioneers who experiment while others wait, and frequent switches of action. Hörner and Skrzypacz (2017) survey the theory of learning and experimentation in games.
+
+## Role of the assumptions {layer=B}
+
+| Assumption | What it buys | When it fails | Where it is relaxed |
+| --- | --- | --- | --- |
+| Bayesian, discounted (B1) | Optimal policy and its value | Wrong prior; regret criteria | [[I.2.2]], [[I.2.3]] |
+| Independent arms (B2) | Index decomposition | Correlated arms, switching costs | [[I.2.4]] |
+| Conclusive good news (B3) | Closed-form cutoffs | Inconclusive news: numerical cutoffs, encouragement | [[I.3.3]] |
+| Public outcomes (B4) | Free-riding externality | Private outcomes: herding | [[VII.1.5]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The value of patience"}
+With $s/g = 0.5$ and $\mu = 0.2$, the single agent's cutoff is 0.143. What is it if the agent becomes twice as patient ($\mu = 0.1$), and how does the probability of abandoning a good project starting from $p_0 = 0.6$ change?
+
+:::solution
+$p_1^* = 0.1 \cdot 0.5/(1.1 - 0.5) = 0.0833$. The abandonment probability falls from $0.4 \cdot 0.143/(0.6 \cdot 0.857) = 0.111$ to $0.4 \cdot 0.0833/(0.6 \cdot 0.9167) = 0.061$: doubling patience has the same effect here as a planner for two agents.
+:::
+::::
+
+::::exercise{level=2 title="Why the index exceeds the mean"}
+Explain, using the calibration definition, why the Gittins index of a barely known arm exceeds its posterior mean, and why the excess falls as the arm is played.
+
+:::solution
+Against a safe arm paying exactly the posterior mean, playing the unknown arm has the same expected immediate reward, plus the option to retire if the arm turns out bad and to keep it if it turns out good. That option has positive value, so the agent strictly prefers the unknown arm, and the safe reward that makes it indifferent must be higher than the mean. As observations accumulate the posterior narrows, the arm's future posterior means vary less, and the option to retire is worth less, so the index approaches the mean.
+:::
+::::
+
+::::exercise{level=3 title="Free riding and team size"}
+In @prop:krc, the planner's cutoff falls with $N$ while the equilibrium cutoff does not. Show that the abandonment probability of an efficient team falls roughly like $1/N$ for large $N$, and discuss what a firm could do to restore efficient experimentation in a team of researchers.
+
+:::solution
+For large $N$, $p_N^* \approx \mu s/(N(g-s))$, so $p_N^*/(1-p_N^*) \approx \mu s/(N(g-s))$ and the abandonment probability $(1-p_0)p_N^*/(p_0(1-p_N^*))$ falls like $1/N$. The equilibrium probability stays at its single-agent level. A firm could internalize the externality by rewarding researchers for the information their experiments produce, for example by sharing the payoff from any success among all, or by paying for experimentation directly, which is the logic of tolerating early failure in Manso's (2011) contracts.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1956) and Bradt, Johnson and Karlin (1956) studied the two-armed Bernoulli bandit as a dynamic program; Gittins and Jones (1974) and Gittins (1979) discovered the index, and Whittle (1980) and Weber (1992) gave short proofs. Rothschild (1974) brought bandits into economics with incomplete learning, which Easley and Kiefer (1988) and Aghion, Bolton, Harris and Jullien (1991) generalized. Strategic experimentation began with Bolton and Harris (1999) and became a large literature after Keller, Rady and Cripps (2005).

@@ -219,5 +219,33 @@
       tip: (p, x) => `rate <b>${fx(x, 2)}%</b>`
     });
   }
+  /* I.2.5 When to stop experimenting: exponential bandits (Keller, Rady and Cripps 2005). */
+  {
+    const CM = 'var(--series5)', C1 = 'var(--series1)', CN = 'var(--series3)', CP = 'var(--ink)';
+    const cuts = p => ({ m: p.s, one: p.mu * p.s / ((p.mu + 1) - p.s), N: p.mu * p.s / ((p.mu + p.N) - p.N * p.s) });
+    const tstop = (p, c) => c >= p.p0 ? 0 : Math.log(p.p0 * (1 - c) / ((1 - p.p0) * c));
+    const aband = (p, c) => c >= p.p0 ? 1 : (1 - p.p0) * c / (p.p0 * (1 - c));
+    const Tmax = p => Math.max(1, 1.25 * tstop(p, cuts(p).N));
+    W['rl-cutoff'] = W.__line({
+      prefix: 'rl-cutoff',
+      title: 'When should experimentation stop?',
+      sub: 'A risky project pays a flow of 1 if it is good and never pays if it is bad; a safe alternative pays $s$. The belief that it is good falls while no success arrives. A lone experimenter stops at its cutoff; a team of $N$ that shared the gains would stop later; a team of free riders stops at the lone cutoff.',
+      legend: [['Belief while no success arrives', CP], ['Myopic cutoff', CM], ['Lone experimenter or free-riding team', C1], ['Planner for N agents', CN]],
+      sliders: [{ id: 'rl-cutoff-s', key: 's', label: 'Safe payoff s', min: 0.1, max: 0.9, step: 0.01, value: 0.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-cutoff-mu', key: 'mu', label: 'Impatience r/λ', min: 0.05, max: 2, step: 0.05, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rl-cutoff-n', key: 'N', label: 'Team size N', min: 1, max: 10, step: 1, value: 4, fmt: v => v.toFixed(0) },
+                { id: 'rl-cutoff-p0', key: 'p0', label: 'Prior belief p₀', min: 0.2, max: 0.95, step: 0.01, value: 0.6, fmt: v => v.toFixed(2) }],
+      x: p => [0, Tmax(p)], xl: 'Experimentation without a success (agent-time)', yl: 'Belief', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, Math.max(p.p0, p.s) * 1.08],
+      series: p => { const c = cuts(p), T = Tmax(p), hl = (y, col) => ({ pts: [[0, y], [T, y]], color: col, width: 1.5, dash: '5 4' });
+        return [{ pts: Array.from({ length: 201 }, (_, i) => { const t = T * i / 200; return [t, p.p0 * Math.exp(-t) / (p.p0 * Math.exp(-t) + 1 - p.p0)]; }), color: CP, width: 2.5 },
+                hl(c.m, CM), hl(c.one, C1), hl(c.N, CN)]; },
+      marks: p => { const c = cuts(p); return [{ x: tstop(p, c.one), y: Math.min(c.one, p.p0), color: C1 }, { x: tstop(p, c.N), y: Math.min(c.N, p.p0), color: CN }]; },
+      readout: p => { const c = cuts(p); return [['Cutoffs: myopic, lone, planner', fx(c.m, 2) + ', ' + fx(c.one, 2) + ', ' + fx(c.N, 2)],
+                     ['Abandons a good project: lone or free riders', pct(aband(p, c.one), 1), true],
+                     ['Abandons a good project: planner', pct(aband(p, c.N), 1)],
+                     ['Abandons a good project: myopic', pct(aband(p, c.m), 1)]]; },
+      tip: (p, x) => `effort <b>${fx(x, 2)}</b><br>belief ${fx(p.p0 * Math.exp(-x) / (p.p0 * Math.exp(-x) + 1 - p.p0), 3)}`
+    });
+  }
   /* WIDGETS */
 }
