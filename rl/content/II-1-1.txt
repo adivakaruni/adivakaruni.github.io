@@ -1,0 +1,203 @@
+:::summary
+Dynamic programming computes optimal policies when the model is known, by alternating two operations. Policy evaluation computes the value of a given policy, either by solving a linear system or by sweeping repeatedly through the states, replacing each value by the expected reward plus the discounted value of the successor states. Policy improvement makes the policy greedy with respect to those values, and the policy improvement theorem guarantees that the new policy is at least as good in every state, and strictly better somewhere unless the old policy was already optimal. On Sutton and Barto's gridworld, iterative evaluation of the random policy converges to values of −14 to −22 and already reveals the optimal policy after three sweeps. For the store of [[I.3.1]], one improvement step turns the naive rule "fill the shelf only when it is empty" into the optimal reorder rule, raising the value in every state by between 1.4 and 2.4. These two operations are the skeleton of every reinforcement learning method in the book.
+:::
+
+## Motivation {layer=A}
+
+The Bellman equations of [[I.3.2]] and [[I.3.3]] characterize values and optimal policies, but they do not say how to compute them. Dynamic programming is the family of methods that compute them when the transition probabilities and rewards are known. Reinforcement learning methods solve the same problems without that knowledge, and nearly all of them are approximate, sampled versions of the dynamic-programming operations described here, so the operations deserve a careful look before we drop the model.
+
+The first operation answers a question that economists ask constantly: given a rule of behaviour, what is it worth? A firm considers an inventory rule, a pension fund a contribution schedule, a central bank an interest-rate rule, and each wants the expected discounted payoff of following the rule from every starting situation. The second operation answers the follow-up question: given what the rule is worth, can a small change do better? Repeating the two, evaluating and then improving, is policy iteration [[II.1.2]], and the idea that every method in reinforcement learning interleaves some form of evaluation and improvement is generalized policy iteration [[II.1.3]].
+
+## Policy evaluation {layer=A}
+
+The value of a policy $\pi$ satisfies its Bellman expectation equation, $v_\pi(s) = \sum_a\pi(a \mid s)\sum_{s',r}p(s',r \mid s,a)[r + \gamma v_\pi(s')]$, one linear equation per state. For small problems the system can be solved directly, as in [[I.3.1]]. For large ones, iterative policy evaluation is simpler and scales better: start from any guess $v_0$ and repeatedly apply the right-hand side,
+$$v_{k+1}(s) = \sum_a\pi(a \mid s)\sum_{s',r}p(s',r \mid s,a)\big[r + \gamma v_k(s')\big] \quad\text{for all } s.$$
+Each application is an expected update: it replaces the value of a state by an expectation over all possible next states and rewards, weighted by their probabilities. One pass through all the states is a sweep. The sequence converges to $v_\pi$ from any starting point, for the same contraction reason as in [[I.3.3]].
+
+```text
+Iterative policy evaluation (in place)
+  input: a policy π, the dynamics p, a discount γ, a tolerance θ > 0
+  V(s) ← 0 for every state (terminal states stay at 0)
+  repeat
+      Δ ← 0
+      for each non-terminal state s:
+          v ← V(s)
+          V(s) ← Σ_a π(a|s) Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+          Δ ← max(Δ, |v − V(s)|)
+  until Δ < θ
+  return V ≈ v_π
+```
+
+The algorithm above updates values in place, so that later states in a sweep already use the new values of earlier ones. A two-array version, which computes all new values from the old ones before overwriting, is easier to analyse and parallelize but usually slower. Both converge; the in-place version is the dynamic-programming analogue of the Gauss–Seidel method for linear systems, and the two-array version of the Jacobi method.
+
+## A gridworld {layer=A}
+
+Sutton and Barto's 4 × 4 gridworld makes the mechanics visible. An agent moves up, down, left or right; moves off the grid leave it in place; every move costs 1; and the top-left and bottom-right cells are terminal. Under the equiprobable random policy, which moves in each direction with probability one quarter, the value of a cell is minus the expected number of moves until a terminal cell is reached. @fig:grid shows the values after 0, 1, 2, 3 and 10 sweeps of iterative evaluation and at convergence. The values build up outward from the terminal corners, since after $k$ sweeps a value accounts for at most $k$ steps; at convergence they range from −14 next to a goal to −22 in the far corners.
+
+:::figure{src="II-1-1-grid" #fig:grid}
+Iterative evaluation of the equiprobable random policy on the 4 × 4 gridworld, with no discounting and reward −1 per move; terminal corners in grey. Each panel shows the values after $k$ sweeps, darker for more negative, and [arrows]{.orange} pointing to the neighbouring cells with the highest current value, the greedy actions. The values of the random policy converge to between −14 and −22, but the greedy actions point the shortest way to a goal after only three sweeps.
+:::
+
+The arrows in each panel show the greedy actions with respect to the current values, the moves that lead to the neighbour with the highest value. After three sweeps they already point along shortest paths to a goal, long before the values have converged. This observation, that a rough estimate of a poor policy's value is enough to find a much better policy, is what makes the methods of this part and the next efficient: they rarely need precise values. The widget lets you step through the sweeps and change the discount factor.
+
+:::widget{type="rl-gridpe"}
+:::
+
+@fig:sweeps compares the two versions of the algorithm. Updating in place, the largest change in a sweep falls below $10^{-6}$ after 167 sweeps; with two arrays, it takes 258. Both errors fall geometrically, because each sweep shrinks the distance to the fixed point by a constant factor, but the in-place version propagates information further within a sweep. For the store with $\gamma = 0.9$, evaluation by sweeps needs 160 iterations to match the exact linear-solve values to six decimals, and with $\gamma = 0.99$ it needs 1,902: patience slows convergence by roughly the factor $1/(1-\gamma)$, which is why exact solution, or the faster methods of [[II.1.2]], are preferred for patient problems.
+
+:::figure{src="II-1-1-sweeps" #fig:sweeps}
+Largest change in the gridworld values during each sweep of iterative evaluation, updating [in place]{.blue} and with [two arrays]{.orange}. Both converge geometrically; in place, the change falls below the tolerance of $10^{-6}$ after 167 sweeps instead of 258.
+:::
+
+## Policy improvement {layer=A}
+
+Knowing $v_\pi$, we can ask whether changing the action in some state would help. The value of taking action $a$ in state $s$ and then following $\pi$ is the action value
+$$q_\pi(s,a) = \sum_{s',r}p(s',r \mid s,a)\big[r + \gamma v_\pi(s')\big].$$
+If $q_\pi(s,a) > v_\pi(s)$ for some action, then taking $a$ once in $s$ and following $\pi$ afterwards is better than following $\pi$ throughout. The policy improvement theorem says much more: if we change the action in every state to a greedy one, $\pi'(s) = \arg\max_a q_\pi(s,a)$, the resulting policy is at least as good as $\pi$ in every state, not just for one deviation. The theorem is what makes improvement safe: a change that looks good when evaluated with the old policy's values is good under the new policy too.
+
+The store of [[I.3.1]] illustrates it. Start from the naive policy $\pi_0$ that fills the shelf to 10 units when it is empty and orders nothing otherwise; its value from an empty shelf is 15.90. Evaluate it, compute $q_{\pi_0}$, and make the policy greedy. The new policy $\pi_1$, in @fig:improve, orders 7, 6 and 5 units when 0, 1 and 2 units are left and nothing otherwise: it orders up to 7 whenever fewer than 3 remain. Its value from an empty shelf is 17.61, and its value is higher in every state, by between 1.36 and 2.39. A second improvement step changes nothing, which by the theorem means that $\pi_1$ is optimal; indeed it is the $(s, S)$ rule found optimal in [[I.3.3]].
+
+:::figure{src="II-1-1-improve" #fig:improve}
+One step of policy improvement for the store, with discount factor 0.9. **Left:** values of the naive policy [π₀]{.gold}, which fills the shelf only when it is empty, and of the [greedy policy π₁]{.blue} computed from π₀'s values; π₁ is better in every state. **Right:** units ordered by each policy. One improvement step reaches the optimal reorder rule, which orders up to 7 units whenever fewer than 3 remain.
+:::
+
+## Environment {layer=B}
+
+We work with a finite MDP whose dynamics $p(s', r \mid s, a)$, rewards and discount factor $\gamma < 1$ are known, or with an episodic task in which every policy reaches a terminal state with probability one, which allows $\gamma = 1$ as in the gridworld. Policies may be stochastic, $\pi(a \mid s)$. The Bellman expectation operator $T_\pi$ maps a value function $v$ into $(T_\pi v)(s) = \sum_a\pi(a \mid s)\sum_{s',r}p(s',r \mid s,a)[r + \gamma v(s')]$, and iterative policy evaluation is the repeated application of $T_\pi$.
+
+:::assumptions
+- **B1 (Known model).** The agent can compute expectations over next states and rewards for every state and action.
+- **B2 (Discounting or proper policies).** Either $\gamma < 1$, or every policy considered ends in a terminal state with probability one.
+- **B3 (Finite state and action sets).** Every sweep visits every state, and greedy actions can be found by enumeration.
+:::
+
+B1 is what distinguishes dynamic programming from learning: Monte Carlo and temporal-difference methods [[III.1.1]], [[III.2.1]] replace the expectation by a sample, and their convergence arguments mirror the ones below. B2 ensures that values are finite; in an episodic task with a policy that can loop forever, such as a gridworld policy that always walks into a wall, the undiscounted value is minus infinity and evaluation does not converge. B3 is relaxed in Part IV, where values are approximated by functions of features and greedy actions are found by optimization.
+
+## Derivations and results {layer=B}
+
+Two results carry the entry: evaluation converges, and improvement improves. The first follows from the contraction property already established for the optimality operator in [[I.3.3]], since $T_\pi$ is simpler: it averages instead of maximizing.
+
+:::proposition{#prop:pe title="convergence of iterative policy evaluation"}
+For $\gamma < 1$, $T_\pi$ is a contraction in the sup norm with modulus $\gamma$, so $v_k = T_\pi^k v_0$ converges to $v_\pi$ from any $v_0$, with $\|v_k - v_\pi\|_\infty \le \gamma^k\|v_0 - v_\pi\|_\infty$.
+:::
+
+:::derivation
+For any two value functions, $(T_\pi v - T_\pi w)(s) = \gamma\sum_a\pi(a \mid s)\sum_{s'}p(s' \mid s,a)(v(s') - w(s'))$, a weighted average of differences with weights that sum to $\gamma$; its absolute value is at most $\gamma\|v - w\|_\infty$. The contraction mapping theorem gives a unique fixed point, which is $v_\pi$ because $v_\pi$ satisfies its own Bellman equation, and geometric convergence. In-place updating also converges, since each state's update is a contraction of the same modulus applied to a vector that mixes old and new values.
+:::
+
+The rate $\gamma$ explains the iteration counts above: reducing an error by a factor of $10^{6}$ takes about $\ln 10^6/\ln(1/\gamma)$ sweeps, 131 for $\gamma = 0.9$ and 1,375 for $\gamma = 0.99$, close to the 160 and 1,902 observed for the store. In the undiscounted gridworld the contraction holds over several steps rather than one, because every policy reaches a terminal state, and the rate is set by how quickly the random walk is absorbed.
+
+The improvement result rests on a simple chain of inequalities. The intuition is that if deviating once to a better action helps, then deviating again at the next state, which also helps by the same argument, helps more, and so on forever.
+
+:::proposition{#prop:pit title="the policy improvement theorem"}
+Let $\pi$ and $\pi'$ be deterministic policies with $q_\pi(s, \pi'(s)) \ge v_\pi(s)$ for every state $s$. Then $v_{\pi'}(s) \ge v_\pi(s)$ for every state. If the inequality in the hypothesis is strict in some state, the conclusion is strict there. In particular, the greedy policy $\pi'(s) = \arg\max_a q_\pi(s,a)$ is at least as good as $\pi$, and if it is no better, $\pi$ is optimal.
+:::
+
+:::derivation
+Start from the hypothesis and expand $q_\pi$ one step: $v_\pi(s) \le q_\pi(s, \pi'(s)) = E[R_{t+1} + \gamma v_\pi(S_{t+1}) \mid S_t = s, A_t = \pi'(s)]$. Apply the hypothesis again to $v_\pi(S_{t+1})$ and expand: $v_\pi(s) \le E_{\pi'}[R_{t+1} + \gamma R_{t+2} + \gamma^2 v_\pi(S_{t+2}) \mid S_t = s]$, where the expectation now follows $\pi'$ for two steps. Repeating $n$ times gives $v_\pi(s) \le E_{\pi'}[\sum_{k<n}\gamma^k R_{t+k+1} + \gamma^n v_\pi(S_{t+n}) \mid S_t = s]$, and letting $n \to \infty$ the right-hand side tends to $v_{\pi'}(s)$. If the greedy policy is no better, $v_{\pi'} = v_\pi$, so $v_\pi(s) = \max_a q_\pi(s,a)$ for every $s$, which is the Bellman optimality equation; by [[I.3.3]] its solution is $v_*$, so $\pi$ is optimal.
+:::
+
+The economic content of the theorem is a version of the one-shot deviation principle familiar from repeated games and dynamic programming in economics: a policy that cannot be improved by a single deviation, evaluated with its own continuation values, cannot be improved at all. Its practical content is that improvement can be done state by state, using only the old policy's values, without re-solving the whole problem, and that the result can be trusted. The theorem also extends to stochastic policies, with $q_\pi(s, \pi'(s))$ replaced by $\sum_a\pi'(a \mid s)q_\pi(s,a)$, which is what allows the soft and ε-greedy improvements used in learning [[III.1.2]].
+
+:::keyresult
+Policy evaluation computes the value of a given policy by solving its Bellman equation, directly or by repeated sweeps that converge geometrically at the rate of the discount factor. Policy improvement makes the policy greedy with respect to those values, and the policy improvement theorem guarantees that the new policy is at least as good everywhere, and optimal if it does not change. Rough values are often enough to improve a policy a great deal.
+:::
+
+## Computation {layer=B}
+
+The code evaluates the random policy on the gridworld by in-place and two-array sweeps, reads off the greedy actions, and runs policy evaluation and improvement on the store, comparing iterative evaluation with the exact linear solve.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# 1. Sutton and Barto's 4x4 gridworld: terminal corners, reward -1 per move, equiprobable random policy, no discounting
+n = 4; states = [(i, j) for i in range(n) for j in range(n)]; term = {(0, 0), (n - 1, n - 1)}
+moves = [(-1, 0), (1, 0), (0, -1), (0, 1)]                    # up, down, left, right
+def step(s, m):
+    i, j = s[0] + m[0], s[1] + m[1]
+    return (i, j) if 0 <= i < n and 0 <= j < n else s
+def evaluate(gamma=1.0, in_place=True, tol=1e-6, keep=(1, 2, 3, 10)):
+    V = np.zeros((n, n)); snaps, k, deltas = {0: V.copy()}, 0, []
+    while True:
+        old = V.copy(); src = V if in_place else old; delta = 0.0
+        for s in states:
+            if s in term: continue
+            new = sum(0.25 * (-1 + gamma * src[step(s, m)]) for m in moves)
+            delta = max(delta, abs(new - old[s])); V[s] = new
+        k += 1; deltas.append(delta)
+        if k in keep: snaps[k] = V.copy()
+        if delta < tol: break
+    snaps['inf'] = V.copy(); return snaps, k, deltas
+snaps, k_ip, d_ip = evaluate(in_place=True); _, k_sync, d_sync = evaluate(in_place=False)
+print("value of the random policy:\n", np.round(snaps['inf'], 1))
+print(f"sweeps to a tolerance of 1e-6: in place {k_ip}, two arrays {k_sync}")
+def greedy(V):
+    return {s: [m for m in range(4) if np.isclose(V[step(s, moves[m])], max(V[step(s, mm)] for mm in moves))] for s in states if s not in term}
+pol_inf = greedy(snaps['inf'])
+print("greedy actions after convergence from (1, 2):", [('up', 'down', 'left', 'right')[m] for m in pol_inf[(1, 2)]],
+      "; after 3 sweeps:", [('up', 'down', 'left', 'right')[m] for m in greedy(snaps[3])[(1, 2)]])
+
+# 2. Policy improvement for the store of I.3.1 (discount 0.9)
+S, mu, price, cost, fixed, hold, gamma = 10, 3.0, 2.0, 1.0, 1.0, 0.1, 0.9
+d = np.arange(41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); R = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y)
+        R[s, a] = pd @ (price * sales - hold * (y - sales)) - cost * a - fixed * (a > 0)
+        np.add.at(P[s, a], y - sales, pd)
+idx = np.arange(S + 1)
+def v_of(pol): return np.linalg.solve(np.eye(S + 1) - gamma * P[idx, pol], R[idx, pol])
+pols = [np.array([10 if s == 0 else 0 for s in range(S + 1)])]          # order a full shelf only when it is empty
+for it in range(5):
+    v = v_of(pols[-1]); q = R + gamma * P @ v
+    new = q.argmax(1)
+    print(f"policy {it}: orders {pols[-1].tolist()}, value from an empty shelf {v[0]:.2f}, from 5 units {v[5]:.2f}")
+    if np.array_equal(new, pols[-1]): break
+    pols.append(new)
+gain = v_of(pols[1]) - v_of(pols[0])
+print(f"one improvement step raises the value in every state: min gain {gain.min():.3f}, max gain {gain.max():.3f}")
+# iterative policy evaluation versus the linear solve, for the store's first policy
+for g in (0.9, 0.99):
+    Pp, Rp = P[idx, pols[0]], R[idx, pols[0]]; exact = np.linalg.solve(np.eye(S + 1) - g * Pp, Rp)
+    V, k = np.zeros(S + 1), 0
+    while np.abs(V - exact).max() > 1e-6: V = Rp + g * Pp @ V; k += 1
+    print(f"discount {g}: {k} sweeps of iterative evaluation to reach the exact values within 1e-6")
+```
+
+The random policy's values are 0, −14, −20 and −22 along the top row, as in Sutton and Barto; evaluation takes 167 sweeps in place and 258 with two arrays. For the store, the naive policy is worth 15.90 from an empty shelf and 21.90 from five units; the improved policy is worth 17.61 and 23.52, with gains of 1.36 to 2.39 across states, and does not change at the next step. Iterative evaluation reaches the exact values in 160 sweeps for $\gamma = 0.9$ and 1,902 for $\gamma = 0.99$.
+
+## Evidence and applications {layer=B}
+
+Policy evaluation is the computational core of counterfactual analysis in structural economics: once a dynamic model has been estimated, the value of an alternative policy, a different pension rule, subsidy or tax, is obtained by evaluating the agents' or the planner's policy under the new rules, often by the same sweeps described here [[IX.2.1]]. Policy improvement in the form of Howard's (1960) algorithm is used to speed up the solution of economic dynamic programs, where a few cheap evaluation sweeps between costly maximization steps, sometimes called Howard's improvement step, can cut computing time by an order of magnitude [[II.2.2]]; Santos and Rust (2004) study its convergence in economic models with continuous states.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="One sweep by hand"}
+In the gridworld, compute the value of the cell to the right of the top-left terminal after the first and second sweeps of two-array evaluation, starting from zero.
+
+:::solution
+After one sweep every non-terminal value is −1. After two sweeps, the cell's neighbours are the terminal (value 0), the cell below (−1), the cell to the right (−1) and itself, by moving up off the grid (−1), so its value is $0.25(-1 + 0) + 0.25 \cdot 3 \cdot (-1 - 1) = -1.75$. (In-place evaluation, which uses values already updated in the sweep, gives slightly different numbers, as in @fig:grid.)
+:::
+::::
+
+::::exercise{level=2 title="How many sweeps?"}
+Using the contraction rate, estimate how many sweeps are needed to reduce the error of policy evaluation by a factor of 1,000 when $\gamma = 0.95$, and compare with the cost of solving the linear system directly for a problem with 10,000 states.
+
+:::solution
+$\ln 1000/\ln(1/0.95) \approx 135$ sweeps. Each sweep costs about one pass over the transition matrix, so with sparse transitions the total is far below the $10^{12}$ operations of a dense direct solve with 10,000 states; for large sparse problems, iteration wins, which is why it is the standard.
+:::
+::::
+
+::::exercise{level=3 title="Improving with a stochastic policy"}
+Show that if $\pi'$ is ε-greedy with respect to $q_\pi$ and $\pi$ is ε-soft (every action has probability at least $\varepsilon/|\mathcal A|$), then $v_{\pi'} \ge v_\pi$.
+
+:::solution
+Write $\pi'$ as $(1-\varepsilon)$ times the greedy action plus $\varepsilon/|\mathcal A|$ on every action. Then $\sum_a\pi'(a \mid s)q_\pi(s,a) = \tfrac{\varepsilon}{|\mathcal A|}\sum_a q_\pi(s,a) + (1-\varepsilon)\max_a q_\pi(s,a)$. Because $\pi$ is ε-soft, the weights $(\pi(a \mid s) - \varepsilon/|\mathcal A|)/(1-\varepsilon)$ are non-negative and sum to one, so the maximum is at least the weighted average with these weights, and the whole expression is at least $\sum_a\pi(a \mid s)q_\pi(s,a) = v_\pi(s)$. The policy improvement theorem for stochastic policies then gives $v_{\pi'} \ge v_\pi$; this is the basis of on-policy Monte Carlo control [[III.1.2]].
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) introduced successive approximation for the functional equation, and Howard (1960), in a book on Markov processes written for operations research, introduced policy iteration with its improvement step. The gridworld example and the framing of evaluation and improvement as the two halves of every reinforcement learning method are Sutton and Barto's (2018). In economics, policy iteration became standard in numerical dynamic programming through Rust's (1996) survey and its use in solving heterogeneous-agent models.

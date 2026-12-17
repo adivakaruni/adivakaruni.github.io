@@ -247,5 +247,50 @@
       tip: (p, x) => `effort <b>${fx(x, 2)}</b><br>belief ${fx(p.p0 * Math.exp(-x) / (p.p0 * Math.exp(-x) + 1 - p.p0), 3)}`
     });
   }
+  /* II.1.1 Iterative policy evaluation of the random policy on the 4x4 gridworld. */
+  {
+    const n = 4, term = (i, j) => (i === 0 && j === 0) || (i === n - 1 && j === n - 1);
+    const mv = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    const nxt = (i, j, m) => { const a = i + m[0], b = j + m[1]; return a >= 0 && a < n && b >= 0 && b < n ? [a, b] : [i, j]; };
+    const evalk = (k, g) => {
+      let V = Array.from({ length: n }, () => Array(n).fill(0)), delta = 0;
+      for (let t = 0; t < k; t++) {
+        const U = V.map(r => r.slice()); delta = 0;
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+          if (term(i, j)) continue;
+          let v = 0; for (const m of mv) { const [a, b] = nxt(i, j, m); v += 0.25 * (-1 + g * V[a][b]); }
+          U[i][j] = v; delta = Math.max(delta, Math.abs(v - V[i][j]));
+        }
+        V = U;
+      }
+      return { V, delta };
+    };
+    W['rl-gridpe'] = mount => panel(mount, {
+      title: 'Evaluating the random policy, one sweep at a time', prefix: 'rl-gridpe', height: 330,
+      sub: 'Each sweep replaces every value by the expected one-step reward plus the discounted value of the neighbouring cells, under a policy that moves in each direction with probability 1/4. Arrows show the greedy actions with respect to the current values; terminal corners are grey.',
+      sliders: [{ id: 'rl-gridpe-k', key: 'k', label: 'Sweeps k', min: 0, max: 80, step: 1, value: 3, fmt: v => v.toFixed(0) },
+                { id: 'rl-gridpe-g', key: 'g', label: 'Discount factor γ', min: 0.5, max: 1, step: 0.01, value: 1, fmt: v => v.toFixed(2) }]
+    }, (p, svg, Wd, Hd) => {
+      const { V, delta } = evalk(p.k, p.g), size = Math.min(Wd, Hd) - 16, c = size / n, x0 = (Wd - size) / 2, y0 = 8;
+      const lo = -22;                                         // fixed colour scale: the far corner's value at convergence
+      let s = '';
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = x0 + j * c, y = y0 + i * c;
+        if (term(i, j)) { s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="var(--panel)" stroke="var(--axis)"/>`; continue; }
+        const sh = Math.min(1, V[i][j] / lo);
+        s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" fill="var(--series1)" fill-opacity="${(0.06 + 0.8 * sh).toFixed(3)}" stroke="var(--axis)"/>`;
+        s += `<text x="${x + c / 2}" y="${y + c * 0.72}" text-anchor="middle" style="fill:${sh > 0.6 ? '#fffffe' : 'var(--ink)'};font-size:13px">${V[i][j].toFixed(1)}</text>`;
+        const vals = mv.map(m => { const [a, b] = nxt(i, j, m); return V[a][b]; }), best = Math.max(...vals);
+        mv.forEach((m, k) => { if (Math.abs(vals[k] - best) > 1e-9) return;
+          const cx = x + c / 2, cy = y + c * 0.36, ex = cx + m[1] * c * 0.24, ey = cy + m[0] * c * 0.24;
+          const hx = ex + m[1] * 5, hy = ey + m[0] * 5, px = -m[0] * 4, py = m[1] * 4;
+          s += `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="var(--series2)" stroke-width="1.6"/>`;
+          s += `<polygon points="${hx},${hy} ${ex + px},${ey + py} ${ex - px},${ey - py}" fill="var(--series2)"/>`; });
+      }
+      svg.innerHTML = s;
+      return [['Largest change in the last sweep', p.k ? fx(delta, 3) : '–', true], ['Value next to a goal (row 1, column 2)', fx(V[0][1], 2)],
+              ['Value of the far corner (row 1, column 4)', fx(V[0][3], 2)], ['Values at convergence (γ = 1)', '−14, −22']];
+    });
+  }
   /* WIDGETS */
 }
