@@ -1,0 +1,202 @@
+:::summary
+Dynamic programming does not need to sweep through every state in order. Asynchronous dynamic programming updates states one at a time, in any order, and still converges as long as no state is neglected forever. This freedom lets computation go where it matters: real-time dynamic programming backs up only the states that an agent acting greedily actually visits, starting from optimistic values, and converges on the states reachable under an optimal policy while ignoring the rest. In a store whose shelf holds up to 400 units but whose optimal policy never stocks more than 65, real-time dynamic programming puts more than 90 percent of its backups on the 66 reachable states and gets the value of an empty shelf right to 0.1 percent in about 17,000 backups, against 60,000 for full sweeps. All these methods, and all of reinforcement learning, share one structure, generalized policy iteration: an estimate of the value of the current policy and a policy improved with respect to that estimate, each chasing the other until both settle at the optimum.
+:::
+
+## Motivation {layer=A}
+
+The methods of [[II.1.1]] and [[II.1.2]] sweep through the whole state space at every iteration. That is wasteful in two ways. Many states may never be relevant: a store does not need to know how to manage a shelf of 400 units if its optimal policy never stocks more than 65, and a chess program does not need the value of positions that no sensible player would reach. And the order of updates matters: information flows backward from rewards, so updating states near the rewards first, or updating the states an agent is about to visit, can be far more efficient than a fixed order.
+
+Economists face the same issue when they solve models with large state spaces, and many of their computational techniques, from grids that concentrate points where the policy bends to simulation-based methods that only visit the ergodic set of the model, are forms of asynchronous dynamic programming. Reinforcement learning takes the idea to its limit: an agent learning from experience updates exactly the states it visits, in the order it visits them, which is asynchronous dynamic programming driven by sampled transitions instead of a model. This entry explains why such updating still converges and introduces the unifying idea of the book, generalized policy iteration.
+
+## Asynchronous dynamic programming {layer=A}
+
+An asynchronous algorithm picks a state, applies the Bellman update to it using the current values of all other states, and moves on. The update can be the value-iteration update, the policy-evaluation update or a policy-improvement step, and the state can be chosen by any rule, at random, by a priority, or by following an agent through the environment. Values computed this way are always a mix of recently and long-ago updated entries, which is exactly what in-place updating already did in [[II.1.1]].
+
+```text
+Asynchronous value iteration
+  V(s) ← any initial values
+  loop:
+      choose a state s by any rule (in order, at random, by priority, along a trajectory)
+      V(s) ← max over a of Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+  (converges to v* if, with γ < 1, every state is chosen infinitely often)
+```
+
+Convergence requires only that every state keeps being updated. The reason is the contraction property: each update brings the updated entry closer to its fixed-point value by the factor $\gamma$ relative to the largest current error, so after every state has been updated at least once since some moment, the largest error has shrunk by at least $\gamma$. The order affects speed but not the limit. Asynchronous updating also makes dynamic programming easy to distribute across processors, since each processor can update its own block of states using whatever values the others have most recently published, which is the setting in which Bertsekas (1982) proved convergence.
+
+## Real-time dynamic programming {layer=A}
+
+Real-time dynamic programming (Barto, Bradtke and Singh 1995) chooses which states to update by letting an agent act. Starting from an initial state, the agent backs up the current state, chooses the action that is greedy with respect to the current values, and moves to the next state drawn from the model; at the end of an episode it returns to a start state. If the initial values are optimistic, above the true values everywhere, the agent is drawn to states whose values have not yet been brought down to earth, which acts as systematic exploration, and the values of all states the optimal policy can reach converge to their true values. States that no optimal policy reaches may never be updated, which is the point.
+
+```text
+Real-time dynamic programming (RTDP)
+  V(s) ← an optimistic value for every state (above v*)
+  repeat for each episode:
+      s ← a start state
+      repeat until the episode ends:
+          V(s) ← max over a of Σ_{s',r} p(s',r|s,a) [r + γ V(s')]
+          a ← the action attaining that maximum
+          s ← a next state drawn from p(·|s,a)
+```
+
+We compare three ways of spending a budget of backups on the store problem with Poisson demand of 20 units a day, a fixed order cost of 10 and $\gamma = 0.95$, whose optimal policy orders up to 65 units whenever fewer than 14 remain. Synchronous value iteration sweeps all states; random-state updating picks a state uniformly at random; real-time dynamic programming follows a greedy agent from an empty shelf for 60 days at a time. All start from the same optimistic values. With a shelf of capacity 100, of whose 101 states 66 are reachable from an empty shelf under the optimal policy, the three reach a value of the empty shelf within 0.1 percent of the truth in about 17,000, 17,000 and 12,000 backups. With a shelf of capacity 400, where only 66 of 401 states are reachable, real-time dynamic programming needs about 17,000 backups, full sweeps about 60,000, and random-state updating does not get there within 60,000.
+
+:::figure{src="II-1-3-backups" #fig:backups}
+Three ways of spending Bellman backups on a store with a shelf of 400 units whose optimal policy never stocks more than 65, all starting from optimistic values: [full sweeps]{.orange}, [randomly chosen states]{.gold} and [real-time dynamic programming]{.blue}, which backs up the states a greedy agent visits. **Left:** shortfall of the greedy policy's value from an empty shelf relative to the optimum. **Right:** error in the estimated value of an empty shelf. Full sweeps find a near-optimal policy fastest, after about 1,900 backups, because the policy depends only on comparisons of values; real-time dynamic programming gets the values of the relevant states right far sooner.
+:::
+
+@fig:backups also shows a subtlety. Measured by the quality of the greedy policy, full sweeps are fastest on this problem, needing about 1,900 backups to come within 0.1 percent of optimal, against about 14,000 for real-time dynamic programming. A greedy policy depends only on which action looks best, and comparisons between actions become right long before the values themselves do, as [[II.1.1]] showed for the gridworld. Real-time dynamic programming's advantage lies in the values of the states that matter, and @fig:visits shows where its effort goes: 92 percent of its backups fall on the 66 states reachable under the optimal policy, with a peak at the empty shelf where each simulated season starts, and most of the 335 unreachable states are never or almost never backed up.
+
+:::figure{src="II-1-3-visits" #fig:visits}
+Number of backups that real-time dynamic programming spends on each state of the 400-unit store over 60,000 backups. The shaded region contains the states reachable from an empty shelf under the optimal policy; 92 percent of the backups fall there, and most of the other 335 states are never updated.
+:::
+
+## Generalized policy iteration {layer=A}
+
+Policy iteration alternates two processes, each run to completion: evaluation makes the value function consistent with the current policy, and improvement makes the policy greedy with respect to the current value function. Value iteration runs one sweep of evaluation between improvements, and asynchronous methods interleave the two state by state. Sutton and Barto call the general pattern generalized policy iteration: any interaction of an evaluation process and an improvement process, at any granularity, in which each process moves the value function or the policy toward consistency with the other.
+
+@fig:gpi depicts the two processes as moving toward two lines: the set of value functions consistent with the current policy, and the set of policies greedy with respect to the current value function. Each step toward one line moves away from the other, since changing the policy makes the old values wrong and changing the values may make the policy no longer greedy, yet the process converges to the only point on both lines, the optimal value function and an optimal policy. The economic analogy is a market adjusting toward equilibrium, with beliefs and actions each responding to the other until neither has reason to change. Every method in the rest of this book, Monte Carlo control, Sarsa, Q-learning, actor–critic, is generalized policy iteration with sampled evaluation and approximate improvement.
+
+:::figure{src="II-1-3-gpi" #fig:gpi}
+Generalized policy iteration. [Evaluation]{.blue} moves the value function toward consistency with the current policy, and [improvement]{.orange} makes the policy greedy with respect to the current values. Each step undoes some of the other's work, but together they converge to the optimal value function and policy, the only point consistent with both. All the learning methods in the book interleave these two processes.
+:::
+
+## The efficiency of dynamic programming {layer=A}
+
+Dynamic programming is often described as impractical because of the curse of dimensionality, Bellman's phrase for the exponential growth of the number of states with the number of state variables. The criticism concerns the size of the problem, not the method: in the worst case, dynamic programming finds an optimal policy in time polynomial in the number of states and actions, whereas a direct search over policies faces a number of policies that is exponential in the number of states, $|\mathcal A|^{|\mathcal S|}$. For problems with millions of states, dynamic programming with asynchronous updates remains practical; for problems with continuous or high-dimensional states, approximation is unavoidable, which is the subject of [[II.2.2]] and Part IV.
+
+## Environment {layer=B}
+
+We consider a finite discounted MDP with known dynamics. An asynchronous algorithm is described by a sequence of states $s_1, s_2, \ldots$, chosen by any rule, possibly depending on the history of values; at step $k$ only $V(s_k)$ changes. Real-time dynamic programming chooses $s_{k+1}$ by sampling from $p(\cdot \mid s_k, a_k)$ with $a_k$ greedy, and restarts from a start-state distribution at the end of each episode. The store has capacity $C$ of 100 or 400 units, Poisson demand with mean 20, a price of 2, a unit cost of 1, a fixed order cost of 10, a holding cost of 0.05 and $\gamma = 0.95$.
+
+:::assumptions
+- **B1 (Every state updated infinitely often).** For general asynchronous value iteration, no state is neglected forever.
+- **B2 (Optimistic initialization).** For real-time dynamic programming, initial values are at least the true optimal values.
+- **B3 (Restarts and reachability).** Episodes start from a fixed distribution of states, and the relevant states are those reachable from it.
+:::
+
+B1 cannot be dropped for convergence to $v_*$ everywhere, but it can be dropped if only the relevant states matter, which is what B2 and B3 achieve together: with optimistic values, a state that is never visited never misleads the agent, because its value can only be too high, and the greedy agent would have tried it if it looked better than the alternatives. B3 also fixes what "relevant" means; a different start distribution makes different states relevant, which is why real-time dynamic programming answers a question about a particular situation rather than computing a policy for every state.
+
+## Derivations and results {layer=B}
+
+The convergence of asynchronous updating rests on the same contraction as synchronous updating, applied one coordinate at a time.
+
+:::proposition{#prop:async title="convergence of asynchronous value iteration (Bertsekas 1982)"}
+In a finite MDP with $\gamma < 1$, asynchronous value iteration converges to $v_*$ from any initial values if every state is updated infinitely often. If, between times $k$ and $k'$, every state is updated at least once, then $\|V_{k'} - v_*\|_\infty \le \gamma\|V_k - v_*\|_\infty$.
+:::
+
+:::derivation
+Let $e_k = \|V_k - v_*\|_\infty$. An update of state $s$ sets $V(s) = (TV)(s)$, and since $v_*(s) = (Tv_*)(s)$ and the operator is a contraction in each coordinate, $|V_{k+1}(s) - v_*(s)| \le \gamma e_k$. Updates of other states do not change $V(s)$, and the largest error never increases, because each updated coordinate ends within $\gamma e_k \le e_k$ of its target. Once every state has been updated at least once after time $k$, every coordinate's error is at most $\gamma e_k$, which gives the inequality; repeating it over successive rounds gives convergence.
+:::
+
+The inequality explains why the order matters for speed: a round in which every state is updated once shrinks the error by $\gamma$, and an order that sends information along the direction of the dynamics, as real-time dynamic programming does by following trajectories, can achieve more than that in practice, because later updates in a round use earlier ones.
+
+:::proposition{#prop:rtdp title="convergence of real-time dynamic programming (Barto, Bradtke and Singh 1995)"}
+In a finite discounted MDP, if the initial values are optimistic, $V_0 \ge v_*$, then with probability one real-time dynamic programming's values converge to $v_*$ on every state that is reachable from the start states under some optimal policy, and its greedy policy becomes optimal on those states, although other states may never be updated.
+:::
+
+The intuition is a self-correcting optimism. Values stay above the truth, because each backup of an optimistic value function is still optimistic. A state whose value is still too high attracts the greedy agent, and once visited its value comes down; a state the agent never visits keeps its optimistic value, but by the time no visited state looks worse than it, the agent's values on the visited states already equal the true values of an optimal policy that stays among them. The same idea underlies optimistic exploration in learning, where unvisited actions are assigned high values so that the agent tries them [[I.2.1]], [[VI.3.3]].
+
+Finally, generalized policy iteration has a simple fixed-point characterization: if an evaluation process and an improvement process both stabilize, the value function is consistent with the policy and the policy is greedy with respect to the value function, so the value function satisfies the Bellman optimality equation and is $v_*$, by [[I.3.3]].
+
+:::keyresult
+Dynamic programming converges when states are updated one at a time in any order, provided none is neglected forever, which allows computation to be focused, distributed or interleaved with acting. Real-time dynamic programming, which updates the states a greedy agent visits starting from optimistic values, converges on the states that matter and ignores the rest. Generalized policy iteration, the interplay of evaluating a policy and improving it, is the structure shared by every method in the book.
+:::
+
+## Computation {layer=B}
+
+The code builds the store for two shelf capacities, using the fact that tomorrow's stock depends only on today's stock after ordering, which makes a backup a single matrix–vector product. It computes the optimal values by synchronous value iteration and then compares full sweeps, random-state updating and real-time dynamic programming under a common budget of 60,000 backups.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# A store with Poisson(20) demand, fixed order cost 10, discount 0.95, and a shelf of capacity C.
+# Ordering up to y units costs cost*(y - s) + fixed; what happens next depends only on y, which keeps backups cheap.
+mu, price, cost, fixed, hold, gamma = 20.0, 2.0, 1.0, 10.0, 0.05, 0.95
+def build(C):
+    d = np.arange(0, 80); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+    Py = np.zeros((C + 1, C + 1)); Ry = np.zeros(C + 1)                    # transitions and sales revenue from stock y
+    for y in range(C + 1):
+        sales = np.minimum(d, y); Ry[y] = pd @ (price * sales - hold * (y - sales)); np.add.at(Py[y], y - sales, pd)
+    return Py, Ry
+def qrow(C, Py, Ry, W, s):
+    """Action values of state s for every stock-after-ordering y >= s, given W = Ry + gamma * Py @ V."""
+    y = np.arange(s, C + 1); return W[s:] - cost * (y - s) - fixed * (y > s)
+def run(C, budget=60000, seed=0):
+    Py, Ry = build(C); idx = np.arange(C + 1)
+    def greedy(V):
+        W = Ry + gamma * Py @ V; return np.array([s + qrow(C, Py, Ry, W, s).argmax() for s in idx])
+    def pvalue(pol):                                                        # value of a policy that orders up to pol[s]
+        r = Ry[pol] - cost * (pol - idx) - fixed * (pol > idx)
+        return np.linalg.solve(np.eye(C + 1) - gamma * Py[pol], r)
+    V = np.zeros(C + 1)
+    while True:
+        W = Ry + gamma * Py @ V; new = np.array([qrow(C, Py, Ry, W, s).max() for s in idx])
+        if np.abs(new - V).max() < 1e-8: break
+        V = new
+    Vstar = V; pol = greedy(V); lo = np.argmax(pol == idx)
+    reach = np.zeros(C + 1, bool); reach[0] = True
+    for _ in range(60): reach |= Py[pol][reach].sum(0) > 0
+    check = np.unique(np.geomspace(50, budget, 40).astype(int)); rng = np.random.default_rng(seed); curves = {}
+    for method in ('sweeps', 'random states', 'RTDP'):
+        V = np.full(C + 1, price * mu / (1 - gamma)); n = 0; out = []; cnt = np.zeros(C + 1, int); s = t = ci = 0
+        while n < budget:
+            if method == 'sweeps':
+                W = Ry + gamma * Py @ V; V = np.array([qrow(C, Py, Ry, W, x).max() for x in idx]); n += C + 1; cnt += 1
+            else:
+                x = rng.integers(0, C + 1) if method == 'random states' else s
+                W_part = Ry[x:] + gamma * Py[x:] @ V; y = np.arange(x, C + 1)
+                q = W_part - cost * (y - x) - fixed * (y > x); V[x] = q.max(); n += 1; cnt[x] += 1
+                if method == 'RTDP':                                         # act greedily, observe demand, move on
+                    s = rng.choice(C + 1, p=Py[x + q.argmax()]); t += 1
+                    if t == 60: s = t = 0
+            while ci < len(check) and n >= check[ci]:
+                out.append((check[ci], (Vstar[0] - pvalue(greedy(V))[0]) / Vstar[0], abs(V[0] - Vstar[0]) / Vstar[0])); ci += 1
+        curves[method] = (np.array(out), cnt)
+    return dict(Vstar=Vstar, pol=pol, lo=lo, reach=reach, curves=curves)
+res = {}
+for C in (100, 400):
+    r = res[C] = run(C)
+    print(f"capacity {C}: optimal policy orders up to {r['pol'][0]} when fewer than {r['lo']} units remain; v*(0) = {r['Vstar'][0]:.2f}; "
+          f"{r['reach'].sum()} of {C + 1} states reachable from an empty shelf")
+    for m, (out, cnt) in r['curves'].items():
+        pol_ok = next((b for b, lp, lv in out if lp < 1e-3), None); val_ok = next((b for b, lp, lv in out if lv < 1e-3), None)
+        extra = f"; share of backups on reachable states {cnt[r['reach']].sum() / cnt.sum():.0%}" if m == 'RTDP' else ''
+        print(f"   {m:>13}: backups until the greedy policy is within 0.1% of optimal {pol_ok}; until v(0) is within 0.1% {val_ok}{extra}")
+```
+
+For both capacities the optimal policy orders up to 65 units below 14, with $v_*(0) = 272.55$, and 66 states are reachable from an empty shelf. With capacity 100, the value of the empty shelf is within 0.1 percent after about 16,800, 16,800 and 11,700 backups for sweeps, random states and real-time dynamic programming. With capacity 400, real-time dynamic programming gets there after about 16,800 backups and full sweeps after 60,000, while random-state updating does not get there within the budget; the greedy policy is within 0.1 percent of optimal after about 1,900, 24,000 and 14,000 backups, and 92 percent of real-time dynamic programming's backups fall on reachable states.
+
+## Evidence and applications {layer=B}
+
+Asynchronous and focused updating are standard in large applications. Approximate dynamic programming in logistics, energy storage and fleet management simulates the system forward and updates values along the simulated path, which is real-time dynamic programming with approximate values (Powell 2011). In economics, methods that solve models only on their ergodic set, such as simulation-based grids in heterogeneous-agent models and the generalized stochastic simulation algorithm of Judd, Maliar and Maliar (2011), rest on the same insight that states the economy never visits need not be solved accurately. In artificial intelligence, real-time search methods descended from Korf (1990) and Barto, Bradtke and Singh (1995) are the ancestors of the planning algorithms of [[III.4.1]] and [[III.4.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Order matters, the limit does not"}
+In the gridworld of [[II.1.1]], explain why updating states in order of their distance from the terminal corners, nearest first, evaluates a policy faster than updating them in reverse order.
+
+:::solution
+Values build up from the terminal states, which are known. Updating the nearest states first lets each later update in the sweep use values that have already absorbed one more step of information, so information travels across the grid in a single sweep instead of one cell per sweep. Both orders converge to the same values, since each satisfies the condition that every state is updated infinitely often.
+:::
+::::
+
+::::exercise{level=2 title="Why optimism?"}
+Suppose real-time dynamic programming starts from pessimistic values, $V_0 = 0$, in a problem with positive rewards. Explain how it might fail to find the optimal policy.
+
+:::solution
+With pessimistic values, a state the agent has never visited looks worse than it is, so the greedy agent may never go there. If the optimal policy passes through such a state, the agent keeps following a suboptimal route whose values are correct for that route, and no update ever reveals the better one. Optimism guarantees that unvisited options look at least as good as they are, so the agent keeps checking them until their values come down.
+:::
+::::
+
+::::exercise{level=3 title="Distributed solution of a large model"}
+A model has a billion states split across 1,000 processors, each updating its own block and reading the others' values from shared memory with some delay. Under what conditions does this computation converge, and what limits its speed?
+
+:::solution
+Bertsekas (1982) shows that asynchronous value iteration converges with bounded communication delays, provided every state keeps being updated, because the contraction holds whichever recent values are read. Speed is limited by how fast information crosses block boundaries: if the dynamics link states in different blocks, a processor using stale values from other blocks propagates information more slowly, so partitioning states so that most transitions stay within blocks is the key to efficiency.
+:::
+::::
+
+## History {layer=A}
+
+Bertsekas (1982) proved the convergence of asynchronous and distributed dynamic programming, and Bertsekas and Tsitsiklis (1989, 1996) developed the theory further. Korf (1990) introduced real-time heuristic search, and Barto, Bradtke and Singh (1995) connected it to dynamic programming and reinforcement learning. The term generalized policy iteration and its geometric picture are due to Sutton and Barto. Rust (1996) and Powell (2011) survey the use of these ideas in economics and operations research.
