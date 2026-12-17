@@ -191,5 +191,33 @@
       tip: (p, x) => `i = <b>${Math.round(x)}</b><br>α(1−α)<sup>n−i</sup> = ${fx(p.a * Math.pow(1 - p.a, p.n - Math.round(x)), 3)}`
     });
   }
+  /* I.2.3 Posteriors of two conversion rates and the Thompson-sampling share. */
+  {
+    const CA = 'var(--series4)', CB = 'var(--series1)';
+    const lgam = z => { const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+      if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgam(1 - z); z -= 1; let x = c[0]; for (let i = 1; i < g + 2; i++) x += c[i] / (z + i); const t = z + g + 0.5;
+      return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x); };
+    const bpdf = (x, a, b) => x <= 0 || x >= 1 ? 0 : Math.exp((a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x) + lgam(a + b) - lgam(a) - lgam(b));
+    const post = p => { const sA = Math.round(p.ra / 100 * p.n), sB = Math.round(p.rb / 100 * p.n); return { aA: 1 + sA, bA: 1 + p.n - sA, aB: 1 + sB, bB: 1 + p.n - sB, sA, sB }; };
+    const grid = p => { const q = post(p), hi = Math.min(1, Math.max(p.ra, p.rb) / 100 * 2.2 + 0.02); return Array.from({ length: 401 }, (_, i) => i / 400 * hi).map(x => [x, bpdf(x, q.aA, q.bA), bpdf(x, q.aB, q.bB)]); };
+    const pBbetter = p => { const g = grid(p), dx = g[1][0] - g[0][0]; let cdfA = 0, tot = 0; for (const [, fa, fb] of g) { cdfA += fa * dx; tot += fb * dx * cdfA; } return Math.min(1, Math.max(0, tot)); };
+    W['rl-thompson'] = W.__line({
+      prefix: 'rl-thompson',
+      title: 'Which ad is better, and how often should each be shown?',
+      sub: 'Beta posteriors of two conversion rates after $n$ visitors each, from uniform priors. Thompson sampling shows ad B with the posterior probability that its rate is higher.',
+      legend: [['Ad A', CA], ['Ad B', CB]],
+      sliders: [{ id: 'rl-thompson-n', key: 'n', label: 'Visitors per ad n', min: 10, max: 3000, step: 10, value: 200, fmt: v => v.toFixed(0) },
+                { id: 'rl-thompson-a', key: 'ra', label: 'Observed rate of A (%)', min: 0.5, max: 15, step: 0.1, value: 4, fmt: v => v.toFixed(1) },
+                { id: 'rl-thompson-b', key: 'rb', label: 'Observed rate of B (%)', min: 0.5, max: 15, step: 0.1, value: 5, fmt: v => v.toFixed(1) }],
+      x: p => { const g = grid(p); return [0, g[g.length - 1][0] * 100]; }, xl: 'Conversion rate (%)', yl: 'Posterior density', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => [0, Math.max(...grid(p).map(r => Math.max(r[1], r[2]))) * 1.08],
+      series: p => { const g = grid(p); return [{ pts: g.map(r => [r[0] * 100, r[1]]), color: CA, width: 2.5 }, { pts: g.map(r => [r[0] * 100, r[2]]), color: CB, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const q = post(p), pb = pBbetter(p); return [['P(B has the higher rate)', pct(pb, 1), true], ['Thompson share for A / B', pct(1 - pb, 0) + ' / ' + pct(pb, 0)],
+                     ['Posterior sd of A', fx(100 * Math.sqrt(q.aA * q.bA / ((q.aA + q.bA) ** 2 * (q.aA + q.bA + 1))), 2) + ' pp'],
+                     ['Purchases A / B', q.sA + ' / ' + q.sB]]; },
+      tip: (p, x) => `rate <b>${fx(x, 2)}%</b>`
+    });
+  }
   /* WIDGETS */
 }

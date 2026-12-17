@@ -1,0 +1,240 @@
+:::summary
+Thompson sampling is the oldest bandit algorithm and, in many problems, the best. The decision maker keeps a posterior distribution over each action's value, draws one plausible value for every action from its posterior, and takes the action whose draw is highest. An action is therefore chosen with exactly the posterior probability that it is the best, so exploration is aimed at the actions that might still be optimal and fades as the evidence comes in. On a four-ad test with conversion rates between 3 and 5 percent, Thompson sampling loses 52 conversions over 20,000 visitors, against 71 for ε-greedy and 188 for UCB1. On the ten-armed testbed it chooses the best arm 92 percent of the time by round 1,000, against 80 percent for ε-greedy. Its weakness is the mirror image of its strength: because it exploits as it learns, an experiment run to choose a policy for later is better served by exploration sampling, a variant that shifts participants toward arms whose ranking is still in doubt, as Kasy and Sautmann (2021) show.
+:::
+
+## Motivation {layer=A}
+
+The learners of [[I.2.1]] explore blindly: an ε-greedy rule spends its random choices equally on an arm it has tried a thousand times and found poor and on an arm it has barely tried, and an optimistic start explores only once. A sensible learner should explore where its uncertainty matters, trying again the actions that could still turn out best and leaving alone those that clearly cannot. Doing so requires knowing how uncertain each estimate is, which a point estimate does not record and a posterior distribution does.
+
+Thompson (1933), writing about clinical trials, proposed a rule that uses the posterior directly: assign the next patient to a treatment with the probability that it is the better one. The rule was forgotten for decades and rediscovered in the 2010s, when online firms found that it beat the alternatives on advertising and recommendation data (Chapelle and Li 2011; Scott 2010) and theorists proved that it is asymptotically optimal (Agrawal and Goyal 2012; Kaufmann, Korda and Munos 2012). It is now the default bandit algorithm in much of industry, and in economics it is the basis of adaptive experimental designs for policy evaluation.
+
+## Bayesian learning about an action's value {layer=A}
+
+Suppose each action $a$ produces a success with unknown probability $\theta_a$, as when a visitor shown ad $a$ buys or does not. A convenient prior for a probability is the Beta distribution, $\theta_a \sim \mathrm{Beta}(\alpha_a, \beta_a)$, with mean $\alpha_a/(\alpha_a + \beta_a)$; the uniform prior is $\mathrm{Beta}(1, 1)$. Beta priors are conjugate to Bernoulli outcomes: after $S_a$ successes in $N_a$ trials the posterior is $\mathrm{Beta}(\alpha_a + S_a, \beta_a + N_a - S_a)$. Each success adds one to the first parameter and each failure one to the second, so the posterior is an incremental update in the sense of [[I.2.1]], and its variance shrinks roughly like $1/N_a$.
+
+For rewards that are normal with known variance $\sigma^2$, the conjugate prior is normal: with prior $q_*(a) \sim N(\mu_a, 1/\tau_a)$, where $\tau_a$ is the prior precision, a reward $R$ moves the posterior mean to $(\tau_a\mu_a + R/\sigma^2)/(\tau_a + 1/\sigma^2)$ and adds $1/\sigma^2$ to the precision. The posterior mean update is again $Q \leftarrow Q + \alpha_n(R - Q)$, with a step size $\alpha_n = (1/\sigma^2)/(\tau_a + n/\sigma^2)$ that falls like $1/n$. A Bayesian learner therefore keeps the same running estimate as a sample-average learner, plus one more number, its precision, which says how much that estimate can be trusted.
+
+## The rule {layer=A}
+
+Thompson sampling uses the posterior in one step. In each period it draws $\tilde\theta_a$ from each action's posterior and takes the action with the largest draw. An action whose posterior is concentrated well below another's almost never produces the largest draw and is almost never tried; an action with a wide posterior sometimes produces a large draw and is tried in proportion to the chance that it is in fact the best. As data accumulate, the posteriors narrow, the draws stop overlapping, and the rule converges to choosing the best action.
+
+```text
+Thompson sampling (Bernoulli rewards, Beta priors)
+  initialize, for a = 1, ..., k:  α_a ← 1,  β_a ← 1          (uniform priors)
+  loop:
+      for each action a:  draw θ̃_a from Beta(α_a, β_a)
+      A ← argmax over a of θ̃_a
+      observe the outcome X ∈ {0, 1} of action A
+      α_A ← α_A + X;   β_A ← β_A + 1 − X
+```
+
+The rule is a special case of probability matching: it chooses each action with the posterior probability that the action is optimal, $P(A_t = a \mid \text{history}) = P(\theta_a = \max_b \theta_b \mid \text{history})$. That is exactly Thompson's proposal for clinical trials, and it can be implemented without ever computing those probabilities, since one draw per action and an argmax produce a sample from them.
+
+## An advertising test {layer=A}
+
+A retailer has four ads with conversion rates of 3.0, 3.5, 4.0 and 5.0 percent, unknown to it, and shows one ad to each of 20,000 visitors. Regret is the expected number of conversions lost relative to showing the best ad to everyone. @fig:tsregret compares three rules over 500 simulated tests: ε-greedy with ε = 0.1, UCB1 from [[I.2.2]], and Thompson sampling with uniform priors. After 20,000 visitors Thompson sampling has lost 52 conversions and is showing the best ad to 80 percent of visitors; ε-greedy has lost 71, because one visitor in ten still sees a random ad; and UCB1 has lost 188 and shows the best ad to only 35 percent of visitors.
+
+:::figure{src="I-2-3-regret" #fig:tsregret}
+Cumulative regret, the expected number of conversions lost against always showing the best ad, over 20,000 visitors in a test of four ads with conversion rates of 3.0, 3.5, 4.0 and 5.0 percent, averaged over 500 tests. [ε-greedy]{.gold} (ε = 0.1) loses 71 conversions, [UCB1]{.orange} 188 and [Thompson sampling]{.blue} 52. On the logarithmic axis Thompson sampling's regret grows almost linearly in $\log T$, as the theory predicts, while UCB1 is still in its exploration phase.
+:::
+
+UCB1's poor showing is instructive rather than damning. Its exploration bonus, $\sqrt{2\ln t/N_a}$, is calibrated for rewards anywhere in $[0, 1]$, so it is far too wide when every arm converts at a few percent: a bonus of 0.1 after 400 trials dwarfs the one-point gap between arms, and the rule keeps sampling every ad. Bonuses that use the shape of the Bernoulli distribution, such as KL-UCB (Garivier and Cappé 2011), fix this, but Thompson sampling adapts to the scale of the problem automatically, because its posterior for a rare-event rate is narrow on the absolute scale. This automatic calibration is a large part of its appeal in practice.
+
+@fig:posterior shows one test from the inside. After 100 visitors, few conversions have been seen, every posterior is wide, and each ad has a probability between 0.20 and 0.35 of being the best, so all are shown about equally. After 1,000 visitors the posterior is confidently wrong: the 4.0 percent ad has had a lucky run and has an 84 percent posterior probability of being best, while the true best ad, unlucky early, sits at 7 percent. Thompson sampling keeps showing it to about 7 percent of visitors, which is enough: after 10,000 visitors its posterior has recovered, it has a 97 percent probability of being best, and it has been shown to 7,072 visitors. A greedy rule would have locked in on the wrong ad at visitor 1,000.
+
+:::figure{src="I-2-3-posterior" #fig:posterior}
+Posterior distributions of the four conversion rates in one Thompson-sampling test, after 100, 1,000 and 10,000 visitors; dotted lines mark the true rates of [3.0]{.gold}, [3.5]{.pink}, [4.0]{.orange} and [5.0]{.blue} percent. After 1,000 visitors the posterior favours the 4.0 percent ad, but the best ad keeps being shown in proportion to its posterior probability of being best, and by 10,000 visitors the posterior has corrected itself.
+:::
+
+:::widget{type="rl-thompson"}
+:::
+
+## Thompson sampling on the testbed {layer=A}
+
+The same rule with normal priors and normal rewards runs on the ten-armed testbed of [[I.2.1]]: each arm starts with a standard normal prior, which matches how the true values were drawn, and each reward updates the posterior mean and precision. @fig:tstestbed compares it with the best ε-greedy learner of that entry. Thompson sampling chooses the best arm in 92 percent of problems by rounds 901–1,000 and earns an average reward of 1.52, against 80 percent and 1.37 for ε-greedy with ε = 0.1 and a best possible 1.54. The difference is entirely in where the exploration goes: by round 200, ε-greedy still spends one round in ten on arms it knows to be poor, while Thompson sampling spends its exploration on the two or three arms that could still be best.
+
+:::figure{src="I-2-3-testbed" #fig:tstestbed}
+Share of 2,000 ten-armed testbed problems in which the learner chooses the best arm: [ε-greedy with ε = 0.1]{.gold}, the best of the rules in I.2.1, and [Gaussian Thompson sampling]{.blue} with standard normal priors. Thompson sampling reaches 92 percent by the end of 1,000 rounds and earns an average reward of 1.52, almost the best possible 1.54.
+:::
+
+## Environment {layer=B}
+
+The decision maker faces a stationary $k$-armed bandit whose reward distributions belong to a known parametric family, such as Bernoulli or normal with known variance, with unknown parameters $\theta_1, \ldots, \theta_k$. It holds a prior over the parameters, independent across arms, and updates it by Bayes' rule after each reward. Regret is defined as in [[I.2.2]], $\mathrm{Regret}_T = \sum_{t=1}^T (\mu^* - \mu_{A_t})$ in expectation, where $\mu_a$ is the mean reward of arm $a$ and $\mu^*$ the largest. Two versions are used: frequentist regret for fixed true parameters, and Bayesian regret, which averages the frequentist regret over parameters drawn from the prior.
+
+:::assumptions
+- **B1 (Known reward family).** Rewards are Bernoulli, normal or another family with a conjugate prior, so posteriors are easy to update and sample.
+- **B2 (Independent arms).** The prior is independent across arms, so pulling one arm teaches nothing about another.
+- **B3 (Stationarity).** The parameters do not change over time.
+- **B4 (Immediate feedback).** Each reward is observed before the next choice.
+:::
+
+B1 makes the algorithm cheap; for complex models, sampling from the exact posterior is replaced by approximations such as bootstrapped estimates or an ensemble of neural networks, which still work well (Russo et al. 2018). B2 is what the contextual bandits of [[I.2.4]] drop, since there arms share parameters through features and one observation informs many arms. B3 is relaxed by discounting old evidence, which keeps posteriors wide, in the spirit of the constant step sizes of [[I.2.1]]. B4 is usually violated mildly in practice, since conversions arrive with delays and decisions are made in batches; Thompson sampling copes well because its randomization keeps a batch from going entirely to one arm, a point that Chapelle and Li (2011) stress.
+
+## Derivations and results {layer=B}
+
+Three results explain why the rule works and where it does not. The first is the probability-matching property, which follows directly from the definition and is the source of its intuition. The second is that its regret matches the lower bound of Lai and Robbins, so no rule can do substantially better in the long run. The third, a Bayesian analysis by Russo and Van Roy, explains why its exploration is efficient in terms of information.
+
+:::proposition{#prop:match title="probability matching"}
+Conditional on the history, Thompson sampling chooses action $a$ with probability $P(a = \arg\max_b \theta_b \mid \text{history})$, the posterior probability that $a$ is optimal.
+:::
+
+:::derivation
+The draws $\tilde\theta_1, \ldots, \tilde\theta_k$ are independent samples from the posterior of $(\theta_1, \ldots, \theta_k)$, since the posteriors are independent across arms. The rule chooses $a$ exactly when $\tilde\theta_a$ is the largest draw, and the probability of that event is the posterior probability that $\theta_a$ is the largest parameter.
+:::
+
+The property says that exploration is allocated in proportion to how plausible it is that each action is the best. An action that has a 7 percent chance of being best gets 7 percent of the trials, as in @fig:posterior, and an action with a 0.1 percent chance gets 0.1 percent. This is the right order of magnitude for the expected cost of a mistake, although not exactly optimal, as the comparison with the Gittins index in [[I.2.5]] makes clear.
+
+:::proposition{#prop:tsregret title="asymptotic optimality (Agrawal and Goyal 2012; Kaufmann, Korda and Munos 2012)"}
+For Bernoulli bandits with uniform priors, the expected frequentist regret of Thompson sampling satisfies
+$$\lim_{T\to\infty} \frac{E[\mathrm{Regret}_T]}{\ln T} = \sum_{a:\,\mu_a < \mu^*} \frac{\mu^* - \mu_a}{\mathrm{KL}(\mu_a, \mu^*)},$$
+which is the Lai–Robbins lower bound of [[I.2.2]], so no consistent rule has smaller regret in the long run.
+:::
+
+The constant on the right is the cost of telling each suboptimal arm apart from the best: an arm whose mean is close to the best, with a small Kullback–Leibler divergence $\mathrm{KL}(\mu_a, \mu^*)$, needs many trials to rule out, and each trial costs the gap $\mu^* - \mu_a$. In the advertising test the constant is 19, dominated by the 4.0 percent ad, which is hard to distinguish from the 5.0 percent ad. The bound is asymptotic and the regret of 52 after 20,000 visitors is below $19\ln 20{,}000 \approx 185$, because the hardest ad has not yet been sampled the roughly $\ln T/\mathrm{KL}$ times that the asymptotics require; but between 10,000 and 20,000 visitors the regret grows by 16 per unit of $\ln T$, already close to the limiting rate of 19.
+
+:::proposition{#prop:info title="information ratio (Russo and Van Roy 2016)"}
+Let $\Gamma_t$ be the ratio of the squared expected regret in period $t$ to the expected information gained about the identity of the optimal action. If $\Gamma_t \le \bar\Gamma$ for all $t$, the Bayesian regret of Thompson sampling satisfies $E[\mathrm{Regret}_T] \le \sqrt{\bar\Gamma\, H(A^*)\, T}$, where $H(A^*)$ is the entropy of the prior distribution of the optimal action; for a $k$-armed bandit, $\bar\Gamma \le k/2$.
+:::
+
+The information ratio formalizes the trade-off of the whole chapter. A rule that pays regret without learning, such as a greedy rule stuck on a wrong arm, has an infinite ratio; a rule that learns a lot per unit of regret has a small one. Thompson sampling keeps the ratio bounded because the actions it tries are exactly those whose outcomes are informative about which action is best. The bound grows with $\sqrt{T}$ because it holds uniformly over all problems, including those where arms are nearly tied; for a fixed problem the regret grows like $\ln T$, as in @prop:tsregret.
+
+:::keyresult
+Thompson sampling chooses each action with the posterior probability that it is the best, by sampling one value per action from the posterior and taking the largest. It directs exploration to actions that could still be optimal, adapts to the scale of rewards without tuning, and attains the Lai–Robbins rate asymptotically; in simulations it beats ε-greedy and UCB1 substantially.
+:::
+
+## Experiments for policy choice {layer=B}
+
+Bandit algorithms maximize the welfare of the people in the experiment. Many experiments in economics have a different goal: a government or a firm runs a trial with a few thousand participants in order to choose a policy for millions afterwards. Then the participants' outcomes matter little, and what matters is the probability of choosing the best treatment at the end. Thompson sampling is not designed for that goal, since it stops sampling an arm that is very probably second-best, although a few more observations would make the final choice more reliable.
+
+Kasy and Sautmann (2021) propose exploration sampling for this case. It assigns participants to treatment $a$ in proportion to $p_a(1 - p_a)$, where $p_a$ is the posterior probability that $a$ is best, instead of $p_a$. The factor $1 - p_a$ shifts participants away from the treatment that is already very probably best, whose identity is settled, toward the treatments still competing with it. They derive its asymptotic properties for the policy-choice objective, show in calibrated simulations that it improves on both non-adaptive designs and bandit algorithms, and demonstrate its feasibility by choosing among six recruitment strategies for an agricultural extension service in Odisha, India.
+
+@fig:policy reproduces the comparison in a stylized experiment with four treatments whose success rates are 50, 55, 60 and 65 percent, run in ten waves of 40 participants, with assignment shares recomputed after each wave. A uniform design, the classical randomized controlled trial, gives each participant a 57.5 percent chance of success and picks the best treatment at the end in 73 percent of 4,000 simulated experiments. Thompson sampling raises the participants' success rate to 60.7 percent and the probability of picking the best treatment to 76.0 percent. Exploration sampling gives up a little of the participants' welfare, 59.6 percent, and picks the best treatment in 77.5 percent of experiments, with the smallest expected loss from the chosen policy, 0.013 against 0.014 for Thompson sampling and 0.017 for the uniform design.
+
+:::figure{src="I-2-3-policy" #fig:policy}
+Four treatments with success rates of 50, 55, 60 and 65 percent, ten waves of 40 participants, 4,000 simulated experiments. **Left:** success rate of the participants under a uniform design, [Thompson sampling]{.blue} and [exploration sampling]{.teal}. **Right:** probability that the treatment with the highest posterior mean at the end is the best one. Thompson sampling serves participants best; exploration sampling picks the best policy most often.
+:::
+
+## Computation {layer=B}
+
+The code runs the advertising test for three rules, follows the posteriors of one Thompson-sampling test, runs Gaussian Thompson sampling on the ten-armed testbed, and simulates experiments for policy choice under three designs.
+
+```python
+import numpy as np
+from scipy.stats import beta as Beta
+
+# 1. Bernoulli bandit: four ads with unknown conversion rates
+p = np.array([0.030, 0.035, 0.040, 0.050]); K, T, runs = len(p), 20000, 500
+
+def play(rule, seed=0, eps=0.1):
+    rng = np.random.default_rng(seed); s = np.zeros((runs, K)); n = np.zeros((runs, K)); idx = np.arange(runs)
+    regret = np.zeros(T); pulls = np.zeros(K)
+    for t in range(T):
+        if rule == 'thompson':                       # sample a conversion rate from each Beta(1+s, 1+n-s) posterior
+            A = np.argmax(rng.beta(1 + s, 1 + n - s), axis=1)
+        elif rule == 'ucb1':
+            mean = s / np.maximum(n, 1); bonus = np.sqrt(2 * np.log(t + 1) / np.maximum(n, 1))
+            A = np.argmax(np.where(n == 0, np.inf, mean + bonus), axis=1)
+        else:                                        # eps-greedy with sample averages
+            mean = s / np.maximum(n, 1); greedy = np.argmax(mean + 1e-9 * rng.random((runs, K)), axis=1)
+            A = np.where(rng.random(runs) < eps, rng.integers(0, K, runs), greedy)
+        r = rng.random(runs) < p[A]
+        s[idx, A] += r; n[idx, A] += 1
+        regret[t] = (p.max() - p[A]).mean()
+        pulls += np.bincount(A, minlength=K)
+    return np.cumsum(regret), pulls / pulls.sum(), s, n
+
+out = {rule: play(rule) for rule in ('eps', 'ucb1', 'thompson')}
+kl = lambda a, b: a * np.log(a / b) + (1 - a) * np.log((1 - a) / (1 - b))
+c_lr = sum((p.max() - q) / kl(q, p.max()) for q in p[:-1])           # Lai-Robbins constant
+for rule, (R, share, s, n) in out.items():
+    print(f"{rule:>8}: regret after 2,000 visitors {R[1999]:.1f}, after 20,000 {R[-1]:.1f}; share of visitors shown the best ad {share[-1]:.0%}")
+slope = (out['thompson'][0][-1] - out['thompson'][0][T // 2 - 1]) / np.log(2)
+print(f"Lai-Robbins constant {c_lr:.0f}: asymptotically regret grows at least like {c_lr:.0f} log T; Thompson's regret grew by {slope:.0f} per unit of log T between 10,000 and 20,000 visitors")
+# 2. posterior snapshots of one Thompson run
+rng = np.random.default_rng(5); s1 = np.zeros(K); n1 = np.zeros(K); snaps = {}
+for t in range(1, T + 1):
+    a = np.argmax(rng.beta(1 + s1, 1 + n1 - s1)); r = rng.random() < p[a]; s1[a] += r; n1[a] += 1
+    if t in (100, 1000, 10000): snaps[t] = (s1.copy(), n1.copy())
+for t, (ss, nn) in snaps.items():
+    prob_best = np.bincount(np.argmax(rng.beta(1 + ss, 1 + nn - ss, (20000, K)), axis=1), minlength=K) / 20000
+    print(f"after {t:>6} visitors: pulls {nn.astype(int)}, posterior probability that each ad is best {np.round(prob_best, 2)}")
+# 3. Gaussian Thompson sampling on the ten-armed testbed of I.2.1
+def testbed_ts(runs=2000, steps=1000, k=10, seed=0):
+    rng = np.random.default_rng(seed); q = rng.normal(0, 1, (runs, k)); idx = np.arange(runs)
+    m, prec = np.zeros((runs, k)), np.ones((runs, k))        # N(0, 1) prior on each q*(a), unit reward noise
+    rew, opt = np.zeros(steps), np.zeros(steps)
+    for t in range(steps):
+        A = np.argmax(m + rng.normal(size=(runs, k)) / np.sqrt(prec), axis=1)
+        R = q[idx, A] + rng.normal(size=runs)
+        m[idx, A] = (prec[idx, A] * m[idx, A] + R) / (prec[idx, A] + 1); prec[idx, A] += 1
+        rew[t], opt[t] = R.mean(), (A == q.argmax(1)).mean()
+    return rew, opt
+ts_rew, ts_opt = testbed_ts()
+print(f"ten-armed testbed, Gaussian Thompson sampling: average reward in rounds 901-1000 {ts_rew[900:].mean():.2f}, best arm {ts_opt[900:].mean():.0%} "
+      f"(eps = 0.1 in I.2.1: 1.37 and 80%)")
+# 4. experiments for policy choice (Kasy and Sautmann 2021): 4 treatments, 10 waves of 40
+q4 = np.array([0.50, 0.55, 0.60, 0.65]); waves, per, reps = 10, 40, 4000
+def experiment(design, seed=1):
+    rng = np.random.default_rng(seed); s = np.zeros((reps, 4)); n = np.zeros((reps, 4)); succ = 0
+    for w in range(waves):
+        if design == 'uniform':
+            share = np.full((reps, 4), 0.25)
+        else:
+            draws = rng.beta(1 + s[:, None, :], 1 + n[:, None, :] - s[:, None, :], (reps, 200, 4))
+            pbest = np.stack([(draws.argmax(2) == j).mean(1) for j in range(4)], 1)      # posterior P(arm is best)
+            share = pbest + 1e-9 if design == 'thompson' else pbest * (1 - pbest) + 1e-9   # exploration sampling
+            share = share / share.sum(1, keepdims=True)
+        cnt = np.array([rng.multinomial(per, sh) for sh in share])
+        y = rng.binomial(cnt, q4); s += y; n += cnt; succ += y.sum(1)
+    pick = np.argmax((1 + s) / (2 + n), axis=1)
+    return succ.mean() / (waves * per), (pick == 3).mean(), (q4.max() - q4[pick]).mean()
+for d in ('uniform', 'thompson', 'exploration'):
+    rate, right, loss = experiment(d)
+    print(f"{d:>12} design: in-experiment success rate {rate:.3f}; picks the best treatment {right:.0%}; expected policy loss {loss:.4f}")
+```
+
+After 20,000 visitors the regrets are 71.3 for ε-greedy, 188.3 for UCB1 and 52.3 for Thompson sampling, which shows the best ad to 80 percent of visitors. The Lai–Robbins constant is 19, and Thompson sampling's regret grows by 16 per unit of $\ln T$ between 10,000 and 20,000 visitors. The posterior probabilities that the four ads are best are 0.21, 0.35, 0.24 and 0.20 after 100 visitors, 0.03, 0.06, 0.84 and 0.07 after 1,000, and 0.01, 0.00, 0.01 and 0.97 after 10,000. On the testbed, Thompson sampling earns 1.52 and chooses the best arm 92 percent of the time. In the policy experiments the success rates are 0.575, 0.607 and 0.596 and the probabilities of picking the best treatment 73, 76 and 78 percent for the uniform, Thompson and exploration designs.
+
+## Evidence {layer=B}
+
+Thompson sampling is used at scale for online experimentation, advertising and recommendation. Chapelle and Li (2011) found that it matched or beat UCB-type rules on Yahoo display-advertising and news-recommendation data, and Scott (2010) argued for it as the allocation rule of online experiments at Google. In revenue management, Ferreira, Simchi-Levi and Wang (2018) used Thompson sampling to learn demand while pricing a network of products with limited inventory, and Misra, Schwartz and Abernethy (2019) designed a bandit price experiment for online retailers that, in simulations calibrated to real data, earns more than standard A/B testing. In economics, Kasy and Sautmann's (2021) adaptive experiment comparing recruitment strategies for agricultural extension in Odisha is the leading application to policy choice, and adaptive designs are increasingly used in development and labour-market experiments; the general question of how to design experiments that learn as they go is taken up in [[IX.3.6]].
+
+## Extensions {layer=C}
+
+:::details{title="Approximate posteriors"}
+When the model has many parameters, exact posterior sampling is replaced by approximations. Bootstrapped Thompson sampling refits the model on a resampled dataset each period and acts greedily on the fit; ensemble methods keep several models trained on perturbed data and pick one at random. These approximations power exploration in deep reinforcement learning [[VI.3.3]].
+:::
+
+:::details{title="Nonstationary arms"}
+When conversion rates drift, old evidence should count less. Discounting the Beta parameters by a factor below one each period keeps the posteriors from becoming too confident, which makes Thompson sampling keep exploring at a rate set by the discount, the Bayesian counterpart of a constant step size in [[I.2.1]].
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Posterior after a test"}
+An ad has been shown to 200 visitors and produced 6 purchases, starting from a uniform prior. What is its posterior, and what are the posterior mean and standard deviation?
+
+:::solution
+The posterior is $\mathrm{Beta}(7, 195)$. Its mean is $7/202 = 3.47$ percent and its variance $\alpha\beta/[(\alpha+\beta)^2(\alpha+\beta+1)] = 7 \cdot 195/(202^2 \cdot 203) = 0.000165$, a standard deviation of 1.28 percentage points.
+:::
+::::
+
+::::exercise{level=2 title="Why UCB1 over-explores here"}
+With 400 trials at round $t = 5{,}000$, compute the UCB1 bonus $\sqrt{2\ln t/N}$ and compare it with the gap between the 4.0 and 5.0 percent ads. Roughly how many trials does each ad need before its bonus falls below the gap?
+
+:::solution
+The bonus is $\sqrt{2 \cdot 8.52/400} = 0.206$, twenty times the gap of 0.01. The bonus falls below 0.01 only when $N > 2\ln t/0.01^2 \approx 170{,}000$ trials, so in a test of 20,000 visitors UCB1 never stops exploring. A bonus scaled by the Bernoulli standard deviation, $\sqrt{0.05 \cdot 0.95} \approx 0.22$, would be about a fifth as large and far tighter.
+:::
+::::
+
+::::exercise{level=3 title="Thompson sampling versus the Gittins index"}
+For a discounted Bernoulli bandit, the Gittins index rule of [[I.2.5]] is optimal. Explain in what sense Thompson sampling is not, and why it can still be preferable in practice.
+
+:::solution
+The Gittins rule maximizes the expected discounted reward under the prior, so with discounting it explores less than Thompson sampling, which ignores the horizon and keeps sampling plausible arms whatever the discount factor. Thompson sampling is preferable when the horizon is long or unknown, when arms are correlated or have context, and when computing Gittins indices is impractical; it is also robust to a misspecified discount and needs no tuning.
+:::
+::::
+
+## History {layer=A}
+
+Thompson (1933) proposed posterior probability matching for allocating patients between two treatments. The rule was rediscovered in machine learning as Bayesian control and probability matching, and gained prominence after Chapelle and Li's (2011) empirical study; regret analyses by Agrawal and Goyal (2012) and Kaufmann, Korda and Munos (2012) established its optimality, and Russo and Van Roy (2014, 2016) gave it a general Bayesian theory. Kasy and Sautmann (2021) brought it into the design of economic field experiments.
