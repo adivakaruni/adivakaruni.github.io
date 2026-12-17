@@ -113,11 +113,8 @@ books:
     title: Energy-Based Models and JEPA
     url: /jepa/
     unit: Part
-    entries: 23
     text: >-
-      How machines can learn models of the world without predicting every pixel: energy-based
-      models and how to train them, self-supervised learning with joint embeddings, the JEPA and
-      its theory, I-JEPA and V-JEPA, and planning with latent world models, with the papers to read.
+      Private. Opens with a passphrase.
   - id: kalman
     shelf: Machine learning
     tab: Kalman
