@@ -109,6 +109,7 @@ books:
       written, and new ones are added every few days.
   - id: jepa
     shelf: Machine learning
+    private: true
     tab: JEPA
     title: Energy-Based Models and JEPA
     url: /jepa/
@@ -117,6 +118,7 @@ books:
       Private. Opens with a passphrase.
   - id: kalman
     shelf: Machine learning
+    private: true
     tab: Kalman
     title: Kalman and Bayesian Filters
     url: /kalman/
