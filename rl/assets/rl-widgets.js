@@ -348,5 +348,45 @@
         return `n = <b>${best[0]}</b><br>plain ${fx(best[1], 3)}<br>control ${fx(bc[1], 3)}`; }
     });
   }
+  /* III.1.3 Ordinary and weighted importance sampling in the one-state example. */
+  {
+    const CO = 'var(--series2)', CW = 'var(--series1)';
+    const mul = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    let memo = {};
+    const sim = p => {
+      const key = [p.p, p.n, p.seed].join('|'); if (memo.key === key) return memo.v;
+      const rnd = mul(p.seed * 104729 + 17), q = p.p / 100, n = p.n;
+      let num = 0, den = 0, big = 0, nz = 0; const O = [], Wt = [], step = Math.max(1, Math.floor(n / 500));
+      for (let i = 1; i <= n; i++) {
+        let L = 0, rho = 0;
+        while (true) {
+          if (rnd() >= q) { rho = 0; break; }                 // behaviour goes right: the target never does
+          L++; if (rnd() < 0.1) { rho = Math.pow(1 / q, L); break; }   // left, and the episode ends with reward 1
+        }
+        num += rho; den += rho; if (rho > 0) nz++; if (rho > big) big = rho;
+        if (i % step === 0 || i === n) { O.push([i, num / i]); Wt.push([i, den > 0 ? num / den : 0]); }
+      }
+      memo = { key, v: { O, Wt, ord: num / n, big, nz: nz / n } }; return memo.v;
+    };
+    W['rl-isvar'] = W.__line({
+      prefix: 'rl-isvar',
+      title: 'When does importance sampling settle down?',
+      sub: 'One state: <i>left</i> ends the episode with reward 1 w.p. 0.1 and otherwise returns; <i>right</i> ends it with reward 0. The target policy always goes left, so $v(s) = 1$. The behaviour policy goes left with probability $p$; each step multiplies the ratio by $1/p$.',
+      legend: [['Ordinary importance sampling', CO], ['Weighted importance sampling', CW], ['True value 1', 'var(--ink2)']],
+      sliders: [{ id: 'rl-isvar-p', key: 'p', label: 'Behaviour probability of left p (%)', min: 50, max: 99, step: 1, value: 50, fmt: v => v.toFixed(0) },
+                { id: 'rl-isvar-n', key: 'n', label: 'Episodes n', min: 1000, max: 200000, step: 1000, value: 50000, fmt: v => v.toFixed(0) },
+                { id: 'rl-isvar-seed', key: 'seed', label: 'Random seed', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, p.n], xl: 'Episodes', yl: 'Estimate of v(s)', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      ylim: p => [0, 3],
+      series: p => { const q = sim(p); return [{ pts: [[0, 1], [p.n, 1]], color: 'var(--ink2)', width: 1.5, dash: '6 4' },
+        { pts: q.O.map(([x, y]) => [x, Math.min(y, 3)]), color: CO, width: 1.8 }, { pts: q.Wt, color: CW, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p), v = p.p / 100 <= 0.9 ? '∞' : fx(0.1 / (p.p / 100 - 0.9) - 1, 2);
+        return [['Variance of ρG per episode', v, true], ['Ordinary IS estimate', fx(q.ord, 3)], ['Weighted IS estimate', fx(q.Wt[q.Wt.length - 1][1], 3)],
+                ['Largest ratio seen / share nonzero', (q.big > 1e6 ? q.big.toExponential(1) : fx(q.big, 0)) + ' / ' + pct(q.nz, 1)]]; },
+      tip: (p, x) => { const q = sim(p); let b = q.O[0]; q.O.forEach(pt => { if (Math.abs(pt[0] - x) < Math.abs(b[0] - x)) b = pt; });
+        return `n = <b>${b[0]}</b><br>ordinary ${fx(b[1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
