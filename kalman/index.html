@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en" data-content-ext="txt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<title>Private</title>
+<link rel="stylesheet" href="../compendium/assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../compendium/assets/style.css">
+<style>
+.lock{max-width:440px;margin:12vh auto 0;padding:28px 30px;border:1px solid var(--rule);border-radius:14px;background:var(--paper);font:400 15px/1.5 var(--sans);color:var(--ink2)}
+.lock h1{font:600 20px/1.3 var(--sans);color:var(--ink);margin:0 0 6px}
+.lock p{margin:0 0 16px}
+.lock input[type=password]{width:100%;box-sizing:border-box;height:42px;border:1px solid var(--rule2);border-radius:9px;padding:0 12px;font:400 16px var(--sans);background:var(--paper);color:var(--ink)}
+.lock label.rem{display:flex;gap:8px;align-items:center;margin:12px 0 16px;font-size:14px}
+.lock button{height:40px;padding:0 18px;border:0;border-radius:9px;background:var(--accent);color:#fff;font:600 15px var(--sans);cursor:pointer}
+.lock .err{color:var(--mark);min-height:1.4em;margin:10px 0 0;font-size:14px;border:0;background:none;padding:0}
+.lock .busy{color:var(--ink2);font-size:14px;margin:10px 0 0}
+</style>
+</head>
+<body>
+<a class="skip" href="#main" onclick="event.preventDefault();document.getElementById('main').focus()">Skip to content</a>
+<header class="top">
+  <button class="navtoggle" id="navtoggle" aria-label="Show the outline" aria-expanded="false">
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  </button>
+  <a class="brand" href="#home" id="brand"><span class="brand-name">Private</span><span class="brand-sub"></span></a>
+  <div class="search" role="search" hidden>
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search entries, papers, authors" aria-label="Search" aria-controls="results">
+    <kbd class="kbd" aria-hidden="true">/</kbd>
+    <ul id="results" class="results" role="listbox" hidden></ul>
+  </div>
+  <nav class="toplinks" aria-label="Site">
+    <a class="homelink" href="/">Home</a>
+    <a href="#home" hidden>Contents</a>
+    <a href="#reading-list" hidden>Reading list</a>
+    <a href="#how-to-read" hidden>How to read</a>
+    <a href="#lock" id="lockbtn" hidden title="Forget the key on this device">Lock</a>
+  </nav>
+</header>
+<div class="layout">
+  <aside class="side" id="side" aria-label="Outline">
+    <div class="side-head">
+      <span>Outline</span>
+      <span class="legend"><i class="dot dev"></i>developed <i class="dot plan"></i>planned</span>
+    </div>
+    <nav id="tree" class="tree" aria-label="Volumes, chapters and entries"></nav>
+  </aside>
+  <main id="main" tabindex="-1">
+    <form class="lock" id="lock" autocomplete="off">
+      <h1>This page is private</h1>
+      <p>Enter the passphrase to open it.</p>
+      <input type="password" id="pw" aria-label="Passphrase" autocomplete="current-password" autofocus>
+      <label class="rem"><input type="checkbox" id="rem" checked> Remember on this device</label>
+      <button type="submit">Open</button>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+  </main>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script>
+(() => {
+  const KEY = 'private.kalman.key', BOOKS = 'private.books';
+  const $ = id => document.getElementById(id);
+  const b64 = { enc: u => btoa(String.fromCharCode(...new Uint8Array(u))), dec: s => Uint8Array.from(atob(s), c => c.charCodeAt(0)) };
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+                  del: k => { try { localStorage.removeItem(k); } catch (e) {} } };
+  let vault = null;
+  async function loadVault() {
+    if (vault) return vault;
+    const r = await fetch('vault.bin', { cache: 'no-cache' });
+    if (!r.ok) throw new Error('vault ' + r.status);
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (String.fromCharCode(...buf.slice(0, 4)) !== 'KFV1') throw new Error('unknown vault format');
+    const salt = buf.slice(4, 20), iv = buf.slice(20, 32), iter = new DataView(buf.buffer, 32, 4).getUint32(0);
+    return (vault = { salt, iv, iter, ct: buf.slice(36) });
+  }
+  async function derive(pw, v) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: v.salt, iterations: v.iter }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+  }
+  async function open(key, v) {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.iv, additionalData: new TextEncoder().encode('kalman-vault-v1') }, key, v.ct);
+    const txt = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(txt);
+  }
+  function install(bundle) {
+    const files = bundle.files, meta = bundle.meta, base = new URL('./', location.href);
+    const types = { txt: 'text/plain; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', js: 'text/javascript' };
+    const orig = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const u = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (u.origin === base.origin && u.pathname.startsWith(base.pathname)) {
+        const k = decodeURIComponent(u.pathname.slice(base.pathname.length));
+        if (k in files) return Promise.resolve(new Response(files[k], { status: 200, headers: { 'Content-Type': types[k.split('.').pop()] || 'text/plain' } }));
+      }
+      return orig(input, init);
+    };
+    document.title = meta.title;
+    document.querySelector('.brand-name').textContent = meta.title;
+    document.querySelector('.brand-sub').textContent = meta.sub;
+    document.querySelector('.search').hidden = false;
+    document.querySelectorAll('.toplinks a[hidden]').forEach(a => { a.hidden = false; });
+    $('main').innerHTML = '<div class="loading" id="loading">Loading…</div>';
+    const blobURL = k => URL.createObjectURL(new Blob([files[k]], { type: 'text/javascript' }));
+    const srcs = ['../compendium/assets/vendor/katex/katex.min.js', '../compendium/assets/vendor/marked.umd.js', '../compendium/assets/widgets.js',
+                  blobURL('assets/kf-widgets.js'), '../compendium/assets/notebook.js', blobURL('assets/app.js')];
+    return srcs.reduce((p, src) => p.then(() => new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('could not load ' + src));
+      document.body.appendChild(s);
+    })), Promise.resolve());
+  }
+  function remember(rawKey, card) {
+    store.set(KEY, b64.enc(rawKey));
+    let books = [];
+    try { books = JSON.parse(store.get(BOOKS) || '[]').filter(b => b.id !== card.id); } catch (e) {}
+    books.push(card); store.set(BOOKS, JSON.stringify(books));
+  }
+  function forget() {
+    store.del(KEY);
+    try { store.set(BOOKS, JSON.stringify(JSON.parse(store.get(BOOKS) || '[]').filter(b => b.id !== 'kalman'))); } catch (e) {}
+  }
+  $('lockbtn').addEventListener('click', ev => { ev.preventDefault(); forget(); location.replace(location.pathname); });
+  $('lock').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const pw = $('pw').value.trim(), err = $('err');
+    if (!pw) return;
+    err.textContent = ''; err.className = 'busy'; err.textContent = 'Opening…';
+    try {
+      const v = await loadVault(), key = await derive(pw, v);
+      let bundle;
+      try { bundle = await open(key, v); } catch (e) { err.className = 'err'; err.textContent = 'That passphrase does not open this page.'; return; }
+      if ($('rem').checked) remember(await crypto.subtle.exportKey('raw', key), bundle.meta.card); else forget();
+      await install(bundle);
+    } catch (e) { err.className = 'err'; err.textContent = 'The page could not be opened: ' + e.message; }
+  });
+  (async () => {
+    const saved = store.get(KEY);
+    if (!saved || !window.crypto?.subtle) return;
+    try {
+      const v = await loadVault();
+      const key = await crypto.subtle.importKey('raw', b64.dec(saved), { name: 'AES-GCM' }, true, ['decrypt']);
+      const bundle = await open(key, v);
+      remember(b64.dec(saved), bundle.meta.card);
+      await install(bundle);
+    } catch (e) { forget(); }
+  })();
+})();
+</script>
+</body>
+</html>
