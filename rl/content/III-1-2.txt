@@ -1,0 +1,308 @@
+:::summary
+Monte Carlo control finds good policies from experience alone by alternating Monte Carlo evaluation of action values with greedy improvement, the generalized policy iteration of [[II.1.3]] without a model. Two problems have to be solved. Values must be learned for actions, not states, because without a model a state value says nothing about which action to take. And every action must keep being tried, because a greedy agent never learns the value of actions it never takes. Exploring starts solve the second problem by beginning each episode with a random state and action; ε-soft policies solve it by keeping a small probability of every action at all times. In blackjack, exploring starts learn from a million simulated hands the same stick-or-hit rule that mathematicians derived by hand in the 1950s, raising the expected return per hand from $-0.35$ under a naive rule to about $-0.05$. In the store of [[I.3.1]], ε-greedy Monte Carlo control learns an ordering rule within 2 percent of the optimum in 20,000 episodes, and shows the trade-off at the centre of reinforcement learning: more exploration produces a better learned policy but earns less while learning.
+:::
+
+## Motivation {layer=A}
+
+[[III.1.1]] showed how to evaluate a fixed policy from experience. The goal of reinforcement learning, however, is to find a good policy, and the policy iteration of [[II.1.2]] shows the way: evaluate the current policy, make it greedy with respect to its values, and repeat. Two obstacles appear when the model is unknown. The first is that improvement from state values requires a model: choosing the action that maximizes $\sum_{s', r} p(s', r \mid s, a)[r + \gamma v(s')]$ needs $p$. Improvement from action values does not, since the greedy action is simply $\arg\max_a q(s, a)$. Monte Carlo control therefore estimates $q_\pi(s, a)$, the expected return from taking action $a$ in state $s$ and following $\pi$ thereafter, by averaging returns that follow visits to the pair $(s, a)$.
+
+The second obstacle is exploration. A deterministic policy takes one action in each state, so returns are observed only for that action, and the estimates of the others never improve; the agent cannot discover that another action is better. This is the exploration problem of the bandits in Part I, now in a sequential setting, and the two standard answers here are exploring starts and soft policies. An economist will recognize the issue in a firm that never varies its price and therefore never learns its demand curve, the problem of optimal experimentation [[I.2.5]].
+
+## Monte Carlo with exploring starts {layer=A}
+
+Exploring starts assume that each episode can begin in any state with any action, each pair having positive probability. After that the agent follows its current greedy policy. Every pair is then visited infinitely often in the limit, and the averages of returns converge to the action values of whatever policies are being followed. The algorithm improves the policy after every episode, in the spirit of value iteration, rather than waiting for evaluation to converge.
+
+```text
+Monte Carlo ES (exploring starts), for estimating π ≈ π*
+Initialize: π(s) arbitrary; Q(s, a) arbitrary; N(s, a) ← 0, for all s, a
+Loop for each episode:
+    Choose S_0 and A_0 randomly such that every pair has positive probability
+    Generate an episode from S_0, A_0 following π: S_0, A_0, R_1, ..., S_{T-1}, A_{T-1}, R_T
+    G ← 0
+    Loop for t = T-1, T-2, ..., 0:
+        G ← γ G + R_{t+1}
+        If the pair (S_t, A_t) does not appear in (S_0, A_0), ..., (S_{t-1}, A_{t-1}):
+            N(S_t, A_t) ← N(S_t, A_t) + 1
+            Q(S_t, A_t) ← Q(S_t, A_t) + [G − Q(S_t, A_t)] / N(S_t, A_t)
+            π(S_t) ← argmax_a Q(S_t, a)
+```
+
+Blackjack, with the 200 states of [[III.1.1]] and two actions, suits exploring starts, since a simulator can deal any hand. Starting from the policy that sticks only on 20 or 21, Monte Carlo ES produces the policy and values in @fig:bjcontrol after a million hands. Without a usable ace, the learned policy sticks on 17 or more against a dealer's 7 through ace, on 13 or more against a 2 or 3, and on 12 or more against a 4, 5 or 6, because a dealer showing a low card is likely to bust and the player should not risk busting first. With a usable ace, which cannot bust on the next card, it hits more aggressively, sticking on 18 against a 2 through 8 and on 19 against a 9, 10 or ace. This is the familiar basic strategy for hard and soft totals, found by Baldwin, Cantey, Maisel and McDermott (1956) with desk calculators and popularized by Thorp (1962), recovered here by trial and error.
+
+:::figure{src="III-1-2-blackjack" #fig:bjcontrol}
+The policy and state values found by Monte Carlo with exploring starts after one million simulated hands, with and without a usable ace. **Left:** the greedy policy, sticking (S, [blue]{.blue}) or hitting (H, [orange]{.orange}) by player sum and dealer's face-up card. **Right:** the estimated optimal values $\max_a Q(s, a)$; a dealer showing an ace or a 10 makes most hands losing propositions, while low dealer cards make even hard 13 to 16 close to break-even.
+:::
+
+The left panel of @fig:learning tracks how good the greedy policy is as learning proceeds, measuring its expected return per hand from a real deal by separate simulation. The naive policy loses 0.35 per hand. Monte Carlo ES reaches $-0.06$ after 10,000 hands and $-0.05$ after a million, and the remaining loss is the house edge under these simplified rules, in which naturals pay even money and doubling and splitting are not allowed.
+
+## Soft policies: control without exploring starts {layer=A}
+
+Exploring starts are a luxury of simulation: a store cannot start the day with an arbitrary stock and order quantity, and a trader cannot start in an arbitrary market state. The alternative is to keep exploring throughout. A policy is ε-soft if it assigns probability at least $\varepsilon/|\mathcal A(s)|$ to every action in every state, and the ε-greedy policy chooses the greedy action with probability $1 - \varepsilon$ and a uniformly random action otherwise. On-policy Monte Carlo control evaluates the ε-greedy policy it is following and makes it ε-greedy with respect to the new estimates.
+
+```text
+On-policy first-visit Monte Carlo control, for ε-soft policies
+Initialize: Q(s, a) arbitrary; N(s, a) ← 0; π an ε-greedy policy with respect to Q
+Loop for each episode:
+    Generate an episode following π: S_0, A_0, R_1, ..., S_{T-1}, A_{T-1}, R_T
+    G ← 0
+    Loop for t = T-1, T-2, ..., 0:
+        G ← γ G + R_{t+1}
+        If the pair (S_t, A_t) does not appear earlier in the episode:
+            N(S_t, A_t) ← N(S_t, A_t) + 1
+            Q(S_t, A_t) ← Q(S_t, A_t) + [G − Q(S_t, A_t)] / N(S_t, A_t)
+            A* ← argmax_a Q(S_t, a)
+            For all a: π(a | S_t) ← 1 − ε + ε/|A(S_t)| if a = A*, else ε/|A(S_t)|
+```
+
+In blackjack, with $\varepsilon = 0.1$ and every hand dealt normally, the greedy part of the learned policy reaches the same expected return of about $-0.05$ after a million hands, more slowly at first because rare states are visited only when the deal produces them. It differs from the exploring-starts policy in 7 of 200 states, all of them rare or close to indifferent.
+
+The store shows the cost of soft policies more sharply. Each episode starts from a random shelf, and the store follows an ε-greedy ordering policy for 150 periods; returns from first visits in the first 75 periods update the action values. The right panel of @fig:learning plots the exact value, from an empty shelf, of the greedy policy learned, averaged over five runs. After 20,000 episodes it reaches 17.27 with $\varepsilon = 0.1$, against an optimum of 17.61, and the learned order quantities in the left panel of @fig:tradeoff are close to the optimal (3, 7) rule without matching it exactly. The reason is that near-optimal rules are almost equally good: the second-best order quantity in each of the low-stock states is worse by only 0.012 in action value, far less than the sampling error of a few thousand returns, so Monte Carlo cannot tell them apart in reasonable time. The flatness that makes the optimum hard to find also makes missing it cheap.
+
+:::figure{src="III-1-2-learning" #fig:learning}
+**Left:** expected return per blackjack hand of the greedy policy learned by [exploring starts]{.blue} and by [ε-soft]{.teal} Monte Carlo control with $\varepsilon = 0.1$, each measured by 200,000 separate simulated hands, against the [naive policy]{.orange} that sticks only on 20 or 21. **Right:** exact value from an empty shelf of the greedy ordering policy learned by on-policy Monte Carlo control in the store, averaged over five runs, for $\varepsilon$ of [0.05]{.gold}, [0.1]{.orange} and [0.2]{.blue}; the optimum is 17.61.
+:::
+
+The right panel of @fig:tradeoff shows the price of exploration. More exploration produces better estimates and a better greedy policy, worth 16.94, 17.27 and 17.36 for $\varepsilon$ of 0.05, 0.1 and 0.2. But the store does not run the greedy policy while learning; it runs the ε-soft one, which earns 16.70, 16.72 and 16.34, because a random order 20 percent of the time is expensive. The best ε-soft policy, computed exactly, earns 17.32, 17.03 and 16.47, and for $\varepsilon = 0.2$ its greedy part orders less than the optimal rule, up to 6 instead of 7, because the agent anticipates that its own random orders will add stock. On-policy learning optimizes the policy the agent actually follows, exploration included.
+
+:::figure{src="III-1-2-tradeoff" #fig:tradeoff}
+**Left:** order quantities learned after 20,000 episodes for shelves holding 0 to 3 units, for $\varepsilon$ of [0.05]{.gold}, [0.1]{.orange} and [0.2]{.blue}, against the optimal (3, 7) rule (grey); all three order nothing from 3 units up. **Right:** value from an empty shelf of the [greedy policy learned]{.blue} and of the [ε-soft policy actually run]{.orange}, against the best ε-soft policy (dashed) and the optimum (dotted). More exploration improves what is learned but lowers what is earned while learning.
+:::
+
+## Environment {layer=B}
+
+The agent interacts with an episodic finite MDP whose transition probabilities it does not know. It observes states, chooses actions and receives rewards, and it can either choose the starting state and action of each episode (exploring starts) or must take episodes as they come.
+
+:::assumptions
+- **C1 (Finite, episodic).** Finite state and action sets; episodes terminate, or returns are truncated where discounting makes the remainder negligible.
+- **C2 (Exploration).** Either every state–action pair has positive probability of starting an episode, or the policy followed is ε-soft with $\varepsilon > 0$.
+- **C3 (Stationarity).** The environment's dynamics and rewards do not change over time.
+:::
+
+C2 is the price of learning without a model, and the two versions have different costs. Exploring starts are free in a simulator and impossible in most real applications. Soft policies are always available but bias what is learned toward the best soft policy rather than the best policy, unless ε is reduced over time. C3 justifies averaging all returns equally; when it fails, a constant step size that discounts old returns is better, as in [[I.2.1]].
+
+## Derivations and results {layer=B}
+
+Monte Carlo control rests on the policy improvement theorem of [[II.1.1]], applied to action values. Greedy improvement from $q_\pi$ needs no model, and it improves the policy.
+
+:::proposition{#prop:greedyq title="policy improvement from action values"}
+For any policy $\pi$, the greedy policy $\pi'(s) = \arg\max_a q_\pi(s, a)$ satisfies $v_{\pi'}(s) \ge v_\pi(s)$ for all $s$, with equality everywhere only if $\pi$ is optimal.
+:::
+
+Since $q_\pi(s, \pi'(s)) = \max_a q_\pi(s, a) \ge \sum_a \pi(a \mid s)\,q_\pi(s, a) = v_\pi(s)$, the condition of the policy improvement theorem holds, and the conclusion follows as in [[II.1.1]]. Monte Carlo ES interleaves this step with partial evaluation, so it is a form of optimistic policy iteration, and its convergence is subtle. Bertsekas and Tsitsiklis (1996) give an example in which a version of it fails to converge; Tsitsiklis (2002) proves convergence when all pairs are updated at the same rate and $\gamma < 1$; and Wang, Yuan, Shao and Ross (2022) prove convergence of the original algorithm for problems in which, under an optimal policy, no state is revisited within an episode, which covers blackjack. A 2026 preprint by Oliviers constructs examples in which the sample-average version converges to a suboptimal policy, so exploring starts alone do not guarantee optimality in general.
+
+For soft policies the improvement step has its own guarantee, and its fixed point has a clean characterization.
+
+:::proposition{#prop:soft title="improvement and optimality within ε-soft policies"}
+If $\pi$ is ε-soft, the ε-greedy policy $\pi'$ with respect to $q_\pi$ satisfies $v_{\pi'} \ge v_\pi$. Repeated evaluation and ε-greedy improvement converge to the best ε-soft policy, the one with the highest value among all ε-soft policies. Equivalently, it is the optimal policy of a modified environment in which, with probability ε, the chosen action is replaced by a uniformly random one.
+:::
+
+The improvement step follows from a weighted-average argument. Write $m = |\mathcal A(s)|$. Then
+$$\sum_a \pi'(a \mid s)\,q_\pi(s, a) = \frac{\varepsilon}{m}\sum_a q_\pi(s, a) + (1 - \varepsilon)\max_a q_\pi(s, a) \ \ge\ \frac{\varepsilon}{m}\sum_a q_\pi(s, a) + (1 - \varepsilon)\sum_a \frac{\pi(a \mid s) - \varepsilon/m}{1 - \varepsilon}\,q_\pi(s, a) = v_\pi(s),$$
+because the weights $(\pi(a \mid s) - \varepsilon/m)/(1 - \varepsilon)$ are nonnegative, since $\pi$ is ε-soft, and sum to one, so their weighted average of $q_\pi$ cannot exceed the maximum. The equivalence with the modified environment, in which the randomization is moved from the agent into the dynamics, shows why the greedy part of the best ε-soft policy can differ from the optimal policy: with $\varepsilon = 0.2$ the store faces a world in which a fifth of its orders are random, and it optimally orders less.
+
+To reach the optimal policy itself, exploration must vanish, but slowly enough that every pair is still tried infinitely often. A sequence of policies is greedy in the limit with infinite exploration (GLIE) if every state–action pair is visited infinitely often and the policies converge to greedy ones; ε-greedy with $\varepsilon_k = 1/k$ in the $k$-th visit to a state is an example. Singh, Jaakkola, Littman and Szepesvári (2000) show that on-policy temporal-difference control converges to the optimal policy under GLIE, and the same schedule is the standard device for Monte Carlo control.
+
+:::keyresult
+Monte Carlo control learns action values from returns and improves the policy greedily, needing no model. It works only if every action keeps being tried: exploring starts do this for free in a simulator, while ε-soft policies do it anywhere but converge to the best ε-soft policy, which may differ from the optimal one. More exploration improves the policy learned and lowers the reward earned while learning, the central trade-off of reinforcement learning.
+:::
+
+## Computation {layer=B}
+
+The code learns blackjack policies by Monte Carlo ES and by on-policy ε-soft control over a million hands, checks their expected returns by separate simulation, and runs on-policy Monte Carlo control in the store for three exploration rates and five seeds, computing the exact value of every learned policy and the best ε-soft policy by policy iteration.
+
+```python
+import numpy as np, time
+
+# ---------- Blackjack (infinite deck): states (usable ace, player sum 12..21, dealer card 1..10); actions 0 stick, 1 hit ----------
+class Cards:
+    def __init__(self, seed, block=1_000_000):
+        self.rng, self.block = np.random.default_rng(seed), block; self.refill()
+    def refill(self): self.buf = np.minimum(self.rng.integers(1, 14, self.block), 10).tolist(); self.i = 0
+    def __call__(self):
+        if self.i == self.block: self.refill()
+        self.i += 1; return self.buf[self.i - 1]
+
+def add(total, usable, c):                       # add a card to a hand summarised by (total, usable ace)
+    total += c
+    if c == 1 and total + 10 <= 21: total += 10; usable = True
+    if total > 21 and usable: total -= 10; usable = False
+    return total, usable
+
+def dealer_total(show, draw):
+    t, u = add(0, False, show); t, u = add(t, u, draw())
+    while t < 17: t, u = add(t, u, draw())
+    return t
+
+def play(policy, draw, start=None, first_action=None):
+    """One hand. Returns the list of (state, action) pairs visited and the final reward."""
+    if start is None:                            # a real deal: hit automatically below 12
+        t, u = add(0, False, draw()); t, u = add(t, u, draw()); show = draw()
+        while t < 12: t, u = add(t, u, draw())
+    else: u, t, show = start
+    visits = []
+    while True:
+        s = (int(u), t - 12, show - 1)
+        a = first_action if (first_action is not None and not visits) else policy[s]
+        visits.append((s, a))
+        if a == 0: break
+        t, u = add(t, u, draw())
+        if t > 21: return visits, -1.0
+    d = dealer_total(show, draw)
+    return visits, (1.0 if d > 21 or t > d else (0.0 if t == d else -1.0))
+
+def hand_value(policy, n, seed):
+    draw = Cards(seed); return np.mean([play(policy, draw)[1] for _ in range(n)])
+
+stick20 = np.ones((2, 10, 10), int); stick20[:, 8:, :] = 0    # hit below 20, stick on 20 and 21
+
+def mc_es(n_episodes, seed, checkpoints=()):
+    """Monte Carlo control with exploring starts (first-visit; states never repeat within a hand)."""
+    rng = np.random.default_rng(seed); draw = Cards(seed + 1)
+    Q = np.zeros((2, 10, 10, 2)); N = np.zeros((2, 10, 10, 2)); policy = stick20.copy(); track = []
+    for k in range(1, n_episodes + 1):
+        start = (bool(rng.integers(2)), int(rng.integers(12, 22)), int(rng.integers(1, 11)))
+        visits, G = play(policy, draw, start, int(rng.integers(2)))
+        for s, a in visits:
+            N[s + (a,)] += 1; Q[s + (a,)] += (G - Q[s + (a,)]) / N[s + (a,)]
+            policy[s] = int(Q[s + (1,)] > Q[s + (0,)])
+        if k in checkpoints: track.append((k, hand_value(policy, 200_000, 99)))
+    return Q, policy, track
+
+def mc_soft(n_episodes, eps, seed, checkpoints=()):
+    """On-policy first-visit Monte Carlo control with an epsilon-greedy policy, starting from real deals."""
+    rng = np.random.default_rng(seed); draw = Cards(seed + 1)
+    Q = np.zeros((2, 10, 10, 2)); N = np.zeros((2, 10, 10, 2)); greedy = stick20.copy(); track = []
+    for k in range(1, n_episodes + 1):
+        behave = np.where(rng.random((2, 10, 10)) < eps, rng.integers(0, 2, (2, 10, 10)), greedy)
+        visits, G = play(behave, draw)
+        for s, a in visits:
+            N[s + (a,)] += 1; Q[s + (a,)] += (G - Q[s + (a,)]) / N[s + (a,)]
+            greedy[s] = int(Q[s + (1,)] > Q[s + (0,)])
+        if k in checkpoints: track.append((k, hand_value(greedy, 200_000, 99)))
+    return Q, greedy, track
+
+t0 = time.perf_counter()
+cps = (3_000, 10_000, 30_000, 100_000, 300_000, 1_000_000)
+Qes, pol_es, track_es = mc_es(1_000_000, seed=5, checkpoints=cps)
+Qsoft, pol_soft, track_soft = mc_soft(1_000_000, 0.1, seed=6, checkpoints=cps)
+print(f'blackjack control: {time.perf_counter() - t0:.0f}s')
+v_stick20, v_es, v_soft = hand_value(stick20, 500_000, 7), hand_value(pol_es, 500_000, 7), hand_value(pol_soft, 500_000, 7)
+print(f'expected return per hand: stick on 20 {v_stick20:.3f}; MC with exploring starts {v_es:.3f}; epsilon-soft MC (greedy part) {v_soft:.3f}')
+for name, tr in (('ES', track_es), ('soft', track_soft)):
+    print(f'  {name}: ' + ', '.join(f'{k:,}: {v:.3f}' for k, v in tr))
+def stick_from(pol, ua):        # smallest player sum at which the policy sticks, by dealer card
+    return [int(12 + np.argmax(pol[ua, :, d] == 0)) if (pol[ua, :, d] == 0).any() else 22 for d in range(10)]
+print('ES policy, no usable ace, stick from (dealer A..10):', stick_from(pol_es, 0))
+print('ES policy, usable ace, stick from (dealer A..10):   ', stick_from(pol_es, 1))
+print(f'states where ES and soft greedy policies differ: {int((pol_es != pol_soft).sum())} of 200')
+
+# ---------- The store of I.3.1: on-policy epsilon-greedy Monte Carlo control ----------
+from scipy.stats import poisson
+S, mu, price, cost, fixed, hold, gamma = 10, 3.0, 2.0, 1.0, 1.0, 0.1, 0.9
+d = np.arange(0, 41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); R = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y)
+        R[s, a] = pd @ (price * sales - hold * (y - sales)) - cost * a - fixed * (a > 0); np.add.at(P[s, a], y - sales, pd)
+feasible = R > -np.inf
+def policy_value(pi_probs):                       # exact value of a stochastic policy, pi_probs[s, a]
+    Ppi = np.einsum('sa,sat->st', pi_probs, P); Rpi = (pi_probs * np.where(feasible, R, 0)).sum(1)
+    return np.linalg.solve(np.eye(S + 1) - gamma * Ppi, Rpi)
+def det(pol): m = np.zeros((S + 1, S + 1)); m[np.arange(S + 1), pol] = 1; return m
+def soft(pol, eps):
+    m = feasible / feasible.sum(1, keepdims=True) * eps; m[np.arange(S + 1), pol] += 1 - eps; return m
+V = np.zeros(S + 1); Qstar = np.zeros((S + 1, S + 1))
+for _ in range(2000):
+    Qstar = np.where(feasible, R + gamma * P @ V, -np.inf); V = Qstar.max(1)
+opt = Qstar.argmax(1); v_opt = policy_value(det(opt))
+print('store optimum: order', opt, f'v(0) = {v_opt[0]:.2f}')
+srt = np.sort(Qstar[:3], 1)
+print('gap between the best and second-best action values in states 0, 1, 2:', np.round(srt[:, -1] - srt[:, -2], 3))
+
+def best_soft(eps):                                # policy iteration within the class of eps-soft policies
+    pol = opt.copy()
+    for _ in range(50):
+        q = np.where(feasible, R + gamma * P @ policy_value(soft(pol, eps)), -np.inf); new = q.argmax(1)
+        if (new == pol).all(): break
+        pol = new
+    return pol
+for eps in (0.05, 0.1, 0.2):
+    bs_ = best_soft(eps)
+    print(f'best eps-soft policy, eps = {eps}: greedy part orders {bs_[:3]}, earns {policy_value(soft(bs_, eps))[0]:.2f}; '
+          f'its greedy part alone is worth {policy_value(det(bs_))[0]:.2f}')
+
+def store_mc_control(eps, n_batches, seed, batch=50, L=150, T=75):
+    rng = np.random.default_rng(seed)
+    Q = np.where(feasible, 0.0, -np.inf); N = np.zeros((S + 1, S + 1)); greedy = np.zeros(S + 1, int); hist = []
+    n_feas = feasible.sum(1)
+    for b in range(n_batches):
+        s = rng.integers(0, S + 1, batch); st = np.zeros((batch, L), int); ac = np.zeros((batch, L), int); rw = np.zeros((batch, L))
+        for t in range(L):
+            explore = rng.random(batch) < eps
+            a = np.where(explore, np.floor(rng.random(batch) * n_feas[s]).astype(int), greedy[s])
+            y = s + a; D = rng.poisson(mu, batch); sales = np.minimum(D, y)
+            st[:, t], ac[:, t] = s, a; rw[:, t] = price * sales - hold * (y - sales) - cost * a - fixed * (a > 0); s = y - sales
+        G = np.zeros(batch)
+        Gs = np.zeros((batch, L))
+        for t in range(L - 1, -1, -1): G = rw[:, t] + gamma * G; Gs[:, t] = G
+        for i in range(batch):                     # first visit of each (state, action) pair in the first T steps
+            seen = set()
+            for t in range(T):
+                key = (st[i, t], ac[i, t])
+                if key in seen: continue
+                seen.add(key); N[key] += 1; Q[key] += (Gs[i, t] - Q[key]) / N[key]
+        greedy = Q.argmax(1)
+        if (b + 1) % 10 == 0:
+            hist.append(((b + 1) * batch, policy_value(det(greedy))[0], policy_value(soft(greedy, eps))[0]))
+    return greedy, np.array(hist), N
+
+store_runs = {}
+t0 = time.perf_counter()
+for eps in (0.05, 0.1, 0.2):
+    store_runs[eps] = [store_mc_control(eps, 400, seed=40 + r) for r in range(5)]
+print(f'store control: {time.perf_counter() - t0:.0f}s')
+for eps, runs in store_runs.items():
+    g = np.array([h[:, 1] for _, h, _ in runs]); sp = np.array([h[:, 2] for _, h, _ in runs])
+    k = runs[0][1][:, 0]
+    print(f'eps = {eps}: greedy v(0) after {int(k[9]):,} / {int(k[-1]):,} episodes = {g[:, 9].mean():.2f} / {g[:, -1].mean():.2f}; '
+          f'eps-soft policy earns {sp[:, -1].mean():.2f}; best eps-soft policy earns {policy_value(soft(best_soft(eps), eps))[0]:.2f}; '
+          f'runs finding the optimum: {sum((gr == opt).all() for gr, _, _ in runs)} of 5')
+print('learned orders (eps = 0.1, run 0):', store_runs[0.1][0][0])
+```
+
+The naive blackjack policy returns $-0.355$ per hand and the learned policies $-0.045$ and $-0.046$ in a final check on 500,000 hands. Along the way, the exploring-starts policy returns $-0.062$ after 10,000 hands and $-0.055$ after 100,000. In the store, the gap between the best and second-best action values is 0.012 in each of the states 0, 1 and 2. After 5,000 episodes the greedy policy is worth 15.23, 16.37 and 17.10 for $\varepsilon$ of 0.05, 0.1 and 0.2, and after 20,000 episodes 16.94, 17.27 and 17.36; no run finds the exact optimum.
+
+## Evidence and applications {layer=B}
+
+Blackjack has a special place in the history of decision making under uncertainty. Baldwin and coauthors (1956) derived the basic strategy analytically for the casino rules of the time, and Thorp (1962) used a computer to refine it and to show that tracking the cards already played, which changes the state, lets a player win, a finding that led casinos to change their rules. Thorp went on to apply the same probabilistic reasoning to hedging warrants and convertible bonds. In economics, the exploration–exploitation trade-off of soft policies is the trade-off faced by a firm learning its demand: Aghion, Bolton, Harris and Jullien (1991) show that a firm that experiments too little may never learn its optimal price, and Hitsch (2006) estimates how demand uncertainty and learning shape firms' decisions to launch and withdraw new products. Learning from one's own play, with exploration that fades as experience accumulates, is also the basis of models of how people learn in games [[VII.1.5]] and of the pricing algorithms that learn to collude [[VII.2.1]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Why action values?"}
+Explain why Monte Carlo control estimates $q_\pi(s, a)$ rather than $v_\pi(s)$, and when state values would suffice.
+
+:::solution
+Improving a policy from state values requires a one-step lookahead, $\arg\max_a \sum_{s', r} p(s', r \mid s, a)[r + \gamma v_\pi(s')]$, which needs the model. With action values the greedy action is $\arg\max_a q_\pi(s, a)$ and no model is needed. State values suffice when the model is known, as in dynamic programming, or when the consequences of each action are known deterministic functions of a state value, as with afterstates.
+:::
+::::
+
+::::exercise{level=2 title="The cost of exploration"}
+In a state with four actions whose values are 10, 9, 8 and 2, what is the value of acting ε-greedily with $\varepsilon = 0.2$ in that state, taking the action values as fixed? How much does exploration cost relative to acting greedily?
+
+:::solution
+The ε-greedy policy takes the best action with probability $0.8 + 0.05 = 0.85$ and each other with probability 0.05, so its value is $0.85 \times 10 + 0.05 \times (9 + 8 + 2) = 9.45$, against 10 when greedy: exploration costs 0.55, or 5.5 percent. The cost is driven by the worst action, which a uniform exploration rule tries as often as the good ones; this is the motivation for softmax exploration, which tries bad actions less often.
+:::
+::::
+
+::::exercise{level=3 title="Optimal under exploration"}
+Explain why the best ε-soft ordering policy in the store orders less than the optimal rule when $\varepsilon = 0.2$, and why a firm that knows its managers sometimes make random orders should adjust its ordering rule.
+
+:::solution
+The best ε-soft policy is optimal in a modified environment in which the chosen order is replaced by a random one a fifth of the time. Random orders, averaged over the feasible quantities, add stock beyond what the rule orders, often in periods when the shelf is already well stocked, so the expected stock after ordering is higher than the rule intends, raising holding costs and the risk of waste. A lower order-up-to level offsets this. A firm whose managers deviate from its rules at random should likewise set the rules for the world it actually faces, including its own errors, which is the logic of robust and noise-aware policy design.
+:::
+::::
+
+## History {layer=A}
+
+The use of returns to estimate action values and improve a policy goes back to Michie and Chambers (1968), and the Monte Carlo ES algorithm and its blackjack example are from Sutton and Barto (1998). Bertsekas and Tsitsiklis (1996) analysed optimistic policy iteration and gave the first counterexample; Tsitsiklis (2002) and Wang, Yuan, Shao and Ross (2022) proved convergence under different conditions. Singh, Jaakkola, Littman and Szepesvári (2000) introduced the GLIE condition for on-policy control. Baldwin, Cantey, Maisel and McDermott (1956) published the first optimal blackjack strategy, and Thorp (1962) the first winning one.
