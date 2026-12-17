@@ -578,3 +578,43 @@
     tip: (p, x) => `acceptance <b>${(100 * x).toFixed(0)}%</b><br>stablecoin ${(x + p.a).toFixed(2)}, incumbent ${(1 - x + p.u).toFixed(2)}`
   });
 }
+
+/* ---------- Part VIII.1 widgets ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+  const pc = (v, d = 1) => (100 * v).toFixed(d) + '%';
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  /* VIII.1.1 Reserve rules and the value of the coins left in a run. */
+  const vleft = (p, R) => { const l = p.l / 100, d = p.d / 100, k = p.k / 100; return R <= l ? (1 + k - R) / (1 - R) : (1 + k - l - (R - l) / (1 - d)) / (1 - R); };
+  const kstar = p => (1 - p.l / 100) * (p.d / 100) / (1 - p.d / 100);
+  const rbar = p => p.d > 0 ? p.l / 100 + (p.k / 100) * (1 - p.d / 100) / (p.d / 100) : Infinity;
+  mk('sc-runproof', {
+    title: 'What makes a fully reserved coin run-proof?',
+    sub: 'Value of each coin left after a share of coins is redeemed at par, first come first served, when a share of reserves is cash and deposits, the rest are bills sold at a discount to meet redemptions, and the issuer holds a buffer above one-for-one backing. Below the dashed line at par, holders who wait lose.',
+    legend: [['Value of a coin left', C1], ['Par', INK2, '4 3']],
+    sliders: [{ key: 'l', label: 'Cash and deposits (% of reserves)', min: 0, max: 100, step: 1, value: 30, fmt: v => v.toFixed(0) + '%' },
+              { key: 'd', label: 'Discount on bills sold in a hurry (%)', min: 0, max: 10, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) + '%' },
+              { key: 'k', label: 'Buffer above one for one (% of coins)', min: 0, max: 5, step: 0.05, value: 0, fmt: v => v.toFixed(2) + '%' }],
+    x: () => [0, 0.95], xl: 'Share of coins redeemed', yl: 'Value of a coin left (cents)', xf: v => (100 * v).toFixed(0) + '%', yf: v => (100 * v).toFixed(0), ylim: p => { const vs = lin(0, 0.95, 100).map(R => vleft(p, R)); return [Math.max(0.5, Math.min(0.9, Math.min(...vs)) - 0.02), Math.max(1.02, Math.max(...vs) + 0.01)]; },
+    series: p => [{ pts: [[0, 1], [0.95, 1]], color: INK2, dash: '4 3', width: 1.3 }, { pts: lin(0, 0.95).map(R => [R, Math.max(vleft(p, R), 0.5)]), color: C1, width: 2.5 }],
+    readout: p => { const rb = rbar(p); return [['Buffer that rules out a run', pc(kstar(p), 2), true], ['Run-proof at this buffer', p.k / 100 >= kstar(p) - 1e-12 ? 'yes' : 'no'], ['Par breaks beyond', rb >= 1 ? 'never' : pc(rb, 0) + ' redeemed'], ['Value of a coin left at 90% redeemed', (100 * vleft(p, 0.9)).toFixed(1) + ' cents']]; },
+    tip: (p, x) => `${(100 * x).toFixed(0)}% redeemed<br>${(100 * vleft(p, x)).toFixed(1)} cents`
+  });
+  /* VIII.1.2 The run threshold with and without a yield. */
+  const thr = (p, y) => Math.min(Math.max((1 - 1 / (2 * p.k) - p.r) / (1 + y - p.r), 0), 1);
+  mk('sc-yieldban', {
+    title: 'What does the ban on yield cost in stability?',
+    sub: 'The two sides of the marginal holder\'s choice in the run model of III.1.2 against the issuer\'s liquid buffer: the average price from selling (flat) and the expected value of holding, with and without a yield paid to holders who stay. Each crossing is a run threshold; buffers between them are run only when yield is banned.',
+    legend: [['Holding, no yield', INK2], ['Holding, with yield', C2], ['Selling', C1, '4 3']],
+    sliders: [{ key: 'k', label: 'Arbitrage capacity κ', min: 2, max: 40, step: 1, value: 20, fmt: v => v.toFixed(0) },
+              { key: 'r', label: 'Recovery in failure ρ', min: 0.5, max: 0.97, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+              { key: 'y', label: 'Yield to holders who stay', min: 0, max: 10, step: 0.5, value: 5, fmt: v => v.toFixed(1) + '%' }],
+    x: () => [0, 1], xl: 'Issuer\'s liquid buffer θ', yl: 'Value per coin (cents)', xf: v => v.toFixed(1), yf: v => (100 * v).toFixed(0), ylim: p => [Math.min(p.r, 1 - 1 / (2 * p.k)) - 0.01, 1.11],
+    series: p => { const s = 1 - 1 / (2 * p.k); return [{ pts: [[0, s], [1, s]], color: C1, dash: '4 3', width: 1.5 }, { pts: [[0, p.r], [1, 1]], color: INK2, width: 1.8 }, { pts: [[0, p.r], [1, 1 + p.y / 100]], color: C2, width: 2.5 }]; },
+    marks: p => [{ x: thr(p, 0), y: 1 - 1 / (2 * p.k), color: INK2 }, { x: thr(p, p.y / 100), y: 1 - 1 / (2 * p.k), color: C2 }],
+    readout: p => [['Threshold without yield', thr(p, 0).toFixed(3)], ['Threshold with yield', thr(p, p.y / 100).toFixed(3), true], ['Extra buffer the ban requires', (thr(p, 0) - thr(p, p.y / 100)).toFixed(3)], ['Proportional fall in the threshold', pc(1 - thr(p, p.y / 100) / Math.max(thr(p, 0), 1e-12), 0)]],
+    tip: (p, x) => `θ = <b>${x.toFixed(2)}</b><br>hold ${(100 * (p.r + x * (1 + p.y / 100 - p.r))).toFixed(1)}, sell ${(100 * (1 - 1 / (2 * p.k))).toFixed(1)}`
+  });
+}

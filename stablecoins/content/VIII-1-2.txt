@@ -10,6 +10,18 @@ Three arguments support the ban. A coin that pays market interest competes direc
 The interest $r$ earned on each dollar of reserves, split between the issuer and holders with the ban and if issuers could pay a yield $y$; the proportions of the split are illustrative. Under the ban the issuer keeps all of it as [seigniorage]{.gold} and holders forgo it, while a [yield]{.orange} moves part of the income to holders and makes the coin a rival to insured deposits. The ban thus trades the holders' interest for the issuer's incentive to keep par and for the banks' deposit spread.
 :::
 
+## Environment {layer=B}
+
+The stability argument against the ban rests on the run model of [[III.1.2]], which this entry reuses with the yield as a policy variable that the ban sets to zero. Holders receive noisy information about the issuer's liquid buffer $\theta$, the share of coins it can redeem without failing, and decide whether to hold or to sell in the secondary market, where arbitrageurs buy coins and redeem them.
+
+:::assumptions
+- **YB1 (Selling).** A holder who sells receives $1 - L/\kappa$ when a share $L$ of holders sells, where $\kappa$ measures arbitrage capacity.
+- **YB2 (Holding).** A holder who stays receives par plus the yield $y$ if the issuer survives, which happens when $L \le \theta$, and recovers $\rho$ if it fails.
+- **YB3 (Beliefs).** The marginal holder regards the share of sellers as uniform on $[0, 1]$, as in the global-games analysis of [[III.1.1]].
+:::
+
+YB1 makes secondary-market liquidity double-edged, since efficient arbitrage keeps the price near par in normal times but also makes selling cheap in a panic. YB2 is where the ban enters, because it sets $y = 0$ for yield paid by the issuer, and it rules out payment of the yield in failure, which would only shrink its effect. YB3 is the Laplacian belief that delivers a unique threshold, and it rules out the multiple equilibria of a model in which $\theta$ is common knowledge.
+
 ## Yield and run risk {layer=B}
 
 The threshold from [[III.1.2]] shows the stability effect directly:
@@ -34,6 +46,53 @@ The effect is large because recovery is high. Dividing the threshold with a yiel
 The proportional fall in the run threshold of @eq:yield, $y/(1+y-\rho)$, against recovery $\rho$, for [yields]{.orange} of 2 and 5 percent; the dashed line marks the calibration $\rho = 0.9$. The fall is the same for every $\kappa$ and rises steeply as recovery approaches par, because the yield then adds to a small gain from survival. The high recovery in @fig:yield therefore explains why a yield of a few percent moves the threshold so much.
 :::
 
+The proposition below restates @eq:yield as a cost: the extra liquid buffer that an issuer barred from paying a yield needs in order to be as stable as it would be with one.
+
+:::proposition{#prop:equiv title="the buffer equivalent of a yield"}
+Under YB1–YB3, a yield $y$ lowers the run threshold from $\theta_0^* = (1 - 1/(2\kappa) - \rho)/(1 - \rho)$ to $\theta_0^*(1 - \rho)/(1 + y - \rho)$, so an issuer barred from paying it needs an extra buffer of
+$$ \Delta\theta = \theta_0^*\,\frac{y}{1 + y - \rho} $$ {#eq:equiv}
+to be equally stable. The extra buffer is the share $y/(1 + y - \rho)$ of the threshold without yield, whatever the value of $\kappa$.
+:::
+
+:::derivation{title="from the threshold to the buffer"}
+$$ \theta^*(y) = \frac{1 - 1/(2\kappa) - \rho}{1 + y - \rho} = \theta_0^*\,\frac{1 - \rho}{1 + y - \rho} $$
+> Multiplying and dividing @eq:yield by $1 - \rho$ expresses the threshold with yield as a fraction of the threshold without.
+$$ \Delta\theta = \theta_0^* - \theta^*(y) = \theta_0^*\left(1 - \frac{1 - \rho}{1 + y - \rho}\right) = \theta_0^*\,\frac{y}{1 + y - \rho} $$
+> The difference is the buffer that the ban requires the issuer to add.
+:::
+
+With efficient arbitrage, $\kappa = 20$, and a recovery of 90 cents, a yield of 5 percent is worth a quarter of the coins outstanding in extra liquid buffer, whereas with scarce arbitrage, $\kappa = 6$, it is worth less than 6 percent, because the threshold is low to begin with. The ban therefore costs most stability in the coins that the frameworks favor, those with deep secondary markets and reserves safe enough to recover most of their value in failure.
+
+:::widget{type="sc-yieldban"}
+The panel draws the two sides of the marginal holder's choice against the issuer's buffer, with and without a yield, for chosen arbitrage capacity, recovery and yield. The readout reports both thresholds, the extra buffer that the ban requires and the proportional fall in the threshold.
+:::
+
+## Computation {layer=C}
+
+The code evaluates the thresholds and the buffer equivalent of @prop:equiv for scarce and efficient arbitrage.
+
+```python
+def threshold(kappa, rho, y=0.0):
+    """Run threshold on the issuer's liquid buffer (Ma, Zeng and Zhang model, see III.1.2)."""
+    return (1 - 1 / (2 * kappa) - rho) / (1 + y - rho)
+
+def buffer_equivalent(kappa, rho, y):
+    """Extra buffer an issuer needs to keep the threshold unchanged when a yield y is banned."""
+    return threshold(kappa, rho) - threshold(kappa, rho, y)
+
+for kappa in (6, 20):
+    print(f"kappa = {kappa}: threshold {threshold(kappa, 0.9):.3f} without yield, "
+          f"{threshold(kappa, 0.9, 0.05):.3f} with 5% yield; buffer equivalent {buffer_equivalent(kappa, 0.9, 0.05):.3f}")
+for rho in (0.5, 0.9):
+    print(f"rho = {rho}: a 5% yield lowers the threshold by {0.05 / (1.05 - rho):.0%}")
+# kappa = 6: threshold 0.167 without yield, 0.111 with 5% yield; buffer equivalent 0.056
+# kappa = 20: threshold 0.750 without yield, 0.500 with 5% yield; buffer equivalent 0.250
+# rho = 0.5: a 5% yield lowers the threshold by 9%
+# rho = 0.9: a 5% yield lowers the threshold by 33%
+```
+
+The output confirms the proposition. With $\kappa = 20$ the threshold falls from 0.750 to 0.500 when a 5 percent yield is paid, a buffer equivalent of 0.250, and with $\kappa = 6$ it falls from 0.167 to 0.111, a buffer equivalent of 0.056. In both cases the threshold falls by a third, as the share $y/(1 + y - \rho)$ predicts for $\rho = 0.9$, against 9 percent for $\rho = 0.5$.
+
 :::keyresult
 The ban on issuer-paid interest protects bank deposits and raises seigniorage, but it removes a yield that would discourage runs. Because intermediaries may still pay rewards, the economic effect of the ban depends on how that gap is treated.
 :::
@@ -45,3 +104,31 @@ The Congressional Research Service (2026) notes that the Act bars issuers from p
 :::figure{src="VIII-1-2-route-around" #fig:route}
 The arrangement described by the Congressional Research Service (2026). The Act bars the issuer from paying holders directly (crossed line), but an exchange that receives part of the issuer's income may pass it on to its customers as [rewards]{.pink}, so holders can still earn a return on the reserves. Whether this path is treated as interest decides the economic effect of the ban.
 :::
+
+Circle's filing for its public listing in 2025 showed how much income the intermediary channel carries. Coinbase receives half of the residual income from the reserves backing USDC, and its share rises with the amount of USDC held on its platform, out of reserve income that brought Circle 1.7 billion dollars of revenue in 2024 and net income of 156 million; Coinbase in turn pays rewards to customers who hold USDC with it. The arrangement is the path of @fig:route, and in the model it acts like a yield paid only to holders who keep their coins on the platform, which stabilizes the coin to the extent that those holders are the ones who would otherwise sell.
+
+:::validation
+**Data needed:** reward rates by platform, holdings by venue, secondary-market flows in stress episodes. **Tests:** test whether coins and venues that pay rewards see smaller outflows in stress, holding reserve quality fixed, as @prop:equiv implies.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The buffer equivalent"}
+With $\kappa = 10$, $\rho = 0.9$ and a yield of 2 percent, what are the thresholds with and without the yield, and what extra buffer does the ban require?
+
+:::solution
+Without the yield $\theta_0^* = (1 - 0.05 - 0.9)/0.1 = 0.5$, and with it $\theta^* = 0.05/0.12 = 0.417$. The ban requires an extra buffer of $0.5 \times 0.02/0.12 = 0.083$, a sixth of the threshold.
+:::
+::::
+
+::::exercise{level=2 title="Rewards and stability"}
+Why may rewards paid by an exchange stabilize a coin less than the same yield paid by the issuer?
+
+:::solution
+Rewards reach only the coins held on the platform, so they lower the threshold only for the holders there, and the platform can lower or stop them at its discretion, including in a stress. A yield paid by the issuer to all holders who stay raises the value of holding for every marginal holder, which is the condition behind @prop:equiv.
+:::
+::::
+
+## History {layer=A}
+
+The prohibition has a close precedent. The Banking Act of 1933 prohibited interest on demand deposits, on the view that competition for deposits had pushed banks into risky lending before the Depression, and the Federal Reserve's Regulation Q capped the rates on savings deposits. When market rates rose in the 1970s, money market funds grew as a way around the ceilings, much as exchange rewards now route reserve income around the stablecoin ban, and the prohibition on interest on demand deposits was repealed only in 2011, by the Dodd–Frank Act.
