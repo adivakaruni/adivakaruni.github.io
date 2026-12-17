@@ -1,0 +1,331 @@
+:::summary
+SARSA, Q-learning and Expected SARSA turn temporal-difference learning into control: they learn action values step by step and act greedily, or nearly so, with respect to them. SARSA is on-policy and learns the value of the policy it follows, exploration included. Q-learning is off-policy and learns the optimal action values directly, whatever the agent does, without importance sampling. Expected SARSA averages over the next action instead of sampling it, which removes one source of noise and makes it the most robust of the three. The difference between on- and off-policy learning shows clearly in two problems. In Sutton and Barto's cliff walk, Q-learning learns the shortest path along the cliff edge but falls off often while exploring, earning about −50 per episode, while SARSA learns a safer path and earns about −27. In McCall's job search model of [[II.2.1]], Q-learning learns the optimal reservation wage of 33.5. SARSA, whose worker knows she will sometimes make random choices, settles on 31.7, because waiting is worth less to someone who may later accept a bad offer by mistake.
+:::
+
+## Motivation {layer=A}
+
+Monte Carlo control [[III.1.2]] improves a policy only after episodes end and learns from each return only once. TD control learns from every step: it applies the TD update of [[III.2.1]] to action values and lets the policy follow them, the generalized policy iteration of [[II.1.3]] at the finest grain. These are the algorithms that most people mean by reinforcement learning, and Q-learning in particular has become the default model of a learning agent in economics, from pricing algorithms that learn to collude [[VII.2.1]] to models of how investors and firms adapt [[IX.1.3]].
+
+The three methods differ only in the target of the update, that is, in what they assume about the next action. SARSA uses the next action actually taken. Q-learning uses the best next action, whatever is actually taken. Expected SARSA uses the average over next actions under the current policy. The choice determines what is learned: the value of the policy being followed, or the value of the optimal policy. The two differ exactly when exploration is costly, so the choice matters most where economic stakes are high.
+
+## SARSA: on-policy TD control {layer=A}
+
+SARSA updates the value of each state–action pair toward the reward plus the discounted value of the next pair, using the quintuple $(S_t, A_t, R_{t+1}, S_{t+1}, A_{t+1})$ that gives it its name:
+$$Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha\big[R_{t+1} + \gamma Q(S_{t+1}, A_{t+1}) - Q(S_t, A_t)\big].$$
+The policy is ε-greedy with respect to $Q$, so as $Q$ changes the policy changes with it, and SARSA estimates $q_\pi$ for the policy $\pi$ it is currently following.
+
+```text
+SARSA (on-policy TD control), for estimating Q ≈ q*
+Parameters: step size α in (0, 1]; small ε > 0
+Initialize: Q(s, a) arbitrary, with Q(terminal, ·) = 0
+Loop for each episode:
+    Initialize S; choose A from S using the ε-greedy policy derived from Q
+    Loop for each step of the episode, until S is terminal:
+        Take action A; observe R and S'
+        Choose A' from S' using the ε-greedy policy derived from Q
+        Q(S, A) ← Q(S, A) + α [R + γ Q(S', A') − Q(S, A)]
+        S ← S'; A ← A'
+```
+
+The windy gridworld of Sutton and Barto's Example 6.5 shows why step-by-step learning matters. An agent crosses a 7-by-10 grid from a start to a goal while an upward wind in the middle columns pushes it one or two cells up at each step; every step costs 1. Monte Carlo methods are awkward here, since a poor policy may never reach the goal, so an episode, and Monte Carlo learning, may never end. SARSA learns within each episode that the actions it has been taking are poor and switches to others. In @fig:windy the first episode takes 884 steps; by the end, after 170 episodes and about 7,900 steps in total, episodes take about 20 steps, and the greedy path takes 16, one more than the shortest possible path, which a breadth-first search puts at 15. Exploration keeps the ε-greedy policy itself a little longer.
+
+:::figure{src="III-2-2-windy" #fig:windy}
+SARSA in the windy gridworld with $\varepsilon = 0.1$ and $\alpha = 0.5$. **Left:** the greedy path learned after 170 episodes from S to G; the [shaded columns]{.blue} push the agent up by the number of cells shown at the bottom, so the path climbs past the goal and lets the wind carry it back. **Right:** cumulative episodes completed against time steps; the slope, the number of episodes per step, rises as the policy improves.
+:::
+
+## Q-learning: off-policy TD control {layer=A}
+
+Q-learning (Watkins 1989) replaces the next action's value by the best next action's value:
+$$Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha\big[R_{t+1} + \gamma\max_a Q(S_{t+1}, a) - Q(S_t, A_t)\big].$$
+Its target does not depend on which action the agent takes next, so the learned $Q$ approximates $q_*$, the optimal action-value function, regardless of the behaviour policy, provided every pair keeps being tried. Q-learning is off-policy, yet it needs no importance sampling. The update concerns the value of the action $A_t$ that was actually taken, and after that action it evaluates the next state by the action the target policy, the greedy one, would take. Nothing in the target depends on a choice made by the behaviour policy, so there is nothing to reweight.
+
+```text
+Q-learning (off-policy TD control), for estimating π ≈ π*
+Parameters: step size α in (0, 1]; small ε > 0
+Initialize: Q(s, a) arbitrary, with Q(terminal, ·) = 0
+Loop for each episode:
+    Initialize S
+    Loop for each step of the episode, until S is terminal:
+        Choose A from S using a policy derived from Q (for example ε-greedy)
+        Take action A; observe R and S'
+        Q(S, A) ← Q(S, A) + α [R + γ max_a Q(S', a) − Q(S, A)]
+        S ← S'
+```
+
+Expected SARSA (van Seijen, van Hasselt, Whiteson and Wiering 2009) takes the expectation of the next action's value under the current policy:
+$$Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha\Big[R_{t+1} + \gamma\sum_a \pi(a \mid S_{t+1})Q(S_{t+1}, a) - Q(S_t, A_t)\Big].$$
+It moves in the same direction as SARSA on average but without the noise of sampling $A_{t+1}$. With a greedy target policy it is exactly Q-learning, so it generalizes both.
+
+## Cliff walking {layer=A}
+
+Sutton and Barto's Example 6.6 separates on- and off-policy learning. An agent walks from S to G along a 4-by-12 grid whose bottom row between them is a cliff: stepping into it costs 100 and sends the agent back to the start, and every other step costs 1. The shortest path runs along the cliff edge, 13 steps. The left panel of @fig:cliff shows the greedy paths after 2,000 episodes with $\varepsilon = 0.1$. Q-learning finds the optimal path along the edge. SARSA takes the long way round through the top row, 17 steps, because it learns the values of its ε-greedy policy, and for an agent that takes a random step one time in ten, walking along the edge is dangerous.
+
+The right panel shows what this means for the rewards earned while learning, averaged over 200 runs. Over episodes 401 to 500, Q-learning earns $-50.4$ per episode, because its ε-greedy behaviour along the optimal path regularly falls off; SARSA earns $-27.4$ on its safer path; Expected SARSA, which also learns the value of the policy it follows but with less noise, earns $-20.6$. Which result is better depends on the purpose. If exploration will stop once learning is done, Q-learning has found the better policy. If the agent must keep exploring, or if its learning must be paid for, SARSA's caution is right.
+
+:::figure{src="III-2-2-cliff" #fig:cliff}
+Cliff walking with $\varepsilon = 0.1$ and $\alpha = 0.5$. **Left:** greedy paths after 2,000 episodes; [Q-learning]{.orange} walks along the cliff edge, the shortest path, while [SARSA]{.blue} learns a safer path along the top. **Right:** sum of rewards per episode while learning, averaged over 200 runs and smoothed over 10 episodes, for [SARSA]{.blue}, [Q-learning]{.orange} and [Expected SARSA]{.teal}.
+:::
+
+@fig:alpha varies the step size. Over the first 100 episodes, the interim performance, all three methods improve with larger steps up to about 0.5, and Expected SARSA dominates throughout, reaching $-44.5$ at $\alpha = 1$. Over 50,000 episodes, the asymptotic performance, Expected SARSA earns about $-20.7$ at every step size and Q-learning about $-51$. SARSA deteriorates as the step size grows, from $-22.0$ at $\alpha = 0.1$ to $-84.7$ at 0.9 and $-1{,}037$ at 1. With $\alpha = 1$ each estimate equals the last sampled target, so a single unlucky exploratory step can make a good action look terrible and lock the agent into long detours. Removing the sampling noise of the next action is what makes Expected SARSA safe at any step size.
+
+:::figure{src="III-2-2-alpha" #fig:alpha}
+Average reward per episode in cliff walking against the step size, for [SARSA]{.blue}, [Q-learning]{.orange} and [Expected SARSA]{.teal}, with $\varepsilon = 0.1$: over the first 100 episodes (dashed, 200 runs) and over 50,000 episodes (solid, 10 runs). SARSA's asymptotic performance collapses at large step sizes, reaching $-1{,}037$ at $\alpha = 1$ (off the scale).
+:::
+
+## Job search: optimal versus realistic patience {layer=A}
+
+The same distinction has an economic reading. Return to McCall's unemployed worker of [[II.2.1]], who receives a benefit of 15 per period and wage offers from a lognormal distribution with mean about 26, discounts at $\beta = 0.95$, and must decide whether to accept each offer. Accepting yields $w/(1 - \beta)$ and ends the search; rejecting yields 15 and a new offer. The worker knows the value of accepting but must learn the value of waiting, $Q(w, \text{reject})$, from experience. She explores with $\varepsilon = 0.1$: one time in ten she flips a coin instead of following her rule.
+
+@fig:jobsearch shows what each method learns over 300,000 unemployment spells. Q-learning learns a value of waiting of 669, the optimal value, and hence the optimal reservation wage, accepting offers of 34 or more on a grid of whole numbers when the exact optimum is 33.45. SARSA learns 632, close to the 635 that waiting is worth to a worker who follows the best ε-greedy rule, whose reservation wage is 31.7. SARSA's worker accepts lower offers because she anticipates her own mistakes. If she will sometimes accept a bad offer or reject a good one by chance, continued search is worth less to her, and taking a decent offer now is more attractive. Q-learning's worker values waiting as if her future self will choose perfectly. The contrast mirrors the economic distinction between sophisticated agents, who anticipate their own future behaviour, and naive ones, who plan as if their future selves will do what they would now want (O'Donoghue and Rabin 1999). The widget computes both reservation wages for any exploration rate, benefit and discount factor.
+
+:::figure{src="III-2-2-jobsearch" #fig:jobsearch}
+Learning to search for a job with $\varepsilon = 0.1$, a benefit of 15 and $\beta = 0.95$. **Left:** learned values of rejecting an offer, by [Q-learning]{.blue} and [SARSA]{.orange}, after 300,000 spells, against the value of [accepting]{.gold}; dotted lines mark the exact optimal (669) and best ε-greedy (635) values of waiting. The reservation wage is where the accept line crosses. **Right:** the learned reservation wage over time, against the optimal value of 33.5 and the best ε-greedy value of 31.7.
+:::
+
+:::widget{type=rl-jobq}
+:::
+
+The left panel also shows a limitation of tabular methods. The value of waiting does not depend on the current offer, yet the table learns it separately for each of the 51 offers, and the estimates are noisy for high offers, which are rare and almost always accepted. A learner that could generalize across states would learn one number; this is the motivation for function approximation in Part IV.
+
+## Environment {layer=B}
+
+The agent interacts with a finite MDP whose dynamics it does not know, observing $(S_t, A_t, R_{t+1}, S_{t+1})$ at every step, in episodic or continuing tasks.
+
+:::assumptions
+- **Q1 (Finite MDP).** Finite states and actions, bounded rewards, and $\gamma < 1$ or episodes that end with probability one under every policy considered.
+- **Q2 (Exploration).** Every state–action pair is visited infinitely often.
+- **Q3 (Step sizes).** For each pair, $\sum_n \alpha_n = \infty$ and $\sum_n \alpha_n^2 < \infty$ over its visits.
+- **Q4 (GLIE, for SARSA).** The policy becomes greedy in the limit while exploring infinitely often.
+:::
+
+Q2 is all Q-learning needs from the behaviour policy, which can be anything that keeps trying every action. That is what makes Q-learning attractive as a model of learning from data generated by others. SARSA learns about the policy it follows, so to reach the optimal policy it also needs Q4, with exploration decaying slowly enough to keep Q2. With a fixed ε, it converges instead to the best ε-soft policy, the cliff path along the top row and the reservation wage of 31.7. In the cliff example the condition in Q1 matters for SARSA at large step sizes, since a policy that loops can postpone the end of an episode for a very long time.
+
+## Derivations and results {layer=B}
+
+Q-learning is stochastic approximation applied to the Bellman optimality operator for action values, $(T Q)(s, a) = E[R_{t+1} + \gamma\max_{a'}Q(S_{t+1}, a') \mid S_t = s, A_t = a]$, which is a $\gamma$-contraction in the max norm [[I.3.3]].
+
+:::proposition{#prop:qconv title="convergence of Q-learning (Watkins and Dayan 1992)"}
+Under Q1 to Q3, tabular Q-learning converges to $q_*$ with probability one, for any behaviour policy that satisfies Q2. The greedy policy with respect to the limit is optimal.
+:::
+
+The update can be written $Q(s, a) \leftarrow Q(s, a) + \alpha[(TQ)(s, a) - Q(s, a) + \xi]$, where $\xi$, the difference between the sampled target and its expectation, has mean zero given the past and bounded variance. Jaakkola, Jordan and Singh (1994) and Tsitsiklis (1994) show that such asynchronous noisy iterations of a contraction converge to its fixed point under the step-size conditions, and the fixed point of $T$ is $q_*$. The behaviour policy affects only how often each pair is updated, and Q2 ensures that every pair is updated often enough. [[III.2.4]] develops the stochastic-approximation argument.
+
+For SARSA the target depends on the behaviour policy, so the policy must become greedy for the limit to be optimal.
+
+:::proposition{#prop:sarsa title="convergence of SARSA (Singh, Jaakkola, Littman and Szepesvári 2000)"}
+Under Q1 to Q4, tabular SARSA converges to $q_*$ with probability one, and its policy converges to an optimal policy. With a fixed exploration rate ε, its expected update is the TD update for the current ε-greedy policy, and its fixed points are the action values of the best ε-soft policy.
+:::
+
+The second statement follows from [[III.1.2]]: the fixed point of evaluation and ε-greedy improvement is the optimal policy of the modified environment in which a random action replaces the chosen one with probability ε. In job search, that is the worker who knows she flips a coin one time in ten.
+
+Finally, Expected SARSA's advantage is a variance reduction that the law of total variance makes precise.
+
+:::proposition{#prop:esarsa title="Expected SARSA has a lower-variance target"}
+Given $S_t, A_t$, write $Y^{S} = R_{t+1} + \gamma Q(S_{t+1}, A_{t+1})$ for the SARSA target, with $A_{t+1} \sim \pi(\cdot \mid S_{t+1})$, and $Y^{E} = R_{t+1} + \gamma\sum_a \pi(a \mid S_{t+1})Q(S_{t+1}, a)$ for the Expected SARSA target. Then $E[Y^S] = E[Y^E]$ and
+$$\mathrm{Var}(Y^S) = \mathrm{Var}(Y^E) + \gamma^2\,E\big[\mathrm{Var}_\pi\big(Q(S_{t+1}, A_{t+1}) \mid S_{t+1}\big)\big] \ \ge\ \mathrm{Var}(Y^E).$$
+:::
+
+Condition on $(R_{t+1}, S_{t+1})$: the expectation of $Y^S$ is $Y^E$, so the law of total variance gives $\mathrm{Var}(Y^S) = \mathrm{Var}(E[Y^S \mid R_{t+1}, S_{t+1}]) + E[\mathrm{Var}(Y^S \mid R_{t+1}, S_{t+1})]$, whose first term is $\mathrm{Var}(Y^E)$ and whose second is $\gamma^2$ times the expected variance of the next action's value. The extra variance is largest where actions differ most in value, such as next to the cliff, where one action is worth about $-100$ more than the others. A large step size passes that variance straight into the estimates, which is why SARSA collapses at $\alpha = 1$ and Expected SARSA does not.
+
+:::keyresult
+SARSA, Q-learning and Expected SARSA learn action values from each step and differ only in how they value the next action: the one taken, the best one, or the policy's average. Q-learning learns the optimal values whatever the agent does, but its agent pays for exploring near danger; SARSA and Expected SARSA learn the value of the policy actually followed, exploration included, and so behave more cautiously. Expected SARSA removes the noise of sampling the next action and is the most robust to the step size. In economic terms, Q-learning values the future as if one's future self will act optimally, SARSA as if it will act as one actually does.
+:::
+
+## Computation {layer=B}
+
+The code runs SARSA in the windy gridworld and checks the shortest path by breadth-first search, runs the cliff-walking comparisons in a short C program (compiled and called from Python, since it simulates about 16 million episodes for the step-size study), and learns the job-search problem by Q-learning and SARSA, computing the optimal and best ε-greedy reservation wages exactly.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import lognorm
+
+# ---------- 1. Windy gridworld with SARSA (Sutton and Barto, Example 6.5) ----------
+ROWS, COLS = 7, 10; wind = np.array([0, 0, 0, 1, 1, 1, 2, 2, 1, 0]); start, goal = (3, 0), (3, 7)
+moves = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+def wstep(s, a):
+    r, c = s; r = r + moves[a][0] - wind[c]; c = c + moves[a][1]
+    return (min(max(r, 0), ROWS - 1), min(max(c, 0), COLS - 1))
+def sarsa_windy(n_ep=170, alpha=0.5, eps=0.1, seed=0):
+    rng = np.random.default_rng(seed); Q = np.zeros((ROWS, COLS, 4)); steps_at_end = []; t = 0
+    pick = lambda s: int(rng.integers(4)) if rng.random() < eps else int(rng.choice(np.flatnonzero(Q[s] == Q[s].max())))
+    for e in range(n_ep):
+        s = start; a = pick(s)
+        while s != goal:
+            s2 = wstep(s, a); a2 = pick(s2)
+            Q[s + (a,)] += alpha * (-1 + (0 if s2 == goal else Q[s2 + (a2,)]) - Q[s + (a,)])
+            s, a = s2, a2; t += 1
+        steps_at_end.append(t)
+    s, path = start, [start]
+    while s != goal and len(path) < 50: s = wstep(s, int(Q[s].argmax())); path.append(s)
+    return np.array(steps_at_end), path
+windy_steps, windy_path = sarsa_windy()
+from collections import deque
+dist = {start: 0}; dq = deque([start])                 # shortest possible path, by breadth-first search
+while dq:
+    s = dq.popleft()
+    for a in range(4):
+        s2 = wstep(s, a)
+        if s2 not in dist: dist[s2] = dist[s] + 1; dq.append(s2)
+print(f'windy gridworld: {windy_steps[-1]:,} steps for 170 episodes; first episode {windy_steps[0]:,} steps; '
+      f'last 10 episodes average {np.diff(windy_steps[-11:]).mean():.1f} steps; greedy path length {len(windy_path) - 1} (shortest possible {dist[goal]})')
+
+# ---------- 2. Cliff walking: SARSA, Q-learning and Expected SARSA (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/III-2-2.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_cliff')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'III-2-2-cliff.c')], check=True)
+cliff_paths = {l.split()[0]: [int(x) for x in l.split()[1:]] for l in subprocess.run([exe, 'paths'], capture_output=True, text=True).stdout.split('\n') if l}
+cliff_curves = np.loadtxt(subprocess.run([exe, 'curves'], capture_output=True, text=True).stdout.splitlines())
+cliff_sweep = np.loadtxt(subprocess.run([exe, 'sweep'], capture_output=True, text=True).stdout.splitlines())
+print('cliff, greedy path lengths after 2,000 episodes: SARSA', len(cliff_paths['sarsa']) - 1, ', Q-learning', len(cliff_paths['q']) - 1)
+last = cliff_curves[-100:, 1:].mean(0)
+print(f'cliff, average reward per episode over episodes 401-500 (200 runs, alpha 0.5): SARSA {last[0]:.1f}, Q-learning {last[1]:.1f}, Expected SARSA {last[2]:.1f}')
+for row in cliff_sweep[[0, 4, 8, 9]]:
+    print(f'  alpha {row[0]:.1f}: interim (first 100 episodes) SARSA {row[1]:.1f}, Q {row[3]:.1f}, Expected {row[5]:.1f}; '
+          f'asymptotic (50,000 episodes) SARSA {row[2]:.1f}, Q {row[4]:.1f}, Expected {row[6]:.1f}')
+
+# ---------- 3. Job search by Q-learning and SARSA (the McCall model of II.2.1) ----------
+w = np.arange(10, 61, 1.0); pw = lognorm.pdf(w, s=0.3, scale=25); pw /= pw.sum()
+c, beta = 15.0, 0.95
+A = w / (1 - beta)                                     # value of accepting: a known, terminal payoff
+def wait_value(Rw, eps):
+    """Value of rejecting under the eps-greedy policy that accepts offers >= Rw (solved in closed form)."""
+    acc = w >= Rw; pg, po = 1 - eps / 2, eps / 2      # probability of the greedy and of the other action
+    # W = c + beta * sum_w p(w) [ prob(accept) A(w) + prob(reject) W ]
+    pa = np.where(acc, pg, po)
+    return (c + beta * (pw * pa * A).sum()) / (1 - beta * (pw * (1 - pa)).sum())
+def best_eps_greedy(eps):
+    Rw = 30.0
+    for _ in range(200):
+        R2 = (1 - beta) * wait_value(Rw, eps)
+        if abs(R2 - Rw) < 1e-10: break
+        Rw = R2
+    return Rw, wait_value(Rw, eps)
+R_opt, W_opt = best_eps_greedy(0.0); R_eps, W_eps = best_eps_greedy(0.1)
+print(f'job search: optimal reservation wage {R_opt:.2f} (value of waiting {W_opt:.1f}); '
+      f'best eps-greedy (eps 0.1) reservation wage {R_eps:.2f} (value of waiting {W_eps:.1f})')
+
+def learn_job(method, n_ep=300_000, eps=0.1, seed=0, check=(1_000, 3_000, 10_000, 30_000, 100_000, 300_000)):
+    rng = np.random.default_rng(seed); Qr = np.full(w.size, A.mean()); N = np.zeros(w.size); hist = []
+    draws = iter(rng.choice(w.size, size=n_ep * 40, p=pw).tolist()); u = iter(rng.random(n_ep * 80).tolist())
+    def act(i): return (0 if next(u) < 0.5 else 1) if next(u) < eps else int(A[i] >= Qr[i])   # 1 = accept
+    for e in range(1, n_ep + 1):
+        i = next(draws); a = act(i)
+        while a == 0:                                  # reject: collect c, draw a new offer
+            j = next(draws); a2 = act(j)
+            nxt = max(A[j], Qr[j]) if method == 'Q' else (A[j] if a2 == 1 else Qr[j])
+            N[i] += 1; Qr[i] += (c + beta * nxt - Qr[i]) / N[i] ** 0.6
+            i, a = j, a2
+        if e in check:
+            acc = A >= Qr; hist.append((e, w[np.argmax(acc)] if acc.any() else np.nan))
+    return Qr, hist, N
+Qq, hist_q, Nq = learn_job('Q', seed=1); Qs, hist_s, Ns = learn_job('SARSA', seed=2)
+for name, h in (('Q-learning', hist_q), ('SARSA', hist_s)):
+    print(f'{name}: learned reservation wage by episodes ' + ', '.join(f'{e:,}: {r:.0f}' for e, r in h))
+mid = (w >= 25) & (w <= 40)
+print(f'learned value of waiting, offers 25-40: Q-learning {Qq[mid].mean():.1f} (optimal {W_opt:.1f}); SARSA {Qs[mid].mean():.1f} (eps-greedy {W_eps:.1f})')
+```
+
+```c
+/* Cliff walking (Sutton and Barto, Example 6.6): SARSA, Q-learning and Expected SARSA.
+   Usage: cliff curves | cliff sweep | cliff paths */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define R 4
+#define C 12
+#define NS (R * C)
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static const int dr[4] = {-1, 0, 1, 0}, dc[4] = {0, 1, 0, -1};    /* up, right, down, left */
+static int step(int s, int a, double *r) {
+    int row = s / C + dr[a], col = s % C + dc[a];
+    if (row < 0) row = 0; if (row >= R) row = R - 1; if (col < 0) col = 0; if (col >= C) col = C - 1;
+    if (row == R - 1 && col > 0 && col < C - 1) { *r = -100; return (R - 1) * C; }   /* fell off the cliff */
+    *r = -1; return row * C + col;
+}
+static int greedy(double *q) { int b = 0; for (int a = 1; a < 4; a++) if (q[a] > q[b] || (q[a] == q[b] && rnd() < 0.5)) b = a; return b; }
+static int egreedy(double *q, double eps) { return rnd() < eps ? (int)(rnd() * 4) : greedy(q); }
+static double run(int method, double alpha, double eps, int n_ep, unsigned long long seed, double *ep_ret, double Q[NS][4]) {
+    st = seed * 2654435761ULL + 7; for (int i = 0; i < 20; i++) rnd();
+    memset(Q, 0, sizeof(double) * NS * 4); double total = 0;
+    const int start = (R - 1) * C, goal = (R - 1) * C + C - 1;
+    for (int e = 0; e < n_ep; e++) {
+        int s = start, a = egreedy(Q[s], eps); double G = 0;
+        while (s != goal) {
+            double r; int s2 = step(s, a, &r); G += r;
+            int a2 = egreedy(Q[s2], eps); double target;
+            if (s2 == goal) target = r;
+            else if (method == 0) target = r + Q[s2][a2];                     /* SARSA */
+            else if (method == 1) { int g = 0; for (int k = 1; k < 4; k++) if (Q[s2][k] > Q[s2][g]) g = k; target = r + Q[s2][g]; }  /* Q-learning */
+            else { int g = 0; for (int k = 1; k < 4; k++) if (Q[s2][k] > Q[s2][g]) g = k;          /* Expected SARSA */
+                   double ev = 0; for (int k = 0; k < 4; k++) ev += (eps / 4 + (k == g ? 1 - eps : 0)) * Q[s2][k]; target = r + ev; }
+            Q[s][a] += alpha * (target - Q[s][a]);
+            s = s2; a = (method == 0) ? a2 : egreedy(Q[s], eps);
+            if (method == 0) {} 
+        }
+        if (ep_ret) ep_ret[e] = G; total += G;
+    }
+    return total / n_ep;
+}
+int main(int argc, char **argv) {
+    static double Q[NS][4];
+    const char *names[3] = {"sarsa", "q", "expected"};
+    if (argc > 1 && !strcmp(argv[1], "curves")) {
+        int n_ep = 500, runs = 200; static double ret[500], avg[3][500];
+        for (int m = 0; m < 3; m++) for (int k = 0; k < runs; k++) { run(m, 0.5, 0.1, n_ep, 1000 + k, ret, Q); for (int e = 0; e < n_ep; e++) avg[m][e] += ret[e] / runs; }
+        for (int e = 0; e < n_ep; e++) printf("%d %.3f %.3f %.3f\n", e + 1, avg[0][e], avg[1][e], avg[2][e]);
+    } else if (argc > 1 && !strcmp(argv[1], "sweep")) {
+        for (int i = 1; i <= 10; i++) { double al = i / 10.0;
+            printf("%.1f", al);
+            for (int m = 0; m < 3; m++) { double interim = 0, asym = 0;
+                for (int k = 0; k < 200; k++) interim += run(m, al, 0.1, 100, 5000 + k, NULL, Q) / 200;
+                for (int k = 0; k < 10; k++) asym += run(m, al, 0.1, 50000, 9000 + k, NULL, Q) / 10;
+                printf(" %.3f %.3f", interim, asym); }
+            printf("\n"); }
+    } else {
+        for (int m = 0; m < 2; m++) {
+            run(m, 0.5, 0.1, 2000, 42, NULL, Q);
+            int s = (R - 1) * C, n = 0; printf("%s", names[m]);
+            while (s != (R - 1) * C + C - 1 && n < 60) { int g = 0; for (int k = 1; k < 4; k++) if (Q[s][k] > Q[s][g]) g = k; double r; printf(" %d", s); s = step(s, g, &r); n++; }
+            printf(" %d\n", s);
+        }
+    }
+    return 0;
+}
+```
+
+In the windy gridworld, 170 episodes take 7,938 steps, the last ten about 20 steps each. In cliff walking, the average rewards over episodes 401 to 500 are $-27.4$ for SARSA, $-50.4$ for Q-learning and $-20.6$ for Expected SARSA. In the step-size study, interim rewards at $\alpha = 0.1$ are $-138.7$, $-150.1$ and $-133.8$, and asymptotic rewards at $\alpha = 0.5$ are $-26.9$, $-51.0$ and $-20.8$. In job search, Q-learning's reservation wage is 33 after 1,000 spells and 34 from 3,000 on; SARSA's moves between 30 and 33 and ends at 32. The learned values of waiting over offers of 25 to 40 average 669.0 for Q-learning against an optimum of 669.1, and 631.9 for SARSA against 634.8 for the best ε-greedy rule.
+
+## Evidence and applications {layer=B}
+
+Q-learning is the workhorse model of artificial learning agents in economics. Waltman and Kaymak (2008) showed that Q-learning firms in a repeated Cournot game produce less than the Nash quantity, and Calvano, Calzolari, Denicolò and Pastorello (2020) showed that Q-learning pricing algorithms in a repeated Bertrand game learn to charge supracompetitive prices sustained by punishment strategies, a finding that launched the literature on algorithmic collusion [[VII.2.1]]. In these studies the distinction of this entry matters: the agents keep exploring, so what they learn depends on how they value their own and their rivals' future exploration. In neuroscience, dopamine responses in monkeys reflect the value of the action the animal is about to take, as in SARSA, rather than the value of the best available action, as in Q-learning (Morris, Nevet, Arkadir, Vaadia and Bergman 2006), and reinforcement-learning models of this kind are used to explain how investors' own experienced returns shape their later decisions [[IX.1.3]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Three targets"}
+In state $S'$ the action values are $Q(S', a_1) = 4$, $Q(S', a_2) = 10$ and $Q(S', a_3) = 6$, and the policy is ε-greedy with $\varepsilon = 0.3$. The agent received $R = 1$ with $\gamma = 0.9$ and will take $a_3$ next. Compute the SARSA, Q-learning and Expected SARSA targets.
+
+:::solution
+SARSA: $1 + 0.9 \times 6 = 6.4$. Q-learning: $1 + 0.9 \times 10 = 10$. Expected SARSA: the greedy action $a_2$ has probability $0.7 + 0.1 = 0.8$ and the others $0.1$ each, so the expected value is $0.8 \times 10 + 0.1 \times 4 + 0.1 \times 6 = 9$, and the target is $1 + 0.9 \times 9 = 9.1$.
+:::
+::::
+
+::::exercise{level=2 title="Is Q-learning just greedy SARSA?"}
+If SARSA's behaviour policy were made fully greedy, would SARSA and Q-learning make the same updates? Would they learn the same thing?
+
+:::solution
+With a greedy policy $A_{t+1} = \arg\max_a Q(S_{t+1}, a)$, so the SARSA and Q-learning targets coincide and the updates are identical, except that Q-learning selects its next action after updating and SARSA before, which can differ when $S_{t+1} = S_t$. But a fully greedy agent stops exploring, so Q2 fails and neither method is guaranteed to learn the optimal values; Q-learning's advantage is precisely that it can learn optimal values while behaving non-greedily.
+:::
+::::
+
+::::exercise{level=3 title="The cost of naivety"}
+In the job-search widget's default setting, a worker who explores with $\varepsilon = 0.1$ but uses the optimal reservation wage of 33.45 gets a value of waiting of 631.8, while the best ε-greedy rule, with reservation wage 31.7, gets 634.8. Explain why, and relate it to the choice between Q-learning and SARSA for an agent that will never stop exploring.
+
+:::solution
+The optimal threshold is chosen for a worker who will always follow her rule. A worker who will sometimes reject good offers by mistake faces longer expected spells, and one who will sometimes accept bad offers by mistake gains less from waiting, so continued search is worth less to her; lowering the threshold to 31.7 offsets this, raising her value from 631.8 to 634.8. Q-learning learns the threshold that would be best without exploration and so implements a slightly wrong rule for an agent that keeps exploring; SARSA learns the rule that is best given the exploration, which is what such an agent should use. The gap is small here, about half a percent, but it grows with ε and, as the cliff shows, can be large when mistakes are costly.
+:::
+::::
+
+## History {layer=A}
+
+Q-learning was introduced in Watkins's (1989) doctoral thesis, and Watkins and Dayan (1992) proved its convergence. Rummery and Niranjan (1994) introduced SARSA under the name modified connectionist Q-learning; the name SARSA is Sutton's (1996). Expected SARSA was analysed by van Seijen, van Hasselt, Whiteson and Wiering (2009). The windy gridworld and cliff walking examples are from Sutton and Barto (1998). The convergence of SARSA under GLIE is due to Singh, Jaakkola, Littman and Szepesvári (2000).

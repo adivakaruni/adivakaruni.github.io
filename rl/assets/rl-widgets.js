@@ -426,5 +426,36 @@
       tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(4, Math.round(x) - 1)); return `state <b>${'ABCDE'[i]}</b><br>true ${fx(truth[i], 3)}<br>TD ${fx(q.T[i], 3)} · MC ${fx(q.M[i], 3)}`; }
     });
   }
+  /* III.2.2 What Q-learning and SARSA learn in job search: optimal versus best epsilon-greedy reservation wage. */
+  {
+    const CQ = 'var(--series1)', CS = 'var(--series2)', CA = 'var(--series4)';
+    const ws = Array.from({ length: 51 }, (_, i) => 10 + i);
+    const pw = (() => { const q = ws.map(x => Math.exp(-((Math.log(x) - Math.log(25)) ** 2) / (2 * 0.09)) / x), t = q.reduce((a, b) => a + b, 0); return q.map(v => v / t); })();
+    const solve = p => {
+      const b = p.b, c = p.c, eps = p.e, A = ws.map(x => x / (1 - b));
+      const waitV = R => { let num = c, den = 1; ws.forEach((x, i) => { const pa = x >= R ? 1 - eps / 2 : eps / 2; num += b * pw[i] * pa * A[i]; den -= b * pw[i] * (1 - pa); }); return num / den; };
+      const fix = e => { let R = 30; for (let k = 0; k < 300; k++) { const R2 = (1 - b) * (e === 0 ? waitOpt(R) : waitV(R)); if (Math.abs(R2 - R) < 1e-9) break; R = R2; } return R; };
+      const waitOpt = R => { let num = c, den = 1; ws.forEach((x, i) => { const pa = x >= R ? 1 : 0; num += b * pw[i] * pa * A[i]; den -= b * pw[i] * (1 - pa); }); return num / den; };
+      const Ro = fix(0), Wo = waitOpt(Ro), Re = fix(1), We = waitV(Re);
+      return { A, Ro, Wo, Re, We, Wq: waitV(Ro) };
+    };
+    W['rl-jobq'] = W.__line({
+      prefix: 'rl-jobq',
+      title: 'What do Q-learning and SARSA learn about job search?',
+      sub: 'Lognormal wage offers (mean about 26), benefit $c$ while unemployed, discount factor $\\beta$. Q-learning learns the value of waiting under the optimal policy; SARSA learns it under the ε-greedy policy the worker actually follows, which sometimes accepts bad offers and rejects good ones.',
+      legend: [['Accept: w / (1 − β)', CA], ['Wait, optimal (Q-learning)', CQ], ['Wait, ε-greedy (SARSA)', CS]],
+      sliders: [{ id: 'rl-jobq-e', key: 'e', label: 'Exploration rate ε', min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-jobq-c', key: 'c', label: 'Unemployment benefit c', min: 0, max: 30, step: 1, value: 15, fmt: v => v.toFixed(0) },
+                { id: 'rl-jobq-b', key: 'b', label: 'Discount factor β', min: 0.9, max: 0.98, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) }],
+      x: p => [10, 60], xl: 'Wage offer w', yl: 'Value', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => { const q = solve(p); return [q.We * 0.6, q.Wo * 1.4]; },
+      series: p => { const q = solve(p); return [{ pts: ws.map((x, i) => [x, q.A[i]]), color: CA, width: 2 },
+        { pts: [[10, q.Wo], [60, q.Wo]], color: CQ, width: 2.5 }, { pts: [[10, q.We], [60, q.We]], color: CS, width: 2.5, dash: '6 4' }]; },
+      marks: p => { const q = solve(p); return [{ x: q.Ro, y: q.Wo, color: CQ }, { x: q.Re, y: q.We, color: CS }]; },
+      readout: p => { const q = solve(p); return [['Optimal reservation wage (Q-learning)', fx(q.Ro, 2), true], ['Best ε-greedy reservation wage (SARSA)', fx(q.Re, 2)],
+        ['Value of waiting: optimal / ε-greedy', fx(q.Wo, 0) + ' / ' + fx(q.We, 0)], ['ε-greedy worker using the optimal threshold', fx(q.Wq, 0)]]; },
+      tip: (p, x) => { const q = solve(p); return `offer <b>${fx(x, 0)}</b><br>accept ${fx(x / (1 - p.b), 0)}<br>wait ${fx(q.Wo, 0)} / ${fx(q.We, 0)}`; }
+    });
+  }
   /* WIDGETS */
 }
