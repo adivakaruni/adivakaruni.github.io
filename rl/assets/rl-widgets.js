@@ -292,5 +292,61 @@
               ['Value of the far corner (row 1, column 4)', fx(V[0][3], 2)], ['Values at convergence (γ = 1)', '−14, −22']];
     });
   }
+  /* III.1.1 Monte Carlo valuation of a European call, with and without a control variate. */
+  {
+    const CP = 'var(--series2)', CC = 'var(--series1)';
+    const mul = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const Phi = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2); return x >= 0 ? (1 + y) / 2 : (1 - y) / 2; };
+    const S0 = 100, K = 100, r = 0.05, T = 1;
+    const bs = s => { const d1 = (Math.log(S0 / K) + (r + s * s / 2) * T) / (s * Math.sqrt(T)); return S0 * Phi(d1) - K * Math.exp(-r * T) * Phi(d1 - s * Math.sqrt(T)); };
+    let memo = {};
+    const sim = p => {
+      const key = [p.s, p.n, p.seed].join('|'); if (memo.key === key) return memo.v;
+      const s = p.s / 100, rnd = mul(p.seed * 7919), disc = Math.exp(-r * T), n = p.n;
+      const pay = new Float64Array(n), X = new Float64Array(n);
+      for (let i = 0; i < n; i += 2) {
+        const u1 = Math.max(rnd(), 1e-12), u2 = rnd(), R = Math.sqrt(-2 * Math.log(u1));
+        [R * Math.cos(2 * Math.PI * u2), R * Math.sin(2 * Math.PI * u2)].forEach((z, k) => { if (i + k < n) {
+          const ST = S0 * Math.exp((r - s * s / 2) * T + s * Math.sqrt(T) * z); pay[i + k] = disc * Math.max(ST - K, 0); X[i + k] = disc * ST; } });
+      }
+      let mp = 0, mx = 0; for (let i = 0; i < n; i++) { mp += pay[i]; mx += X[i]; } mp /= n; mx /= n;
+      let cxy = 0, vx = 0; for (let i = 0; i < n; i++) { cxy += (pay[i] - mp) * (X[i] - mx); vx += (X[i] - mx) ** 2; }
+      const b = cxy / vx, n0 = Math.max(20, Math.round(n / 50)), step = Math.max(1, Math.floor((n - n0) / 400));
+      const P = [], C = [], U = [], L = []; let sp = 0, sp2 = 0, sc = 0, sc2 = 0;
+      for (let i = 0; i < n; i++) {
+        const c = pay[i] - b * (X[i] - S0); sp += pay[i]; sp2 += pay[i] * pay[i]; sc += c; sc2 += c * c;
+        const k = i + 1;
+        if (k >= n0 && ((k - n0) % step === 0 || k === n)) {
+          const m = sp / k, se = Math.sqrt(Math.max(sp2 / k - m * m, 0) / k);
+          P.push([k, m]); C.push([k, sc / k]); U.push([k, m + 1.96 * se]); L.push([k, m - 1.96 * se]);
+        }
+      }
+      const mP = sp / n, sdP = Math.sqrt(sp2 / n - mP * mP), mC = sc / n, sdC = Math.sqrt(sc2 / n - mC * mC);
+      memo = { key, v: { P, C, U, L, n0, mP, sdP, mC, sdC, sd0: Math.sqrt(sp2 / n - mP * mP), bs: bs(s) } }; return memo.v;
+    };
+    W['rl-mcprice'] = W.__line({
+      prefix: 'rl-mcprice',
+      title: 'How many simulated paths does a price need?',
+      sub: 'Running Monte Carlo estimates of a one-year at-the-money call ($S_0 = K = 100$, $r = 5\\%$) as paths accumulate, with the 95% band of the plain estimate. The control variate subtracts $b\\,(e^{-rT}S_T - S_0)$, whose mean is zero.',
+      legend: [['Plain average of payoffs', CP], ['With the stock as control', CC], ['Black–Scholes', 'var(--ink2)']],
+      sliders: [{ id: 'rl-mcprice-s', key: 's', label: 'Volatility σ (%)', min: 5, max: 60, step: 1, value: 20, fmt: v => v.toFixed(0) },
+                { id: 'rl-mcprice-n', key: 'n', label: 'Simulated paths n', min: 200, max: 20000, step: 200, value: 5000, fmt: v => v.toFixed(0) },
+                { id: 'rl-mcprice-seed', key: 'seed', label: 'Random seed', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [sim(p).n0, p.n], xl: 'Paths simulated', yl: 'Price estimate', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      ylim: p => { const q = sim(p), h = 3 * q.sdP / Math.sqrt(q.n0); return [q.bs - h, q.bs + h]; },
+      series: p => { const q = sim(p); return [
+        { pts: q.U, color: CP, width: 1, dash: '3 3' }, { pts: q.L, color: CP, width: 1, dash: '3 3' },
+        { pts: [[q.n0, q.bs], [p.n, q.bs]], color: 'var(--ink2)', width: 1.5, dash: '6 4' },
+        { pts: q.P, color: CP, width: 2 }, { pts: q.C, color: CC, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p), need = sd => Math.ceil((1.96 * sd / 0.05) ** 2);
+        return [['Black–Scholes price', fx(q.bs, 3), true],
+                ['Plain estimate ± 1.96 se', fx(q.mP, 3) + ' ± ' + fx(1.96 * q.sdP / Math.sqrt(p.n), 3)],
+                ['Control-variate estimate ± 1.96 se', fx(q.mC, 3) + ' ± ' + fx(1.96 * q.sdC / Math.sqrt(p.n), 3)],
+                ['Paths for ± 0.05: plain / control', need(q.sdP).toLocaleString() + ' / ' + need(q.sdC).toLocaleString()]]; },
+      tip: (p, x) => { const q = sim(p); let best = q.P[0], bc = q.C[0]; q.P.forEach((pt, i) => { if (Math.abs(pt[0] - x) < Math.abs(best[0] - x)) { best = pt; bc = q.C[i]; } });
+        return `n = <b>${best[0]}</b><br>plain ${fx(best[1], 3)}<br>control ${fx(bc[1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
