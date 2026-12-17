@@ -521,5 +521,45 @@
         return `n ≈ <b>${Math.round(Math.pow(10, b[0])).toLocaleString()}</b><br>n^(−ω): ${Math.pow(10, b[1]).toExponential(1)}<br>1/n: ${Math.pow(10, c[1]).toExponential(1)}`; }
     });
   }
+  /* III.3.1 n-step TD on the 19-state random walk. */
+  {
+    const CV = 'var(--series1)';
+    const mul = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const truth = Array.from({ length: 19 }, (_, i) => (i - 9) / 10);
+    let memo = {};
+    const sim = p => {
+      const key = [p.n, p.a, p.e, p.seed].join('|'); if (memo.key === key) return memo.v;
+      const rnd = mul(p.seed * 4099 + 11), V = new Float64Array(21), n = p.n, errs = [];
+      for (let ep = 0; ep < p.e; ep++) {
+        const S = [10], R = [0]; let T = Infinity;
+        for (let t = 0; ; t++) {
+          if (t < T) { const s2 = S[t] + (rnd() < 0.5 ? 1 : -1); S.push(s2); R.push(s2 === 0 ? -1 : s2 === 20 ? 1 : 0); if (s2 === 0 || s2 === 20) T = t + 1; }
+          const tau = t - n + 1;
+          if (tau >= 0) { let G = 0; for (let i = tau + 1; i <= Math.min(tau + n, T); i++) G += R[i]; if (tau + n < T) G += V[S[tau + n]]; V[S[tau]] += p.a * (G - V[S[tau]]); }
+          if (tau === T - 1) break;
+        }
+        let e = 0; for (let i = 1; i <= 19; i++) e += (V[i] - truth[i - 1]) ** 2; errs.push(Math.sqrt(e / 19));
+      }
+      memo = { key, v: { V: Array.from(V.slice(1, 20)), err: errs[errs.length - 1], mean: errs.reduce((a, b) => a + b, 0) / errs.length } }; return memo.v;
+    };
+    W['rl-nstep'] = W.__line({
+      prefix: 'rl-nstep',
+      title: 'How far ahead should each update look?',
+      sub: 'The 19-state random walk: start in the middle, exit left for −1 or right for +1. n-step TD moves $V(S_t)$ toward $n$ rewards plus $V(S_{t+n})$. Small $n$ bootstraps heavily; large $n$ approaches Monte Carlo.',
+      legend: [['n-step TD estimate', CV], ['True values', 'var(--ink2)']],
+      sliders: [{ id: 'rl-nstep-n', key: 'n', label: 'Steps n', min: 1, max: 64, step: 1, value: 4, fmt: v => v.toFixed(0) },
+                { id: 'rl-nstep-a', key: 'a', label: 'Step size α', min: 0.01, max: 1, step: 0.01, value: 0.4, fmt: v => v.toFixed(2) },
+                { id: 'rl-nstep-e', key: 'e', label: 'Episodes', min: 1, max: 100, step: 1, value: 10, fmt: v => v.toFixed(0) },
+                { id: 'rl-nstep-seed', key: 'seed', label: 'Random seed', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [1, 19], xl: 'State', yl: 'Estimated value', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      ylim: p => [-1.1, 1.1],
+      series: p => { const q = sim(p), xs = Array.from({ length: 19 }, (_, i) => i + 1);
+        return [{ pts: xs.map((x, i) => [x, truth[i]]), color: 'var(--ink2)', width: 1.5, dash: '6 4' }, { pts: xs.map((x, i) => [x, q.V[i]]), color: CV, width: 2.5 }]; },
+      marks: p => { const q = sim(p); return q.V.map((v, i) => ({ x: i + 1, y: v, color: CV })); },
+      readout: p => { const q = sim(p); return [['RMS error after the last episode', fx(q.err, 3), true], ['RMS error averaged over episodes', fx(q.mean, 3)],
+        ['Estimate of the leftmost state (true −0.9)', fx(q.V[0], 2)], ['Estimate of the rightmost state (true 0.9)', fx(q.V[18], 2)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(18, Math.round(x) - 1)); return `state <b>${i + 1}</b><br>true ${fx(truth[i], 2)}<br>estimate ${fx(q.V[i], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

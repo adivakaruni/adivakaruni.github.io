@@ -1,0 +1,268 @@
+:::summary
+One-step TD updates toward one reward plus the estimated value of the next state; Monte Carlo waits for all the rewards until the end. n-step methods span the range between them. They update toward the next $n$ rewards plus the discounted estimated value of the state reached $n$ steps later. A financial analyst will recognize the structure: a discounted-cash-flow valuation forecasts cash flows explicitly for a few years and caps them with an estimated terminal value. Intermediate horizons usually learn fastest. On the 19-state random walk the error over the first ten episodes is lowest, 0.265, with four-step returns, against 0.346 for one-step TD and 0.51 for very long returns that approach Monte Carlo. In the windy gridworld, two-step SARSA completes 121 episodes in its first 6,000 steps, against 86 for one-step SARSA. In valuing a stream of cash flows, two- to four-step returns beat both short and very long horizons. The entry also covers n-step control and off-policy learning, with importance sampling and with the tree-backup algorithm, which needs no importance sampling.
+:::
+
+## Motivation {layer=A}
+
+One-step TD and Monte Carlo sit at the two ends of a spectrum. TD(0) learns from every step but relies entirely on the current estimate of the next state, so information about a reward travels back through the states one step per visit. Monte Carlo uses the actual outcome, which is unbiased but noisy, and must wait for it. In between lies a whole family of targets, and the best choice depends on the problem. Bootstrapping helps when the estimates being bootstrapped from are good and the rewards noisy. Looking further ahead helps when the estimates are poor, as early in learning, or when the state does not fully summarize the past.
+
+Valuation practice has made this trade-off for decades. A discounted-cash-flow model forecasts a firm's cash flows explicitly for five or ten years and then adds a terminal value, an estimate of everything after, usually from a growth formula or a multiple. A longer explicit horizon relies less on the terminal value but requires forecasting distant cash flows, which are noisier; a shorter one puts more weight on the terminal value, often more than half the total. The n-step return is the same construction, with the terminal value supplied by the learner's own current estimate, and the question of the best horizon has the same answer: it depends on which is less reliable, the forecasts or the terminal value.
+
+## n-step TD prediction {layer=A}
+
+The n-step return from time $t$ is the discounted sum of the next $n$ rewards plus the discounted estimated value of the state reached:
+$$G_{t:t+n} = R_{t+1} + \gamma R_{t+2} + \dots + \gamma^{n-1}R_{t+n} + \gamma^n V_{t+n-1}(S_{t+n}),$$
+with $G_{t:t+n} = G_t$ if the episode ends before $t + n$. The n-step TD update moves $V(S_t)$ toward it, $V(S_t) \leftarrow V(S_t) + \alpha[G_{t:t+n} - V(S_t)]$. Since the return is known only at time $t + n$, the update for the state visited at time $\tau$ is made at time $\tau + n$. With $n = 1$ this is TD(0); with $n$ at least the episode length it is constant-α Monte Carlo. The left panel of @fig:nstep shows the construction.
+
+```text
+n-step TD, for estimating V ≈ v_π
+Input: a policy π; step size α in (0, 1]; a positive integer n
+Initialize V(s) arbitrarily; store S_t and R_t modulo n + 1
+Loop for each episode:
+    Initialize and store S_0 ≠ terminal; T ← ∞
+    Loop for t = 0, 1, 2, ...:
+        If t < T:
+            Take an action according to π(·|S_t); observe and store R_{t+1}, S_{t+1}
+            If S_{t+1} is terminal, then T ← t + 1
+        τ ← t − n + 1                      (τ is the time whose estimate is updated)
+        If τ ≥ 0:
+            G ← Σ_{i=τ+1}^{min(τ+n, T)} γ^{i−τ−1} R_i
+            If τ + n < T, then G ← G + γ^n V(S_{τ+n})
+            V(S_τ) ← V(S_τ) + α [G − V(S_τ)]
+    until τ = T − 1
+```
+
+Sutton and Barto's Example 7.1 uses a random walk of 19 states between two terminal states, exiting left for $-1$ and right for $+1$, so the true values run from $-0.9$ to $0.9$. The right panel of @fig:nstep shows the root mean squared error over the first ten episodes, averaged over 100 runs, for $n$ from 1 to 512 and step sizes from 0 to 1. The best result, 0.265, comes from $n = 4$ with $\alpha = 0.4$. One-step TD reaches 0.346 at best and two- and eight-step TD about 0.28, while very long returns, which behave like Monte Carlo, do no better than 0.51. Longer returns also need smaller step sizes, because their targets are noisier. The widget runs the same experiment one episode at a time.
+
+:::figure{src="III-3-1-nstep" #fig:nstep}
+**Left:** the n-step return: [n observed rewards]{.orange}, the explicit forecast period, plus the [discounted estimated value]{.teal} of the state reached, the terminal value. **Right:** root mean squared error of n-step TD on the 19-state random walk, averaged over the first 10 episodes and 100 runs, against the step size, for $n$ from 1 (darkest) to 512 (lightest); the numbers mark each curve's minimum for $n \le 16$. Four-step returns are best.
+:::
+
+:::widget{type=rl-nstep}
+:::
+
+## Choosing the horizon in valuation {layer=A}
+
+The cash-flow stream of [[III.2.1]] has five persistent regimes and $\gamma = 0.95$. The left panel of @fig:apps learns its values online from one long history with n-step TD and reports the mean relative error over the first 1,000 periods, averaged over 20 histories. The best errors are 0.073 for one-step returns, 0.070 for two- and four-step returns, 0.074 for eight-step, 0.080 for sixteen-step and 0.086 for 64-step returns. As in the random walk, the best step size falls as the horizon lengthens, from 0.2 for one step to 0.02 for 64. The gains from intermediate horizons are modest here, because the regimes are persistent and the one-step estimates soon become good terminal values. But the shape is the same. A short horizon learns slowly because information spreads one step at a time, a long one learns noisily because it sums many uncertain cash flows, and the best horizon lies in between.
+
+:::figure{src="III-3-1-apps" #fig:apps}
+**Left:** mean relative error of n-step TD in valuing the five-regime cash-flow stream over the first 1,000 periods, averaged over 20 histories, against the step size, for [n = 1]{.orange}, [n = 4]{.blue}, [n = 16]{.teal} and [n = 64]{.gold}. **Right:** episodes completed in the first 6,000 steps by n-step SARSA in the windy gridworld, averaged over 10 runs, for step sizes [0.1]{.gold}, [0.25]{.orange} and [0.5]{.blue}; two- and four-step SARSA learn fastest.
+:::
+
+## n-step SARSA and off-policy learning {layer=A}
+
+For control, the same idea applies to action values. n-step SARSA updates $Q(S_\tau, A_\tau)$ toward $R_{\tau+1} + \dots + \gamma^{n-1}R_{\tau+n} + \gamma^n Q(S_{\tau+n}, A_{\tau+n})$, and n-step Expected SARSA replaces the last term by the expectation over actions under the policy. A longer return propagates the news of an episode's outcome further back: when the agent finally reaches the goal, one-step SARSA strengthens only the last action, while n-step SARSA strengthens the last $n$. In the windy gridworld of [[III.2.2]] (@fig:apps, right), two-step SARSA completes 121 episodes in its first 6,000 steps and four-step SARSA 109, against 86 for one-step SARSA. Longer returns do worse, 51 for eight steps and 14 for sixteen. An n-step learner penalizes an action only $n$ steps after taking it, so early on it keeps repeating poor moves, pushing against walls, before the penalty arrives.
+
+Off-policy n-step learning must correct for the behaviour policy over the $n$ steps of the return. With importance sampling, the update for action values is weighted by the ratio of the actions taken after the first:
+$$Q(S_\tau, A_\tau) \leftarrow Q(S_\tau, A_\tau) + \alpha\,\rho_{\tau+1:\tau+n}\big[G_{\tau:\tau+n} - Q(S_\tau, A_\tau)\big], \qquad \rho_{\tau+1:\tau+n} = \prod_{k=\tau+1}^{\min(\tau+n, T-1)}\frac{\pi(A_k \mid S_k)}{b(A_k \mid S_k)},$$
+which inherits the variance problems of [[III.1.3]] and grows worse with $n$. The tree-backup algorithm (Precup, Sutton and Singh 2000) avoids importance sampling. At each step of the return it uses the expected value of the actions not taken, weighted by their target probabilities, and follows the action actually taken only to the extent that the target policy would have taken it:
+$$G_{t:t+n} = R_{t+1} + \gamma\sum_{a \ne A_{t+1}}\pi(a \mid S_{t+1})Q(S_{t+1}, a) + \gamma\,\pi(A_{t+1} \mid S_{t+1})\,G_{t+1:t+n}.$$
+With a greedy target policy, the return is cut off at the first exploratory action, much as in off-policy Monte Carlo control. The algorithm Q(σ) mixes sampling and expectation step by step, which unifies SARSA, Expected SARSA, tree backup and importance sampling in one family (De Asis, Hernandez-Garcia, Holland and Sutton 2018).
+
+## Environment {layer=B}
+
+As in [[III.2.1]] and [[III.2.2]], the agent learns from a stream of transitions in a finite MDP without a model. The n-step methods add a memory of the last $n$ states, actions and rewards, and a delay of $n$ steps before each update.
+
+:::assumptions
+- **N1 (Markov states).** As in TD learning; the n-step return relies on the Markov property only at the state $S_{t+n}$ where it bootstraps.
+- **N2 (Step sizes and visits).** The Robbins–Monro conditions of [[III.2.4]] for each state or state–action pair, and every pair visited infinitely often.
+- **N3 (Coverage, for off-policy learning).** The behaviour policy gives positive probability to every action the target policy may take.
+:::
+
+N1 is where n-step methods gain robustness. If the state omits some relevant history, bootstrapping from a non-Markov state introduces bias, and looking further ahead before bootstrapping reduces the weight on that biased estimate; in the limit, Monte Carlo needs no Markov property at all. The cost is the delay: learning begins $n$ steps late in each episode and, as the windy gridworld shows, an agent may repeat mistakes during that delay.
+
+## Derivations and results {layer=B}
+
+The basic justification for n-step returns is that they shrink the error of the estimate they bootstrap from.
+
+:::proposition{#prop:errred title="the error-reduction property"}
+For any value estimate $V$, the expected n-step return under $\pi$ satisfies
+$$\max_s\Big|E_\pi\big[G_{t:t+n} \mid S_t = s\big] - v_\pi(s)\Big| \ \le\ \gamma^n\max_s\big|V(s) - v_\pi(s)\big|.$$
+Hence n-step TD prediction converges to $v_\pi$ under N1 and N2, and the bootstrapped error enters with weight $\gamma^n$ rather than $\gamma$.
+:::
+
+The expected n-step return is the n-fold application of the Bellman operator, $E_\pi[G_{t:t+n} \mid S_t = s] = (T_\pi^n V)(s)$, because the first $n$ rewards are realized and the remainder is replaced by $V$. Since $T_\pi$ is a $\gamma$-contraction in the max norm and $v_\pi = T_\pi^n v_\pi$, the error of $T_\pi^n V$ is at most $\gamma^n$ times that of $V$. Convergence then follows from the stochastic-approximation argument of [[III.2.4]] applied to the contraction $T_\pi^n$. The proposition shows the bias side of the trade-off, which falls geometrically with $n$. The variance side rises with $n$ because the return sums more random rewards; for the random walk, where the reward is a single $\pm 1$ at the end, the variance comes from the random path length and endpoint.
+
+The off-policy n-step update is unbiased because of the identity of [[III.1.3]] applied to the actions after the first.
+
+:::proposition{#prop:nstepoff title="off-policy n-step returns"}
+Under N3, $E_b\big[\rho_{t+1:t+n}G_{t:t+n} \mid S_t = s, A_t = a\big] = E_\pi\big[G_{t:t+n} \mid S_t = s, A_t = a\big]$. The tree-backup return satisfies $E_b[G^{\text{TB}}_{t:t+n} \mid S_t = s, A_t = a] = (T_\pi^{\,n}Q)(s, a)$ for any behaviour policy, so it needs neither importance sampling nor knowledge of $b$.
+:::
+
+The first part is the change of measure of [[III.1.3]], with $A_t$ conditioned on and so excluded from the ratio. For tree backup, the recursion averages over the next action using the target probabilities explicitly. The term for the action actually taken, $\pi(A_{t+1} \mid S_{t+1})G_{t+1:t+n}$, plays the role that importance weighting would otherwise play. Its expected value under any behaviour policy combines with the explicit sum over the other actions to give the target policy's expected backup at each level. The price is that returns are cut short whenever the behaviour departs from what the target policy would do, so tree backup learns slowly when the two policies differ a lot.
+
+Finally, the valuation analogy has a simple quantitative form.
+
+:::proposition{#prop:tv title="the weight of the terminal value"}
+For a stream of cash flows with constant expectation $\bar d$ and discount factor $\gamma$, the terminal value accounts for a share $\gamma^n$ of the total value $\bar d/(1-\gamma)$ when the explicit horizon is $n$ periods. An error of $\varepsilon$ percent in the terminal value therefore produces an error of $\gamma^n\varepsilon$ percent in the valuation.
+:::
+
+The explicit part is $\bar d(1 - \gamma^n)/(1 - \gamma)$ and the terminal value $\gamma^n\bar d/(1-\gamma)$. With $\gamma = 0.95$, the terminal value is 77 percent of the total for a five-year horizon and 60 percent for a ten-year horizon. This is why valuations are so sensitive to terminal-value assumptions, and why, in n-step TD, the quality of the bootstrapped estimate matters so much when $\gamma$ is close to one.
+
+:::keyresult
+n-step methods update toward $n$ observed rewards plus the discounted estimated value $n$ steps ahead, spanning one-step TD and Monte Carlo. The bootstrapped error enters with weight $\gamma^n$, so longer returns reduce bias but add variance and delay; intermediate horizons usually learn fastest. The construction is that of a discounted-cash-flow valuation with an explicit forecast period and a terminal value. Off-policy n-step learning can use importance sampling, whose variance grows with $n$, or tree backup, which uses the target policy's own probabilities and needs no correction.
+:::
+
+## Computation {layer=B}
+
+The code runs n-step TD on the 19-state random walk for ten values of $n$ and 21 step sizes over 100 runs in a short C program, learns the value of the cash-flow stream online with n-step TD for seven horizons and six step sizes over 20 histories, and runs n-step SARSA in the windy gridworld for five horizons and three step sizes.
+
+```python
+import numpy as np, subprocess, os, tempfile
+
+# ---------- 1. n-step TD on the 19-state random walk (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/III-3-1.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_walk')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'III-3-1-walk.c'), '-lm'], check=True)
+walk = np.loadtxt(subprocess.run([exe], capture_output=True, text=True).stdout.splitlines())
+alphas, ns = walk[:, 0], np.array([1, 2, 4, 8, 16, 32, 64, 128, 256, 512])
+best = walk[:, 1:].min(0)
+for n, b, a in zip(ns, best, alphas[walk[:, 1:].argmin(0)]):
+    print(f'n = {n:3d}: best average RMS error over the first 10 episodes {b:.3f} at alpha {a:.2f}')
+
+# ---------- 2. Valuing a cash-flow stream with an n-step horizon (the DCF analogy) ----------
+# Five persistent regimes as in III.2.1; the n-step return is n periods of cash flow plus a discounted "terminal value"
+# V(S_{t+n}), exactly the structure of a discounted-cash-flow valuation with an explicit forecast horizon.
+d = np.array([0.6, 0.8, 1.0, 1.2, 1.4]); gamma = 0.95
+P = np.zeros((5, 5))
+for i in range(5):
+    for j, pr in ((i - 1, 0.1), (i, 0.8), (i + 1, 0.1)): P[i, min(max(j, 0), 4)] += pr
+v_true = np.linalg.solve(np.eye(5) - gamma * P, d)
+cum = np.cumsum(P, 1)
+def nstep_div(n, alpha, T=3000, H=20, seed=0):
+    """Online n-step TD over H independent histories of T periods; returns the relative RMS error over time."""
+    rng = np.random.default_rng(seed); s = np.zeros((H, T + n + 1), int); s[:, 0] = 2
+    u = rng.random((H, T + n))
+    for t in range(T + n): s[:, t + 1] = np.minimum((u[:, t, None] > cum[s[:, t]]).sum(1), 4)
+    r = d[s[:, :-1]]; disc = gamma ** np.arange(n)
+    V = np.full((H, 5), d.mean() / (1 - gamma)); err = np.zeros(T); rows = np.arange(H)
+    for t in range(T):                                      # update the state visited n periods ago
+        G = r[:, t:t + n] @ disc + gamma ** n * V[rows, s[:, t + n]]
+        V[rows, s[:, t]] += alpha * (G - V[rows, s[:, t]])
+        err[t] = np.sqrt(np.mean(((V - v_true) / v_true) ** 2))
+    return err
+div_ns = [1, 2, 4, 8, 16, 32, 64]; div_alphas = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2]
+div = {(n, a): nstep_div(n, a) for n in div_ns for a in div_alphas}
+summary = {(n, a): e[:1000].mean() for (n, a), e in div.items()}       # average error while learning
+for n in div_ns:
+    row = [summary[(n, a)] for a in div_alphas]
+    print(f'cash flows, n = {n:2d}: mean relative error over the first 1,000 periods for alpha ' +
+          ', '.join(f'{a}: {v:.3f}' for a, v in zip(div_alphas, row)))
+bn = min(summary, key=summary.get)
+print(f'best combination: n = {bn[0]}, alpha = {bn[1]}, error {summary[bn]:.3f}; best one-step {min(summary[(1, a)] for a in div_alphas):.3f}; '
+      f'best 64-step {min(summary[(64, a)] for a in div_alphas):.3f}; late error (periods 2,001-3,000) of the best: {div[bn][-1000:].mean():.3f}')
+
+# ---------- 3. n-step SARSA in the windy gridworld ----------
+ROWS, COLS = 7, 10; wind = np.array([0, 0, 0, 1, 1, 1, 2, 2, 1, 0]); start, goal = (3, 0), (3, 7)
+moves = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+def wstep(s, a):
+    r, c = s; r = r + moves[a][0] - wind[c]; c = c + moves[a][1]
+    return (min(max(r, 0), ROWS - 1), min(max(c, 0), COLS - 1))
+def nstep_sarsa(n, alpha, steps=6000, eps=0.1, seed=0):
+    rng = np.random.default_rng(seed); Q = np.zeros((ROWS, COLS, 4)); done = 0; t_total = 0
+    pick = lambda s: int(rng.integers(4)) if rng.random() < eps else int(np.argmax(Q[s] + 1e-9 * rng.random(4)))
+    while t_total < steps:
+        S, A, R = [start], [pick(start)], [0.0]; T = 10**9; t = 0
+        while True:
+            if t < T:
+                s2 = wstep(S[t], A[t]); S.append(s2); R.append(-1.0); t_total += 1
+                if s2 == goal: T = t + 1
+                else: A.append(pick(s2))
+            tau = t - n + 1
+            if tau >= 0:
+                G = sum(R[tau + 1:min(tau + n, T) + 1])
+                if tau + n < T: G += Q[S[tau + n] + (A[tau + n],)]
+                Q[S[tau] + (A[tau],)] += alpha * (G - Q[S[tau] + (A[tau],)])
+            if tau == T - 1: break
+            t += 1
+            if t_total >= steps and t >= T: break
+        if T < 10**9: done += 1
+    return done
+sarsa_grid = {(n, a): np.mean([nstep_sarsa(n, a, seed=s) for s in range(10)]) for n in (1, 2, 4, 8, 16) for a in (0.1, 0.25, 0.5)}
+for n in (1, 2, 4, 8, 16):
+    print(f'n-step SARSA, n = {n:2d}: episodes completed in the first 6,000 steps (10 runs) for alpha 0.1 / 0.25 / 0.5: ' +
+          ' / '.join(f'{sarsa_grid[(n, a)]:.1f}' for a in (0.1, 0.25, 0.5)))
+```
+
+```c
+/* n-step TD on the 19-state random walk (Sutton and Barto, Example 7.1).
+   Prints, for each n and alpha, the RMS error over the 19 states averaged over the first 10 episodes and 100 runs. */
+#include <stdio.h>
+#include <math.h>
+#define NS 19
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+int main(void) {
+    double truth[NS + 2]; for (int i = 0; i <= NS + 1; i++) truth[i] = (i - 10) / 10.0; truth[0] = truth[NS + 1] = 0;
+    int ns[10] = {1, 2, 4, 8, 16, 32, 64, 128, 256, 512};
+    static int S[100000]; static double Rw[100000];
+    for (int a = 0; a <= 20; a++) {
+        double alpha = a / 20.0; printf("%.2f", alpha);
+        for (int k = 0; k < 10; k++) {
+            int n = ns[k]; double total = 0;
+            for (int run = 0; run < 100; run++) {
+                st = 88172645463325252ULL + run * 7919ULL; double V[NS + 2] = {0};
+                for (int ep = 0; ep < 10; ep++) {
+                    int T = 1 << 30, t = 0; S[0] = 10;
+                    for (t = 0;; t++) {
+                        if (t < T) {
+                            int s2 = S[t] + (rnd() < 0.5 ? 1 : -1); S[t + 1] = s2;
+                            Rw[t + 1] = s2 == 0 ? -1 : (s2 == NS + 1 ? 1 : 0);
+                            if (s2 == 0 || s2 == NS + 1) T = t + 1;
+                        }
+                        int tau = t - n + 1;
+                        if (tau >= 0) {
+                            double G = 0; int end = tau + n < T ? tau + n : T;
+                            for (int i = tau + 1; i <= end; i++) G += Rw[i];
+                            if (tau + n < T) G += V[S[tau + n]];
+                            V[S[tau]] += alpha * (G - V[S[tau]]);
+                        }
+                        if (tau == T - 1) break;
+                    }
+                    double e = 0; for (int i = 1; i <= NS; i++) e += (V[i] - truth[i]) * (V[i] - truth[i]);
+                    total += sqrt(e / NS);
+                }
+            }
+            printf(" %.4f", total / 1000);
+        }
+        printf("\n");
+    }
+    return 0;
+}
+```
+
+On the random walk, the best errors are 0.346 for $n = 1$ (at $\alpha = 0.8$), 0.278 for $n = 2$ (0.6), 0.265 for $n = 4$ (0.4), 0.279 for $n = 8$ (0.25), 0.312 for $n = 16$ (0.15), 0.415 for $n = 64$ and 0.514 for $n = 512$. For the cash flows, the best combination is $n = 2$ with $\alpha = 0.2$, with a mean error of 0.070 over the first 1,000 periods and 0.050 over periods 2,001 to 3,000. n-step SARSA completes 86, 121, 109, 51 and 14 episodes in 6,000 steps for $n$ of 1, 2, 4, 8 and 16 at its best step size.
+
+## Evidence and applications {layer=B}
+
+Multi-step returns are a standard ingredient of modern deep reinforcement learning. The asynchronous actor–critic methods of Mnih et al. (2016) use returns of up to five steps, and the Rainbow combination of improvements to deep Q-networks found multi-step returns to be among the most valuable components (Hessel et al. 2018) [[IV.2.3]]. Long-horizon returns are also central to how economists measure the value of firms and markets. Campbell and Shiller (1988) decompose the price–dividend ratio into expected future returns and dividend growth over a finite horizon plus a discounted terminal price–dividend ratio, an n-step return in log form, and valuation textbooks emphasize that the terminal value typically accounts for most of a discounted-cash-flow valuation, so assumptions about it dominate the result.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A three-step return"}
+With $\gamma = 0.9$, rewards $R_{t+1} = 1$, $R_{t+2} = 0$, $R_{t+3} = 2$ and $V(S_{t+3}) = 5$, compute $G_{t:t+3}$.
+
+:::solution
+$G_{t:t+3} = 1 + 0.9 \times 0 + 0.81 \times 2 + 0.729 \times 5 = 1 + 1.62 + 3.645 = 6.265$.
+:::
+::::
+
+::::exercise{level=2 title="How much does the horizon reduce bias?"}
+The current estimates have a maximum error of 10 and $\gamma = 0.9$. Bound the error of the expected one-step and five-step targets. How many steps are needed to bring the bound below 1?
+
+:::solution
+The bounds are $0.9 \times 10 = 9$ and $0.9^5 \times 10 = 5.9$. The bound $0.9^n \times 10$ falls below 1 when $n > \ln 10/\ln(1/0.9) \approx 21.9$, so 22 steps. With $\gamma$ close to one, removing bootstrapping bias by looking ahead is slow, which is why accurate bootstrapped estimates matter.
+:::
+::::
+
+::::exercise{level=3 title="The terminal value in practice"}
+An analyst values a firm with expected free cash flow of 100 a year forever and a discount factor of 0.92. What share of the value comes from the terminal value with a five-year explicit forecast? If the analyst's terminal value is 10 percent too high, by how much is the valuation too high? What does this suggest about the choice of horizon in n-step TD when value estimates are poor?
+
+:::solution
+The share is $0.92^5 = 0.66$, so two-thirds of the value is terminal. A 10 percent error in the terminal value produces a 6.6 percent error in the valuation. When the bootstrapped estimate is poor, as early in learning, a longer horizon reduces its weight; once the estimates are good, a short horizon avoids the noise of summing many uncertain cash flows. This is the case for adapting the horizon as learning proceeds, which eligibility traces and λ-returns make possible [[III.3.2]].
+:::
+::::
+
+## History {layer=A}
+
+The n-step return was introduced by Watkins (1989), who also discussed the error-reduction property. Off-policy n-step learning with importance sampling and the tree-backup algorithm are due to Precup, Sutton and Singh (2000), and Q(σ) to De Asis, Hernandez-Garcia, Holland and Sutton (2018). The 19-state random walk comparison follows Sutton and Barto (2018). In finance, the present-value decomposition of Campbell and Shiller (1988) gave long-horizon returns their modern role in asset pricing.
