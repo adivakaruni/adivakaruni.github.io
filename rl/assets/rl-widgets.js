@@ -169,5 +169,27 @@
       tip: (p, x) => `t = <b>${Math.round(x)}</b><br>weight ${fx(Math.pow(p.g, Math.round(x)), 3)}`
     });
   }
+  /* I.2.1 Sample averages versus a constant step size: the weights on past rewards. */
+  {
+    const C1 = 'var(--series4)', C2 = 'var(--series1)';
+    W['rl-gain'] = W.__line({
+      prefix: 'rl-gain',
+      title: 'How much does each past reward count?',
+      sub: 'Weight on the $i$-th of $n$ rewards in the estimate $Q_{n+1}$. Sample averages weight every reward by $1/n$; a constant step size $\\alpha$ weights reward $i$ by $\\alpha(1-\\alpha)^{n-i}$ and the initial estimate by $(1-\\alpha)^n$, so recent rewards count more.',
+      legend: [['Sample average, 1/n', C1], ['Constant step size α', C2]],
+      sliders: [{ id: 'rl-gain-a', key: 'a', label: 'Step size α', min: 0.01, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-gain-n', key: 'n', label: 'Rewards observed n', min: 5, max: 200, step: 1, value: 40, fmt: v => v.toFixed(0) }],
+      x: p => [1, p.n], xl: 'Reward number i', yl: 'Weight', xf: v => v.toFixed(0), yf: v => v.toFixed(2),
+      ylim: p => [0, Math.max(p.a, 1 / p.n) * 1.1],
+      series: p => [{ pts: Array.from({ length: p.n }, (_, k) => [k + 1, 1 / p.n]), color: C1, width: 2.5 },
+                    { pts: Array.from({ length: p.n }, (_, k) => [k + 1, p.a * Math.pow(1 - p.a, p.n - k - 1)]), color: C2, width: 2.5 }],
+      marks: p => [{ x: p.n, y: p.a, color: C2 }],
+      readout: p => [['Weight on the latest reward', fx(p.a, 2) + ' vs ' + fx(1 / p.n, 3), true],
+                     ['Memory 1/α (rewards)', fx(1 / p.a, 1)],
+                     ['Weight left on the initial estimate', pct(Math.pow(1 - p.a, p.n), 1)],
+                     ['Share of weight on the last 10 rewards', pct(1 - Math.pow(1 - p.a, Math.min(10, p.n)), 0) + ' vs ' + pct(Math.min(10, p.n) / p.n, 0)]],
+      tip: (p, x) => `i = <b>${Math.round(x)}</b><br>α(1−α)<sup>n−i</sup> = ${fx(p.a * Math.pow(1 - p.a, p.n - Math.round(x)), 3)}`
+    });
+  }
   /* WIDGETS */
 }

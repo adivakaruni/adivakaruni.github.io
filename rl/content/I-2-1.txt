@@ -1,0 +1,244 @@
+:::summary
+The simplest learning problem in this book has one state and $k$ actions whose average payoffs are unknown. The decision maker estimates each action's value by averaging the rewards it has produced, and the question is how to choose actions while the estimates are still poor. This entry builds the basic machinery that the rest of the book reuses: action-value estimates, the incremental update that turns an average into a running correction, the ε-greedy rule that mixes exploitation with random exploration, constant step sizes that track drifting payoffs, and optimistic initial values that make even a greedy learner explore. On the ten-armed testbed of Sutton and Barto, a learner that explores at random one time in ten ends up choosing the best arm 80 percent of the time, against 35 percent for a purely greedy learner. When payoffs drift, a constant step size beats sample averages by a wide margin, and the best constant step is the steady-state Kalman gain, which is also the gain of adaptive expectations in macroeconomics.
+:::
+
+## Motivation {layer=A}
+
+An online retailer has ten promotional offers it could show to visitors and does not know which one earns the most. Each visitor sees one offer, and the retailer observes the profit from that visit, which is noisy because visitors differ. The retailer cannot learn an offer's value without showing it, and every visit spent on a poor offer costs money. This is a $k$-armed bandit, named after a slot machine with $k$ levers, and it is the place where reinforcement learning's central difficulty appears in its purest form. A learner must both use what it knows and find out more, and the two pull in opposite directions in every period.
+
+The bandit has no states and no delayed consequences: today's choice affects today's reward and what the learner knows, but not the rewards available tomorrow. Removing those complications leaves the problem of evaluating actions from their sampled rewards and of choosing actions while the evaluations are uncertain. The methods introduced here, incremental averaging and step sizes, greedy and ε-greedy choice, carry over unchanged to the full problem of [[I.3.2]], where each state has its own bandit. Temporal-difference learning [[III.2.1]] is incremental averaging toward a moving target, and Q-learning [[III.2.2]] is ε-greedy action choice wrapped around it, so the details settled here are settled for the rest of the book.
+
+## Action values and their estimates {layer=A}
+
+Each action $a$ has a true value $q_*(a) = E[R_t \mid A_t = a]$, the expected reward when $a$ is chosen. The learner does not know $q_*$ and keeps an estimate $Q_t(a)$, its belief at time $t$ about the value of $a$. The natural estimate is the sample average of the rewards that $a$ has produced so far,
+$$Q_t(a) = \frac{\text{sum of rewards when } a \text{ was taken before } t}{\text{number of times } a \text{ was taken before } t},$$
+with some default, such as zero, before $a$ has ever been tried. By the law of large numbers, $Q_t(a)$ converges to $q_*(a)$ if $a$ is taken infinitely often, so the estimates are fine in the long run; the difficulty is entirely in which actions get taken.
+
+A greedy learner always takes the action with the highest current estimate, $A_t = \arg\max_a Q_t(a)$, breaking ties at random. It exploits what it knows and never deliberately samples an action that looks worse, which is the source of its failure: an action that produced one unlucky low reward early on may never be tried again, even if its true value is the highest. An ε-greedy learner behaves greedily most of the time but, with probability ε each period, picks an action uniformly at random. Every action is then taken infinitely often, every estimate converges to its true value, and the probability of choosing the best action converges to $1 - \varepsilon + \varepsilon/k$.
+
+## The ten-armed testbed {layer=A}
+
+Sutton and Barto's testbed makes the comparison concrete. Each problem has ten arms whose true values are drawn from a standard normal distribution; each pull of arm $a$ pays $q_*(a)$ plus standard normal noise. A learner plays 1,000 rounds, and the experiment averages its performance over 2,000 independently drawn problems. Think of each problem as one retailer with its own ten offers: offers differ in profitability by about as much as one visit's profit differs from another's, so a few visits do not settle which offer is best.
+
+@fig:testbed shows the result. All three learners improve quickly at first, as they find some good arms. The greedy learner then stops improving: it earns an average reward of 1.02 in the last hundred rounds and chooses the best arm in only 35 percent of the problems, because in the rest it settled early on an arm that is good but not the best. With ε = 0.1, the learner keeps sampling, ends with an average reward of 1.37 and chooses the best arm 80 percent of the time; with ε = 0.01 it learns more slowly, reaching 58 percent by round 1,000, but it would overtake ε = 0.1 eventually, since it wastes fewer rounds on random choices once it knows the answer. The best possible average reward, from always choosing the best arm, is 1.54.
+
+:::figure{src="I-2-1-testbed" #fig:testbed}
+The ten-armed testbed, averaged over 2,000 problems. **Left:** average reward per round for a [greedy]{.gold} learner and for ε-greedy learners with [ε = 0.01]{.orange} and [ε = 0.1]{.blue}; the dashed line is the expected reward of always choosing the best arm, 1.54. **Right:** share of problems in which the learner chooses the best arm. The greedy learner locks in early and chooses the best arm only 35 percent of the time; ε = 0.1 reaches 80 percent within 1,000 rounds.
+:::
+
+Which ε is best depends on the problem. With noisier rewards, more exploration pays because more samples are needed to rank the arms; with deterministic rewards, a greedy learner would identify each arm's value after a single pull and could explore by trying each once. If the arms' values change over time, exploration remains necessary forever, because an arm that was bad last month may be the best now. That last case, which is the normal one in economics, is the subject of the next sections.
+
+## Incremental implementation {layer=A}
+
+Storing every reward to recompute averages is wasteful. Let $Q_n$ be the estimate of an action's value after it has been taken $n - 1$ times, with rewards $R_1, \ldots, R_{n-1}$. When the $n$-th reward arrives,
+$$Q_{n+1} = \frac{1}{n}\sum_{i=1}^{n} R_i = \frac{1}{n}\Big(R_n + (n-1)Q_n\Big) = Q_n + \frac{1}{n}\big(R_n - Q_n\big).$$
+The update has a form that recurs throughout the book,
+$$\textit{NewEstimate} \leftarrow \textit{OldEstimate} + \textit{StepSize}\,\big[\textit{Target} - \textit{OldEstimate}\big].$$
+The bracket is the error in the current estimate, here the surprise in the latest reward, and the estimate moves a fraction of the way toward the target. The step size of the sample average is $1/n$, which shrinks as evidence accumulates, so each new reward moves the estimate less. Economists will recognize the structure as recursive least squares for a constant, and as the updating rule of adaptive expectations when the step size is constant.
+
+```text
+A simple bandit algorithm (sample averages, ε-greedy)
+  initialize, for a = 1, ..., k:  Q(a) ← 0,  N(a) ← 0
+  loop forever:
+      with probability 1 − ε:  A ← argmax over a of Q(a)   (ties broken at random)
+      otherwise:               A ← an action chosen uniformly at random
+      R ← reward from taking A
+      N(A) ← N(A) + 1
+      Q(A) ← Q(A) + (1 / N(A)) · [R − Q(A)]
+```
+
+## Tracking a moving target {layer=A}
+
+Sample averages are right when each action's value is fixed. They are wrong when values drift, because they give a reward from long ago the same weight as yesterday's, and a demand curve, a competitor's price or a customer base can all move. The remedy is a constant step size $\alpha \in (0, 1]$,
+$$Q_{n+1} = Q_n + \alpha\,(R_n - Q_n),$$
+which, unrolled, gives
+$$Q_{n+1} = (1-\alpha)^n Q_1 + \sum_{i=1}^{n}\alpha(1-\alpha)^{n-i}R_i .$$
+The weights sum to one and decay geometrically with the age of the reward, so this is an exponential recency-weighted average. With $\alpha = 0.1$ the latest reward gets weight 0.1, a reward 10 periods old about 0.035 and one 30 periods old about 0.004, and the effective memory is about $1/\alpha = 10$ observations. The left panel of @fig:drift contrasts these weights with the flat weights of a sample average.
+
+:::figure{src="I-2-1-drift" #fig:drift}
+**Left:** weights on 30 past rewards in a [sample average]{.gold}, 1/30 each, and in an estimate with a [constant step size of 0.1]{.blue}, which decline geometrically with age. **Right:** share of 2,000 drifting ten-armed problems in which an ε-greedy learner (ε = 0.1) chooses the best arm, when every arm's value follows a random walk with steps of standard deviation 0.01. With [sample averages]{.gold} the learner settles at 46 percent, because its estimates are dominated by stale rewards; with a [constant step size]{.blue} it stays at 76 percent.
+:::
+
+The right panel runs the testbed with drifting arms: all arms start at zero and each takes an independent random-walk step with standard deviation 0.01 every round. After 10,000 rounds the sample-average learner chooses the best arm only 46 percent of the time and earns 1.09 per round, because its estimates are averages over thousands of rewards from arms that have since changed. The constant-step learner chooses the best arm 76 percent of the time and earns 1.34. Forgetting is a feature when the world moves.
+
+:::widget{type="rl-gain"}
+:::
+
+The cost of forgetting is that a constant-step estimate never settles. Even with fixed true values it keeps fluctuating around them, with a variance of $\alpha\sigma^2/(2-\alpha)$ for reward noise of variance $\sigma^2$. Stochastic-approximation theory states exactly when estimates converge: a sequence of step sizes $\alpha_n$ guarantees convergence to the true value with probability one if
+$$\sum_{n=1}^{\infty}\alpha_n = \infty \qquad\text{and}\qquad \sum_{n=1}^{\infty}\alpha_n^2 < \infty .$$
+The first condition makes the steps large enough to overcome any initial condition and any run of bad luck; the second makes them small enough eventually to average out the noise. The sample average, $\alpha_n = 1/n$, meets both; a constant step meets the first but not the second, which is the formal statement that it keeps tracking and never converges. These are the Robbins–Monro conditions (Robbins and Monro 1951), and they reappear in the convergence proofs of temporal-difference learning and Q-learning [[III.2.4]].
+
+## Optimistic initial values {layer=A}
+
+Every estimate above starts from some $Q_1(a)$, and with constant step sizes the start never quite washes out, since it keeps weight $(1-\alpha)^n$. The start can be used deliberately. If every arm begins with an estimate far above any plausible value, say $Q_1 = 5$ when true values are around zero, a greedy learner tries an arm, is disappointed, and moves on to an untried arm that still looks better. Every arm gets tried several times before the estimates come down to realistic levels, so the greedy learner explores without any randomness.
+
+@fig:optimistic compares an optimistic greedy learner with a realistic ε-greedy learner, both with $\alpha = 0.1$. The optimistic learner does worse at first, because it spends its early rounds trying every arm. The spike at round 11 is revealing: after ten rounds every arm has been tried once and disappointed, the arm that disappointed least is now the most likely to be chosen, and it is the best arm in 42 percent of problems; the spike collapses because the second pull of that arm disappoints too. By rounds 901–1,000 the optimistic learner chooses the best arm 86 percent of the time, against 76 percent for the realistic ε-greedy learner.
+
+:::figure{src="I-2-1-optimistic" #fig:optimistic}
+Share of 2,000 testbed problems in which the learner chooses the best arm, over the first 300 rounds, for an [optimistic greedy learner]{.blue} with initial estimates of 5 and no random exploration, and a [realistic ε-greedy learner]{.gold} with initial estimates of 0 and ε = 0.1; both use a step size of 0.1. The optimistic learner explores systematically at first, so it starts slowly, then overtakes and reaches 86 percent by the end of 1,000 rounds.
+:::
+
+Optimism is a simple trick with a limited scope. It drives exploration only at the start, so it does not help when values drift, since the initial optimism is gone by the time the change occurs. It also depends on knowing the scale of rewards, since "optimistic" must mean above the best plausible value. The idea is nonetheless a deep one. Optimism in the face of uncertainty, made systematic, becomes the upper-confidence-bound rule of [[I.2.2]], which keeps a bonus for every arm in proportion to how uncertain its estimate still is, and in full reinforcement learning optimistic initial values are a standard way to encourage exploration of unvisited states [[VI.3.3]].
+
+## Comparing methods: a parameter study {layer=A}
+
+Each method has a parameter, and comparisons at one setting can mislead. @fig:study plots the average reward over the first 1,000 rounds against each method's parameter, on a logarithmic scale, using 1,000 problems per point. Both curves are inverted U's: too little exploration locks in early, too much wastes rounds on arms already known to be poor. ε-greedy does best at ε = 1/16, with an average reward of 1.33; optimistic greedy does best with initial values of 1, earning 1.46. Both methods are reasonably insensitive to their parameter within a factor of two or four of the best setting, which matters in practice, because the best setting is never known in advance.
+
+:::figure{src="I-2-1-study" #fig:study}
+Average reward over the first 1,000 rounds of the ten-armed testbed as a function of each method's parameter, averaged over 1,000 problems: the exploration probability ε of an [ε-greedy learner]{.gold} with sample averages, and the initial estimate $Q_1$ of an [optimistic greedy learner]{.blue} with step size 0.1. Both curves peak at intermediate values, at 1.33 for ε = 1/16 and 1.46 for $Q_1 = 1$.
+:::
+
+## Environment {layer=B}
+
+The decision maker faces a stationary or slowly drifting $k$-armed bandit. In each period $t = 1, 2, \ldots$ it chooses an action $A_t \in \{1, \ldots, k\}$ and receives a reward $R_t$ drawn from a distribution that depends only on the action and, when values drift, on time. The value of an action is $q_*(a) = E[R_t \mid A_t = a]$, the learner's estimate is $Q_t(a)$, and the action with the highest true value is $a^* = \arg\max_a q_*(a)$.
+
+:::assumptions
+- **B1 (One state).** The reward distribution of an action does not depend on past actions; choices affect information, not future opportunities.
+- **B2 (Independent noise).** Rewards are independent across periods given the actions, with finite variance $\sigma^2$.
+- **B3 (Stationary or slowly drifting values).** Either $q_*$ is fixed, or each $q_*(a)$ follows a random walk with small steps.
+- **B4 (No prior beyond the initial estimate).** The learner uses point estimates, not a probability distribution over the values.
+:::
+
+B1 is what makes this a bandit rather than a Markov decision process: once actions change future states, the learner must weigh delayed consequences as well as information, which is the problem from [[I.3.1]] on. B2 makes the law of large numbers and the variance formulas hold; with correlated noise, for example a demand shock that persists for a week, a run of good rewards says less about an arm than the formulas suggest. B3 separates the two regimes in which sample averages and constant steps are each appropriate. B4 is the simplification that the Bayesian methods of [[I.2.3]] and [[I.2.5]] drop: carrying a full posterior lets the learner know how uncertain each estimate is, and therefore which arms are worth exploring, instead of exploring at random.
+
+## Derivations and results {layer=B}
+
+Two results deserve a careful statement. The first explains why ε-greedy learning succeeds in the limit but pays a price forever; the second explains which constant step size is best when values drift, and connects the bandit learner to the Kalman filter and to adaptive expectations.
+
+The ε-greedy learner explores at a constant rate, so it keeps paying for exploration even after it knows which arm is best. Its asymptotic behaviour follows from the law of large numbers, once one checks that every arm is sampled infinitely often.
+
+:::proposition{#prop:egreedy title="the limit of ε-greedy learning"}
+In a stationary bandit with sample-average estimates and ε > 0, every action is taken infinitely often, $Q_t(a) \to q_*(a)$ for every $a$ with probability one, and the probability of choosing the best action converges to $1 - \varepsilon + \varepsilon/k$. The expected reward per period converges to $(1 - \varepsilon)\,q_*(a^*) + \varepsilon\,\bar q$, where $\bar q$ is the average of the true values, so the per-period regret converges to $\varepsilon\,(q_*(a^*) - \bar q) > 0$.
+:::
+
+:::derivation
+In every period each action is chosen with probability at least $\varepsilon/k$, independently of the past. By the second Borel–Cantelli lemma each action is therefore chosen infinitely often with probability one, and the strong law of large numbers applied to the rewards of each action gives $Q_t(a) \to q_*(a)$. Once the estimates are close enough to rank the actions correctly, which happens after a finite random time, the greedy choice is $a^*$, so $a^*$ is chosen with probability $1 - \varepsilon$ from the greedy step plus $\varepsilon/k$ from the random step. The expected reward and regret follow by averaging over the two branches.
+:::
+
+The proposition says that ε-greedy learning is consistent but not efficient: regret grows linearly in time, at the rate ε times the gap between the best arm and the average arm. Decaying ε over time, for example in proportion to $1/t$, removes the linear term, and the rules of [[I.2.2]] and [[I.2.3]] achieve regret that grows only logarithmically. In a stationary world, then, ε-greedy learning is a baseline; in a drifting world, permanent exploration is exactly what is needed, and the question becomes how fast to forget.
+
+The second result answers that question for an action whose value follows a random walk, which is the simplest model of drift. Suppose the learner observes the action's reward every period, $R_n = q_n + \nu_n$ with noise variance $\sigma^2$, while $q_n = q_{n-1} + w_n$ with drift variance $\sigma_w^2$. A constant-step estimate has an error $e_n = q_n - Q_n$ that follows its own AR(1) process, and its steady-state variance trades off two forces: a large step size lets noise into the estimate, and a small one lets the estimate fall behind the drift.
+
+:::proposition{#prop:gain title="the best constant step size is the Kalman gain"}
+With $R_n = q_n + \nu_n$, $q_n = q_{n-1} + w_n$, independent shocks with variances $\sigma^2$ and $\sigma_w^2$, and the estimate $Q_{n+1} = Q_n + \alpha(R_n - Q_n)$, the steady-state mean squared error of the estimate is
+$$\mathrm{MSE}(\alpha) = \frac{(1-\alpha)^2\sigma_w^2 + \alpha^2\sigma^2}{1 - (1-\alpha)^2}.$$
+It is minimized by the steady-state gain of the Kalman filter for this model, $\alpha^* = P/(P + \sigma^2)$ with $P = \tfrac12\big(\sigma_w^2 + \sqrt{\sigma_w^4 + 4\sigma_w^2\sigma^2}\big)$, which is approximately $\sigma_w/\sigma$ when the drift is small relative to the noise.
+:::
+
+:::derivation
+Write $\tilde e_{n+1} = q_n - Q_{n+1}$ for the error of the estimate formed after seeing $R_n$, relative to the value that produced $R_n$. Substituting the update and the two laws of motion gives $\tilde e_{n+1} = (1-\alpha)(\tilde e_n + w_n) - \alpha\nu_n$, a stationary first-order autoregression for $0 < \alpha \le 1$. Its variance $V$ solves $V = (1-\alpha)^2(V + \sigma_w^2) + \alpha^2\sigma^2$, which is the formula in the proposition. The constant-step estimate is a linear, time-invariant filter of the rewards, and the steady-state Kalman filter for this local-level model has exactly this form with $\alpha$ equal to its gain $K = P/(P+\sigma^2)$, where $P$ is the steady-state variance of the prediction error and solves $P = P\sigma^2/(P+\sigma^2) + \sigma_w^2$, whose positive root is the expression above. Since the Kalman filter has the smallest mean squared error among all linear estimators, no other constant step can do better, and its error is $K\sigma^2$. When $\sigma_w \ll \sigma$, $P \approx \sigma_w\sigma$ and $\alpha^* \approx \sigma_w/\sigma$.
+:::
+
+@fig:gain plots the mean squared error against the step size for reward noise of one and three drift rates. With drift standard deviations of 0.01, 0.05 and 0.2 per observation, the best step sizes are 0.010, 0.049 and 0.18, and the curves are flat near their minima but steep for small steps, so falling behind a drift is costlier than letting in some noise. The step size of 0.1 used in the drifting testbed is too large for an arm pulled every period with drift 0.01, but arms in the testbed are pulled only about once every few rounds, so the drift per observation is larger than per round, and 0.1 is in the right range.
+
+:::figure{src="I-2-1-gain" #fig:gain}
+Steady-state mean squared error of a constant-step estimate of a randomly drifting value, with reward noise of variance one, for drift standard deviations of [0.01]{.gold}, [0.05]{.orange} and [0.2]{.blue} per observation. Each curve is minimized at the steady-state Kalman gain (dots): 0.010, 0.049 and 0.18. Too small a step lets the estimate fall behind the drift, too large a step lets in noise.
+:::
+
+The economic meaning of the proposition is older than reinforcement learning. Cagan (1956) and Friedman (1957) modelled expected inflation and permanent income as exponentially weighted averages of the past, which is the constant-step update with the latest observation as the target; Muth (1960) showed that this adaptive rule is the rational forecast when the forecast variable is a random walk observed with noise, with the gain set by the ratio of the two variances, which is the proposition above. The constant-gain learning of modern macroeconomics, in which agents re-estimate their forecasting models with a constant gain so that beliefs keep responding to structural change (Evans and Honkapohja 2001; Sargent 1999), is the same update applied to regression coefficients [[IX.1.4]]. A bandit learner with a constant step size is thus an adaptive-expectations agent, and the choice of the step size is the choice of how fast the world is believed to change.
+
+:::keyresult
+Action values are estimated by incremental updates of the form $Q \leftarrow Q + \alpha\,(R - Q)$. With step size $1/n$ the update is the sample average, which converges when values are fixed; with a constant step it is an exponentially weighted average that tracks drifting values and never settles, and the best constant step is the steady-state Kalman gain, the gain of adaptive expectations. Choosing actions greedily locks in on whichever arm looks best early; ε-greedy exploration and optimistic initial values make every arm get tried, and the right amount of exploration depends on how noisy and how changeable the rewards are.
+:::
+
+## Computation {layer=B}
+
+The code runs the ten-armed testbed for greedy and ε-greedy learners, for sample averages and constant steps on drifting arms, and for optimistic and realistic initial values, and finishes with the parameter study. Each run is vectorized across 2,000 problems, so the learners in different problems move in parallel.
+
+```python
+import numpy as np
+
+def testbed(runs=2000, steps=1000, k=10, eps=0.0, alpha=None, q0=0.0, walk=0.0, seed=0):
+    """The k-armed testbed: average reward and share of optimal actions at each step.
+    eps: exploration probability; alpha: constant step size (None = sample averages);
+    q0: initial estimates; walk: sd of the random-walk drift of the true values (0 = stationary)."""
+    rng = np.random.default_rng(seed)
+    q = rng.normal(0, 1, (runs, k)) if walk == 0 else np.zeros((runs, k))     # true action values q*(a)
+    Q, N = np.full((runs, k), q0, float), np.zeros((runs, k))
+    rew, opt, idx = np.zeros(steps), np.zeros(steps), np.arange(runs)
+    for t in range(steps):
+        greedy = np.argmax(Q + 1e-9 * rng.random((runs, k)), axis=1)         # break ties at random
+        explore = rng.random(runs) < eps
+        A = np.where(explore, rng.integers(0, k, runs), greedy)
+        R = q[idx, A] + rng.normal(0, 1, runs)
+        N[idx, A] += 1
+        step = 1 / N[idx, A] if alpha is None else alpha
+        Q[idx, A] += step * (R - Q[idx, A])                                     # NewEstimate = Old + step (Target - Old)
+        rew[t], opt[t] = R.mean(), (A == q.argmax(1)).mean()
+        if walk: q += rng.normal(0, walk, (runs, k))
+    return rew, opt
+
+# 1. greedy versus epsilon-greedy on the stationary testbed
+res = {e: testbed(eps=e) for e in (0.0, 0.01, 0.1)}
+for e, (r, o) in res.items():
+    print(f"eps = {e:<4}: average reward, steps 901-1000 {r[900:].mean():.2f}; optimal action {o[900:].mean():.0%}; "
+          f"average reward over all 1000 steps {r.mean():.2f}")
+print(f"best possible average reward E[max q*] = {np.random.default_rng(0).normal(0, 1, (100000, 10)).max(1).mean():.2f}")
+# 2. nonstationary arms: sample averages versus a constant step size
+ns_avg = testbed(steps=10000, eps=0.1, walk=0.01, seed=1)
+ns_const = testbed(steps=10000, eps=0.1, alpha=0.1, walk=0.01, seed=1)
+for lab, (r, o) in [('sample averages', ns_avg), ('constant step 0.1', ns_const)]:
+    print(f"drifting arms, {lab:>17}: average reward in the last 1,000 of 10,000 steps {r[-1000:].mean():.2f}, optimal action {o[-1000:].mean():.0%}")
+# 3. optimistic initial values
+opt_greedy = testbed(eps=0.0, alpha=0.1, q0=5.0, seed=2)
+real_eps = testbed(eps=0.1, alpha=0.1, q0=0.0, seed=2)
+print(f"optimistic greedy (Q1 = 5): optimal action at step 11 {opt_greedy[1][10]:.0%}, steps 901-1000 {opt_greedy[1][900:].mean():.0%}; "
+      f"realistic eps-greedy: {real_eps[1][10]:.0%} and {real_eps[1][900:].mean():.0%}")
+# 4. parameter study: average reward over the first 1000 steps
+study = {}
+for e in (1/128, 1/64, 1/32, 1/16, 1/8, 1/4):
+    study[('eps-greedy', e)] = testbed(runs=1000, eps=e, seed=3)[0].mean()
+for q0 in (1/4, 1/2, 1, 2, 4):
+    study[('optimistic greedy', q0)] = testbed(runs=1000, alpha=0.1, q0=q0, seed=3)[0].mean()
+best = {m: max((v, p) for (mm, p), v in study.items() if mm == m) for m in ('eps-greedy', 'optimistic greedy')}
+print('parameter study, best settings:', {m: f"{p:g} -> {v:.2f}" for m, (v, p) in best.items()})
+```
+
+The output reproduces the numbers in the text. In the last hundred of 1,000 rounds, the greedy learner earns 1.02 and chooses the best arm 35 percent of the time, ε = 0.01 earns 1.29 with 58 percent and ε = 0.1 earns 1.37 with 80 percent, against a best possible 1.54. With drifting arms, sample averages reach 46 percent and constant steps 76 percent. The optimistic greedy learner chooses the best arm in 42 percent of problems at round 11 and in 86 percent over rounds 901–1,000, against 27 and 76 percent for the realistic ε-greedy learner. The parameter study peaks at ε = 1/16 with 1.33 and at $Q_1 = 1$ with 1.46.
+
+## Evidence {layer=B}
+
+ε-greedy rules and their relatives run in production systems because they are simple and robust. In web experimentation, a fixed share of traffic is often reserved for random allocation while the rest goes to the best-performing variant, which is ε-greedy with ε equal to the reserved share, and constant-step or windowed averages are used because click-through rates drift with seasons and news (Li, Chu, Langford and Schapire 2010; Scott 2010). In economics, the closest empirical counterparts are studies of how people and firms learn from their own experience. Laboratory subjects facing bandit problems explore less than optimal and in a way consistent with softmax or ε-greedy rules (Daw et al. 2006), and investors weight their own recent returns more heavily than distant ones when deciding how much to put into stocks or into an IPO (Kaustia and Knüpfer 2008; Malmendier and Nagel 2011), a recency weighting that a constant-step learner would produce. These patterns are taken up in [[IX.1.3]].
+
+:::validation
+The testbed results reproduce the qualitative pattern of Sutton and Barto's (2018) Figures 2.2, 2.3 and 2.6: greedy learning plateaus near 35 percent optimal choices, ε = 0.1 reaches about 80 percent within 1,000 rounds, the optimistic learner shows a spike at round 11, and the parameter study has inverted-U shapes peaking near ε = 1/16 and $Q_1 = 1$.
+:::
+
+## Role of the assumptions {layer=B}
+
+| Assumption | What it buys | When it fails | Where it is relaxed |
+| --- | --- | --- | --- |
+| One state (B1) | Choices affect only information | Choices change future opportunities | [[I.3.1]], [[I.3.2]] |
+| Independent noise (B2) | Averages converge at the usual rate | Persistent shocks make runs misleading | [[III.2.4]] |
+| Stationary or drifting values (B3) | Sample averages or constant steps are right | Breaks, regime changes, strategic opponents | [[I.2.4]], [[VII.1.1]] |
+| Point estimates (B4) | Simplicity | Exploration cannot target uncertain arms | [[I.2.2]], [[I.2.3]], [[I.2.5]] |
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Which estimate after five pulls?"}
+An arm has paid 2, 0, 3, 1 and 4 in five pulls, and the initial estimate was 0. What is the estimate after the five pulls with sample averages, and with a constant step size of 0.5?
+
+:::solution
+The sample average is $(2 + 0 + 3 + 1 + 4)/5 = 2$. With $\alpha = 0.5$ the estimate goes $0 \to 1 \to 0.5 \to 1.75 \to 1.375 \to 2.6875$; it puts weight 0.5 on the last reward of 4 and only $0.5^5 = 0.031$ on the initial value, so it is pulled up by the recent high payoffs.
+:::
+::::
+
+::::exercise{level=2 title="The long-run reward of ε-greedy"}
+On the stationary testbed, the expected value of the best arm is 1.54 and the average arm is worth zero. What long-run average reward does an ε-greedy learner with sample averages achieve for ε = 0.1 and ε = 0.01, and which is better in the long run?
+
+:::solution
+By @prop:egreedy the long-run reward is $(1-\varepsilon)\cdot 1.54 + \varepsilon\cdot 0 = 1.39$ for ε = 0.1 and 1.52 for ε = 0.01. The smaller ε is better in the long run, even though it learns more slowly and is behind after 1,000 rounds.
+:::
+::::
+
+::::exercise{level=3 title="An unbiased constant step"}
+A constant step size biases the estimate toward its initial value, since $Q_1$ keeps weight $(1-\alpha)^n$. Consider the step size $\beta_n = \alpha/\bar o_n$, where $\bar o_n = \bar o_{n-1} + \alpha(1 - \bar o_{n-1})$ with $\bar o_0 = 0$. Show that the resulting estimate puts no weight on $Q_1$ and is still an exponential recency-weighted average.
+
+:::solution
+Since $\bar o_1 = \alpha$, the first step size is $\beta_1 = 1$, so $Q_2 = R_1$ and $Q_1$ drops out immediately. Afterwards $\bar o_n = 1 - (1-\alpha)^n \to 1$, so $\beta_n \to \alpha$ and the estimate becomes an exponentially weighted average of the rewards with weights that sum to one at every $n$. This is how bias-corrected moving averages are computed, for example in the Adam optimizer used to train neural networks [[IV.2.1]].
+:::
+::::
+
+## History {layer=A}
+
+Robbins (1952) posed the multi-armed bandit problem in its modern form, and Robbins and Monro (1951) gave the conditions under which recursive estimates with decreasing step sizes converge. The ε-greedy rule and the incremental update became standard through Watkins's (1989) Q-learning and Sutton and Barto's textbook, whose ten-armed testbed is reproduced here. In economics the same updating rule had appeared earlier as adaptive expectations (Cagan 1956; Friedman 1957), was justified as an optimal forecast by Muth (1960), and returned as constant-gain learning in the macroeconomics of Sargent (1999) and Evans and Honkapohja (2001).
