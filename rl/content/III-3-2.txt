@@ -1,0 +1,258 @@
+:::summary
+Eligibility traces give one algorithm that spans the whole range from one-step TD to Monte Carlo. The forward view defines the λ-return, a weighted average of all n-step returns with geometrically declining weights $(1-\lambda)\lambda^{n-1}$, so one parameter blends every horizon. The backward view implements it online: each state carries a trace that jumps when the state is visited and decays by $\gamma\lambda$ each step, and every TD error updates all states in proportion to their traces. The trace is a familiar object in economics, the geometric distributed lag of Koyck and the advertising "adstock" of marketing models, used for the same purpose: assigning credit for an outcome to causes that occurred earlier. On the 19-state random walk the best λ, about 0.8, cuts the error of one-step TD by a quarter. Replacing traces and the exact true online TD(λ) are more robust to large step sizes than the original accumulating traces, which diverge. In the windy gridworld, SARSA(λ) with λ = 0.8 completes 50 percent more episodes than one-step SARSA in its first 6,000 steps.
+:::
+
+## Motivation {layer=A}
+
+n-step returns [[III.3.1]] showed that looking a few steps ahead before bootstrapping usually beats both one-step TD and Monte Carlo. They have two drawbacks. Each update waits $n$ steps, and the choice of a single horizon is arbitrary. Why not average several horizons, giving some weight to short returns, which are reliable once estimates are good, and some to long returns, which are unbiased when they are not? The λ-return does this with geometric weights, and eligibility traces compute it incrementally, so that learning happens on every step with memory and computation proportional to the number of states, whatever the horizon.
+
+Traces are also a model of credit assignment, the problem of deciding which earlier decisions deserve credit for a reward that arrives later. A firm whose sales respond to advertising with a delay faces the same problem, and marketing scientists solved it the same way: advertising builds a stock, often called adstock, which jumps with each campaign and decays geometrically, and sales are attributed to that stock rather than to this week's spending alone (Nerlove and Arrow 1962; Broadbent 1979). An eligibility trace is the adstock of a state.
+
+## The λ-return {layer=A}
+
+For $\lambda$ in $[0, 1]$, the λ-return averages the n-step returns of [[III.3.1]]:
+$$G^\lambda_t = (1 - \lambda)\sum_{n=1}^{T-t-1}\lambda^{n-1}G_{t:t+n} + \lambda^{T-t-1}G_t.$$
+The weights sum to one, the weight left over when the episode ends goes to the full return, and the average horizon of a continuing task is $1/(1-\lambda)$ steps. With $\lambda = 0$ the λ-return is the one-step TD target; with $\lambda = 1$ it is the Monte Carlo return. The right panel of @fig:traces shows the weights for $\lambda = 0.8$ and an episode ending 12 steps ahead: 0.2 on the one-step return, 0.16 on the two-step return and so on, with 0.086 on the full return. The widget shows how the weights change with λ and the length of the episode. The offline λ-return algorithm waits until the episode ends and then updates each visited state toward its λ-return. The λ-return can be computed backward through the episode with the recursion $G^\lambda_t = R_{t+1} + \gamma[(1 - \lambda)V(S_{t+1}) + \lambda G^\lambda_{t+1}]$.
+
+:::figure{src="III-3-2-traces" #fig:traces}
+**Left:** the eligibility trace of one state that is visited at the dotted times, with $\gamma\lambda = 0.8$: [accumulating]{.orange} traces add one at each visit, exactly like an advertising adstock; [replacing]{.blue} traces reset to one; [dutch]{.teal} traces, used by true online TD(λ), lie in between. **Right:** the weights of the λ-return with $\lambda = 0.8$ on the [n-step returns]{.blue} and on the [full return]{.orange} when the episode ends 12 steps ahead.
+:::
+
+:::widget{type=rl-lambda}
+:::
+
+## TD(λ) and eligibility traces {layer=A}
+
+The backward view computes the same kind of update online. Each state $s$ has an eligibility trace $z_t(s)$, which decays by $\gamma\lambda$ each step and increases by one when the state is visited. Every TD error $\delta_t = R_{t+1} + \gamma V(S_{t+1}) - V(S_t)$ then updates all states in proportion to their traces:
+$$z_t(s) = \gamma\lambda z_{t-1}(s) + \mathbf 1\{S_t = s\}, \qquad V(s) \leftarrow V(s) + \alpha\,\delta_t\,z_t(s) \quad \text{for all } s.$$
+A reward that arrives now is credited to the recently visited states, with more credit to states visited more recently and more often. With $\lambda = 0$ only the current state is updated, which is TD(0). With $\lambda = 1$ the credit decays only through $\gamma$, as in Monte Carlo.
+
+```text
+Tabular TD(λ), for estimating V ≈ v_π
+Input: a policy π; step size α; trace-decay rate λ in [0, 1]
+Initialize V(s) arbitrarily
+Loop for each episode:
+    Initialize S; z(s) ← 0 for all s
+    Loop for each step of the episode, until S is terminal:
+        Take action A ~ π(·|S); observe R and S'
+        δ ← R + γ V(S') − V(S)            (with V(terminal) = 0)
+        z ← γλ z; z(S) ← z(S) + 1          (accumulating; replacing sets z(S) ← 1)
+        V ← V + α δ z                       (for all states)
+        S ← S'
+```
+
+There are three common forms of trace (@fig:traces, left). Accumulating traces add one at each visit and can exceed one when a state is visited repeatedly. Replacing traces reset to one (Singh and Sutton 1996). Dutch traces, $z_t(S_t) = (1 - \alpha)\gamma\lambda z_{t-1}(S_t) + 1$ in tabular form, lie in between. The dutch traces are part of true online TD(λ) (van Seijen and Sutton 2014), which reproduces exactly the online λ-return algorithm, in which the λ-return is truncated at the current time and recomputed at every step. Offline, the original TD(λ) with accumulating traces produces exactly the same total update as the offline λ-return algorithm (Sutton 1988).
+
+## The random walk again {layer=A}
+
+@fig:lwalk compares the four algorithms on the 19-state random walk of [[III.3.1]], reporting the root mean squared error over the first ten episodes, averaged over 100 runs, for λ from 0 to 1 and step sizes from 0 to 1. All four reach their best results with λ around 0.8. The offline λ-return algorithm reaches 0.264, TD(λ) with accumulating traces 0.263, true online TD(λ) 0.257 and TD(λ) with replacing traces 0.252, against 0.346 for one-step TD. The differences lie in robustness. With accumulating traces, large step sizes and large λ make the updates overshoot, because a state visited repeatedly accumulates a trace above one, and the error explodes: 8.3 with $\alpha = 1$ and $\lambda = 0.9$. Replacing traces and true online TD(λ) stay at 0.42 and 0.43 in the same setting.
+
+:::figure{src="III-3-2-walk" #fig:lwalk}
+Root mean squared error over the first 10 episodes on the 19-state random walk, averaged over 100 runs, against the step size, for λ from 0 (darkest) to 1 (lightest): the offline λ-return algorithm, TD(λ) with accumulating traces, TD(λ) with replacing traces, and true online TD(λ). Curves above 0.56 are cut off; accumulating traces diverge for large α and λ.
+:::
+
+## SARSA(λ) {layer=A}
+
+Traces apply to action values in the same way: SARSA(λ) keeps a trace for each state–action pair and updates all of them with each SARSA error. When the agent finally reaches the goal after a long wandering episode, one-step SARSA strengthens only the last action, while SARSA(λ) strengthens the whole recent path in proportion to its traces. In the windy gridworld (@fig:sarsalam), SARSA(λ) with replacing traces and $\alpha = 0.5$ completes 85 episodes in its first 6,000 steps with $\lambda = 0$, 122 with $\lambda = 0.5$, 128 with $\lambda = 0.8$ and 90 with $\lambda = 0.95$. With a smaller step size of 0.25 the gains are proportionally larger, from 44 to 77 episodes. With $\alpha = 0.1$, however, large λ slows learning, because a small step spread over many traces moves each value too little to change behaviour in the first episode.
+
+:::figure{src="III-3-2-sarsa" #fig:sarsalam}
+Episodes completed in the first 6,000 steps of the windy gridworld by SARSA(λ) with replacing traces and $\varepsilon = 0.1$, averaged over 10 runs, against λ, for step sizes [0.1]{.gold}, [0.25]{.orange} and [0.5]{.blue}. Intermediate λ learns fastest when the step size is large enough.
+:::
+
+## Environment {layer=B}
+
+The agent learns $v_\pi$ or $q_\pi$ from experience in a finite MDP, as in [[III.2.1]], keeping one trace per state or state–action pair. The trace-decay parameter λ is chosen by the designer, possibly varying with the state or with time.
+
+:::assumptions
+- **L1 (Markov states, finite MDP).** As for TD learning.
+- **L2 (Step sizes and visits).** As in [[III.2.4]]; for convergence of TD(λ) with accumulating traces, step sizes small enough that traces above one do not produce overshooting.
+- **L3 (Episodes or discounting).** Episodes end with probability one, or $\gamma < 1$, so that traces and returns are bounded.
+:::
+
+The role of L1 is the same as for n-step methods: the larger λ, the less the method relies on bootstrapping from possibly non-Markov states, and with $\lambda = 1$ it relies on nothing but observed returns. In applications with partially observed states, intermediate λ is therefore a practical defence against state aliasing. L2 is where the forms of trace differ: replacing and dutch traces are bounded by one, which removes the overshooting that makes accumulating traces fragile.
+
+## Derivations and results {layer=B}
+
+The λ-return defines a Bellman-type operator that is a stronger contraction than the one-step operator.
+
+:::proposition{#prop:lop title="the λ-operator"}
+Define $T^{(\lambda)}_\pi = (1-\lambda)\sum_{n \ge 1}\lambda^{n-1}T_\pi^n$, the expected λ-return as a function of the current estimate. Its unique fixed point is $v_\pi$, and it is a contraction in the max norm with modulus
+$$\frac{\gamma(1-\lambda)}{1-\gamma\lambda} \ \le\ \gamma.$$
+:::
+
+Each $T_\pi^n$ has fixed point $v_\pi$ and modulus $\gamma^n$, so their weighted average has fixed point $v_\pi$ and modulus at most $(1-\lambda)\sum_n\lambda^{n-1}\gamma^n = \gamma(1-\lambda)/(1-\gamma\lambda)$. With $\lambda = 0$ this is $\gamma$; as $\lambda \to 1$ it goes to zero, so the bootstrapped error matters less and less, at the cost of the higher variance of longer returns.
+
+The equivalence of the forward and backward views rests on writing the λ-return error as a discounted sum of TD errors.
+
+:::proposition{#prop:fb title="forward and backward views (Sutton 1988)"}
+If $V$ is held fixed during an episode, then for every $t$,
+$$G^\lambda_t - V(S_t) = \sum_{k=t}^{T-1}(\gamma\lambda)^{k-t}\delta_k,$$
+and the total update made by TD(λ) with accumulating traces over the episode equals that of the offline λ-return algorithm: $\sum_t \alpha\,\delta_t z_t(s) = \sum_t \alpha\,[G^\lambda_t - V(S_t)]\,\mathbf 1\{S_t = s\}$ for every state $s$.
+:::
+
+The first identity follows from the recursion for the λ-return: $G^\lambda_t - V(S_t) = \delta_t + \gamma\lambda[G^\lambda_{t+1} - V(S_{t+1})]$, which unrolls to the sum. For the second, the backward view adds $\alpha\delta_k(\gamma\lambda)^{k-t}$ to the state visited at time $t$ for every $k \ge t$, because its trace from that visit has decayed to $(\gamma\lambda)^{k-t}$ by time $k$; summing over $k$ gives $\alpha[G^\lambda_t - V(S_t)]$, the forward-view update for that visit. Online, when $V$ changes during the episode, the equivalence is only approximate. True online TD(λ), with its dutch traces and an extra correction term, restores it exactly for the online λ-return algorithm (van Seijen and Sutton 2014; van Seijen, Mahmood, Pilarski, Machado and Sutton 2016).
+
+The economic interpretation of traces is a distributed lag.
+
+:::proposition{#prop:koyck title="traces as geometric distributed lags"}
+The accumulating trace of state $s$ at time $t$ is $z_t(s) = \sum_{k \le t}(\gamma\lambda)^{t-k}\mathbf 1\{S_k = s\}$, a geometric distributed lag of past visits with retention rate $\gamma\lambda$ and half-life $\ln 2/\ln(1/(\gamma\lambda))$ steps. The TD(λ) update credits the current TD error to each state in proportion to this lag, exactly as a Koyck (1954) distributed-lag model attributes an outcome to past inputs with geometrically declining weights.
+:::
+
+The identity follows by unrolling the recursion $z_t = \gamma\lambda z_{t-1} + \mathbf 1\{S_t = s\}$. With $\gamma\lambda = 0.8$ the half-life is 3.1 steps, the same arithmetic that converts an adstock retention rate into the half-life of an advertising effect.
+
+:::keyresult
+Eligibility traces implement the λ-return, a geometrically weighted average of all n-step returns, with one online update per step. λ blends horizons: 0 gives one-step TD, 1 gives Monte Carlo, and intermediate values usually learn fastest. The trace of a state is a geometric distributed lag of its visits, like the adstock of advertising, and assigns credit for delayed rewards to recent causes. Replacing and dutch traces avoid the instability of accumulating traces at large step sizes, and true online TD(λ) reproduces the online λ-return exactly.
+:::
+
+## Computation {layer=B}
+
+The code runs the four λ-return algorithms on the 19-state random walk for eight values of λ and 21 step sizes over 100 runs in C, computes the three kinds of trace for a sequence of visits, and runs SARSA(λ) with replacing traces in the windy gridworld.
+
+```python
+import numpy as np, subprocess, os, tempfile
+
+# ---------- 1. lambda-return methods on the 19-state random walk (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/III-3-2.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_lwalk')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'III-3-2-walk.c'), '-lm'], check=True)
+lams = np.array([0, 0.4, 0.8, 0.9, 0.95, 0.975, 0.99, 1.0])
+names = ['offline lambda-return', 'TD(lambda), accumulating traces', 'TD(lambda), replacing traces', 'true online TD(lambda)']
+lw = {m: np.loadtxt(subprocess.run([exe, str(m)], capture_output=True, text=True).stdout.splitlines()) for m in range(4)}
+for m in range(4):
+    w = lw[m]; best = w[:, 1:].min(0); i, j = np.unravel_index(w[:, 1:].argmin(), w[:, 1:].shape)
+    print(f'{names[m]:32}: best RMS error {w[i, j + 1]:.3f} at lambda {lams[j]}, alpha {w[i, 0]:.2f}; '
+          f'best by lambda ' + ', '.join(f'{l}: {b:.3f}' for l, b in zip(lams, best)))
+    print(f'{"":32}  error at alpha 1, lambda 0.9: {w[-1, 4]:.2f}')
+
+# ---------- 2. What a trace looks like: visits to one state and its eligibility ----------
+visits = np.zeros(40, bool); visits[[3, 5, 6, 7, 20, 21, 30]] = True
+gl = 0.8                                                  # gamma * lambda
+acc, rep, dut = np.zeros(40), np.zeros(40), np.zeros(40); a_ = r_ = d_ = 0.0; alpha = 0.5
+for t in range(40):
+    a_, r_, d_ = gl * a_, gl * r_, gl * d_
+    if visits[t]: a_ += 1; r_ = 1.0; d_ = d_ + 1 - alpha * d_ * 1      # dutch: (1 - alpha) * old + 1 at a visit
+    acc[t], rep[t], dut[t] = a_, r_, d_
+print(f'traces with gamma*lambda = {gl}: peak accumulating {acc.max():.2f}, replacing {rep.max():.2f}, dutch (alpha 0.5) {dut.max():.2f}')
+
+# ---------- 3. SARSA(lambda) in the windy gridworld ----------
+ROWS, COLS = 7, 10; wind = np.array([0, 0, 0, 1, 1, 1, 2, 2, 1, 0]); start, goal = (3, 0), (3, 7)
+moves = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+def wstep(s, a):
+    r, c = s; r = r + moves[a][0] - wind[c]; c = c + moves[a][1]
+    return (min(max(r, 0), ROWS - 1), min(max(c, 0), COLS - 1))
+def sarsa_lambda(lam, alpha, steps=6000, eps=0.1, seed=0):
+    rng = np.random.default_rng(seed); Q = np.zeros((ROWS, COLS, 4)); t = 0; done = 0
+    pick = lambda s: int(rng.integers(4)) if rng.random() < eps else int(np.argmax(Q[s] + 1e-9 * rng.random(4)))
+    while t < steps:
+        Z = np.zeros_like(Q); s = start; a = pick(s)
+        while s != goal and t < steps:
+            s2 = wstep(s, a); t += 1
+            a2 = pick(s2) if s2 != goal else 0
+            delta = -1 + (0 if s2 == goal else Q[s2 + (a2,)]) - Q[s + (a,)]
+            Z *= lam; Z[s] = 0; Z[s + (a,)] = 1                     # replacing traces, clearing other actions
+            Q += alpha * delta * Z
+            s, a = s2, a2
+        if s == goal: done += 1
+    return done
+sl = {(lam, a): np.mean([sarsa_lambda(lam, a, seed=s) for s in range(10)]) for lam in (0, 0.5, 0.8, 0.9, 0.95) for a in (0.1, 0.25, 0.5)}
+for lam in (0, 0.5, 0.8, 0.9, 0.95):
+    print(f'SARSA(lambda), lambda {lam}: episodes in the first 6,000 steps (10 runs) for alpha 0.1 / 0.25 / 0.5: ' +
+          ' / '.join(f'{sl[(lam, a)]:.1f}' for a in (0.1, 0.25, 0.5)))
+```
+
+```c
+/* lambda-return methods on the 19-state random walk (gamma = 1, rewards -1/+1 at the ends).
+   Methods: 0 offline lambda-return, 1 TD(lambda) with accumulating traces, 2 TD(lambda) with replacing traces,
+   3 true online TD(lambda). Prints alpha followed by the RMS error over the first 10 episodes (100 runs) for 8 lambdas. */
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <stdlib.h>
+#define NS 19
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+int main(int argc, char **argv) {
+    int method = argc > 1 ? atoi(argv[1]) : 0;
+    double lams[8] = {0, 0.4, 0.8, 0.9, 0.95, 0.975, 0.99, 1.0}, truth[NS + 2];
+    for (int i = 0; i <= NS + 1; i++) truth[i] = (i - 10) / 10.0;
+    static int S[200000]; static double Rw[200000], G[200000];
+    for (int a = 0; a <= 20; a++) {
+        double alpha = a / 20.0; printf("%.2f", alpha);
+        for (int k = 0; k < 8; k++) {
+            double lam = lams[k], total = 0; int diverged = 0;
+            for (int run = 0; run < 100; run++) {
+                st = 88172645463325252ULL + run * 7919ULL; double V[NS + 2] = {0}, z[NS + 2];
+                for (int ep = 0; ep < 10; ep++) {
+                    int T = 0; S[0] = 10;
+                    while (S[T] != 0 && S[T] != NS + 1) { S[T + 1] = S[T] + (rnd() < 0.5 ? 1 : -1); Rw[T + 1] = S[T + 1] == 0 ? -1 : (S[T + 1] == NS + 1 ? 1 : 0); T++; }
+                    if (method == 0) {                       /* offline lambda-return: G_t = R + (1-l) V(S') + l G_{t+1}, with V frozen during the episode */
+                        G[T] = 0;
+                        for (int t = T - 1; t >= 0; t--) { double vn = (t + 1 == T) ? 0 : V[S[t + 1]]; G[t] = Rw[t + 1] + (1 - lam) * vn + lam * (t + 1 == T ? 0 : G[t + 1]); }
+                        for (int t = 0; t < T; t++) V[S[t]] += alpha * (G[t] - V[S[t]]);   /* applied in sequence at the end */
+                    } else if (method == 1 || method == 2) {
+                        memset(z, 0, sizeof z);
+                        for (int t = 0; t < T; t++) {
+                            double vn = (t + 1 == T) ? 0 : V[S[t + 1]], d = Rw[t + 1] + vn - V[S[t]];
+                            for (int i = 1; i <= NS; i++) z[i] *= lam;
+                            if (method == 1) z[S[t]] += 1; else z[S[t]] = 1;
+                            for (int i = 1; i <= NS; i++) V[i] += alpha * d * z[i];
+                        }
+                    } else {                                 /* true online TD(lambda), tabular features */
+                        memset(z, 0, sizeof z); double vold = 0;
+                        for (int t = 0; t < T; t++) {
+                            int s = S[t]; double v = V[s], vn = (t + 1 == T) ? 0 : V[S[t + 1]], d = Rw[t + 1] + vn - v;
+                            double zs = z[s];
+                            for (int i = 1; i <= NS; i++) z[i] *= lam;
+                            z[s] += 1 - alpha * lam * zs;
+                            for (int i = 1; i <= NS; i++) V[i] += alpha * (d + v - vold) * z[i];
+                            V[s] -= alpha * (v - vold);
+                            vold = vn;
+                        }
+                    }
+                    double e = 0; for (int i = 1; i <= NS; i++) e += (V[i] - truth[i]) * (V[i] - truth[i]);
+                    double r = sqrt(e / NS); if (!(r < 10)) { r = 10; diverged = 1; } total += r;
+                }
+            }
+            printf(" %.4f", total / 1000);
+        }
+        printf("\n");
+    }
+    return 0;
+}
+```
+
+The best random-walk errors by λ for the offline λ-return algorithm are 0.365, 0.291, 0.264, 0.284 and 0.514 for λ of 0, 0.4, 0.8, 0.9 and 1; for replacing traces they are 0.346, 0.274, 0.252, 0.260 and 0.375. With $\gamma\lambda = 0.8$ the accumulating trace peaks at 2.85 after a burst of visits, the replacing trace at 1 and the dutch trace at 1.61. SARSA(λ) with $\alpha = 0.25$ completes 43.7, 62.5, 77.1, 53.0 and 13.6 episodes for λ of 0, 0.5, 0.8, 0.9 and 0.95.
+
+## Evidence and applications {layer=B}
+
+TD(λ) was the learning rule of TD-Gammon, Tesauro's (1995) backgammon program, which learned from self-play to the level of the world's best players. In neuroscience, eligibility traces have a physical counterpart: synapses that were recently active carry a temporary tag that allows a later reward signal, such as a burst of dopamine, to strengthen them, bridging delays of seconds (Gerstner, Lehmann, Liakoni, Corneil and Brea 2018). In marketing economics, the same geometric memory is the workhorse model of how advertising affects sales: Nerlove and Arrow (1962) modelled advertising as building a stock of goodwill that depreciates, and Clarke (1976), surveying econometric studies, found that 90 percent of the cumulative effect of advertising on sales typically occurs within three to fifteen months. The estimated retention rate plays the role of $\gamma\lambda$, determining how far back the credit for this month's sales is spread.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="λ-return weights"}
+With $\lambda = 0.5$ in a continuing task, what weights does the λ-return put on the one-, two- and three-step returns, and what is its average horizon?
+
+:::solution
+The weights are $(1-\lambda)\lambda^{n-1}$: 0.5, 0.25 and 0.125. The average horizon is $1/(1-\lambda) = 2$ steps.
+:::
+::::
+
+::::exercise{level=2 title="TD errors telescope"}
+Show that if $V$ is fixed, $G_t - V(S_t) = \sum_{k=t}^{T-1}\gamma^{k-t}\delta_k$ for the Monte Carlo return, and explain why this makes TD(1) with accumulating traces equivalent offline to every-visit Monte Carlo.
+
+:::solution
+Write $\delta_k = R_{k+1} + \gamma V(S_{k+1}) - V(S_k)$ and sum with weights $\gamma^{k-t}$: the terms $\gamma^{k+1-t}V(S_{k+1})$ and $-\gamma^{k+1-t}V(S_{k+1})$ cancel in pairs, leaving $\sum_k\gamma^{k-t}R_{k+1} - V(S_t) + \gamma^{T-t}V(S_T) = G_t - V(S_t)$, since $V(S_T) = 0$. With $\lambda = 1$, Proposition @prop:fb then says each visit to a state contributes $\alpha[G_t - V(S_t)]$, which is the every-visit Monte Carlo update.
+:::
+::::
+
+::::exercise{level=3 title="Choosing λ like an advertising retention rate"}
+A firm's marketing analysts estimate that half of an advertising campaign's effect on sales has passed after four weeks. If you model its weekly sales-and-advertising problem as an MDP with $\gamma = 0.995$, what trace decay λ would make an eligibility trace decay at the same rate, and why might you nonetheless choose a smaller λ?
+
+:::solution
+A half-life of four weeks means $(\gamma\lambda)^4 = 0.5$, so $\gamma\lambda = 0.5^{1/4} = 0.841$ and $\lambda = 0.841/0.995 = 0.845$. Matching the trace to the true lag of effects is a natural starting point, because it spreads credit over the period in which actions actually matter. A smaller λ may still learn faster if the value estimates are good, since bootstrapping reduces variance; the best λ trades off this variance against the bias from imperfect estimates, as the random-walk results show, so it is usually tuned rather than derived.
+:::
+::::
+
+## History {layer=A}
+
+Eligibility traces go back to Klopf's (1972) hypothesis of eligibility in neurons and to Barto, Sutton and Anderson's (1983) actor–critic. Sutton (1988) introduced TD(λ) and the equivalence of its forward and backward views offline; Watkins (1989) introduced the λ-return. Singh and Sutton (1996) introduced replacing traces, and van Seijen and Sutton (2014) true online TD(λ) with dutch traces. In economics, Koyck (1954) proposed the geometric distributed lag, and Nerlove and Arrow (1962) the goodwill model of advertising; Broadbent (1979) introduced the adstock in advertising practice.

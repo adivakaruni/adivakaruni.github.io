@@ -561,5 +561,27 @@
       tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(18, Math.round(x) - 1)); return `state <b>${i + 1}</b><br>true ${fx(truth[i], 2)}<br>estimate ${fx(q.V[i], 3)}`; }
     });
   }
+  /* III.3.2 The weights that the lambda-return puts on n-step returns. */
+  {
+    const CB = 'var(--series1)', CF = 'var(--series2)';
+    const wts = p => { const T = p.T, out = []; for (let n = 1; n < T; n++) out.push([n, (1 - p.l) * Math.pow(p.l, n - 1)]); return { nstep: out, full: Math.pow(p.l, T - 1) }; };
+    W['rl-lambda'] = W.__line({
+      prefix: 'rl-lambda',
+      title: 'How does λ blend short and long returns?',
+      sub: 'The λ-return averages all n-step returns with weights $(1-\\lambda)\\lambda^{n-1}$; the weight left over when the episode ends, $\\lambda^{T-t-1}$, goes to the full Monte Carlo return. λ = 0 gives one-step TD; λ = 1 gives Monte Carlo.',
+      legend: [['Weight on the n-step return', CB], ['Weight on the full return', CF]],
+      sliders: [{ id: 'rl-lambda-l', key: 'l', label: 'λ', min: 0, max: 1, step: 0.01, value: 0.8, fmt: v => v.toFixed(2) },
+                { id: 'rl-lambda-T', key: 'T', label: 'Steps until the episode ends', min: 2, max: 60, step: 1, value: 20, fmt: v => v.toFixed(0) }],
+      x: p => [0.5, p.T + 0.5], xl: 'n (steps before bootstrapping)', yl: 'Weight', xf: v => v.toFixed(0), yf: v => v.toFixed(2),
+      ylim: p => { const q = wts(p); return [0, Math.max(q.full, 1 - p.l, 0.05) * 1.1]; },
+      series: p => { const q = wts(p); const bars = []; q.nstep.forEach(([n, v]) => { bars.push({ pts: [[n, 0], [n, v]], color: CB, width: 7 }); });
+        bars.push({ pts: [[p.T, 0], [p.T, q.full]], color: CF, width: 7 }); return bars; },
+      marks: p => [],
+      readout: p => { const q = wts(p); let mean = q.full * p.T; q.nstep.forEach(([n, v]) => { mean += n * v; });
+        return [['Weight on the one-step return', fx(p.T > 1 ? 1 - p.l : 0, 3), true], ['Weight on the full return', fx(q.full, 3)],
+                ['Average look-ahead (steps)', fx(mean, 1)], ['Look-ahead without an ending, 1/(1 − λ)', p.l < 1 ? fx(1 / (1 - p.l), 1) : '∞']]; },
+      tip: (p, x) => { const n = Math.round(x), q = wts(p); const v = n >= p.T ? q.full : (1 - p.l) * Math.pow(p.l, n - 1); return `n = <b>${n}</b><br>weight ${fx(v, 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
