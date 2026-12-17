@@ -489,5 +489,37 @@
         return `<b>${k}</b> strategies<br>best backtest ${fx(sd * m, 2)}<br>true ${fx(p.tau * p.tau / sd * m, 2)}`; }
     });
   }
+  /* III.2.4 How the step-size schedule sets the speed of Q-learning (one state, deterministic reward). */
+  {
+    const CW = 'var(--series1)', CN = 'var(--series2)';
+    let memo = {};
+    const sim = p => {
+      const key = [p.g, p.w].join('|'); if (memo.key === key) return memo.v;
+      const N = 1e6, A = [], B = []; let la = 0, lb = 0, hit = null, next = 0;
+      for (let n = 1; n <= N; n++) {
+        la += Math.log(Math.max(1e-300, 1 - Math.min(1, Math.pow(n, -p.w)) * (1 - p.g))); lb += Math.log(1 - (1 - p.g) / n);
+        if (hit === null && la < Math.log(0.01)) hit = n;
+        if (n >= Math.pow(10, next / 25) || n === N) { A.push([Math.log10(n), Math.max(-8, la / Math.LN10)]); B.push([Math.log10(n), lb / Math.LN10]); next++; while (Math.pow(10, next / 25) <= n) next++; }
+      }
+      memo = { key, v: { A, B, hit, e3: A.find(q => q[0] >= 3), e6: A[A.length - 1], b6: B[B.length - 1] } }; return memo.v;
+    };
+    W['rl-steps'] = W.__line({
+      prefix: 'rl-steps',
+      title: 'How fast does Q-learning forget its starting point?',
+      sub: 'One state and action with reward 1, so $q_* = 1/(1-\\gamma)$, starting from $Q_0 = 0$. With step $\\alpha_n = n^{-\\omega}$ the error shrinks by the factor $1 - \\alpha_n(1-\\gamma)$ at each update. With $\\omega = 1$ it falls only like $n^{-(1-\\gamma)}$.',
+      legend: [['Step size n^(−ω)', CW], ['Step size 1/n', CN]],
+      sliders: [{ id: 'rl-steps-g', key: 'g', label: 'Discount factor γ', min: 0.5, max: 0.999, step: 0.001, value: 0.9, fmt: v => v.toFixed(3) },
+                { id: 'rl-steps-w', key: 'w', label: 'Step-size exponent ω', min: 0.5, max: 1, step: 0.01, value: 0.7, fmt: v => v.toFixed(2) }],
+      x: p => [0, 6], xl: 'Updates (log scale)', yl: 'log₁₀ relative error', xf: v => '10^' + v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => [-8, 0.2],
+      series: p => { const q = sim(p); return [{ pts: q.B, color: CN, width: 2, dash: '6 4' }, { pts: q.A, color: CW, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Updates to reach 1% error, n^(−ω)', q.hit ? q.hit.toLocaleString() : 'more than 1,000,000', true],
+        ['Error after 10^6 updates, n^(−ω)', q.e6[1] <= -8 ? '< 1e-8' : Math.pow(10, q.e6[1]).toExponential(1)],
+        ['Error after 10^6 updates, 1/n', pct(Math.pow(10, q.b6[1]), 1)], ['Theory for 1/n: n^−(1−γ)', pct(Math.pow(1e6, -(1 - p.g)), 1)]]; },
+      tip: (p, x) => { const q = sim(p); let b = q.A[0], c = q.B[0]; q.A.forEach((pt, i) => { if (Math.abs(pt[0] - x) < Math.abs(b[0] - x)) { b = pt; c = q.B[i]; } });
+        return `n ≈ <b>${Math.round(Math.pow(10, b[0])).toLocaleString()}</b><br>n^(−ω): ${Math.pow(10, b[1]).toExponential(1)}<br>1/n: ${Math.pow(10, c[1]).toExponential(1)}`; }
+    });
+  }
   /* WIDGETS */
 }
