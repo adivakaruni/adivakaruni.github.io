@@ -2,6 +2,12 @@
 Most crypto trading volume is in derivatives, above all perpetual futures, which never expire and are kept close to the spot price by periodic funding payments from one side to the other. No-arbitrage pricing implies that perpetuals should trade almost exactly at the spot price, yet funding rates and futures premia have often been large and positive, implying annualized carry of 10 percent or more. The basis measures the demand for leveraged long exposure, and its peaks have preceded crashes in which leveraged positions are liquidated.
 :::
 
+## Motivation {layer=A}
+
+Most crypto trading is not in coins but in derivatives, above all perpetual futures, a contract invented for crypto markets that has no expiry and is held close to the spot price by periodic payments between longs and shorts. Derivatives let traders take leveraged positions with little capital, and the premium that leveraged buyers pay creates a carry that arbitrageurs collect by holding the coin and selling the future, so the derivatives market both amplifies speculation and supplies one of the main trades of professional crypto funds.
+
+The economic questions are how these contracts are priced, why their premium over spot has been so large and so variable, and how leverage turns price falls into cascades of forced selling. This entry derives the price of a perpetual future, the carry from dated futures and the move that liquidates a leveraged position, and shows how the distribution of leverage across traders shapes a crash.
+
 ## Perpetual futures {layer=A}
 
 A perpetual future, introduced by the exchange BitMEX in 2016, is a futures contract with no expiry. Without expiry, nothing forces its price to converge to the spot price, so the contract adds a funding payment: at regular intervals, often every eight hours, longs pay shorts an amount proportional to the premium of the perpetual over a spot index, or shorts pay longs if the premium is negative. The payment pushes the perpetual's price toward the index, since a positive premium makes holding a long position costly.
@@ -34,13 +40,25 @@ Annualized carry from buying spot and selling a dated future, from @eq:carry, ag
 Adverse price move that liquidates a leveraged position, from @eq:liqmove, against leverage, for maintenance margins of [0.5]{.blue} and [2 percent]{.orange}. Logarithmic scales.
 :::
 
+@fig:basis lays out the trade that collects the premium. An arbitrageur who buys the coin and sells a future at a premium locks in the premium at expiry whatever the price does, so the trade earns the carry of @eq:carry with no exposure to the coin, and its risks lie in the margin calls on the short leg in a rally and in the safekeeping of the long leg.
+
+:::figure{src="IX-1-4-basis" #fig:basis}
+The cash-and-carry trade. ① Buy the coin, or a spot ETF, for 100; ② sell a future maturing in 90 days at 102, or short a perpetual; ③ at expiry the future converges to spot, so the position earns 2, or 8.4 percent a year, whatever the price. With a perpetual, the position instead collects funding for as long as the premium persists.
+:::
+
 ## Regulated futures and funds {layer=B}
 
 The Chicago Mercantile Exchange listed bitcoin futures in December 2017, and Augustin, Rubtsov and Shin (2023) study how their introduction affected the spot market, including its efficiency and the scope for pessimists to express their views through short positions. Regulated futures and, since 2024, spot exchange-traded funds have given institutions a way to run the cash-and-carry trade, buying fund shares and selling futures, which connects the crypto basis to the funding costs of hedge funds and banks.
 
+@fig:book shows why the distribution of leverage shapes crashes. Since each leverage level is liquidated after a fall of $1/L - m$, a book of long positions spread across leverage levels is liquidated in steps as the price falls, and the liquidations add sales at each step, so a market in which many traders use high leverage can turn a fall of a few percent into a cascade.
+
+:::figure{src="IX-1-4-book" #fig:book}
+Share of long positions liquidated against the fall in the price, for an illustrative book in which 5, 15, 20, 30 and 30 percent of positions use leverage of 50, 20, 10, 5 and 2, with a maintenance margin of 0.5 percent. A fall of 10 percent liquidates every position at 10 times or more, 40 percent of the book, whereas positions at 2 times survive until the price has fallen by about half; each step adds forced sales that push the price toward the next.
+:::
+
 ## Environment {layer=B}
 
-The pricing and risk of crypto derivatives follow from standard no-arbitrage arguments and margin rules.
+The model covers the two kinds of future that dominate crypto trading and the margin rules that govern leveraged positions. A perpetual future has no expiry and is tied to spot by funding payments, made every few hours from the side whose price is above spot to the other; a dated future converges to spot at expiry; and both are traded with margin, so that a position is closed when its losses exhaust the collateral posted against it.
 
 :::assumptions
 - **FD1 (Funding).** A perpetual future pays funding at intensity $\kappa$ on the gap between its price and spot, and the risk-free rate net of the asset's yield is $r - \delta$.
@@ -48,7 +66,11 @@ The pricing and risk of crypto derivatives follow from standard no-arbitrage arg
 - **FD3 (Margin).** A position with leverage $L$ is liquidated when losses reduce its margin below a maintenance fraction $m$ of its notional value.
 :::
 
+FD1 is the funding mechanism in continuous time, in the form analyzed by Ackerer, Hugonnier and Jermann (2024): the intensity $\kappa$ measures how strongly funding pulls the perpetual toward spot, and the formula holds when arbitrage is unconstrained, which rules out the persistent premia seen when arbitrage capital is scarce. FD2 states the premium of a dated future as a given number rather than deriving it, since in crypto markets it reflects the demand for leverage more than the cost of carry. FD3 is the margin rule of exchanges, simplified to a fixed maintenance fraction; it rules out partial liquidations and insurance funds, which change who bears losses but not the move at which a position is closed.
+
 ## Derivations and results {layer=B}
+
+Two results matter for traders. The carry follows from compounding the premium of a dated future over the year, since a trader who rolls the trade at each expiry earns the premium repeatedly; the liquidation distance follows from the margin rule, since a position with leverage $L$ loses all its margin after an adverse move of $1/L$, and the exchange closes it a little earlier, when the remaining margin falls to the maintenance fraction.
 
 :::proposition{#prop:carry title="carry and liquidation"}
 Under FD2, buying spot and selling the future earns an annualized carry of
@@ -83,6 +105,12 @@ for L in (5, 20, 100):
     print(f"leverage {L}x, maintenance 0.5%: liquidated after a {1 / L - 0.005:.1%} move")
 ```
 
+The output separates what arbitrage implies from what markets have paid. With an interest rate net of convenience of 5 percent and funding every eight hours, the no-arbitrage premium of a perpetual is under a thousandth of a percent, whereas dated futures with premia of 2 or 3 percent at 90 days imply carries of 8.4 and 12.7 percent a year, so the premia actually observed reflect demand for leverage rather than the cost of carry. On the risk side, a position with leverage of 5 is liquidated after a 19.5 percent move, one with leverage of 20 after 4.5 percent, and one with leverage of 100 after half a percent.
+
+:::widget{type="cr-perp"}
+The panel plots the price move that liquidates a position against its leverage, for a chosen maintenance margin, and reports the move at the marked leverage together with the annualized funding received by the short side of a perpetual at a chosen funding rate every eight hours.
+:::
+
 ## Evidence {layer=B}
 
 Perpetual futures account for most crypto trading volume, and funding rates and basis have been persistently positive in bull markets and negative in crashes. Large liquidation cascades in derivatives markets have accompanied sharp price falls, including in October 2025, when about 19 billion dollars of leveraged positions were liquidated across exchanges in a day, the largest such event recorded. Regulated futures and options on bitcoin and ether, and spot exchange-traded funds since 2024, have drawn institutional traders into basis trades that buy funds and sell futures.
@@ -90,6 +118,8 @@ Perpetual futures account for most crypto trading volume, and funding rates and 
 :::validation
 **Data needed:** perpetual and futures prices, funding rates, open interest and liquidations by exchange. **Tests:** relate the carry to measures of retail demand for leverage and to arbitrage capital; test whether falls in the carry predict crashes.
 :::
+
+The carry trade grew with the arrival of regulated products. After spot bitcoin ETFs began trading in January 2024, hedge funds bought ETF shares and sold futures on the Chicago Mercantile Exchange to collect the basis, a trade of the kind in @fig:basis, and the growth of arbitrage capital in this trade narrowed the basis, as the model predicts when constraints on arbitrage relax. The liquidations of October 2025 show the other side of the market, the leveraged demand that pays the carry.
 
 ## Role of the assumptions {layer=B}
 
@@ -104,6 +134,10 @@ Perpetual futures account for most crypto trading volume, and funding rates and 
 
 :::details{title="Auto-deleveraging"}
 When liquidations cannot be executed at prices that cover losses, crypto exchanges draw on insurance funds and then reduce the positions of profitable traders on the other side, auto-deleveraging. The mechanism makes losses mutualized in extreme events, which regulated clearinghouses handle with default funds and loss allocation rules.
+:::
+
+:::details{title="Auto-deleveraging and insurance funds"}
+When liquidations cannot be completed at a price that covers a position's losses, exchanges draw on insurance funds and, when these are exhausted, close profitable positions on the other side, a practice called auto-deleveraging. The rule shifts losses from the exchange to its most successful traders, which is a form of loss mutualization like that of a clearing house's default waterfall, and it was used widely during the liquidations of October 2025.
 :::
 
 ## Exercises {layer=B}

@@ -2,6 +2,12 @@
 Blockchain transactions are pseudonymous, not anonymous: addresses carry no names, but every transaction is public and addresses can often be linked to each other and to real identities. In bitcoin's early years a large share of users were involved in illegal trade, a share that fell as legitimate use grew and as tracing improved. Privacy technologies such as mixers and zero-knowledge proofs can restore privacy, and new designs try to let honest users prove that their funds are clean without revealing who they are.
 :::
 
+## Motivation {layer=A}
+
+Public blockchains are an unusual setting for the economics of privacy and law enforcement. Every payment is visible to everyone, which makes tracing easier than with cash or bank transfers, yet addresses carry no names, so the link between an address and a person is the scarce input. Whether a blockchain is a tool for criminals or a trap for them depends on how quickly ordinary use links addresses together and on how many of those links end at an intermediary that knows its customers.
+
+Three questions follow. How fast does the common-input heuristic merge addresses into clusters that one identification can name? When stolen coins are mixed with clean ones, which rule for tracing them gives a usable answer? And how much anonymity can a privacy pool offer while still letting honest users separate themselves from illicit funds? This entry derives the clustering threshold, compares tracing rules and works through the arithmetic of anonymity sets.
+
 ## Pseudonymity and tracing {layer=A}
 
 A bitcoin address is a hash of a public key [[I.2.2]] and reveals nothing about its owner, but the entire history of transactions is public. Meiklejohn and coauthors (2013) showed that simple heuristics link addresses into clusters controlled by one entity: addresses used together as inputs to one transaction usually share an owner, and the change returned to the payer can often be recognized. Once a cluster interacts with an exchange that knows its customers, the cluster acquires a name. Blockchain analysis firms have industrialized these methods, and law enforcement has used them to trace ransom payments, thefts and the proceeds of darknet markets.
@@ -10,6 +16,12 @@ A bitcoin address is a hash of a public key [[I.2.2]] and reveals nothing about 
 
 :::figure{src="IX-2-2-cluster" #fig:cluster}
 Simulated clustering of 20,000 addresses by the common-input heuristic, as transactions with two or three random inputs are observed: the [largest cluster's share]{.orange} of addresses and the [number of clusters]{.blue} as a share of addresses.
+:::
+
+Tracing also needs a rule for what happens when stolen coins are mixed with clean ones, and the rule decides who bears the loss when funds are later frozen. Möser, Böhme and Breuker (2014) contrasted two rules: under poison tainting any output that draws on a stolen input counts as stolen, whereas under haircut tainting each output is stolen in proportion to the stolen share of its inputs. @fig:taint simulates both after 1 percent of coins are stolen, when holders repeatedly pool their coins in pairs. Poison marks 72 percent of all coins as stolen after seven rounds, whereas haircut keeps the stolen value at 1 percent but spreads it so thinly that a tainted coin is on average 1.4 percent stolen. Neither gives a usable answer, which is why Anderson and coauthors (2018) proposed tracing by first in, first out, the rule of Clayton's case in English law, under which a stolen coin keeps its identity through mixing.
+
+:::figure{src="IX-2-2-taint" #fig:taint}
+Tracing stolen coins after 1 percent of 100,000 equal holdings is stolen, when in each round holders pool their coins in random pairs and split them equally. Under [poison tainting]{.orange} every coin that touches a stolen one counts as stolen, so the share doubles each round, to 72 percent of all coins after seven rounds; under [haircut tainting]{.blue} the value counted as stolen stays at 1 percent, while the [average stolen share of a tainted coin]{.teal} halves each round, to 1.4 percent after seven. Logarithmic scale.
 :::
 
 ## How much illicit use {layer=A}
@@ -30,7 +42,7 @@ Probability of identifying a depositor from a withdrawal, with [all depositors e
 
 ## Environment {layer=B}
 
-Tracing and privacy can be analyzed with a graph model of transactions.
+The model treats the blockchain as a graph in which addresses are nodes and transactions link them. Tracing joins addresses into clusters that one entity is presumed to control and then attaches an identity to a cluster, whereas privacy tools break those links or hide one user among many. Let $N$ be the number of addresses, $m$ the number of transactions with several inputs and $r$ the number of inputs of a transaction.
 
 :::assumptions
 - **TR1 (Graph).** Addresses are nodes; a transaction with several inputs reveals that its inputs are controlled by one entity, unless coins are mixed.
@@ -38,7 +50,11 @@ Tracing and privacy can be analyzed with a graph model of transactions.
 - **TR3 (Pools).** A privacy pool accepts deposits and lets withdrawals prove membership in a set of deposits without revealing which one.
 :::
 
+TR1 is the common-input heuristic of Meiklejohn and coauthors (2013): spending from several addresses at once requires the keys to all of them, so the inputs usually share an owner, and the exception, a transaction that combines several owners' coins on purpose, is precisely what CoinJoin and other mixers create. TR2 captures the role of regulated exchanges as the link between the pseudonymous ledger and legal identity, and it rules out a world in which users never pass through an identifying intermediary. TR3 describes the cryptography of privacy pools in its ideal form, in which the proof reveals membership and nothing else; it rules out the timing and amount patterns that have let observers link many mixer withdrawals in practice.
+
 ## Derivations and results {layer=B}
+
+Both results concern how much a single piece of information reveals. Under the common-input heuristic one identified address names every address in its cluster, so what matters is how large clusters grow as transactions accumulate; in a privacy pool one withdrawal hides among all the deposits in its set, so what matters is how large that set is.
 
 :::proposition{#prop:cluster title="clustering"}
 Under TR1–TR2, the common-input heuristic partitions addresses into clusters by the union of all multi-input transactions, which can be computed with a union-find algorithm in nearly linear time; one identified address in a cluster identifies all of it.
@@ -79,6 +95,16 @@ for step in range(1, 12_001):
         print(f"{step:,} transactions: largest cluster {counts.max() / N:.1%} of addresses, {np.count_nonzero(counts):,} clusters")
 ```
 
+The simulated clusters show a sharp transition, which random graph theory predicts. Each address appears in a Poisson number of multi-input transactions with mean $\mu = m\,E[r]/N$, and a giant cluster forms once a transaction leads, on average, to more than one further address through that address's other transactions, that is, once $(m/N)\,E[r(r-1)] > 1$. With two or three inputs, equally likely, the threshold is one transaction for every four addresses, 5,000 here. The largest cluster covers 0.8 percent of addresses after 4,000 transactions and 45.4 and 71.6 percent after 8,000 and 12,000, against 45.1 and 71.5 percent from the fixed point $S = 1 - \exp\{-\mu[1 - E_b((1 - S)^{r-1})]\}$, where $E_b$ averages over transactions weighted by their number of inputs. Before the threshold an identification names only a handful of addresses; beyond it, one identification anywhere in the giant cluster names most of the ledger.
+
+:::figure{src="IX-2-2-giant" #fig:giant}
+Share of addresses in the largest cluster against multi-input transactions per address, from the fixed point of random graph theory, for transactions with [two inputs each]{.teal}, [two or three inputs]{.blue} with equal probability and [three inputs each]{.orange}. A giant cluster appears once $(m/N)\,E[r(r-1)]$ exceeds one, at 0.5, 0.25 and 0.17 transactions per address; the black dots are the simulation of the Computation section, 0.8, 45.4 and 71.6 percent.
+:::
+
+:::widget{type="cr-giant"}
+The panel plots the share of addresses in the largest cluster against multi-input transactions per address, for a chosen share of transactions with three inputs, with the threshold as a dashed line. The readout reports the largest cluster at the marked density, the number of further addresses that a transaction reaches on average, and the threshold.
+:::
+
 ## Evidence {layer=B}
 
 Foley, Karlsen and Putniņš (2019) estimated that about a quarter of bitcoin users and close to half of transactions were associated with illegal activity in its early years, a share that fell as legitimate use grew. Industry estimates, which count only addresses identified as illicit and are therefore lower bounds, have put the illicit share at well under 1 percent of on-chain transaction volume in recent years, with stablecoins increasingly used in illicit flows. Law enforcement has repeatedly traced and seized funds, including in the 2016 Bitfinex hack, whose proceeds were recovered in 2022, while the sanctions imposed on the Tornado Cash mixer in 2022 were removed in March 2025, after a federal appeals court ruled in 2024 that its immutable smart contracts were not property that could be sanctioned.
@@ -86,6 +112,8 @@ Foley, Karlsen and Putniņš (2019) estimated that about a quarter of bitcoin us
 :::validation
 **Data needed:** transaction graphs, labeled addresses from exchanges and seizures, mixer deposits and withdrawals. **Tests:** measure the share of flows linked to illicit labels over time; evaluate how often withdrawals from mixers can be linked by timing and amount.
 :::
+
+How tracing rules perform on real data depends on the history of the coins. Anderson and coauthors (2018) applied haircut and first-in-first-out tracing to the whole bitcoin ledger, starting from 56 reported thefts: the 46,653 bitcoins stolen from the hosting firm Linode in 2012 tainted 93 percent of all addresses under haircut tracing but only 1.3 percent under first in, first out, the contrast that @fig:taint predicts. The Bybit theft shows the limits of tracing when the thief launders quickly. Although analytics firms flagged the stolen funds at once and the FBI attributed the theft to North Korea within five days, only about 3 percent, some 42 million dollars, was frozen in the weeks that followed, because the funds moved quickly through exchanges, bridges and mixers.
 
 ## Role of the assumptions {layer=B}
 
@@ -100,6 +128,10 @@ Foley, Karlsen and Putniņš (2019) estimated that about a quarter of bitcoin us
 
 :::details{title="Regulation of privacy"}
 The Financial Action Task Force's travel rule requires virtual asset service providers to share information about senders and recipients, extending bank rules to crypto transfers between regulated firms. Privacy-preserving compliance, using zero-knowledge proofs to show that funds are not from sanctioned sources without revealing their history, is an active area of design and of regulatory debate.
+:::
+
+:::details{title="Evasion and the clustering threshold"}
+Since tracing raises the cost of illicit use only where identification occurs, those who want to avoid it substitute toward the gaps: non-compliant exchanges, over-the-counter brokers and chains with weaker monitoring. In the clustering model, evasion keeps a user's own transactions below the giant-cluster threshold, by using fresh addresses and avoiding spends that combine several of them, which privacy-conscious honest users do as well; the same behavior that protects a salary from public view therefore also blunts the heuristic against criminals.
 :::
 
 ## Exercises {layer=B}

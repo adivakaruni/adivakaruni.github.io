@@ -16,7 +16,7 @@ The average cost of sending a small remittance has remained around six percent, 
 The average cost of sending a small remittance, around six percent of the amount, against the international target of three percent. Of every 100 dollars sent, about six are absorbed by [costs]{.gold} where the target allows three. Cross-border payments, where this gap is widest, are where the speed and low cost of stablecoins promise the largest gains.
 :::
 
-The speed and low cost of a stablecoin transfer depend in turn on the blockchain that records it, since a congested chain is slower and more expensive to use, and netting payments off the chain is one way to relieve that congestion. Divakaruni and Zimmerman (2022) find that adoption of the Lightning Network, which nets Bitcoin payments outside the blockchain, is associated with reduced blockchain congestion that changes in demand or the adoption of SegWit do not explain. Their evidence suggests that netting has made Bitcoin more efficient as a means of payment.
+The speed and low cost of a stablecoin transfer depend in turn on the blockchain that records it, since a congested chain is slower and more expensive to use, and netting payments off the chain is one way to relieve that congestion. Divakaruni and Zimmerman (2023) find that adoption of the Lightning Network, which nets Bitcoin payments outside the blockchain, is associated with reduced blockchain congestion that changes in demand or the adoption of SegWit do not explain. Their evidence suggests that netting has made Bitcoin more efficient as a means of payment.
 
 Catalini, de Gortari and Shah (2022) analyze how stablecoins could compete with card networks and banks, and argue that their impact depends on network effects and on whether they are integrated with existing platforms. @fig:two-sided shows why integration matters, since a standalone coin must win over payers and merchants who each wait for the other, while a platform brings both sides at once.
 
@@ -28,6 +28,83 @@ Kiyotaki and Wright (1989) showed that whether an object becomes a medium of exc
 
 :::figure{src="VII-1-3-tipping" #fig:tipping}
 A stylized adoption model in the spirit of Kiyotaki and Wright (1989), with illustrative values: each method yields a network benefit proportional to the share of others who accept it, and the [stablecoin]{.blue} adds a cost advantage equal to one fifth of the full network benefit. Below the tipping point everyone keeps the [incumbent]{.orange} and above it everyone switches, so both outcomes are equilibria and the arrows show where adoption drifts. The cost advantage moves the tipping point only from one half to 40 percent of acceptance, so a cheaper method can still fail to displace the incumbent.
+:::
+
+## Environment {layer=B}
+
+The tipping logic of @fig:tipping can be stated as a coordination game among the users of a payment method, in which each user chooses the method that gives the higher value given what others accept. Let $x$ be the share of others who accept the stablecoin, while the rest use the incumbent method, such as cards or bank transfers at home or correspondent banking across borders.
+
+:::assumptions
+- **NP1 (Network benefits).** A method is worth $v$ times the share of others who accept it, so the stablecoin yields $v\,x$ and the incumbent $v\,(1 - x)$ in network benefits.
+- **NP2 (Stand-alone values).** The stablecoin adds a cost advantage $\alpha$, and the incumbent's value shifts by $u$, which is positive where a public instant payment system improves it and negative where it is slow and costly, as with correspondent banking across borders.
+- **NP3 (Adjustment).** Users move toward the method that is better at the current share, so the share rises to 1 when the stablecoin is better and falls to 0 when the incumbent is.
+:::
+
+NP1 is the defining feature of a means of payment, whose value to a payer depends on how many payees accept it, and its linearity makes the network benefit symmetric between the methods, so that any asymmetry comes from NP2. NP2 collects everything that does not depend on adoption, such as fees, speed and the hours of settlement. NP3 is myopic best-response dynamics; it rules out coordinated switching by a large player, which is what a platform launch provides, so the launch enters through the starting share.
+
+## Derivations and results {layer=B}
+
+The stablecoin is better whenever its value exceeds the incumbent's, which happens above the share at which the two are equal. Because each method gains value as more users adopt it, the two corners are stable and the share in between is a watershed.
+
+:::proposition{#prop:tipping title="the tipping point"}
+Under NP1 and NP2, the stablecoin is the better method when $x$ exceeds
+$$ x^* = \frac{1}{2} + \frac{u - \alpha}{2v}. $$ {#eq:tipping}
+Under NP3, if $0 < x^* < 1$, universal adoption and no adoption are both stable equilibria and $x^*$ is unstable, so a launch with initial acceptance $x_0$ succeeds if and only if $x_0 > x^*$.
+:::
+
+:::derivation{title="the watershed"}
+$$ v\,x + \alpha > v\,(1 - x) + u \quad\Longleftrightarrow\quad x > \frac{1}{2} + \frac{u - \alpha}{2v} $$
+> Above the tipping point every user prefers the stablecoin, so under NP3 the share rises to one; below it the share falls to zero, and at $x^*$ users are indifferent.
+:::
+
+The tipping point brings Duffie's argument and the platform argument of Catalini, de Gortari and Shah (2022) into one formula. A cost advantage lowers $x^*$ by $\alpha/2v$, an instant payment system raises it by $u/2v$ and costly correspondent banking lowers it, so the stablecoin's prospects depend on the incumbent as much as on the stablecoin itself. A platform that brings an installed base above $x^*$ takes over at once, whereas a standalone launch starts near zero and fails however cheap the coin is, unless $\alpha$ exceeds $v + u$, in which case $x^* < 0$ and the stablecoin is better even when no one else accepts it.
+
+:::widget{type="sc-tipping"}
+The panel plots the value of paying with the stablecoin and with the incumbent against the share of others who accept the stablecoin, for a chosen cost advantage and shift in the incumbent's value, with the tipping point as a dashed line. The readout reports the tipping point and whether a launch with the marked acceptance takes over.
+:::
+
+## Computation {layer=C}
+
+The code computes the tipping point of @eq:tipping with network benefits normalized to one, and runs the best-response dynamics of NP3 from two launch shares.
+
+```python
+def tipping_point(advantage, incumbent_shift=0.0, network=1.0):
+    """Share of others accepting the stablecoin above which it is the better choice.
+
+    The stablecoin is worth network * x + advantage and the incumbent network * (1 - x) + incumbent_shift,
+    where x is the share of others who accept the stablecoin."""
+    return min(max(0.5 + (incumbent_shift - advantage) / (2 * network), 0.0), 1.0)
+
+def adoption(x0, advantage, incumbent_shift=0.0, rounds=50):
+    """Best-response dynamics: each round everyone chooses the method that is better at last round's share."""
+    x = x0
+    for _ in range(rounds):
+        x = 1.0 if x > tipping_point(advantage, incumbent_shift) else 0.0
+    return x
+
+cases = [("no cost advantage", 0.0, 0.0), ("cost advantage of 0.2", 0.2, 0.0),
+         ("domestic, instant payments lift the incumbent by 0.3", 0.2, 0.3),
+         ("cross-border, correspondent costs of 0.4", 0.2, -0.4)]
+for name, a, u in cases:
+    print(f"{name}: tipping point {tipping_point(a, u):.0%}")
+for x0 in (0.3, 0.6):
+    print(f"launch with {x0:.0%} acceptance: domestic with instant payments -> {adoption(x0, 0.2, 0.3):.0%}, cross-border -> {adoption(x0, 0.2, -0.4):.0%}")
+# no cost advantage: tipping point 50%
+# cost advantage of 0.2: tipping point 40%
+# domestic, instant payments lift the incumbent by 0.3: tipping point 55%
+# cross-border, correspondent costs of 0.4: tipping point 20%
+# launch with 30% acceptance: domestic with instant payments -> 0%, cross-border -> 100%
+# launch with 60% acceptance: domestic with instant payments -> 100%, cross-border -> 100%
+```
+
+With no cost advantage the tipping point is one half, the symmetric case, and a cost advantage of a fifth of the network benefit lowers it to 40 percent, the value in @fig:tipping. An instant payment system that raises the domestic incumbent by 0.3 lifts the tipping point to 55 percent, whereas correspondent banking costs of 0.4 lower it to 20 percent across borders. A launch with 30 percent acceptance therefore fails at home and succeeds across borders, and at home only a launch above 55 percent, such as one inside a large platform, takes over.
+
+## Evidence {layer=B}
+
+The clearest test of the platform argument is mobile money in Kenya. Safaricom, which held 73 percent of the mobile phone market, launched M-Pesa in 2007 (Suri, Jack and Stoker 2012), so the new payment method started with most potential users already on one network. In the panel of households surveyed by Jack and Suri (2014), adoption rose from 43 to 70 percent in about two years, and households with access to M-Pesa cut consumption less after income shocks, since they could receive transfers from a wider network at lower cost. In the terms of @prop:tipping, a launch inside an existing platform started near or above the tipping point, and the cost advantage over earlier ways of sending money, such as carrying cash or using money transfer services, lowered that point further.
+
+:::validation
+**Data needed:** acceptance and use by merchants and payers, transfer costs by corridor, launch dates and installed bases of platforms. **Tests:** test whether adoption accelerates once acceptance passes a threshold; compare stablecoin use across corridors with different correspondent banking costs and across countries with and without public instant payment systems.
 :::
 
 ## Debates {layer=B}
@@ -47,3 +124,25 @@ Digital currency areas in the sense of Brunnermeier, James and Landau (2019), as
 :::keyresult
 Stablecoins offer fast, continuous and cheap settlement, with the largest gains in cross-border payments. Their domestic use depends on overcoming network effects and on how they compare with public instant-payment systems and with tokenized bank deposits.
 :::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Where the coin tips"}
+With $v = 1$, $\alpha = 0.1$ and $u = 0.2$, what is the tipping point, and what cost advantage would let the stablecoin win from zero acceptance?
+
+:::solution
+$x^* = 0.5 + (0.2 - 0.1)/2 = 55$ percent. The stablecoin wins from zero acceptance if $x^* < 0$, that is, if $\alpha > v + u = 1.2$, more than the full network benefit of the incumbent.
+:::
+::::
+
+::::exercise{level=2 title="Platforms and efficiency"}
+Show that a platform can make a stablecoin take over even if it is more costly than the incumbent, and explain why this concerns regulators.
+
+:::solution
+With $\alpha < 0$ the tipping point exceeds one half, but a platform that brings acceptance $x_0 > x^*$ still tips the market to the stablecoin under NP3. Adoption then reflects the platform's installed base rather than the efficiency of the method, which is the concern of Brunnermeier, James and Landau (2019) about digital currency areas and one reason regulators resisted the Libra proposal of 2019.
+:::
+::::
+
+## History {layer=A}
+
+Katz and Shapiro (1985) and Farrell and Saloner (1985) formalized network externalities and excess inertia, the failure of a better technology to displace an installed one, and Rochet and Tirole (2003) modelled payment cards as two-sided platforms. Kiyotaki and Wright (1989) had shown that money itself is a coordination outcome. Facebook's Libra, announced in 2019, renamed Diem in 2020 and abandoned in 2022, was the first attempt to launch a stablecoin inside a platform with billions of users, and the regulatory response to it shaped the debates in this entry.

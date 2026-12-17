@@ -787,3 +787,73 @@
     tip: (p, x) => `day <b>${x.toFixed(0)}</b>`
   });
 }
+
+/* ---------- Part IX.1.3 and IX.1.4 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+  /* IX.1.3 Price path after a flow when later flows chase returns. */
+  const cum = (p, t) => p.f / 100 / p.e * (Math.abs(1 - p.th) < 1e-9 ? t + 1 : (1 - Math.pow(p.th, t + 1)) / (1 - p.th));
+  mk('cr-flow', {
+    title: 'How far does a flow move the price?',
+    sub: 'Cumulative price change after a one-time flow, when other holders absorb flows with elasticity ε and each period\'s return draws further flows worth θ times the first-round effect. The dashed line is the long-run move Mf/(1 − θ).',
+    legend: [['Cumulative price change', C1], ['Long-run move', INK2, '4 3']],
+    sliders: [{ key: 'f', label: 'Flow (% of market value)', min: 0.1, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) + '%' },
+              { key: 'e', label: 'Elasticity of other holders ε', min: 0.1, max: 3, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) },
+              { key: 'th', label: 'Extrapolation θ', min: -0.8, max: 0.95, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) }],
+    x: () => [0, 30], xl: 'Periods after the flow', yl: 'Cumulative price change', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + '%', zero: true,
+    series: p => { const lr = p.f / 100 / p.e / (1 - p.th); return [{ pts: [[0, lr], [30, lr]], color: INK2, dash: '4 3', width: 1.3 }, { pts: lin(0, 30, 30).map(t => [t, cum(p, t)]), color: C1, width: 2.5 }]; },
+    readout: p => { const first = p.f / 100 / p.e, lr = first / (1 - p.th); let half = null; for (let t = 0; t < 500; t++) if (Math.abs(cum(p, t) - first) >= 0.5 * Math.abs(lr - first) - 1e-12 && Math.abs(lr - first) > 1e-12) { half = t; break; } return [['First-round move', pct(first, 2), true], ['Long-run move', pct(lr, 2)], ['Multiple of the first round', (1 / (1 - p.th)).toFixed(2) + '×'], ['Periods to cover half the extra move', half === null ? '–' : String(half)]]; },
+    tip: (p, x) => `period <b>${Math.round(x)}</b><br>${pct(cum(p, Math.round(x)), 2)}`
+  });
+  /* IX.1.4 Funding carry and the move that liquidates a leveraged position. */
+  const dist = (p, L) => 1 / L - p.m / 100;
+  mk('cr-perp', {
+    title: 'Leverage, liquidation and the funding carry',
+    sub: 'Price move that liquidates a position with leverage L and maintenance margin m, d = 1/L − m, against leverage on a logarithmic scale, with the annualized carry earned by the short side of a perpetual at a given funding rate.',
+    legend: [['Move that triggers liquidation', C2]],
+    sliders: [{ key: 'L', label: 'Leverage (marker)', min: 1, max: 100, step: 1, value: 10, fmt: v => v.toFixed(0) + '×' },
+              { key: 'm', label: 'Maintenance margin (%)', min: 0, max: 5, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) + '%' },
+              { key: 'fr', label: 'Funding every 8 hours (bp)', min: -5, max: 10, step: 0.25, value: 1, fmt: v => v.toFixed(2) }],
+    x: () => [0, 2], xl: 'Leverage (log scale)', yl: 'Move that liquidates', xf: v => Math.round(Math.pow(10, v)) + '×', yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 1],
+    series: p => [{ pts: lin(0, 2, 200).map(v => [v, Math.max(dist(p, Math.pow(10, v)), 0)]), color: C2, width: 2.5 }],
+    marks: p => [{ x: Math.log10(p.L), y: Math.max(dist(p, p.L), 0), color: C2 }],
+    readout: p => [['Move that liquidates at the marker', pct(Math.max(dist(p, p.L), 0), 1), true], ['Annualized funding to the short side', pct(Math.pow(1 + p.fr / 1e4, 3 * 365) - 1, 1)]],
+    tip: (p, x) => `${Math.round(Math.pow(10, x))}×<br>${pct(Math.max(dist(p, Math.pow(10, x)), 0), 1)}`
+  });
+}
+
+/* ---------- Part IX.2 widgets ---------- */
+{
+  const W = window.CompWidgets, mk = W.__mk, { pct, lin } = W.__u;
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', INK2 = 'var(--ink2)';
+  /* IX.2.1 First digits of a mix of genuine and fabricated trades, and the power of the test. */
+  const BEN = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => Math.log10(1 + 1 / d));
+  const DB = BEN.reduce((s, p) => s + (1 / 9 - p) ** 2 / p, 0), L90 = 19.08;
+  const mixd = p => BEN.map(b => (1 - p.f / 100) * b + p.f / 100 / 9);
+  mk('cr-benford', {
+    title: 'Can the first digits reveal fake volume?',
+    sub: 'First-digit shares of trade sizes when a share of an exchange\'s trades is fabricated by drawing sizes uniformly and the rest follow Benford\'s law, with the chi-square test of the text for a sample of n trades. The dashed line is Benford\'s law.',
+    legend: [['Mixed trades', C1], ['Benford\'s law', INK2, '4 3']],
+    sliders: [{ key: 'f', label: 'Share of trades fabricated', min: 0, max: 50, step: 0.5, value: 10, fmt: v => v.toFixed(1) + '%' },
+              { key: 'n', label: 'Trades in the sample (log10)', min: 2, max: 6, step: 0.1, value: 4, fmt: v => Math.round(Math.pow(10, v)).toLocaleString('en-US') }],
+    x: () => [1, 9], xl: 'First significant digit', yl: 'Share of trades', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 0.32],
+    series: p => [{ pts: BEN.map((b, i) => [i + 1, b]), color: INK2, dash: '4 3', width: 1.3 }, { pts: mixd(p).map((b, i) => [i + 1, b]), color: C1, width: 2.5 }],
+    readout: p => { const n = Math.pow(10, p.n), lam = n * (p.f / 100) ** 2 * DB; return [['Expected chi-square statistic', (8 + lam).toFixed(1), true], ['5% critical value', '15.5'], ['Verdict on average', 8 + lam > 15.5 ? 'fabrication detected' : 'not detected'], ['Share detected 9 times in 10 at this n', pct(Math.min(Math.sqrt(L90 / (n * DB)), 1), 2)], ['Share of 1s', pct(mixd(p)[0], 1)]]; },
+    tip: (p, x) => { const d = Math.min(Math.max(Math.round(x), 1), 9); return `digit <b>${d}</b><br>${pct(mixd(p)[d - 1], 1)} against ${pct(BEN[d - 1], 1)}`; }
+  });
+  /* IX.2.2 The giant cluster of the common-input heuristic. */
+  const giant = (m, q) => { const mu = m * (2 + q), a = 2 * (1 - q) / (2 + q), b = 3 * q / (2 + q); let S = 0.9; for (let k = 0; k < 3000; k++) S = 1 - Math.exp(-mu * (1 - a * (1 - S) - b * (1 - S) ** 2)); return S < 1e-6 ? 0 : S; };
+  mk('cr-giant', {
+    title: 'When do addresses merge into one cluster?',
+    sub: 'Share of addresses in the largest cluster formed by the common-input heuristic, against multi-input transactions per address, when each transaction has two or three inputs drawn at random. The dashed line is the threshold at which each transaction leads on average to more than one further address.',
+    legend: [['Largest cluster', C2], ['Threshold', INK2, '4 3']],
+    sliders: [{ key: 'q', label: 'Share of transactions with three inputs', min: 0, max: 1, step: 0.05, value: 0.5, fmt: v => (100 * v).toFixed(0) + '%' },
+              { key: 'm', label: 'Transactions per address (marker)', min: 0, max: 1, step: 0.01, value: 0.4, fmt: v => v.toFixed(2) }],
+    x: () => [0, 1], xl: 'Multi-input transactions per address', yl: 'Largest cluster', xf: v => v.toFixed(1), yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 1],
+    series: p => { const th = 1 / (2 + 4 * p.q); return [{ pts: [[th, 0], [th, 1]], color: INK2, dash: '4 3', width: 1.3 }, { pts: lin(0, 1, 200).map(m => [m, giant(m, p.q)]), color: C2, width: 2.5 }]; },
+    marks: p => [{ x: p.m, y: giant(p.m, p.q), color: C2 }],
+    readout: p => [['Largest cluster at the marker', pct(giant(p.m, p.q), 1), true], ['Further addresses reached per transaction', (p.m * (2 + 4 * p.q)).toFixed(2)], ['Threshold, transactions per address', (1 / (2 + 4 * p.q)).toFixed(3)]],
+    tip: (p, x) => `${x.toFixed(2)} per address<br>${pct(giant(x, p.q), 1)}`
+  });
+}

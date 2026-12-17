@@ -22,12 +22,85 @@ Makarov and Schoar (2020) showed that crypto prices can differ persistently acro
 The arbitrage loop that would remove a local premium on a digital dollar, as a stylized diagram in the spirit of Makarov and Schoar (2020). Coins bought abroad can be sent into the country and sold for local money (steps 1 to 3), but converting the proceeds into dollars and taking them out (step 4) runs into [capital controls]{.gold}. Since the loop cannot close, the price of a digital dollar in local money can stay above the official rate.
 :::
 
+## Environment {layer=B}
+
+The tariff episode suggests a simple model of when foreign investors buy dollar substitutes in advance. An investor outside the United States will need dollars at a later date, to pay for imports, service dollar debt or save, and can obtain them either now, through a stablecoin, or later, through whatever route is then available. Buying now protects against a rise in the cost of obtaining dollars later, at the price of holding the coin in the meantime.
+
+:::assumptions
+- **HD1 (Need).** Each investor will need one dollar at a later date and can buy it now through a stablecoin at an access cost $\kappa_s$, made up of fees and spreads, or later at a cost $\kappa_T$, both as shares of the amount.
+- **HD2 (Expected later cost).** A tariff $\tau$ on the country's exports raises the expected later cost to $E[\kappa_T] = \bar\kappa + \theta\tau$, where $\theta \ge 0$ measures how far the tariff is expected to make dollars harder to obtain.
+- **HD3 (Carry).** Holding the coin until the dollar is needed costs investor $j$ a carry $c_j$, the forgone return on local assets net of any yield on the coin plus the risk of holding it, distributed across investors with distribution function $G$ and density $g$.
+:::
+
+HD1 limits the choice to timing, which separates the hoarding motive from any change in the amount of dollars the investor needs. HD2 is the channel that Divakaruni and Zimmerman (2025) propose: tariffs reduce the country's future dollar earnings from exports and raise the risk of controls or a weaker currency, so dollars are expected to become dearer, and $\theta$ is larger where capital controls already restrict the routes to dollars, since the stablecoin then has fewer substitutes. HD3 makes investors differ, so that a tariff moves some of them from waiting to buying rather than all at once; without dispersion in carry costs, buying pressure would jump from no one to everyone.
+
+## Derivations and results {layer=B}
+
+An investor buys now when the expected saving from avoiding the later cost exceeds what buying now costs, the access cost plus the carry, so the share of investors who buy early is the share whose carry falls below the expected saving.
+
+:::proposition{#prop:hoard title="dollar hoarding"}
+Under HD1–HD3, investor $j$ buys now if $c_j < \bar\kappa - \kappa_s + \theta\tau$, so the share of investors who buy early is
+$$ B(\tau) = G(\bar\kappa - \kappa_s + \theta\tau), $$ {#eq:hoard}
+and a tariff of $\tau$ raises it by $\Delta B = G(\bar\kappa - \kappa_s + \theta\tau) - G(\bar\kappa - \kappa_s)$. The rise is larger when $\theta$ is larger and, when the density of carry costs increases over the relevant range, larger when the stablecoin's access cost is lower.
+:::
+
+:::derivation{title="the comparative statics"}
+$$ \frac{\partial\,\Delta B}{\partial \theta} = \tau\, g(\bar\kappa - \kappa_s + \theta\tau) \ge 0 $$
+> A larger pass-through moves the threshold further, so more investors cross it.
+$$ \frac{\partial\,\Delta B}{\partial \kappa_s} = -\left[\,g(\bar\kappa - \kappa_s + \theta\tau) - g(\bar\kappa - \kappa_s)\,\right] $$
+> This is negative, so a cheaper coin strengthens the effect, when the density is higher at the new threshold than at the old one, as it is when most investors' carry costs lie above the threshold before the tariff.
+:::
+
+The proposition reproduces the pattern in the evidence. Buying pressure rises with the tariff, more so where capital controls make dollars harder to obtain later, which raises $\theta$, and more so for liquid coins with low access costs, which is how Divakaruni and Zimmerman (2025) find the effect to vary across countries and coins. The second prediction holds only when early buyers are a minority before the shock, which is plausible in normal times; in a country where most investors already hold dollars, a cheaper coin would add little. @fig:early draws the four combinations.
+
+:::figure{src="VII-1-2-early" #fig:early}
+Share of investors who buy dollar stablecoins early against the tariff on their country's exports, from @eq:hoard with normal carry costs (mean 3 percent, standard deviation 2 percent), a later cost of 1 percent and pass-through $\theta$ of 0.15 under [tight capital controls]{.blue} and 0.05 under [loose ones]{.teal}. Solid lines are for a liquid coin with an access cost of 0.3 percent and dashed lines for an illiquid one at 1 percent. At 22 percent, the highest effective tariff in the sample of Divakaruni and Zimmerman (2025) (vertical line), early buying rises from 13 to 69 percent with tight controls and to 27 percent with loose ones.
+:::
+
+:::widget{type="sc-hoard"}
+The panel plots the share of investors who buy early against the tariff, for a chosen pass-through, stablecoin access cost and distribution of carry costs, with the share at no tariff as a dashed line. The readout reports the share at the marked tariff, the share without a tariff and the rise due to the tariff.
+:::
+
+## Computation {layer=C}
+
+The code evaluates @eq:hoard for a liquid and an illiquid coin under loose and tight capital controls, at no tariff and at 22 percent.
+
+```python
+from math import erf, sqrt
+
+def early_share(tariff, theta, access_cost, later_cost=0.01, carry_mean=0.03, carry_sd=0.02):
+    """Share of investors who buy dollar stablecoins now rather than when they need the dollars.
+
+    An investor buys now if the stablecoin access cost plus its carry cost of holding the coin
+    is below the expected cost of obtaining dollars later, which a tariff raises by theta * tariff.
+    Carry costs are normal across investors."""
+    gain = later_cost + theta * tariff - access_cost
+    return 0.5 * (1 + erf((gain - carry_mean) / (carry_sd * sqrt(2))))
+
+for coin, kappa in [("liquid coin", 0.003), ("illiquid coin", 0.010)]:
+    for controls, theta in [("loose controls", 0.05), ("tight controls", 0.15)]:
+        b0, b1 = early_share(0.0, theta, kappa), early_share(0.22, theta, kappa)
+        print(f"{coin}, {controls}: {b0:.1%} at no tariff, {b1:.1%} at 22%, rise {b1 - b0:.1%}")
+# liquid coin, loose controls: 12.5% at no tariff, 27.4% at 22%, rise 14.9%
+# liquid coin, tight controls: 12.5% at no tariff, 69.1% at 22%, rise 56.6%
+# illiquid coin, loose controls: 6.7% at no tariff, 17.1% at 22%, rise 10.4%
+# illiquid coin, tight controls: 6.7% at no tariff, 56.0% at 22%, rise 49.3%
+```
+
+The output shows both predictions at once. A tariff of 22 percent raises early buying by 57 points for a liquid coin under tight controls and by 15 points under loose ones, so the pass-through $\theta$ is the main source of variation, and the tariff raises early buying by 4.5 points more for the liquid coin than for the illiquid one under loose controls and by 7.3 points more under tight ones, because its lower access cost places the threshold where carry costs are denser. The levels are illustrative and depend on the assumed distribution; what the evidence can test are the signs of the two differences.
+
 ## Evidence {layer=B}
 
 Auer, Lewrick and Paulick (2025) estimate bilateral cross-border flows of Bitcoin, Ether and stablecoins and relate them to the gravity variables that explain trade and capital flows, which gives a first map of where stablecoins move and what drives the flows. Divakaruni and Zimmerman (2025) use the reciprocal tariffs announced on 2 April 2025 as a shock to the expected cost of acquiring dollars. Measuring demand by the buying pressure, or order imbalance, in markets where dollar-pegged stablecoins trade against 19 fiat currencies, they find that buying pressure rose more in the currencies of countries facing higher tariffs, even as other studies find that demand for dollars fell in aggregate. They interpret this as a dollar hoarding channel, through which foreign investors who expect tariffs to make dollars more expensive to acquire later buy dollar substitutes in advance. Moving from no tariff to the highest effective tariff in their sample, 22 percent, raises buying pressure by about one-third of a standard deviation, and the effect builds after the announcement, peaking on 7 April, two days before the tariffs were paused. It is stronger in countries with tighter capital controls and for more liquid stablecoins, consistent with stablecoins serving as a substitute for dollars that are hard to obtain. The result shows that stablecoin demand abroad responds to the cost of access to dollars as well as to crypto-market conditions. @fig:hoarding plots the paper's daily estimates, which stay close to zero before the announcement, together with its pooled estimates.
 
 :::figure{src="VII-1-2-hoarding" #fig:hoarding}
 Daily estimates of the dollar hoarding effect from Divakaruni and Zimmerman (2025), read from their Figure 1, with 95 percent confidence intervals; 2 April, the announcement day, is the reference day (open circle). Each marker is the coefficient on a country's change in effective tariff in a regression of buying pressure for dollar-pegged stablecoins traded against that country's currency, so a positive value means relatively more buying in [currencies facing higher tariffs]{.teal}. The estimates are close to zero before the announcement, positive after it and largest on 7 April, two days before the tariffs were paused. The dashed lines mark the pooled post-announcement estimates in their Table 2, which range from 0.37 to 0.61 across five sets of fixed effects.
+:::
+
+Read through @prop:hoard, the estimates identify how far a tariff moves investors across the threshold, which is the product of the pass-through $\theta$ and the density of carry costs. The larger effect where capital controls are tight is evidence of a larger $\theta$, and the larger effect for liquid coins is evidence that access costs bind at the margin. The model adds a prediction that the daily data can test: since buying early pays only while investors expect dollars to become dearer, buying pressure should fade once they expect the tariff to be lifted.
+
+:::validation
+**Data needed:** order flow in stablecoin–fiat pairs by currency, effective tariffs and capital-control indices by country, bid–ask spreads of each coin. **Tests:** estimate the response of buying pressure to tariffs interacted with capital controls and coin liquidity; test whether the response fades after the pause of 9 April 2025.
 :::
 
 :::keyresult
@@ -47,3 +120,25 @@ For research, the main constraint is measurement: on-chain data show flows betwe
 :::figure{src="VII-1-2-attribution" #fig:attribution}
 How a transfer between two blockchain addresses becomes an estimated flow between two countries, as a stylized diagram with placeholder addresses. The chain records the amount and time but not the country, so attribution first links each address to an exchange and exchange-level data on where users are then assign the flow to a country pair. [Error]{.pink} can enter at both links, so the accuracy of country-level estimates is hard to verify.
 :::
+
+## Exercises {layer=B}
+
+::::exercise{level=2 title="Uniform carry costs"}
+Let carry costs be uniform between 0 and 6 percent, with $\bar\kappa = 1$ percent, $\kappa_s = 0.3$ percent and $\theta = 0.15$. What share buys early at no tariff and at 22 percent, and how does the rise depend on $\kappa_s$?
+
+:::solution
+The threshold is $1 - 0.3 = 0.7$ percent without the tariff and $0.7 + 0.15 \times 22 = 4.0$ percent with it, so the share rises from $0.7/6 = 11.7$ percent to $4.0/6 = 66.7$ percent. The rise, $\theta\tau/6 = 55$ points, does not depend on $\kappa_s$, because the density is constant; the effect of liquidity in @prop:hoard requires a density that rises over the relevant range.
+:::
+::::
+
+::::exercise{level=2 title="A dollarized economy"}
+Why should the hoarding effect be absent in an economy that already uses the dollar as its currency?
+
+:::solution
+Residents already hold and earn dollars, so a tariff does not raise the cost of obtaining dollars later: $\theta$ is close to zero and the threshold does not move. Such an economy is a natural control group for the tests in the validation box.
+:::
+::::
+
+## History {layer=A}
+
+Calvo and Végh (1992) surveyed currency substitution in Latin America, where residents moved first their savings and then their payments into dollars, and Kiguel and O'Connell (1995) documented the parallel exchange rates that capital controls create. Makarov and Schoar (2020) showed that crypto markets carry such premia across borders, and the first studies of cross-border stablecoin flows and of stablecoin demand around policy shocks appeared in 2025.

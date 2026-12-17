@@ -23,6 +23,83 @@ Cong and Mayer (2022) model the competition between national digital currencies 
 
 The figure, from the Financial Economics entry on [dollar dominance](/compendium/#IX-3-3), shows the complementarity: when exporters expect more of their peers to invoice in dollars, the dollar's convenience yield rises and dollar invoicing becomes more attractive, so the economy can settle at an equilibrium in which nearly everyone uses the dollar.
 
+## Environment {layer=B}
+
+The loop of @fig:feedback can be written as two linear responses, one for savers and one for firms, which is the simplest form in which the complementarity of Gopinath and Stein (2021) can be measured. Let $s$ be the share of a country's savings held in dollars and $i$ the share of its trade invoiced in dollars; stablecoins enter as a direct effect on $s$, since they make dollars cheaper to hold without changing how goods are priced.
+
+:::assumptions
+- **DC1 (Savers).** The dollar share of savings is $s = a + b\,i + c$, where $b > 0$ measures how strongly savers respond to dollar invoicing and $c$ is the direct effect of stablecoins, the rise in dollar saving at a given invoicing share.
+- **DC2 (Firms).** The dollar share of invoicing is $i = d + e\,s$, where $e > 0$ measures how strongly firms respond to dollar saving.
+- **DC3 (Bounds).** Both shares lie between 0 and 1.
+:::
+
+DC1 captures why savers want dollars when trade is priced in dollars: households and firms whose incomes and costs move with dollar prices hedge by saving in dollars, and the direct effect $c$ is the part that stablecoins change. DC2 captures the other leg, since firms whose customers, suppliers and lenders deal in dollars find it cheaper to price in dollars as well. Linearity rules out the multiple equilibria of the full theory except at the bounds of DC3, which is enough for the question asked here, because the whole model turns on a single number, the product $b\,e$, which measures how strongly the two legs reinforce each other.
+
+## Derivations and results {layer=B}
+
+Because each share depends on the other, the equilibrium is a fixed point of the two responses, and the effect of stablecoins is their direct effect amplified by every round in which savers and firms respond to each other.
+
+:::proposition{#prop:loop title="the dominance multiplier"}
+Under DC1–DC3, if $b\,e < 1$ and the equilibrium is interior,
+$$ s^* = \frac{a + b\,d + c}{1 - b\,e}, \qquad \frac{\partial s^*}{\partial c} = \frac{1}{1 - b\,e}, \qquad \frac{\partial i^*}{\partial c} = \frac{e}{1 - b\,e}. $$ {#eq:loop}
+If $b\,e \ge 1$ and $a + b\,d + c > 0$, the loop has no interior equilibrium to settle at, and both shares rise until they reach the bound of DC3.
+:::
+
+:::derivation{title="the fixed point and the rounds of the loop"}
+$$ s = a + b\,(d + e\,s) + c \quad\Longrightarrow\quad (1 - b\,e)\,s = a + b\,d + c $$
+> Substituting DC2 into DC1 and collecting terms gives the equilibrium.
+$$ \Delta s = c\,\left(1 + b\,e + (b\,e)^2 + \cdots\right) = \frac{c}{1 - b\,e} $$
+> The direct effect raises invoicing by $e\,c$, which raises saving by $b\,e\,c$, and so on; the series converges only if $b\,e < 1$, and otherwise each round adds at least as much as the last until the shares reach 1.
+:::
+
+The multiplier separates two regimes. With weak complementarity stablecoins raise dollar saving by little more than their direct effect: with $b = 0.4$ and $e = 0.7$ the multiplier is 1.39, about the value drawn in @fig:feedback. As $b\,e$ approaches one the multiplier grows without bound, and beyond it any push carries the economy to full dollarization, which is the self-reinforcing dominance of Gopinath and Stein in its linear form. The direct effect of stablecoins is therefore a poor guide to their eventual effect on currency use, which depends on how strongly invoicing and saving respond to each other in each economy.
+
+:::widget{type="sc-loop"}
+The panel traces the rise in the dollar share of savings, round by round, after stablecoins add a chosen direct effect, for chosen responses of savers to invoicing and of firms to saving. The readout reports the starting share, the long-run rise, its multiple of the direct effect and the rise in the invoicing share; once $b\,e$ reaches one the economy is fully dollarized before stablecoins arrive, and the loop has nothing left to amplify.
+:::
+
+## Computation {layer=C}
+
+The code iterates the two responses with $a = 0.2$ and $d = 0.1$, a direct effect of 5 percentage points and three degrees of complementarity.
+
+```python
+def loop(a=0.20, b=0.40, d=0.10, e=0.70, c=0.0, rounds=200):
+    """Dollar shares of savings and invoicing when each responds linearly to the other.
+
+    Savings: s = a + b*i + c, where c is the direct effect of stablecoins on dollar saving.
+    Invoicing: i = d + e*s. Shares are kept between 0 and 1."""
+    s = i = 0.0
+    path = []
+    for _ in range(rounds):
+        s = min(max(a + b * i + c, 0.0), 1.0)
+        i = min(max(d + e * s, 0.0), 1.0)
+        path.append(s)
+    return s, i, path
+
+s0, i0, _ = loop()
+s1, i1, path = loop(c=0.05)
+print(f"before: savings {s0:.3f}, invoicing {i0:.3f}")
+print(f"with stablecoins: savings {s1:.3f}, invoicing {i1:.3f}")
+print(f"rise in savings share {s1 - s0:.4f} = {(s1 - s0) / 0.05:.2f} times the direct effect")
+base = loop(rounds=200)[2]
+print("rise after rounds 1, 2, 3:", [round(path[k] - base[k], 4) for k in range(3)])
+for b, e in [(0.4, 0.7), (0.7, 0.9), (1.0, 1.1)]:
+    s0b = loop(b=b, e=e)[0]; s1b = loop(b=b, e=e, c=0.05)[0]
+    if s0b < 1:
+        print(f"b*e = {b * e:.2f}: savings share {s0b:.3f} -> {s1b:.3f}, {(s1b - s0b) / 0.05:.2f} times the direct effect")
+    else:
+        print(f"b*e = {b * e:.2f}: savings share {s0b:.3f} even without stablecoins")
+# before: savings 0.333, invoicing 0.333
+# with stablecoins: savings 0.403, invoicing 0.382
+# rise in savings share 0.0694 = 1.39 times the direct effect
+# rise after rounds 1, 2, 3: [0.05, 0.064, 0.0679]
+# b*e = 0.28: savings share 0.333 -> 0.403, 1.39 times the direct effect
+# b*e = 0.63: savings share 0.730 -> 0.865, 2.70 times the direct effect
+# b*e = 1.10: savings share 1.000 even without stablecoins
+```
+
+The output reproduces the multiplier. With $b = 0.4$ and $e = 0.7$, a direct effect of 5 points raises the dollar share of savings from 33 to 40 percent, 1.39 times the direct effect, and the cumulative rise is 5 points after the first round, 6.4 after the second and 6.8 after the third, so the loop converges within a few rounds. With $b = 0.7$ and $e = 0.9$ the same push raises the share by 13.5 points, 2.7 times the direct effect, and with $b\,e = 1.1$ the economy is fully dollarized even without stablecoins.
+
 ## Implications {layer=B}
 
 Farhi and Maggiori (2018) model the issuer of the reserve currency as a supplier of safe assets that earns a premium but faces the risk of a confidence crisis if it issues too much. @fig:safeasset draws this trade-off together with the outward shift in demand that stablecoins bring.
@@ -46,3 +123,33 @@ Digital dollarization from the side of another country, drawn as a sequence. [Do
 :::keyresult
 Dollar stablecoins extend the dollar's role as a store of value and means of payment abroad, which the theory of dominant currencies predicts will reinforce the dollar's dominance. They also route foreign demand for dollars through private issuers into the Treasury bill market.
 :::
+
+## Evidence {layer=B}
+
+Both legs of the loop are visible in the data. Boz, Casas, Georgiadis, Gopinath, Le Mezo, Mehl and Nguyen (2022) assemble invoicing shares for 115 countries since 1990 and find that the dollar's role in invoicing far exceeds the US share of world trade and has grown even as that share declined, the persistence and dominance that @prop:loop produces when $b\,e$ is large. On the stablecoin side, Ahmed and Aldasoro (2026) estimate that two thirds to three quarters of dollar stablecoin holdings are abroad, mainly in emerging market and developing economies, and that stablecoin inflows lower Treasury bill yields and strengthen the dollar: an inflow of 3.5 billion dollars lowers the three-month bill yield by nearly 4 basis points and raises the dollar by about 0.3 percent within ten days. The first estimate places the direct effect $c$ abroad, where the loop operates, and the second shows the channel of @fig:channel at work in prices, although effects that fade within a few weeks say little yet about the long-run multiplier.
+
+:::validation
+**Data needed:** invoicing currency shares by country, dollar shares of deposits and savings, stablecoin holdings by country. **Tests:** estimate $b$ and $e$ from the joint dynamics of invoicing and saving; test whether stablecoin adoption raises dollar invoicing in the countries where it raises dollar saving, as @eq:loop predicts.
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The multiplier"}
+With $b = 0.5$ and $e = 0.6$, by how much do the dollar shares of savings and invoicing rise when stablecoins add 5 points directly?
+
+:::solution
+The multiplier is $1/(1 - 0.3) = 1.43$, so the savings share rises by $0.05 \times 1.43 = 7.1$ points and the invoicing share by $0.6 \times 7.1 = 4.3$ points.
+:::
+::::
+
+::::exercise{level=2 title="Dollar debt"}
+Firms in many emerging economies borrow in dollars. How does this affect $e$, and what does it imply for the effect of stablecoins?
+
+:::solution
+Firms with dollar debt prefer to earn dollar revenues that match their debt service, so they invoice more in dollars when dollar finance is cheap and abundant, which raises $e$. A larger $e$ raises the multiplier $1/(1 - b\,e)$, so the same direct effect of stablecoins on saving produces a larger eventual rise in dollar use in economies with more dollar debt.
+:::
+::::
+
+## History {layer=A}
+
+Krugman (1980) and Rey (2001) explained vehicle currencies by transaction costs that fall as a currency is used more, Goldberg and Tille (2008) and Gopinath (2015) documented the dominance of the dollar in trade invoicing, and Gopinath and Stein (2021) tied invoicing to the dollar's role as a safe store of value. Farhi and Maggiori (2018) modelled the issuer's side of the same market. Stablecoins entered this literature with Cong and Mayer (2022), and by 2026 central bank economists were estimating their effects on foreign demand for dollars and on bill yields.

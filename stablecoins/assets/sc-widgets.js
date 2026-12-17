@@ -518,3 +518,63 @@
     tip: (p, x) => `migrated <b>${(100 * x).toFixed(0)}%</b><br>${(1e4 * spr(p, x)).toFixed(0)} bp`
   });
 }
+
+/* ---------- Part VII.1 widgets ---------- */
+{
+  const W = window.CompWidgets;
+  const lin = (a, b, n = 200) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
+  const C1 = 'var(--series1)', C2 = 'var(--series2)', C3 = 'var(--series3)', INK2 = 'var(--ink2)';
+  const pc = (v, d = 1) => (100 * v).toFixed(d) + '%';
+  const mk = (id, o) => { o.prefix = id; o.sliders = o.sliders.map(s => Object.assign({ id: id + '-' + s.key }, s)); W[id] = W.__line(o); };
+  /* VII.1.1 The dominant-currency loop, round by round. */
+  const cl = v => Math.min(Math.max(v, 0), 1);
+  const loopEq = (p, c) => { let s = 0, i = 0; for (let k = 0; k < 2000; k++) { s = cl(0.2 + p.b * i + c); i = cl(0.1 + p.e * s); } return [s, i]; };
+  const loopPath = p => { const [s0, i0] = loopEq(p, 0); let i = i0; const out = [[0, 0]]; for (let t = 1; t <= 20; t++) { const s = cl(0.2 + p.b * i + p.c / 100); i = cl(0.1 + p.e * s); out.push([t, s - s0]); } return out; };
+  mk('sc-loop', {
+    title: 'How far the loop carries a stablecoin shock',
+    sub: 'Rise in the dollar share of savings, round by round, after stablecoins raise dollar saving directly by c points, when savers respond to dollar invoicing with slope b and firms respond to dollar saving with slope e. The dashed line is the new equilibrium; shares cannot exceed 100%.',
+    legend: [['Rise in the dollar share of savings', C1], ['Long-run rise', INK2, '4 3']],
+    sliders: [{ key: 'b', label: 'Savers\' response to invoicing b', min: 0, max: 1, step: 0.05, value: 0.4, fmt: v => v.toFixed(2) },
+              { key: 'e', label: 'Firms\' response to saving e', min: 0, max: 1.2, step: 0.05, value: 0.7, fmt: v => v.toFixed(2) },
+              { key: 'c', label: 'Direct effect of stablecoins c (points)', min: 0, max: 15, step: 0.5, value: 5, fmt: v => v.toFixed(1) }],
+    x: () => [0, 20], xl: 'Round of the loop', yl: 'Rise in dollar share of savings', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + ' pts', zero: true,
+    series: p => { const lr = loopEq(p, p.c / 100)[0] - loopEq(p, 0)[0]; return [{ pts: [[0, lr], [20, lr]], color: INK2, dash: '4 3', width: 1.3 }, { pts: loopPath(p), color: C1, width: 2.5 }]; },
+    readout: p => { const [s0, i0] = loopEq(p, 0), [s1, i1] = loopEq(p, p.c / 100); const be = p.b * p.e;
+      return [['Dollar share of savings before', pc(s0), false], ['Long-run rise in savings share', (100 * (s1 - s0)).toFixed(1) + ' pts', true], ['Rise as a multiple of the direct effect', s0 >= 1 ? 'fully dollarized already' : p.c > 0 ? ((s1 - s0) / (p.c / 100)).toFixed(2) + '×' : '–'], ['Rise in invoicing share', (100 * (i1 - i0)).toFixed(1) + ' pts'], ['Complementarity b·e', be.toFixed(2) + (be >= 1 ? ' (full dominance)' : '')]]; },
+    tip: (p, x) => { const t = Math.round(x), r = loopPath(p)[t]; return `round <b>${t}</b><br>+${(100 * r[1]).toFixed(1)} pts`; }
+  });
+  /* VII.1.2 Buying dollars early when a tariff raises the expected cost of getting them later. */
+  const erf = x => { const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + 0.3275911 * a); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a)); };
+  const ncdf = z => 0.5 * (1 + erf(z / Math.SQRT2));
+  const early = (p, tau) => ncdf((1 + p.th * tau - p.k - p.m) / p.sd);
+  mk('sc-hoard', {
+    title: 'Dollar hoarding through stablecoins',
+    sub: 'Share of investors who buy dollar stablecoins now rather than when they need the dollars, against the tariff on the country\'s exports. Each point of tariff raises the expected cost of obtaining dollars later by θ points; an investor buys now if the gain covers the stablecoin access cost and its own carry cost, which is normal across investors. Costs are in percent of the amount; the later cost is 1% with no tariff.',
+    legend: [['Share buying early', C1], ['With no tariff', INK2, '4 3']],
+    sliders: [{ key: 'th', label: 'Tariff pass-through to the later cost θ', min: 0, max: 0.3, step: 0.01, value: 0.15, fmt: v => v.toFixed(2) },
+              { key: 'k', label: 'Stablecoin access cost (%)', min: 0, max: 3, step: 0.1, value: 0.3, fmt: v => v.toFixed(1) + '%' },
+              { key: 'm', label: 'Mean carry cost (%)', min: 0, max: 6, step: 0.1, value: 3, fmt: v => v.toFixed(1) + '%' },
+              { key: 'sd', label: 'Dispersion of carry costs (%)', min: 0.5, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) + '%' },
+              { key: 'tau', label: 'Tariff (marker, %)', min: 0, max: 50, step: 1, value: 22, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 50], xl: 'Tariff on the country\'s exports (%)', yl: 'Investors buying early', xf: v => v.toFixed(0) + '%', yf: v => (100 * v).toFixed(0) + '%', ylim: () => [0, 1],
+    series: p => [{ pts: [[0, early(p, 0)], [50, early(p, 0)]], color: INK2, dash: '4 3', width: 1.3 }, { pts: lin(0, 50).map(t => [t, early(p, t)]), color: C1, width: 2.5 }],
+    marks: p => [{ x: p.tau, y: early(p, p.tau), color: C1 }],
+    readout: p => [['Buying early at the marker', pc(early(p, p.tau)), true], ['Buying early with no tariff', pc(early(p, 0))], ['Rise due to the tariff', (100 * (early(p, p.tau) - early(p, 0))).toFixed(1) + ' pts']],
+    tip: (p, x) => `tariff <b>${x.toFixed(0)}%</b><br>${pc(early(p, x))}`
+  });
+  /* VII.1.3 Tipping between an incumbent payment method and a stablecoin. */
+  const tip = p => cl(0.5 + (p.u - p.a) / 2);
+  mk('sc-tipping', {
+    title: 'When does a cheaper payment method take over?',
+    sub: 'Value of paying with a stablecoin and with the incumbent method against the share of others who accept the stablecoin, with network benefits normalized to one. The stablecoin adds a cost advantage; instant payment systems lift the incumbent and correspondent banking costs lower it. Adoption tips to whichever method is better at the share where it starts.',
+    legend: [['Stablecoin', C1], ['Incumbent', C2], ['Tipping point', INK2, '4 3']],
+    sliders: [{ key: 'a', label: 'Stablecoin cost advantage', min: 0, max: 0.8, step: 0.05, value: 0.2, fmt: v => v.toFixed(2) },
+              { key: 'u', label: 'Shift in the incumbent\'s value', min: -0.8, max: 0.8, step: 0.05, value: 0, fmt: v => (v > 0 ? '+' : '') + v.toFixed(2) },
+              { key: 'x0', label: 'Acceptance at launch (marker, %)', min: 0, max: 100, step: 1, value: 30, fmt: v => v.toFixed(0) + '%' }],
+    x: () => [0, 1], xl: 'Share of others who accept the stablecoin', yl: 'Value of using each method', xf: v => (100 * v).toFixed(0) + '%', yf: v => v.toFixed(1), ylim: () => [-0.8, 1.8],
+    series: p => { const xs = tip(p); return [{ pts: [[xs, -0.8], [xs, 1.8]], color: INK2, dash: '4 3', width: 1.3 }, { pts: [[0, 1 + p.u], [1, p.u]], color: C2, width: 2.5 }, { pts: [[0, p.a], [1, 1 + p.a]], color: C1, width: 2.5 }]; },
+    marks: p => [{ x: p.x0 / 100, y: p.x0 / 100 + p.a, color: C1 }],
+    readout: p => { const xs = tip(p); const win = p.x0 / 100 > xs || (xs <= 0); return [['Tipping point', pc(xs, 0), true], ['Launch at the marker', win ? 'stablecoin takes over' : 'incumbent keeps the market'], ['Acceptance needed beyond the launch', win ? 'none' : (100 * (xs - p.x0 / 100)).toFixed(0) + ' pts']]; },
+    tip: (p, x) => `acceptance <b>${(100 * x).toFixed(0)}%</b><br>stablecoin ${(x + p.a).toFixed(2)}, incumbent ${(1 - x + p.u).toFixed(2)}`
+  });
+}

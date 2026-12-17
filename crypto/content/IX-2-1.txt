@@ -2,6 +2,12 @@
 Crypto markets have been unusually exposed to manipulation, because many exchanges were unregulated, combined brokerage, custody and market making, and competed on reported volume. Researchers have documented fake volume making up most of the reported trading on unregulated exchanges, coordinated pump-and-dump schemes, and trading patterns consistent with large players supporting prices. Statistical tests based on the distribution of trade sizes and on the timing of flows have made manipulation measurable even without regulators' data.
 :::
 
+## Motivation {layer=A}
+
+Market integrity is a larger problem in crypto than in most asset markets because the institutions that police manipulation elsewhere were missing for most of the industry's history. Exchanges were largely unregulated, they ranked against each other on volumes that only they could verify, and many of the tokens they listed were so thinly traded that a few coordinated buyers could move their prices by half within minutes. Manipulation was therefore both profitable and hard for outsiders to observe.
+
+The research response has been forensic. Without access to account-level data, economists have used regularities that genuine trading obeys to test whether reported trades could be real, and have reconstructed schemes from leaked exchange records, public blockchains and the messages of pump groups. This entry derives the main statistical test, shows how its power depends on the share of fabricated trades and the size of the sample, and works out why a coordinated pump is a transfer from late buyers to its organizers.
+
 ## Wash trading {layer=A}
 
 An exchange that reports more trading volume ranks higher on aggregators and attracts more listings and users, so unregulated exchanges have an incentive to fabricate volume by trading with themselves. Cong, Li, Tang and Yang (2023) test for this using regularities that genuine trading displays and fabricated trading violates: the distribution of trade sizes follows Benford's law in its leading digits, trade sizes cluster at round numbers, and the tails of the size distribution follow a power law. Regulated exchanges pass these tests, while many unregulated ones fail them, and the authors estimate that wash trading accounted for more than 70 percent of reported volume on unregulated exchanges, with exchange rankings shifting accordingly. Aloosh and Li (2024) confirm wash trading directly in leaked internal records of the failed exchange Mt. Gox.
@@ -22,13 +28,19 @@ Gandal, Hamrick, Moore and Oberman (2018) study the same Mt. Gox records and ide
 Stylized price path of a coordinated pump-and-dump, normalized to the pre-pump price, based on the pattern documented in studies of pump groups on messaging platforms.
 :::
 
+A stylized calculation shows why a pump is a transfer from members to organizers. Suppose that each unit bought or sold moves the price by a fixed amount, as on a thin order book or an automated market maker [[VII.1.1]], that organizers buy 20 units before the signal, that 100 members then buy one unit each in turn, and that organizers sell at the peak before members sell in the order in which they bought. Since the price returns to its starting level once every position is closed, the round trip is zero-sum: @fig:transfer shows that organizers earn 48 percent on their stake, the first 40 members gain and the other 60 lose, the last by 37 percent, and members as a group lose exactly what organizers gain. Members who rush for the exit at the same moment fare worse than this orderly sequence suggests.
+
+:::figure{src="IX-2-1-transfer" #fig:transfer}
+Return on the round trip for each of 100 members of a pump group, by place in the order of buying, when each unit traded moves the price by 0.5 percent of its starting level, organizers buy 20 units before the signal and sell at the peak, and members sell in the order in which they bought. The [first 40 members]{.teal} gain, by up to 36 percent, [the other 60]{.orange} lose, the last by 37 percent, and [organizers]{.blue} earn 48 percent; since the price ends where it began, members as a group lose exactly what organizers gain.
+:::
+
 ## Market structure {layer=B}
 
 These forms of manipulation reflect market structure. Many crypto exchanges have combined functions that regulated markets separate, acting as exchange, broker, custodian, lender and often market maker on their own venue, and the failure of FTX in November 2022, whose affiliated trading firm used customer assets, showed how such conflicts can end [[XI.1.2]]. Listing a token on a large exchange raises its price, which creates opportunities for insider trading, and U.S. authorities brought the first insider trading case involving crypto assets in 2022 against a former employee of an exchange who tipped others about upcoming listings. Regulation that separates these functions and requires surveillance of trading is the main policy response, and statistical tests such as those of Cong and coauthors give researchers and regulators a way to audit reported data.
 
 ## Environment {layer=B}
 
-Statistical tests for fabricated volume rely on regularities of genuine trading, which the following assumptions state.
+The model asks when fabricated trades can be told apart from genuine ones using only the sizes of trades, which is what an outside researcher observes. Let $x$ be the size of a trade and $d \in \{1, \dots, 9\}$ its first significant digit; the test compares the observed shares $\hat f_d$ of each digit in an exchange's $n$ trades with the shares $p_d$ that genuine trading would produce, using the chi-square statistic $\chi^2 = n \sum_d (\hat f_d - p_d)^2 / p_d$.
 
 :::assumptions
 - **WS1 (Genuine trades).** Trade sizes result from many independent multiplicative factors, so their logarithms are spread over several orders of magnitude.
@@ -36,7 +48,11 @@ Statistical tests for fabricated volume rely on regularities of genuine trading,
 - **WS3 (Test).** The researcher compares the distribution of first digits with Benford's law using a chi-square statistic.
 :::
 
+WS1 is what makes Benford's law apply: when trade sizes are the product of many independent factors, such as wealth, conviction and price, their logarithms spread over several orders of magnitude, and the first digit inherits the scale invariance of @eq:benford. WS2 describes the simple fabrication that the tests catch, and it rules out a manipulator who draws fake sizes from a realistic distribution, a limitation that the role table records. WS3 fixes the test; with nine digits it has eight degrees of freedom, so the 5 percent critical value is 15.5, and its power depends on the share of fabricated trades and on the size of the sample, which @fig:power traces.
+
 ## Derivations and results {layer=B}
+
+Benford's law is a statement about where the fractional part of a logarithm falls. If trade sizes span many orders of magnitude, the fractional part of their base-10 logarithm is close to uniform, and a uniform fractional part favors small first digits, since the logarithms of numbers from 1 to 2 cover 30 percent of the unit interval while those from 9 to 10 cover less than 5 percent.
 
 :::proposition{#prop:benford title="Benford's law"}
 Under WS1, if the logarithm of trade size is spread smoothly over many orders of magnitude, the first significant digit $d$ appears with frequency
@@ -70,6 +86,16 @@ for name, x in (("lognormal (genuine)", rng.lognormal(0, 2.5, n)), ("uniform (fa
     print(f"{name}: share of 1s {f[0]:.3f} (Benford {B[0]:.3f}), chi-square {chi2:,.0f} (5% critical value 15.5)")
 ```
 
+The output shows the two extremes. Simulated genuine sizes from a wide lognormal distribution give a statistic of 3, well below the critical value of 15.5, whereas uniform sizes give 39,370, a rejection by more than three orders of magnitude, because a uniform rule gives every first digit about 11 percent. Real exchanges lie in between. When a share $\varphi$ of trades is fabricated, the expected statistic rises to about $8 + n\varphi^2 D$, with $D = \sum_d (1/9 - p_d)^2/p_d = 0.40$, so the share that the test can detect falls with the square root of the sample: with 10,000 trades it detects a fabricated share of 6.9 percent nine times in ten, and with a million trades a share of 0.69 percent.
+
+:::figure{src="IX-2-1-power" #fig:power}
+Probability that the chi-square test of @prop:benford rejects at the 5 percent level, against the share of an exchange's trades that are fabricated by drawing sizes uniformly, for samples of [1,000]{.gold}, [10,000]{.teal}, [100,000]{.blue} and [1 million]{.orange} trades, from the noncentral chi-square approximation. The dots mark the share detected nine times in ten: 21.8, 6.9, 2.2 and 0.69 percent. Each tenfold rise in the sample divides the detectable share by about 3, the square root of 10, because the expected statistic grows with $n\varphi^2$.
+:::
+
+:::widget{type="cr-benford"}
+The panel compares the first-digit shares of a mix of genuine and fabricated trades with Benford's law, for a chosen share of fabricated trades and sample size. The readout reports the expected chi-square statistic against the critical value of 15.5 and the fabricated share that the test would detect nine times in ten at that sample size.
+:::
+
 ## Evidence {layer=B}
 
 Studies of reported volume found that most volume on unregulated exchanges in 2018 and 2019 was fabricated, and data providers began to report volume only from exchanges that pass consistency checks. Griffin and Shams (2020) found that purchases of bitcoin with newly issued Tether followed market downturns in 2017 and 2018, consistent with price support, and later cases brought by authorities against exchanges and market makers for wash trading and manipulation confirmed that such practices were common.
@@ -77,6 +103,8 @@ Studies of reported volume found that most volume on unregulated exchanges in 20
 :::validation
 **Data needed:** trade-level data by exchange, reported volume, web traffic and other measures of activity. **Tests:** apply first-digit, clustering and tail tests by exchange; relate failure rates to regulation and to rankings by reported volume.
 :::
+
+Enforcement has since caught up with the statistical evidence. In October 2024 US prosecutors brought what they described as the first criminal charges against financial services firms for market manipulation and wash trading in crypto, against 18 individuals and entities including four market makers, after the FBI created its own token, NexFundAI, to see who would offer to wash trade it; the operation seized more than 25 million dollars and shut down trading bots active in about 60 tokens. On pumps, Li, Shin and Wang (2025) document many coordinated schemes, find price run-ups before the announced start that point to transfers from outsiders to insiders, as in @fig:transfer, and use two exchanges' changes of policy to show that pumps reduce the liquidity and prices of the coins they target.
 
 ## Role of the assumptions {layer=B}
 
@@ -91,6 +119,10 @@ Studies of reported volume found that most volume on unregulated exchanges in 20
 
 :::details{title="Manipulation on decentralized venues"}
 On decentralized exchanges, wash trading is visible on chain and can be detected from addresses that trade with themselves or in closed loops, while pump-and-dump schemes in newly launched tokens use automated market makers whose prices respond mechanically to buying [[VII.1.1]].
+:::
+
+:::details{title="Fabrication that passes the tests"}
+A manipulator who knows the tests can draw fake sizes from a lognormal distribution and add round-number clustering, which defeats first-digit and clustering tests alike. Detection then turns to joint behavior that is harder to fake: how volume co-moves with web traffic, deposits and price changes, whether trading responds to news as informed trading would, and, on decentralized venues, closed loops of trades between related addresses. These tests ask whether volume has economic consequences rather than whether it has the right shape.
 :::
 
 ## Exercises {layer=B}
