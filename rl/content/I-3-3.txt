@@ -1,0 +1,195 @@
+:::summary
+An optimal policy achieves the highest expected return from every state at once, and in a finite or well-behaved discounted MDP such a policy exists, can be taken to be stationary and deterministic, and is obtained by acting greedily with respect to the optimal value function. This entry explains why, using the tools economists use for recursive problems: the Bellman operator is a contraction with modulus equal to the discount factor, by Blackwell's sufficient conditions, so the optimal value function is its unique fixed point and value iteration converges to it geometrically. Two examples make the theory concrete. For the store of [[I.3.1]], value iteration finds that the optimal policy is a reorder-point rule, ordering up to 7 units whenever fewer than 3 remain, and enumeration of all such rules confirms it. For the stochastic growth model of Brock and Mirman, value iteration recovers the known closed-form savings rule, the distance to the solution shrinks by the factor 0.95 each iteration, and the Euler equation, the economist's first-order condition, measures the accuracy of the numerical solution.
+:::
+
+## Motivation {layer=A}
+
+Reinforcement learning and dynamic economics both aim at optimal policies, but they reach them from different directions. Reinforcement learning starts from experience and treats the dynamics as unknown; economics starts from a model and asks what an optimizing agent would do. The two meet in the theory of optimal policies for Markov decision processes, which tells both what they are looking for: a function that maps states to actions, an optimal value function that gives the best achievable expected return from each state, and an equation, the Bellman optimality equation, that links them. Learning algorithms from Q-learning to deep actor–critic methods are approximate ways of solving that equation from samples, and numerical methods in macroeconomics are approximate ways of solving it from a model.
+
+This entry gathers the results that make the approach work. They answer three questions that a careful reader of [[I.3.2]] should ask. Does an optimal policy exist, and could it need to depend on time or on the past, or to randomize? Is the solution of the Bellman equation unique, and does the iterative computation of it converge? And how does the economist's way of characterizing optimal choices, through first-order conditions such as the Euler equation, relate to the value-function approach of reinforcement learning?
+
+## Optimal values and optimal policies {layer=A}
+
+A policy $\pi_*$ is optimal if $v_{\pi_*}(s) \ge v_\pi(s)$ for every state $s$ and every policy $\pi$. It is not obvious that such a policy exists, since a policy that is best from one state might be worse from another; the theory shows that one policy is best from all states simultaneously. Its value function is the optimal value function $v_*(s) = \max_\pi v_\pi(s)$, and the optimal action-value function $q_*(s, a)$ is the expected return from taking $a$ in $s$ and following an optimal policy thereafter. They satisfy the Bellman optimality equations
+$$v_*(s) = \max_a\Big[r(s,a) + \gamma\sum_{s'}p(s' \mid s,a)\,v_*(s')\Big], \qquad q_*(s,a) = r(s,a) + \gamma\sum_{s'}p(s' \mid s,a)\max_{a'}q_*(s',a').$$
+The first says that the value of a state under an optimal policy equals the expected return of the best action from that state; the second says the same for action values, and it is the equation that Q-learning [[III.2.2]] solves from samples.
+
+Once $v_*$ is known, an optimal policy is easy to find: in each state, choose an action that attains the maximum on the right-hand side, a greedy action with respect to $v_*$. One-step lookahead suffices because $v_*$ already accounts for all future consequences. With $q_*$ it is easier still: choose $\arg\max_a q_*(s, a)$, without any knowledge of the dynamics. This is why reinforcement learning so often learns action values: an agent that knows $q_*$ can act optimally without ever knowing $p$.
+
+The store of [[I.3.1]] shows the result at work. Value iteration, which repeatedly applies the right-hand side of the Bellman optimality equation to an estimate of $v_*$, converges in 225 sweeps with $\gamma = 0.9$. The greedy policy with respect to the result, in @fig:ss, orders 7 units on an empty shelf, 6 with one unit and 5 with two, and nothing otherwise: it brings the shelf up to 7 whenever fewer than 3 units remain. This is an $(s, S)$ rule with $s = 3$ and $S = 7$, the form Scarf (1960) proved optimal for inventory problems with a fixed ordering cost, and it happens to be the rule used in [[I.3.1]], whose value from an empty shelf, 17.61, is therefore the optimal value. Enumerating every $(s, S)$ rule confirms that no other does better; a rule that reorders only when the shelf is empty and fills it to 10 earns 15.90, and one that keeps the shelf topped up to 5 earns 14.83.
+
+:::figure{src="I-3-3-ss" #fig:ss}
+**Left:** optimal policy of the store with discount factor 0.9: [units ordered]{.orange} and [stock after ordering]{.blue} for each level of stock. The policy orders up to 7 units whenever fewer than 3 are left. **Right:** value from an empty shelf of every reorder rule "order up to $S$ when fewer than $s$ units remain"; darker is better. The best rule, $s = 3$ and $S = 7$, matches the optimal policy found by value iteration, with value 17.61.
+:::
+
+## Why a solution exists: contraction {layer=A}
+
+Write the right-hand side of the Bellman optimality equation as an operator $T$ that maps any candidate value function $v$ into a new one, $(Tv)(s) = \max_a[r(s,a) + \gamma\sum_{s'}p(s' \mid s,a)v(s')]$. The optimal value function is a fixed point, $v_* = Tv_*$. Blackwell (1965) gave two conditions under which such an operator is a contraction with modulus $\gamma$, meaning that it brings any two value functions closer together by at least that factor in the largest-difference (sup) norm. Monotonicity: if $v \le w$ in every state, then $Tv \le Tw$, since a better continuation value can only raise the best achievable return. Discounting: adding a constant $c$ to $v$ raises $Tv$ by at most $\gamma c$, since the constant is received one period later. These two properties hold for every discounted problem with bounded rewards, whatever its structure.
+
+A contraction has exactly one fixed point, and iterating it from any starting point converges to that point geometrically: after $n$ iterations, the error is at most $\gamma^n$ times the initial error. @fig:contract shows this for the growth model introduced below, with $\gamma = 0.95$: the largest change in the value function between successive iterations falls by a factor of 0.944 after five iterations and 0.950 after fifty, and in 400 iterations it falls from about 1 to $10^{-9}$. The same bound tells the user when to stop: if the last change was $\delta$, the remaining error is at most $\gamma\delta/(1-\gamma)$. Slow convergence for patient agents, with $\gamma$ close to one, is the price of the guarantee, and it motivates the faster methods of [[II.1.2]] and [[II.1.3]].
+
+:::figure{src="I-3-3-contract" #fig:contract}
+Value iteration for the stochastic growth model with discount factor 0.95: [the largest change in the value function]{.blue} between successive iterations, on a logarithmic scale. After a few iterations the change shrinks by exactly the discount factor each time (dashed), as the contraction property implies, falling below $10^{-8}$ after about 400 iterations.
+:::
+
+## The economist's route: first-order conditions {layer=A}
+
+Economists rarely stop at the value function. When actions are continuous and the value function is differentiable, the optimal policy satisfies first-order conditions, and an envelope argument eliminates the value function, leaving an equation in the policy alone. In the stochastic growth model of Brock and Mirman (1972), a planner chooses next period's capital $k'$ given today's capital $k$ and productivity $z$, consuming the rest of output, $c = zk^\alpha - k'$, with log utility, Cobb–Douglas production and full depreciation. The Bellman equation is $V(k,z) = \max_{k'}\{\ln(zk^\alpha - k') + \beta E[V(k',z') \mid z]\}$. The first-order condition and the envelope theorem combine into the Euler equation,
+$$\frac{1}{c_t} = \beta\,E_t\Big[\frac{\alpha z_{t+1}k_{t+1}^{\alpha-1}}{c_{t+1}}\Big],$$
+which equates the marginal utility of consuming a unit today with the expected discounted marginal utility of saving it, earning the marginal product of capital, and consuming the proceeds tomorrow. In this special case the policy has the closed form $k' = \alpha\beta zk^\alpha$: the planner saves the fraction $\alpha\beta$ of output, whatever the state.
+
+The left panel of @fig:growth shows that value iteration on a grid of 400 capital values, with two productivity states, recovers this rule: the largest gap between the numerical and closed-form policies is 0.0005, less than the grid spacing. The right panel uses the Euler equation as a test of accuracy, in the manner of Judd (1992) and Santos (2000): the residual measures, in units of consumption, how far the numerical policy is from satisfying the first-order condition. For the grid solution the residuals average $10^{-2.95}$, about one dollar in a thousand, and never exceed $10^{-2.3}$; they come from the grid, since the exact policy, evaluated the same way, has residuals below $10^{-6}$. The Euler residual is a measure of accuracy that does not require knowing the true solution, which is why it is the standard check on numerical solutions in macroeconomics.
+
+:::figure{src="I-3-3-growth" #fig:growth}
+The Brock–Mirman growth model with log utility, full depreciation, $\alpha = 0.36$, $\beta = 0.95$ and two productivity states. **Left:** next period's capital as a function of today's, from value iteration on a grid, for [low]{.orange} and [high]{.blue} productivity, with the closed-form rule $k' = \alpha\beta zk^\alpha$ dashed and the 45-degree line in grey. **Right:** Euler-equation residuals of the grid solution, in base-10 logarithms of relative consumption errors; the average is −2.95, an error of about one part in a thousand.
+:::
+
+## Environment {layer=B}
+
+We consider a discounted MDP with state space $\mathcal S$, action sets $\mathcal A(s)$, expected rewards $r(s, a)$, transition law $p(\cdot \mid s, a)$ and discount factor $\gamma \in [0, 1)$. A policy may in principle depend on the whole history and randomize, and the objective is the expected discounted return from each initial state. The growth model is a continuous-state example in which the state is $(k, z)$, the action is $k'$, the feasible set is $0 < k' < zk^\alpha$, and the reward is $\ln(zk^\alpha - k')$.
+
+:::assumptions
+- **B1 (Bounded rewards).** $|r(s,a)| \le \bar r$ for all states and actions (or, for unbounded rewards, a weighted norm in which the Bellman operator is still a contraction).
+- **B2 (Discounting).** $\gamma < 1$.
+- **B3 (Attainable maxima).** In each state the maximum over actions is attained, as it is when action sets are finite, or compact with continuous rewards and transitions.
+- **B4 (Differentiability, for the Euler equation).** Rewards are differentiable and concave, transitions are smooth, and the optimal action is interior.
+:::
+
+B1 and B2 make the Bellman operator a contraction and are the core of the theory; the log utility of the growth model is unbounded, but on a compact set of capital levels that the optimal policy never leaves, rewards are bounded and the theory applies. B3 guarantees that a greedy policy exists; without it, the supremum may be approached but not attained, and optimal policies may fail to exist. B4 is what the Euler equation needs; it fails in the store's problem, where actions are integers and a fixed cost creates a kink, which is exactly why the optimal policy there has the $(s, S)$ form rather than a smooth rule, and why reinforcement learning methods that do not rely on derivatives are useful for such problems.
+
+## Derivations and results {layer=B}
+
+The first result establishes the contraction property from Blackwell's two conditions. The idea is that any two value functions differ by at most their sup-norm distance in every state, and monotonicity and discounting turn that bound into a bound on the difference of their images.
+
+:::proposition{#prop:blackwell title="Blackwell's sufficient conditions"}
+Let $T$ map bounded functions on $\mathcal S$ into bounded functions, and suppose that (i) $v \le w$ implies $Tv \le Tw$, and (ii) $T(v + c) \le Tv + \gamma c$ for every constant $c \ge 0$. Then $\|Tv - Tw\|_\infty \le \gamma\|v - w\|_\infty$ for all $v$ and $w$.
+:::
+
+:::derivation
+Let $c = \|v - w\|_\infty$, so that $v \le w + c$ in every state. Monotonicity gives $Tv \le T(w + c)$, and discounting gives $T(w + c) \le Tw + \gamma c$, so $Tv - Tw \le \gamma c$. Exchanging the roles of $v$ and $w$ gives $Tw - Tv \le \gamma c$, and together $\|Tv - Tw\|_\infty \le \gamma c$. The Bellman optimality operator satisfies both conditions: a larger continuation value raises the bracketed expression for every action and hence its maximum, and adding $c$ to the continuation value adds $\gamma c$ to the bracket for every action and hence to the maximum.
+:::
+
+By the contraction mapping theorem, $T$ has a unique fixed point, and value iteration $v_{n+1} = Tv_n$ converges to it from any starting point, with $\|v_n - v_*\|_\infty \le \gamma^n\|v_0 - v_*\|_\infty$. It remains to show that the fixed point is the optimal value, and that a policy that is greedy with respect to it attains it.
+
+:::proposition{#prop:greedy title="greedy policies are optimal"}
+Let $v_*$ be the unique fixed point of $T$, and let $\pi_*$ choose in each state an action attaining the maximum in $(Tv_*)(s)$. Then $v_{\pi_*} = v_*$, and $v_* \ge v_\pi$ for every policy $\pi$, including policies that depend on the history or randomize. Hence a stationary deterministic optimal policy exists.
+:::
+
+:::derivation
+Because $\pi_*$ attains the maximum, $v_*$ satisfies the policy's own Bellman equation, $v_* = r_{\pi_*} + \gamma P_{\pi_*}v_*$, whose unique solution is $v_{\pi_*}$ by the policy-evaluation result of [[I.3.1]]; so $v_{\pi_*} = v_*$. For an arbitrary policy, consider the expected return when the agent follows $\pi$ for $n$ periods and then receives $v_*$ of the state reached. At each step, replacing the action chosen by $\pi$ with the maximizing action can only raise the expected value, by the definition of $T$, so this quantity is at most $v_*$. As $n$ grows, the terminal value is discounted by $\gamma^n$ and vanishes, leaving $v_\pi \le v_*$. History dependence and randomization do not help, because at each step the maximizing action is optimal whatever happened before; this is Bellman's principle of optimality.
+:::
+
+The economic meaning is that a dynamic problem is fully summarized by its state: an optimizing agent never needs to remember how it got there or to toss a coin. Two caveats temper this conclusion. Randomization does matter when the agent cannot observe the state, when it plays against strategic opponents [[I.2.4]], [[VII.1.1]], or when it is still learning, as the ε-greedy rules of [[I.2.1]] show. And the result is about the optimal policy of a known MDP; finding it from experience is the subject of the rest of the book.
+
+The Euler equation follows from the Bellman equation of the growth model when B4 holds. The first-order condition for $k'$ is $u'(c) = \beta E[V_k(k', z')]$, which says that the marginal utility given up today equals the discounted expected marginal value of capital tomorrow. The envelope theorem, made rigorous for dynamic programs by Benveniste and Scheinkman (1979), gives $V_k(k,z) = u'(c)\,\alpha zk^{\alpha-1}$, because a marginal unit of capital today raises output by its marginal product, which the agent consumes at the margin. Substituting the envelope condition at $(k', z')$ into the first-order condition eliminates the value function and gives the Euler equation in the text. For log utility and full depreciation, guessing that $k' = s\,zk^\alpha$ for a constant saving rate $s$ and substituting into the Euler equation yields $s = \alpha\beta$.
+
+:::keyresult
+In a discounted MDP with bounded rewards, the Bellman operator is a contraction with modulus equal to the discount factor, so the optimal value function is its unique fixed point and value iteration converges to it geometrically. A policy that acts greedily with respect to the optimal value function is optimal from every state, and it can be taken stationary and deterministic. When actions are continuous and the problem is smooth, the optimal policy also satisfies the Euler equation, whose residuals measure the accuracy of numerical solutions.
+:::
+
+## Computation {layer=B}
+
+The code finds the store's optimal policy by value iteration, checks it against an enumeration of all reorder rules, solves the growth model by value iteration on a grid, compares the result with the closed form, and computes Euler-equation residuals.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# 1. The store of I.3.1: the optimal policy by value iteration on the Bellman optimality equation
+S, mu, price, cost, fixed, hold, gamma = 10, 3.0, 2.0, 1.0, 1.0, 0.1, 0.9
+d = np.arange(41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); R = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y)
+        R[s, a] = pd @ (price * sales - hold * (y - sales)) - cost * a - fixed * (a > 0)
+        np.add.at(P[s, a], y - sales, pd)
+v = np.zeros(S + 1)
+for it in range(1000):
+    q = R + gamma * P @ v                                  # q(s, a) = r(s, a) + gamma sum_s' p(s'|s,a) v(s')
+    v_new = q.max(1)
+    if np.abs(v_new - v).max() < 1e-10: break
+    v = v_new
+pi_star = q.argmax(1)
+print(f"value iteration converged in {it} sweeps; optimal order by shelf level: {pi_star.tolist()}")
+print(f"stock after ordering: {(np.arange(S + 1) + pi_star).tolist()}  -> an (s, S) rule: reorder below {np.argmax(pi_star == 0)}, up to {np.arange(S + 1)[0] + pi_star[0]}")
+rule = np.array([7 - s if s < 3 else 0 for s in range(S + 1)])
+v_rule = np.linalg.solve(np.eye(S + 1) - gamma * P[np.arange(S + 1), rule], R[np.arange(S + 1), rule])
+print(f"value from an empty shelf: optimal {v[0]:.2f}, the reorder rule of I.3.1 {v_rule[0]:.2f}")
+grid = np.full((S + 1, S + 1), np.nan)                       # value from an empty shelf of every (s, S) rule
+for lo in range(1, S + 1):
+    for up in range(lo, S + 1):
+        pol = np.array([up - x if x < lo else 0 for x in range(S + 1)])
+        grid[lo, up] = np.linalg.solve(np.eye(S + 1) - gamma * P[np.arange(S + 1), pol], R[np.arange(S + 1), pol])[0]
+best = np.unravel_index(np.nanargmax(grid), grid.shape)
+print(f"best (s, S) rule by enumeration: reorder below {best[0]}, up to {best[1]}, value {np.nanmax(grid):.2f}; "
+      f"reorder below 1 up to 10: {grid[1, 10]:.2f}; below 5 up to 5: {grid[5, 5]:.2f}")
+
+# 2. Brock-Mirman stochastic growth: log utility, Cobb-Douglas output, full depreciation, two productivity states
+alpha, beta = 0.36, 0.95
+z = np.array([0.95, 1.05]); Pz = np.array([[0.9, 0.1], [0.1, 0.9]])
+kss = (alpha * beta) ** (1 / (1 - alpha))
+k = np.linspace(0.3 * kss, 1.8 * kss, 400)
+Y = z[:, None] * k[None, :] ** alpha                                       # output in (z, k)
+C = Y[:, :, None] - k[None, None, :]                                       # consumption if next capital is k'
+U = np.where(C > 0, np.log(np.maximum(C, 1e-12)), -1e10)
+V = np.zeros((2, len(k))); dist = []
+for n in range(400):
+    EV = Pz @ V                                                            # expected value of next capital, by today's z
+    V_new = (U + beta * EV[:, None, :]).max(2)
+    dist.append(np.abs(V_new - V).max()); V = V_new
+    if dist[-1] < 1e-9: break
+kp = k[(U + beta * (Pz @ V)[:, None, :]).argmax(2)]
+exact = alpha * beta * Y                                                   # closed-form policy k' = alpha beta z k^alpha
+ratio = np.array(dist[1:]) / np.array(dist[:-1])
+print(f"growth model: {len(dist)} iterations; ratio of successive sup-norm changes {ratio[5]:.4f}, {ratio[50]:.4f} (beta = {beta})")
+print(f"largest gap between the numerical and the closed-form policy {np.abs(kp - exact).max():.4f} (grid spacing {k[1] - k[0]:.4f})")
+# Euler-equation residuals of the numerical policy: 1/c = beta E[alpha z' k'^(alpha-1) / c']
+def euler_resid(policy):
+    out = np.zeros_like(Y)
+    for i in range(2):
+        c = Y[i] - policy[i]
+        kpp = np.array([np.interp(policy[i], k, policy[j]) for j in range(2)])
+        cp = np.array([z[j] * policy[i] ** alpha - kpp[j] for j in range(2)])
+        rhs = beta * (Pz[i][:, None] * alpha * z[:, None] * policy[i][None, :] ** (alpha - 1) / cp).sum(0)
+        out[i] = np.log10(np.abs(1 - 1 / (c * rhs)) + 1e-16)
+    return out
+res = euler_resid(kp)
+print(f"Euler residuals of the grid policy: mean log10 {res.mean():.2f}, max {res.max():.2f}; of the exact policy {euler_resid(exact).max():.2f}")
+```
+
+Value iteration for the store converges in 225 sweeps to the policy that orders up to 7 units below 3, with value 17.61 from an empty shelf; enumeration finds the same rule best. In the growth model, successive changes shrink by factors of 0.944 and 0.950, the largest policy gap is 0.0005 against a grid spacing of 0.0007, and the Euler residuals of the grid solution average $10^{-2.95}$ with a maximum of $10^{-2.33}$.
+
+## Evidence and applications {layer=B}
+
+Recursive methods are the backbone of modern macroeconomics and structural microeconomics. Stokey and Lucas (1989) made the contraction approach the standard toolkit, applying it to growth, search, investment and asset pricing; Ljungqvist and Sargent (2018) collect its applications. Real-business-cycle and heterogeneous-agent models are solved by value iteration, policy iteration or Euler-equation methods [[II.2.2]], with Euler residuals as the accepted measure of accuracy. In structural estimation, Rust (1987) nested the solution of a Bellman equation inside maximum likelihood to recover a manager's preferences from his replacement decisions, an approach developed in [[IX.2.1]], and the inventory models of Scarf (1960) and Arrow, Harris and Marschak (1951) underlie the analysis of firms' lumpy investment and price adjustment.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How many iterations?"}
+Value iteration starts from $v_0 = 0$ with rewards bounded by 2 and $\gamma = 0.9$. How many iterations guarantee an error below 0.01 in every state?
+
+:::solution
+The initial error is at most $\bar r/(1-\gamma) = 20$, so we need $0.9^n \cdot 20 < 0.01$, that is $n > \ln(0.0005)/\ln(0.9) \approx 72.1$: 73 iterations suffice. In practice fewer are needed, and the stopping rule $\gamma\delta/(1-\gamma) < 0.01$, based on the last change $\delta$, is sharper.
+:::
+::::
+
+::::exercise{level=2 title="Checking the closed form"}
+Verify that $k' = \alpha\beta zk^\alpha$ satisfies the Euler equation of the Brock–Mirman model with log utility and full depreciation.
+
+:::solution
+With this policy, $c_t = (1 - \alpha\beta)z_tk_t^\alpha$ and $c_{t+1} = (1 - \alpha\beta)z_{t+1}k_{t+1}^\alpha$. The right-hand side of the Euler equation is $\beta E[\alpha z_{t+1}k_{t+1}^{\alpha-1}/((1-\alpha\beta)z_{t+1}k_{t+1}^\alpha)] = \alpha\beta/((1-\alpha\beta)k_{t+1}) = \alpha\beta/((1-\alpha\beta)\alpha\beta z_tk_t^\alpha) = 1/c_t$, which is the left-hand side.
+:::
+::::
+
+::::exercise{level=3 title="When is the greedy policy unique?"}
+In the store's problem, could two different policies both be optimal? What does that imply for an agent that learns $q_*$ approximately and acts greedily?
+
+:::solution
+Two actions can tie in the maximum of the Bellman equation in some state, in which case any mix of them is optimal; ties are rare in generic problems but common in symmetric ones. An agent with a small error in $q_*$ breaks near-ties arbitrarily, which costs little in value, since a policy that is greedy with respect to a value function within $\epsilon$ of $v_*$ loses at most $2\gamma\epsilon/(1-\gamma)$ in value (Singh and Yee 1994); the result reassures that approximate values give approximately optimal behaviour, a theme of Part IV.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) stated the principle of optimality and the functional equation; Howard (1960) and Blackwell (1962, 1965) established the existence of stationary optimal policies and the contraction approach for discounted problems, and Denardo (1967) generalized it. In economics, Brock and Mirman (1972) solved the stochastic growth model, Benveniste and Scheinkman (1979) gave the envelope theorem for dynamic programs, and Stokey and Lucas (1989) made recursive methods the standard language of macroeconomics; Judd (1992) and Santos (2000) developed Euler-equation measures of numerical accuracy.
