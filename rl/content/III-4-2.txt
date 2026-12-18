@@ -1,0 +1,261 @@
+:::summary
+Decision-time planning spends computation on the decision at hand rather than on improving values everywhere. Faced with the current state, the agent simulates what would follow each available action and picks the best, then discards most of the work and starts again at the next state. Rollout algorithms evaluate each action by simulating trajectories that take it and then follow a simple base policy. Averaged over enough rollouts, this performs one step of policy iteration on the fly, and in the store of [[I.3.1]] it turns a naive rule worth 15.90 into one worth 17.40, against an optimum of 17.61. The rollouts must be numerous and well designed: with too few, noise makes the rollout policy worse than the rule it started from, and simulating all actions against the same demand paths, a technique called common random numbers, buys the accuracy of about three times as many rollouts. Monte Carlo tree search grows a search tree selectively, using the upper-confidence rule of the bandit chapter to decide which branches to explore. In tic-tac-toe, it never loses to perfect play once it is given 300 simulations per move as the first player, or 3,000 as the second. The same principle, re-planning at each decision with simulated futures, underlies the scenario-based planning of asset–liability management and the anticipated-utility models of economics.
+:::
+
+## Motivation {layer=A}
+
+The planning methods of [[III.4.1]] work in the background: they improve a value function for all states, so that when a state is reached its action can simply be looked up. In many problems the state space is too large for that, but the states the agent actually encounters are few. A chess player does not compute values for all positions; she thinks hard about the position on the board. Decision-time planning focuses computation the same way. At each state it builds, from a model or simulator, an estimate of the value of each action that is good enough to choose among them, and then it moves on.
+
+Decision-time planning is common in economics and finance under other names. Model predictive control in engineering and receding-horizon planning in operations re-solve a finite-horizon problem at each period and implement only the first decision. Asset–liability managers re-optimize investment decisions over a tree of simulated scenarios each year (Cariño et al. 1994). And the anticipated-utility approach to learning in macroeconomics has agents re-solve their decision problem each period with their current beliefs treated as fixed (Kreps 1998; Cogley and Sargent 2008). In each case, what matters is the quality of the decision at the current state, not a complete policy.
+
+## Rollout algorithms {layer=A}
+
+A rollout algorithm starts from a base policy $\pi$, often a simple rule of thumb. At the current state $s$, for each action $a$, it simulates $N$ trajectories that take $a$ and then follow $\pi$ for $H$ steps, and averages their discounted returns to estimate $q_\pi(s, a)$. It then takes the action with the highest estimate. If the estimates were exact, this would be the greedy policy with respect to $q_\pi$, which by the policy improvement theorem of [[II.1.1]] is at least as good as $\pi$. A rollout algorithm is therefore one step of policy iteration, carried out by Monte Carlo and only at the states actually visited (Tesauro and Galperin 1997; Bertsekas, Tsitsiklis and Wu 1997).
+
+```text
+Rollout policy at the current state s
+Input: a base policy π; a simulator; rollouts per action N; horizon H
+For each action a available in s:
+    For i = 1, ..., N:
+        Simulate from s: take a, then follow π for H − 1 steps; record the discounted return G_i
+    Q̂(s, a) ← average of G_1, ..., G_N
+Take the action argmax_a Q̂(s, a)
+```
+
+The store of [[I.3.1]] and [[II.1.1]] makes the point quantitatively. The base rule orders a full shelf only when the shelf is empty and is worth 15.90 from an empty shelf; one exact step of policy improvement turns it into the optimal rule, worth 17.61. The left panel of @fig:rollout shows the exact value of the rollout policy built with $N$ rollouts of 60 days for each order quantity, averaged over 20 sets of simulations. With independent simulations, the rollout policy is worse than the base rule until $N$ reaches about 100, at 15.89, and reaches 17.01 with 300 rollouts. The estimated action values differ by little, and with too few rollouts the noise, through the maximization bias of [[III.2.3]], picks poor actions. Simulating all actions against the same demand paths, common random numbers, makes the comparison much sharper. The rollout policy is then worth 16.06 with 10 rollouts, 17.26 with 100 and 17.40 with 300, so 100 rollouts with common random numbers are worth more than 300 independent ones. The right panel varies the length of the rollouts: one-day rollouts, which ignore the future, give 11.25, two days 15.19, five days 16.78 and twenty days 17.27, after which longer rollouts add only noise.
+
+:::figure{src="III-4-2-rollout" #fig:rollout}
+Rollout policies in the store, built on the base rule of ordering a full shelf only when it is empty (dashed, 15.90), against the optimum (dotted, 17.61); exact values from an empty shelf, averaged over 20 sets of simulations, with bands of one standard deviation. **Left:** against the number of 60-day rollouts per action, with [independent random numbers]{.orange} and with [common random numbers]{.blue}. **Right:** against the rollout horizon, with 100 rollouts per action and common random numbers.
+:::
+
+## Monte Carlo tree search {layer=A}
+
+Rollouts evaluate each action with the same simple base policy, however good or bad the subsequent decisions might be. Monte Carlo tree search (Coulom 2006; Kocsis and Szepesvári 2006) improves on this by growing a tree of the states reachable from the current one, keeping statistics at each node and using them to make better decisions within the simulations themselves. Each iteration has four steps (@fig:mcts, left). In selection, the algorithm starts at the root and descends the tree, choosing at each node the action that maximizes an upper confidence bound, the UCB1 rule of [[I.2.2]], $\bar Q(s, a) + c\sqrt{\ln N(s)/N(s, a)}$. In expansion, it adds a new node for an untried action. In simulation, it plays out the rest of the episode with a fast default policy, often random. In backup, it adds the outcome to the statistics of every node on the path. After the available time or simulations are used up, the agent takes the action at the root that was tried most often.
+
+```text
+Monte Carlo tree search (UCT), from the current state s0
+Create a root node for s0
+Repeat for the available number of iterations:
+    node ← root
+    While node is fully expanded and not terminal:                     (selection)
+        node ← the child maximizing Q̄ + c √(ln N(parent) / N(child))
+    If node is not terminal: add a child for an untried action; node ← child   (expansion)
+    G ← the outcome of a simulation from node with the default policy        (simulation)
+    For every node on the path from node back to the root:                    (backup)
+        N(node) ← N(node) + 1; update Q̄(node) with G, from the perspective of the player to move
+Take the action at the root with the largest visit count
+```
+
+The upper confidence bound balances exploitation of moves that have done well with exploration of moves tried rarely, so the tree grows deep along promising lines and stays shallow elsewhere. In tic-tac-toe (@fig:mcts, right), where perfect play by both sides leads to a draw, the UCT player loses 66 percent of its games against a perfect opponent when it moves first with 10 simulations per move, 24 percent with 30, 1 percent with 100 and none from 300 on. Moving second is harder, because the second player must defend correctly from the start: it loses 91 percent of games with 10 simulations, 25 percent with 300, 8 percent with 1,000 and none with 3,000. Against a random opponent, UCT wins 85 percent of games with 10 simulations and 98 to 100 percent with 100 or more.
+
+:::figure{src="III-4-2-mcts" #fig:mcts}
+**Left:** the four steps of one iteration of Monte Carlo tree search: selection by the upper confidence bound along the tree, expansion of a new node, simulation with a random default policy, and backup of the outcome along the path. **Right:** share of tic-tac-toe games lost to a perfect opponent by the UCT player as a function of simulations per move, when [it moves first]{.orange} and when [it moves second]{.blue}; 300 games per point (100 from 3,000 simulations).
+:::
+
+## Environment {layer=B}
+
+The agent has a model or simulator that can generate transitions from any state it reaches, and limited computation at each decision. It must choose an action at the current state; values at other states matter only as inputs to that choice.
+
+:::assumptions
+- **R1 (Simulator).** A sample model that can be started from the current state.
+- **R2 (Base or default policy).** A cheap policy to complete simulated trajectories.
+- **R3 (Computation budget).** A fixed number of simulations or amount of time per decision.
+:::
+
+R1 is what distinguishes planning from learning, and it is where model error enters: a rollout policy is only as good as the simulator, and a policy that exploits a flaw in the simulator can do badly in reality. R2 determines the starting point of improvement; rollouts improve on the base policy by one step of policy iteration, so a poor base policy limits what rollouts can achieve, while tree search can improve further because it also improves the decisions inside the tree. R3 makes variance reduction, such as common random numbers, worth as much as more computation.
+
+## Derivations and results {layer=B}
+
+The guarantee for rollouts is the policy improvement theorem, weakened by estimation error.
+
+:::proposition{#prop:rollout title="rollout improvement with noisy estimates"}
+Let $\hat q(s, a)$ estimate $q_\pi(s, a)$ with error at most $\varepsilon$ in every state and action, and let $\pi'$ be greedy with respect to $\hat q$. Then $v_{\pi'}(s) \ge v_\pi(s) - 2\varepsilon/(1 - \gamma)$ for all $s$. With exact estimates, $\varepsilon = 0$, the rollout policy is at least as good as the base policy.
+:::
+
+Since $\pi'$ maximizes $\hat q$, we have $q_\pi(s, \pi'(s)) \ge \hat q(s, \pi'(s)) - \varepsilon \ge \hat q(s, \pi(s)) - \varepsilon \ge q_\pi(s, \pi(s)) - 2\varepsilon = v_\pi(s) - 2\varepsilon$. Applying this inequality at every step of a trajectory under $\pi'$ and summing the discounted losses gives the bound, as in the proof of the policy improvement theorem. The bound explains the left panel of @fig:rollout: when $N$ is small, $\varepsilon$ is large relative to the differences between actions' values, and the rollout policy can be worse than the base rule.
+
+Common random numbers reduce $\varepsilon$ where it matters, in the differences between actions.
+
+:::proposition{#prop:crn title="common random numbers"}
+Let $\hat q(a)$ and $\hat q(b)$ be averages of $N$ simulated returns for two actions, each with variance $\sigma^2/N$. Then $\mathrm{Var}[\hat q(a) - \hat q(b)] = 2\sigma^2(1 - \rho)/N$, where $\rho$ is the correlation between the two actions' simulated returns. Simulating both actions with the same random draws makes $\rho$ positive and can make it close to one when the actions differ little.
+:::
+
+The formula is the variance of a difference. In the store, two order quantities simulated against the same 60 days of demand have highly correlated returns, because a busy month is good for both, so their difference is estimated far more precisely than either level. The choice of action depends only on differences, so the precision of the levels does not matter. This is why 100 rollouts with common random numbers outperform 300 independent ones.
+
+For tree search, the key result is that the upper confidence bound makes the search consistent.
+
+:::proposition{#prop:uct title="consistency of UCT (Kocsis and Szepesvári 2006)"}
+In a finite-horizon problem with rewards in $[0, 1]$, the bias of UCT's value estimate at the root shrinks at rate $O(\log n/n)$ in the number of iterations $n$, and the probability of choosing a suboptimal action at the root goes to zero as $n$ grows.
+:::
+
+The proof applies the regret analysis of UCB1 [[I.2.2]] recursively: at each node, the payoffs of the children are not stationary, because the subtrees below them are themselves being improved, but their drift is bounded and shrinks, and the logarithmic exploration bonus still ensures that every child is tried infinitely often while the best child is tried almost always. The guarantee is asymptotic. In practice the performance of tree search depends on the default policy and on how informative the simulations are, which is why the most successful systems replace random rollouts by learned value functions and policies [[VI.1.1]].
+
+:::keyresult
+Decision-time planning concentrates computation on the current decision. Rollout algorithms estimate each action's value by simulating a base policy and act greedily, which is one step of policy iteration by Monte Carlo; they improve on the base policy only when the estimates are accurate enough to rank actions, which common random numbers make much cheaper. Monte Carlo tree search grows a selective tree using upper confidence bounds and improves the decisions inside the simulations as well, converging to optimal play as the number of simulations grows.
+:::
+
+## Computation {layer=B}
+
+The code plays tic-tac-toe with a UCT player against a random and a perfect opponent in a short C program, and builds rollout policies in the store for several numbers of rollouts and horizons, with and without common random numbers, evaluating each policy exactly.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import poisson
+
+# ---------- 1. Monte Carlo tree search in tic-tac-toe (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/III-4-2.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_mcts')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'III-4-2-mcts.c'), '-lm'], check=True)
+mcts = np.loadtxt(subprocess.run([exe], capture_output=True, text=True).stdout.splitlines())
+for row in mcts:
+    print(f'UCT with {int(row[0]):>6,} simulations per move: vs random (moving first) win {row[1]:.0%}, loss {row[3]:.0%}; '
+          f'vs perfect play moving first: draw {row[5]:.0%}, loss {row[6]:.0%}; moving second: draw {row[8]:.0%}, loss {row[9]:.0%}')
+
+# ---------- 2. Rollouts in the store: improving a naive ordering rule at decision time ----------
+S, mu, price, cost, fixed, hold, gamma = 10, 3.0, 2.0, 1.0, 1.0, 0.1, 0.9
+d = np.arange(41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); Rm = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y)
+        Rm[s, a] = pd @ (price * sales - hold * (y - sales)) - cost * a - fixed * (a > 0); np.add.at(P[s, a], y - sales, pd)
+def value_of(pol):
+    return np.linalg.solve(np.eye(S + 1) - gamma * P[np.arange(S + 1), pol], Rm[np.arange(S + 1), pol])
+base = np.array([10 if s == 0 else 0 for s in range(S + 1)])     # fill the shelf only when it is empty
+V = np.zeros(S + 1)
+for _ in range(2000): V = np.where(Rm > -np.inf, Rm + gamma * P @ V, -np.inf).max(1)
+opt_v = V[0]; v_base = value_of(base)
+q_exact = np.where(Rm > -np.inf, Rm + gamma * P @ v_base, -np.inf); pi_exact = q_exact.argmax(1)
+print(f'store: base rule worth {v_base[0]:.2f} from an empty shelf; exact one-step improvement {value_of(pi_exact)[0]:.2f} '
+      f'(orders {pi_exact[:4].tolist()}); optimum {opt_v:.2f}')
+def rollout_policy(N, H, rng, crn=True):
+    """For each shelf, estimate q_base(s, a) by N simulated rollouts of H days that take a and then follow the base rule.
+    With common random numbers (crn) every action is simulated against the same demand paths."""
+    pol = np.zeros(S + 1, int); disc = gamma ** np.arange(H)
+    for s in range(S + 1):
+        acts = np.arange(S + 1 - s); A = acts.size
+        st = np.full((A, N), s); G = np.zeros((A, N))
+        for t in range(H):
+            a = np.where(t == 0, acts[:, None], base[st]); y = st + a
+            D = np.broadcast_to(rng.poisson(mu, N), (A, N)) if crn else rng.poisson(mu, (A, N)); sales = np.minimum(D, y)
+            G += disc[t] * (price * sales - hold * (y - sales) - cost * a - fixed * (a > 0)); st = y - sales
+        pol[s] = int(G.mean(1).argmax())
+    return pol
+roll_N = {True: {}, False: {}}
+for crn in (False, True):
+    for N in (1, 3, 10, 30, 100, 300):
+        vals = [value_of(rollout_policy(N, 60, np.random.default_rng(500 + k), crn))[0] for k in range(20)]
+        roll_N[crn][N] = (np.mean(vals), np.std(vals))
+        print(f'rollouts of 60 days, {"common" if crn else "independent"} random numbers, N = {N:3d}: value of the rollout policy {np.mean(vals):.2f} (sd {np.std(vals):.2f})')
+roll_H = {}
+for H in (1, 2, 5, 10, 20, 40, 80):
+    vals = [value_of(rollout_policy(100, H, np.random.default_rng(900 + k)))[0] for k in range(20)]
+    roll_H[H] = (np.mean(vals), np.std(vals))
+    print(f'rollouts of {H:2d} days, N = 100, common random numbers: value of the rollout policy {np.mean(vals):.2f}')
+```
+
+```c
+/* Monte Carlo tree search (UCT) playing tic-tac-toe against a random and a perfect opponent.
+   Prints: iterations, then win/draw/loss rates of MCTS (moving first) against a random player and against perfect play,
+   and its draw rate when the perfect player moves first. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static const int L[8][3] = {{0,1,2},{3,4,5},{6,7,8},{0,3,6},{1,4,7},{2,5,8},{0,4,8},{2,4,6}};
+static int winner(const int *b) { for (int i = 0; i < 8; i++) if (b[L[i][0]] && b[L[i][0]] == b[L[i][1]] && b[L[i][1]] == b[L[i][2]]) return b[L[i][0]];
+    for (int i = 0; i < 9; i++) if (!b[i]) return 0; return 3; }            /* 1 or 2: winner; 3: draw; 0: ongoing */
+/* perfect play by memoized minimax; value from the perspective of the player to move */
+static signed char memo[19683]; static unsigned char known[19683];
+static int code(const int *b) { int c = 0; for (int i = 0; i < 9; i++) c = c * 3 + b[i]; return c; }
+static int minimax(int *b, int p) {
+    int w = winner(b); if (w == 3) return 0; if (w) return w == p ? 1 : -1;
+    int c = code(b); if (known[c]) return memo[c];
+    int best = -2; for (int i = 0; i < 9; i++) if (!b[i]) { b[i] = p; int v = -minimax(b, 3 - p); b[i] = 0; if (v > best) best = v; }
+    known[c] = 1; memo[c] = best; return best;
+}
+static int perfect_move(int *b, int p) { int moves[9], n = 0, best = -2;
+    for (int i = 0; i < 9; i++) if (!b[i]) { b[i] = p; int v = -minimax(b, 3 - p); b[i] = 0; if (v > best) { best = v; n = 0; } if (v == best) moves[n++] = i; }
+    return moves[(int)(rnd() * n)]; }
+static int random_move(int *b) { int m[9], n = 0; for (int i = 0; i < 9; i++) if (!b[i]) m[n++] = i; return m[(int)(rnd() * n)]; }
+/* UCT tree */
+#define MAXN 200000
+static int child[MAXN][9], nvis[MAXN], mover[MAXN], nn; static double wsum[MAXN];
+static int newnode(int p) { memset(child[nn], -1, sizeof child[nn]); nvis[nn] = 0; wsum[nn] = 0; mover[nn] = p; return nn++; }
+static int mcts_move(int *board, int p, int iters) {
+    nn = 0; int root = newnode(3 - p);           /* mover[node]: the player who made the move into the node */
+    for (int it = 0; it < iters; it++) {
+        int b[9]; memcpy(b, board, sizeof b); int path[10], np = 0, node = root, turn = p; path[np++] = node;
+        while (!winner(b)) {                     /* selection, then expansion of one untried move */
+            int untried[9], nu = 0; for (int i = 0; i < 9; i++) if (!b[i] && child[node][i] < 0) untried[nu++] = i;
+            if (nu) { int m = untried[(int)(rnd() * nu)]; child[node][m] = newnode(turn); b[m] = turn; node = child[node][m]; path[np++] = node; turn = 3 - turn; break; }
+            int bm = -1; double bv = -1e9;
+            for (int i = 0; i < 9; i++) if (!b[i]) { int c = child[node][i]; double v = wsum[c] / nvis[c] + 1.4142 * sqrt(log((double)nvis[node]) / nvis[c]); if (v > bv) { bv = v; bm = i; } }
+            b[bm] = turn; node = child[node][bm]; path[np++] = node; turn = 3 - turn;
+        }
+        while (!winner(b)) { int m = random_move(b); b[m] = turn; turn = 3 - turn; }   /* simulation */
+        int w = winner(b);
+        for (int k = 0; k < np; k++) { int nd = path[k]; nvis[nd]++; wsum[nd] += (w == 3) ? 0.5 : (w == mover[nd] ? 1.0 : 0.0); }  /* backup */
+    }
+    int bm = -1, bn = -1; for (int i = 0; i < 9; i++) if (!board[i] && child[root][i] >= 0 && nvis[child[root][i]] > bn) { bn = nvis[child[root][i]]; bm = i; }
+    return bm;
+}
+static int play(int iters, int opp, int mcts_first) {   /* opp: 0 random, 1 perfect; returns result for MCTS: 1 win, 0 draw, -1 loss */
+    int b[9] = {0}, turn = 1, me = mcts_first ? 1 : 2;
+    while (!winner(b)) { int m = (turn == me) ? mcts_move(b, turn, iters) : (opp ? perfect_move(b, turn) : random_move(b)); b[m] = turn; turn = 3 - turn; }
+    int w = winner(b); return w == 3 ? 0 : (w == me ? 1 : -1);
+}
+int main(void) {
+    int iters[7] = {10, 30, 100, 300, 1000, 3000, 10000};
+    int b0[9] = {0}; minimax(b0, 1);
+    for (int k = 0; k < 7; k++) {
+        int games = iters[k] >= 3000 ? 100 : 300; double r[3][3] = {{0}};
+        for (int g = 0; g < games; g++) {
+            st = 1000003ULL * (g + 1) + k;
+            int a = play(iters[k], 0, 1); r[0][a + 1] += 1.0 / games;
+            int c = play(iters[k], 1, 1); r[1][c + 1] += 1.0 / games;
+            int d = play(iters[k], 1, 0); r[2][d + 1] += 1.0 / games;
+        }
+        printf("%d %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n", iters[k], r[0][2], r[0][1], r[0][0], r[1][2], r[1][1], r[1][0], r[2][2], r[2][1], r[2][0]);
+    }
+    return 0;
+}
+```
+
+The rollout policies with independent simulations are worth 9.98, 12.03, 13.08, 14.33, 15.89 and 17.01 for 1, 3, 10, 30, 100 and 300 rollouts per action, with standard deviations across simulation sets falling from 4.26 to 0.39. With common random numbers they are worth 12.06, 13.42, 16.06, 16.75, 17.26 and 17.40, with standard deviations falling to 0.15. The exact one-step improvement of the base rule orders 7, 6 and 5 units with 0, 1 and 2 on the shelf, the optimal rule.
+
+## Evidence and applications {layer=B}
+
+Rollouts first made their name in backgammon: Tesauro and Galperin (1997) showed that rolling out a neural-network player at decision time substantially reduced its errors. Monte Carlo tree search transformed computer Go from the mid-2000s, when programs using it first reached strong amateur level, and in combination with deep networks it produced AlphaGo and its successors [[VI.1.1]]; Browne et al. (2012) survey its many variants. In operations and economics, rollout algorithms are used for vehicle routing, scheduling and revenue management (Bertsekas 2013). Scenario-based stochastic programming, which re-solves a decision problem over a tree of simulated futures at each date, is used in asset–liability management for insurers and pension funds, and the Russell–Yasuda Kasai model reported gains over the insurer's previous approach (Cariño et al. 1994). In economic theory, anticipated-utility agents who re-plan each period under their current beliefs closely approximate fully Bayesian decision makers in many macroeconomic models while being far easier to compute (Cogley and Sargent 2008).
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The cost of a rollout decision"}
+In the store with an empty shelf there are 11 possible orders. How many simulated days does one rollout decision with 100 rollouts of 60 days per action require?
+
+:::solution
+$11 \times 100 \times 60 = 66{,}000$ simulated days for one decision. With an empty shelf this is the most expensive state, since fewer orders are feasible when the shelf is fuller.
+:::
+::::
+
+::::exercise{level=2 title="How much do common random numbers help?"}
+Two actions' simulated returns each have standard deviation 10 and correlation 0.9 when simulated with common random numbers. How many independent rollouts per action would give the same precision for their difference as 100 common-random-number rollouts?
+
+:::solution
+With common random numbers, $\mathrm{Var}(\text{difference}) = 2 \times 100 \times 0.1/100 = 0.2$. With independent rollouts it is $2 \times 100/N$. Setting $200/N = 0.2$ gives $N = 1{,}000$, ten times as many.
+:::
+::::
+
+::::exercise{level=3 title="Rollouts versus re-solving"}
+A central bank uses a model to choose its interest rate each quarter by simulating the economy under each candidate rate followed by a simple Taylor rule. Interpret this procedure as a rollout algorithm, state what it guarantees, and explain how it relates to the anticipated-utility approach.
+
+:::solution
+The candidate rates are the actions, the Taylor rule is the base policy and the model is the simulator; choosing the rate whose simulated outcomes are best is a rollout step. If the simulations are accurate, Proposition @prop:rollout guarantees that the procedure does at least as well as following the Taylor rule, by the policy improvement theorem. It does not guarantee optimality, since future decisions are assumed to follow the Taylor rule rather than the procedure itself. Re-solving each quarter with the current model, while treating the model as known even though it will be revised, is the anticipated-utility approach: the bank plans with its current beliefs and updates them as data arrive.
+:::
+::::
+
+## History {layer=A}
+
+Rollout algorithms were introduced by Tesauro and Galperin (1997) for backgammon and analysed for combinatorial optimization by Bertsekas, Tsitsiklis and Wu (1997). Monte Carlo tree search was introduced by Coulom (2006), and the UCT algorithm and its consistency are due to Kocsis and Szepesvári (2006); Browne et al. (2012) survey the field. In economics, Kreps (1998) introduced anticipated utility, and Cogley and Sargent (2008) studied it as an approximation to Bayesian decision making.
