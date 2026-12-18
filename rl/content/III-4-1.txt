@@ -1,0 +1,364 @@
+:::summary
+A learning agent can use its experience twice: directly, to update its values, and indirectly, to build a model of the environment from which it can generate simulated experience and update its values again. Dyna combines the two, interleaving acting, model learning and planning, so that each real step is followed by many imagined ones. In Sutton and Barto's maze, an agent that replays 50 remembered transitions after each real step finds the shortest path in three episodes, against 26 for plain Q-learning. A store manager who replays 50 remembered days after each real day learns a near-optimal ordering rule in about a thousand days, while learning from each day once takes about twenty thousand. Two refinements make planning smarter. Dyna-Q+ adds a bonus for actions not tried for a long time, so the agent notices when the world changes. Prioritized sweeping updates first the states whose values are most out of date, reducing the updates needed to find the optimal path by a factor of 3 to 30. The comparison of expected and sample updates shows why sampling wins when each state has many possible successors, the same reason Monte Carlo integration beats quadrature in high dimensions.
+:::
+
+## Motivation {layer=A}
+
+Parts II and III have treated planning and learning as opposites. Dynamic programming needs a model and no experience, while Monte Carlo and TD learning need experience and no model. In practice the two are complementary. A model, even a crude one estimated from data, lets an agent ask "what would happen if" without paying for the answer in real time, and every planning method of Part II is a way of computing values from such questions. In the view that runs through this book, planning and learning differ only in the source of experience: learning uses real transitions, planning uses simulated ones, and both apply the same backups.
+
+Economists know the distinction as that between structural and reduced-form approaches. A structural approach estimates the primitives of the environment, such as preferences, technology and transition probabilities, and solves the dynamic program implied by them, as in Rust's (1987) study of bus-engine replacement [[I.1.1]]. A reduced-form or model-free approach learns the policy's consequences directly. Dyna is a way of doing both at once, online: estimate the model from experience as it accumulates, and plan with the current estimate between real decisions. When the environment changes, the same structure raises an economic question, how much to invest in re-checking options whose value may have changed, and the Dyna-Q+ bonus is one answer.
+
+## Models and planning {layer=A}
+
+A model is anything the agent can use to predict how the environment will respond to its actions. A distribution model gives the probabilities of all next states and rewards, as dynamic programming requires; a sample model produces one possible next state and reward, drawn from those probabilities, as a simulator does. Sample models are usually much easier to obtain: the store of [[I.3.1]] can be simulated by remembering past days and drawing one at random, without ever writing down the demand distribution. Planning with a sample model applies the update rules of model-free learning to simulated transitions, so the methods of Part III carry over unchanged.
+
+## Dyna-Q {layer=A}
+
+Dyna-Q (Sutton 1990) takes one real step, applies the Q-learning update to it, records the transition in a table model, and then performs $n$ planning steps, each a Q-learning update on a transition drawn at random from the model.
+
+```text
+Tabular Dyna-Q
+Initialize Q(s, a) and Model(s, a) for all s, a
+Loop forever:
+    S ← current (nonterminal) state
+    A ← ε-greedy(S, Q)
+    Take action A; observe the reward R and the next state S'
+    Q(S, A) ← Q(S, A) + α [R + γ max_a Q(S', a) − Q(S, A)]      (direct learning)
+    Model(S, A) ← R, S'                                         (model learning)
+    Loop n times:                                               (planning)
+        S ← a random previously observed state
+        A ← a random action previously taken in S
+        R, S' ← Model(S, A)
+        Q(S, A) ← Q(S, A) + α [R + γ max_a Q(S', a) − Q(S, A)]
+```
+
+In Sutton and Barto's Dyna maze (@fig:dyna), a 6-by-9 grid with a few walls, the agent earns a reward of 1 on reaching the goal and 0 otherwise, with $\gamma = 0.95$, $\varepsilon = 0.1$ and $\alpha = 0.1$. The first episode takes about 760 to 900 steps whatever $n$, since the agent knows nothing until it first reaches the goal. After that the difference is stark. With no planning, Q-learning propagates the news of the goal back one state per episode, and the second episode still takes 774 steps; it first finds a path of under 20 steps in episode 26. With 5 planning steps per real step it does so in episode 6, and with 50 in episode 3, when the second episode already takes only 40 steps. Planning spreads the information from one success across the whole model within a single episode.
+
+:::figure{src="III-4-1-dyna" #fig:dyna}
+**Left:** the Dyna maze, with start S, goal G and walls (grey). **Right:** steps per episode, on a log scale and averaged over 30 runs, for Dyna-Q with [0]{.orange}, [5]{.teal} and [50]{.blue} planning steps per real step; the shortest path takes 14 steps and an ε-greedy agent needs a few more.
+:::
+
+## When the model is wrong {layer=A}
+
+A model learned from experience can become wrong when the world changes, and the consequences depend on the direction of the change. In the blocking maze (@fig:changing, left), the short route to the goal is closed after 1,000 steps and a longer one opens elsewhere. The agent's model now predicts a path that no longer exists; acting on it, the agent bumps into the new wall, the model is corrected, and planning eventually propagates the correction. Over the 2,000 steps after the change, Dyna-Q's cumulative reward rises only from 45 to 70. In the shortcut maze (right), a shorter route opens after 3,000 steps while the old one stays open. Now the model is not contradicted by anything the agent does, since the old path still works, so the shortcut is never discovered: Dyna-Q earns 54 rewards per 1,000 steps before the change and 55 after.
+
+Dyna-Q+ adds a bonus $\kappa\sqrt\tau$ to the modelled reward of every action, where $\tau$ is the number of steps since the action was last tried in the real environment, and lets planning consider actions never tried. Long-neglected actions thus look increasingly attractive, and the agent periodically re-checks them. In the blocking maze, Dyna-Q+ recovers twice as fast, reaching a cumulative reward of 141 by step 3,000. In the shortcut maze it finds the new route, raising its reward rate from 50 to 81 per 1,000 steps. The bonus has the same logic as the value of information in a restless bandit, in which the arms' values drift while unobserved, so that the value of looking at an arm grows with the time since it was last observed (Whittle 1988).
+
+:::figure{src="III-4-1-changing" #fig:changing}
+Cumulative reward of [Dyna-Q]{.orange} and [Dyna-Q+]{.blue}, averaged over 30 runs. **Left:** blocking maze, in which the short path closes and a longer one opens at step 1,000 (dotted). **Right:** shortcut maze, in which a shorter path opens at step 3,000 while the old one remains; only Dyna-Q+, whose exploration bonus grows with the time since an action was last tried, finds it.
+:::
+
+## Prioritized sweeping {layer=A}
+
+Dyna-Q chooses which transitions to replay at random, and most of its planning updates change nothing, because most states' values are already consistent with their successors'. Prioritized sweeping (Moore and Atkeson 1993; Peng and Williams 1993) works backward from where something has changed. When a state's value changes, the states that lead to it become candidates for updating, with priority equal to the size of the change their update would make; the agent keeps a queue ordered by priority and always updates the most urgent pair first.
+
+```text
+Prioritized sweeping, for a deterministic environment
+Initialize Q(s, a) and Model(s, a) for all s, a; PQueue ← empty
+Loop forever:
+    S ← current state; A ← ε-greedy(S, Q)
+    Take action A; observe R and S'; Model(S, A) ← R, S'
+    P ← |R + γ max_a Q(S', a) − Q(S, A)|
+    If P > θ, insert (S, A) into PQueue with priority P
+    Loop n times, while PQueue is not empty:
+        S, A ← the first pair in PQueue; R, S' ← Model(S, A)
+        Q(S, A) ← Q(S, A) + α [R + γ max_a Q(S', a) − Q(S, A)]
+        For every pair (S̄, Ā) predicted to lead to S:
+            R̄ ← the predicted reward for S̄, Ā, S
+            P ← |R̄ + γ max_a Q(S, a) − Q(S̄, Ā)|
+            If P > θ, insert (S̄, Ā) into PQueue with priority P
+```
+
+The left panel of @fig:sweep compares the planning updates needed before the greedy path becomes optimal, with five planning updates per real step, on versions of the Dyna maze enlarged by replacing each cell with a block of cells. On the original 54-state maze, prioritized sweeping needs about 4,300 updates and Dyna-Q about 128,000; on a 1,944-state version, 260,000 against 730,000. The advantage, between 3 and 30 times fewer updates, comes from never wasting an update on a state whose value cannot change.
+
+:::figure{src="III-4-1-sweep" #fig:sweep}
+**Left:** planning updates until the greedy path is optimal, on the Dyna maze enlarged to between 54 and 1,944 states, for [Dyna-Q]{.orange} and [prioritized sweeping]{.blue}, averaged over 5 runs. **Right:** root mean squared error of a value estimate after updating from successors with branching factor $b$, as a function of the computation spent in units of $b$: an expected update (dashed) removes the error only after evaluating all $b$ successors, while sample updates reduce it like $\sqrt{(b-1)/(bt)}$ after $t$ samples.
+:::
+
+## Expected versus sample updates {layer=A}
+
+A planning update can be an expected update, which sums over all possible successors weighted by their probabilities, as dynamic programming does, or a sample update, which uses one sampled successor, as Q-learning does. With $b$ possible successors, an expected update costs $b$ times as much as a sample update. Which is better for a given amount of computation? Suppose the successors' values are correct but the value being updated starts with an error of one. An expected update removes the error completely, but only after all $b$ successors have been evaluated. Sample updates with step size $1/t$ leave an error of $\sqrt{(b-1)/(bt)}$ after $t$ samples (@fig:sweep, right). With $b = 1{,}000$, a tenth of the computation of one expected update already brings the error down to 0.10. When branching is large, as with continuous shocks, many agents or long horizons, sampling a few successors gives most of the accuracy at a small fraction of the cost. This is the same argument for Monte Carlo integration over quadrature that underlies the randomized dynamic programming of Rust (1997) [[II.2.2]].
+
+## Replaying days in the store {layer=A}
+
+The store of [[I.3.1]] has stochastic demand, so its model must represent a distribution. A simple sample model remembers every day the store has lived through, and a planning step draws one remembered outcome of a given shelf and order at random, which samples the empirical distribution of outcomes. @fig:store compares Q-learning with $\alpha = 0.1$ and $\varepsilon = 0.1$, with and without replay, by the exact value of the greedy ordering rule from an empty shelf, whose optimum is 17.61. Without replay, the greedy rule is still worth 10.1 after 3,000 days, 13.4 after 10,000 and 16.1 after 20,000. With 10 replayed days after each real day it is worth 15.0 after 1,000 days, and with 50 replayed days, 16.8. Replay does not create information, but it extracts more of what is in each day: the store learns from the same experience in a twentieth of the time.
+
+:::figure{src="III-4-1-store" #fig:store}
+Exact value, from an empty shelf, of the greedy ordering rule learned by Q-learning in the store of [[I.3.1]], [without replay]{.orange} and with [10]{.teal} and [50]{.blue} remembered days replayed after each real day, averaged over 4 runs, against the number of real days; the optimum is 17.61 (dotted).
+:::
+
+## Environment {layer=B}
+
+The agent acts in a finite MDP whose dynamics it does not know. It stores a model of the transitions it has observed, deterministic or as a list of sampled outcomes, and between real steps it performs a fixed number of planning updates on transitions generated by the model.
+
+:::assumptions
+- **D1 (Stationary environment).** The dynamics do not change; when they do, the model must be revised, and planning amplifies the cost of an out-of-date model.
+- **D2 (Model consistent with data).** The model returns transitions drawn from the empirical distribution of observed outcomes for each state–action pair.
+- **D3 (Exploration).** Every state–action pair is tried infinitely often in the real environment, so the empirical model converges to the true one.
+:::
+
+D2 and D3 make the model consistent: as experience accumulates, the empirical transition frequencies converge to the true probabilities, and planning with the model converges to planning with the truth. D1 is the assumption the changing mazes violate. A model that is never contradicted by the agent's own behaviour, as in the shortcut maze, is never corrected, which is why exploration must target not only the uncertainty of rewards but also the staleness of the model.
+
+## Derivations and results {layer=B}
+
+With enough planning between real steps, Dyna computes the values of the estimated model, which links it to the certainty-equivalence estimate of [[III.2.1]].
+
+:::proposition{#prop:dyna title="what Dyna-Q computes"}
+Fix the model after any number of real steps, with empirical transition probabilities $\hat p(s', r \mid s, a)$ for observed pairs. If planning updates sample observed pairs infinitely often, with step sizes satisfying the Robbins–Monro conditions, the planned action values converge to $\hat q_*$, the optimal action values of the estimated MDP. As real experience grows under D2 and D3, $\hat q_* \to q_*$.
+:::
+
+Planning is Q-learning on the estimated MDP, so the convergence result of [[III.2.2]] applies with $\hat p$ in place of the true dynamics, and $\hat q_*$ depends continuously on $\hat p$. This is the certainty-equivalence principle in control form: act as if the estimated model were true. Its weakness is the one the changing mazes expose. The estimated model is accurate only where the agent has been recently, and planning cannot fix errors that experience never reveals.
+
+The case for sample updates rests on a simple variance calculation.
+
+:::proposition{#prop:sample title="the error of sample updates"}
+Let a value be updated from $b$ equally likely successors whose values are known, with target $\bar v$, their average. Sample updates with step size $1/k$ at the $k$-th update make the estimate the average of the $t$ successor values sampled so far, so after $t$ samples its root mean squared error is $\sigma/\sqrt t$, where $\sigma^2$ is the variance of a randomly drawn successor value around $\bar v$. In Sutton and Barto's normalization, in which the initial error is one, this gives $\sqrt{(b-1)/(bt)}$; an expected update has zero error but costs $b$ successor evaluations.
+:::
+
+With step $1/k$, the first sample replaces the initial estimate entirely and each later sample is averaged in, so the estimate after $t$ updates is a sample mean of $t$ independent draws, whose variance is $\sigma^2/t$. The ratio of costs is $t/b$, so with $t = b/10$ samples the error is about $\sqrt{10/b}$, which is small when $b$ is large. The expected update is exact, but only once it is complete; in a large problem it may never be completed for most states, while sample updates make useful progress on many states with the same computation.
+
+:::keyresult
+Planning and learning apply the same updates to simulated and real experience. Dyna interleaves acting, model learning and planning, so each real step is replayed many times in imagination, which can cut the experience needed to learn by an order of magnitude. A learned model is only as good as the experience behind it: when the world changes in ways the agent's behaviour does not reveal, exploration bonuses for neglected actions are needed. Prioritized sweeping spends planning where values are changing, and sample updates beat expected updates when each state has many successors.
+:::
+
+## Computation {layer=B}
+
+The code runs Dyna-Q on the Dyna maze, Dyna-Q and Dyna-Q+ on the blocking and shortcut mazes, and Dyna-Q and prioritized sweeping on scaled mazes, in a C program called from Python; computes the error of sample updates; and runs Dyna-Q with a sample model of remembered days in the store.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import poisson
+
+# ---------- 1. Dyna-Q, Dyna-Q+ and prioritized sweeping on mazes (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/III-4-1.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_dyna')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'III-4-1-dyna.c'), '-lm'], check=True)
+run = lambda mode: np.loadtxt(subprocess.run([exe, mode], capture_output=True, text=True).stdout.splitlines())
+maze, blocking, shortcut, sweep = run('maze'), run('blocking'), run('shortcut'), run('sweep')
+for k, n in enumerate((0, 5, 50)):
+    c = maze[:, k + 1]; first = int(np.argmax(c < 20)) + 1 if (c < 20).any() else None
+    print(f'Dyna maze, {n:2d} planning steps: steps in episode 1 / 2 / 5 = {c[0]:.0f} / {c[1]:.0f} / {c[4]:.0f}; first episode under 20 steps: {first}')
+b = dict(zip(blocking[:, 0].astype(int), blocking[:, 1:]))
+print(f'blocking maze (path moves at step 1,000): cumulative reward at 1,000 / 2,000 / 3,000: Dyna-Q {b[1000][0]:.1f} / {b[2000][0]:.1f} / {b[3000][0]:.1f}; '
+      f'Dyna-Q+ {b[1000][1]:.1f} / {b[2000][1]:.1f} / {b[3000][1]:.1f}')
+sc = dict(zip(shortcut[:, 0].astype(int), shortcut[:, 1:]))
+for name, j in (('Dyna-Q', 0), ('Dyna-Q+', 1)):
+    print(f'shortcut maze (shortcut opens at 3,000): {name:8} reward per 1,000 steps before {sc[3000][j] - sc[2000][j]:.1f}, after {sc[6000][j] - sc[5000][j]:.1f}')
+for row in sweep:
+    print(f'maze scaled x{int(row[0])} ({int(row[1])} states): updates until the greedy path is optimal: Dyna-Q {row[2]:,.0f}, prioritized sweeping {row[3]:,.0f} (ratio {row[2] / row[3]:.1f})')
+
+# ---------- 2. Expected versus sample updates (Sutton and Barto, Figure 8.7) ----------
+# With b equally likely successors whose values start with independent errors of variance 1, an expected update
+# removes the error after b successor evaluations; t sample updates (step 1/k) leave RMS error sqrt((b - 1) / (b t)).
+bs = [2, 10, 100, 1000, 10000]
+comp = np.linspace(0, 2, 201)                           # computations in units of b
+def sample_err(b, c):
+    t = c * b; return np.where(t < 1, 1.0, np.sqrt((b - 1) / (b * np.maximum(t, 1))))
+for b_ in bs:
+    print(f'branching {b_:5d}: RMS error after b/10 and b/2 sample updates: {sample_err(b_, 0.1):.3f}, {sample_err(b_, 0.5):.3f}; '
+          f'expected update: 1 until b evaluations, then 0')
+
+# ---------- 3. A store manager who replays past days: Dyna-Q in the inventory problem of I.3.1 ----------
+S, mu, price, cost, fixed, hold, gamma = 10, 3.0, 2.0, 1.0, 1.0, 0.1, 0.9
+d = np.arange(41); pd = poisson.pmf(d, mu); pd[-1] += 1 - pd.sum()
+P = np.zeros((S + 1, S + 1, S + 1)); Rm = np.full((S + 1, S + 1), -np.inf)
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(d, y)
+        Rm[s, a] = pd @ (price * sales - hold * (y - sales)) - cost * a - fixed * (a > 0); np.add.at(P[s, a], y - sales, pd)
+feas = Rm > -np.inf
+def value_of(pol):
+    Pp, Rp = P[np.arange(S + 1), pol], Rm[np.arange(S + 1), pol]
+    return np.linalg.solve(np.eye(S + 1) - gamma * Pp, Rp)
+V = np.zeros(S + 1)
+for _ in range(2000): V = np.where(feas, Rm + gamma * P @ V, -np.inf).max(1)
+v_opt = V[0]
+def dyna_store(n_plan, days=3000, seed=0, eps=0.1, alpha=0.1, check=(100, 250, 500, 1000, 2000, 3000)):
+    rng = np.random.default_rng(seed); Q = np.where(feas, 0.0, -np.inf); model = {}; keys = []; hist = []
+    s = int(rng.integers(S + 1)); nf = feas.sum(1)
+    for t in range(1, days + 1):
+        a = int(rng.integers(nf[s])) if rng.random() < eps else int(np.argmax(Q[s] + 1e-9 * rng.random(S + 1)))
+        y = s + a; D = rng.poisson(mu); sales = min(D, y); r = price * sales - hold * (y - sales) - cost * a - fixed * (a > 0); s2 = y - sales
+        Q[s, a] += alpha * (r + gamma * Q[s2].max() - Q[s, a])
+        if (s, a) not in model: model[(s, a)] = []; keys.append((s, a))
+        model[(s, a)].append((r, s2))                                   # the empirical distribution of outcomes
+        for _ in range(n_plan):                                         # replay: sample a remembered day
+            ps, pa = keys[int(rng.integers(len(keys)))]; out = model[(ps, pa)]; pr, ps2 = out[int(rng.integers(len(out)))]
+            Q[ps, pa] += alpha * (pr + gamma * Q[ps2].max() - Q[ps, pa])
+        s = s2
+        if t in check: hist.append((t, value_of(Q.argmax(1))[0]))
+    return np.array(hist)
+store = {n: np.mean([dyna_store(n, days=20000 if n == 0 else 3000, seed=10 + k,
+                                check=(100, 250, 500, 1000, 2000, 3000, 10000, 20000)) for k in range(4)], 0) for n in (0, 10, 50)}
+print(f'store: optimal value from an empty shelf {v_opt:.2f}')
+for n, h in store.items():
+    print(f'  {n:2d} replayed days per real day: greedy-policy value after ' + ', '.join(f'{int(t):,}: {v:.2f}' for t, v in h))
+```
+
+```c
+/* Dyna-Q, Dyna-Q+ and prioritized sweeping on deterministic gridworld mazes (Sutton and Barto, chapter 8).
+   Usage: dyna maze | dyna blocking | dyna shortcut | dyna sweep */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#define MAXS 20000
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static int R, C, start, goal; static unsigned char wall[MAXS];
+static const int dr[4] = {-1, 1, 0, 0}, dc[4] = {0, 0, -1, 1};
+static int step(int s, int a, double *rew) {
+    int r = s / C + dr[a], c = s % C + dc[a];
+    if (r < 0 || r >= R || c < 0 || c >= C || wall[r * C + c]) { r = s / C; c = s % C; }
+    int s2 = r * C + c; *rew = (s2 == goal) ? 1.0 : 0.0; return s2;
+}
+static double Q[MAXS][4]; static int Ms[MAXS][4]; static double Mr[MAXS][4]; static long last[MAXS][4];
+static int visited[MAXS], nvis, seen[MAXS];
+static int greedy(int s) {             /* ties broken uniformly at random */
+    double m = Q[s][0]; int ties[4], nt = 0;
+    for (int a = 1; a < 4; a++) if (Q[s][a] > m) m = Q[s][a];
+    for (int a = 0; a < 4; a++) if (Q[s][a] == m) ties[nt++] = a;
+    return ties[(int)(rnd() * nt)];
+}
+static int egreedy(int s, double eps) { return rnd() < eps ? (int)(rnd() * 4) : greedy(s); }
+static double qmax(int s) { double m = Q[s][0]; for (int a = 1; a < 4; a++) if (Q[s][a] > m) m = Q[s][a]; return m; }
+static void reset_model(void) { memset(Q, 0, sizeof Q); for (int s = 0; s < R * C; s++) for (int a = 0; a < 4; a++) { Ms[s][a] = -1; last[s][a] = 0; } nvis = 0; memset(seen, 0, sizeof seen); }
+static void remember(int s, int a, double r, int s2, long t) { Ms[s][a] = s2; Mr[s][a] = r; last[s][a] = t; if (!seen[s]) { seen[s] = 1; visited[nvis++] = s; } }
+/* one planning update; plus = 1 for Dyna-Q+ (all actions of visited states, bonus kappa*sqrt(tau)) */
+static void plan(double alpha, double gamma, int plus, double kappa, long t) {
+    int s = visited[(int)(rnd() * nvis)], a;
+    if (plus) a = (int)(rnd() * 4); else { do a = (int)(rnd() * 4); while (Ms[s][a] < 0); }
+    int s2 = Ms[s][a] < 0 ? s : Ms[s][a]; double r = Ms[s][a] < 0 ? 0 : Mr[s][a];
+    if (plus) r += kappa * sqrt((double)(t - last[s][a]));
+    double target = r + (s2 == goal ? 0 : gamma * qmax(s2));
+    Q[s][a] += alpha * (target - Q[s][a]);
+}
+static void dyna_maze(void) {
+    R = 6; C = 9; memset(wall, 0, sizeof wall); int w[7][2] = {{1,2},{2,2},{3,2},{4,5},{0,7},{1,7},{2,7}};
+    for (int i = 0; i < 7; i++) wall[w[i][0] * C + w[i][1]] = 1; start = 2 * C; goal = 8;
+}
+static void run_maze(void) {
+    int ns[3] = {0, 5, 50}; static double steps[3][50];
+    for (int k = 0; k < 3; k++) for (int run = 0; run < 30; run++) {
+        st = 1234567ULL + run * 7919ULL; dyna_maze(); reset_model(); long t = 0;
+        for (int ep = 0; ep < 50; ep++) {
+            int s = start, n = 0;
+            while (s != goal) { int a = egreedy(s, 0.1); double r; int s2 = step(s, a, &r);
+                Q[s][a] += 0.1 * (r + (s2 == goal ? 0 : 0.95 * qmax(s2)) - Q[s][a]); remember(s, a, r, s2, ++t);
+                for (int p = 0; p < ns[k]; p++) plan(0.1, 0.95, 0, 0, t); s = s2; n++; }
+            steps[k][ep] += n / 30.0;
+        }
+    }
+    for (int ep = 0; ep < 50; ep++) printf("%d %.2f %.2f %.2f\n", ep + 1, steps[0][ep], steps[1][ep], steps[2][ep]);
+}
+static void changing(int shortcut) {
+    int T = shortcut ? 6000 : 3000, change = shortcut ? 3000 : 1000, runs = 30, n = shortcut ? 50 : 10;
+    static double cum[2][6001];
+    for (int plus = 0; plus < 2; plus++) for (int run = 0; run < runs; run++) {
+        st = 99991ULL + run * 104729ULL; R = 6; C = 9; start = 5 * C + 3; goal = 8; memset(wall, 0, sizeof wall);
+        if (shortcut) for (int c = 1; c < 9; c++) wall[3 * C + c] = 1; else for (int c = 0; c < 8; c++) wall[3 * C + c] = 1;
+        reset_model(); double total = 0; int s = start;
+        for (long t = 1; t <= T; t++) {
+            if (t == change + 1) { memset(wall, 0, sizeof wall); if (shortcut) for (int c = 1; c < 8; c++) wall[3 * C + c] = 1; else for (int c = 1; c < 9; c++) wall[3 * C + c] = 1; }
+            int a = egreedy(s, 0.1); double r; int s2 = step(s, a, &r); total += r;
+            Q[s][a] += 1.0 * (r + (s2 == goal ? 0 : 0.95 * qmax(s2)) - Q[s][a]); remember(s, a, r, s2, t);
+            for (int p = 0; p < n; p++) plan(1.0, 0.95, plus, 1e-3, t);
+            s = (s2 == goal) ? start : s2; cum[plus][t] += total / runs;
+        }
+    }
+    for (int t = 0; t <= T; t += 50) printf("%d %.3f %.3f\n", t, cum[0][t], cum[1][t]);
+}
+/* ---- prioritized sweeping versus Dyna-Q on scaled mazes: planning updates until the greedy path is optimal ---- */
+static int H[MAXS * 4], hn; static double pri[MAXS * 4]; static int pos[MAXS * 4];
+static void hswap(int i, int j) { int t = H[i]; H[i] = H[j]; H[j] = t; pos[H[i]] = i; pos[H[j]] = j; }
+static void hup(int i) { while (i > 0 && pri[H[(i - 1) / 2]] < pri[H[i]]) { hswap(i, (i - 1) / 2); i = (i - 1) / 2; } }
+static void hdown(int i) { for (;;) { int l = 2 * i + 1, r = l + 1, m = i; if (l < hn && pri[H[l]] > pri[H[m]]) m = l; if (r < hn && pri[H[r]] > pri[H[m]]) m = r; if (m == i) return; hswap(i, m); i = m; } }
+static void hpush(int k, double p) { if (pos[k] >= 0) { if (p > pri[k]) { pri[k] = p; hup(pos[k]); } return; } pri[k] = p; H[hn] = k; pos[k] = hn; hn++; hup(hn - 1); }
+static int hpop(void) { int k = H[0]; hswap(0, hn - 1); hn--; pos[k] = -1; if (hn) hdown(0); return k; }
+static int pred_n[MAXS], pred[MAXS][16];
+static int bfs_len(void) { static int d[MAXS], q[MAXS]; for (int i = 0; i < R * C; i++) d[i] = -1; int h = 0, tl = 0; d[start] = 0; q[tl++] = start;
+    while (h < tl) { int s = q[h++]; for (int a = 0; a < 4; a++) { double r; int s2 = step(s, a, &r); if (d[s2] < 0) { d[s2] = d[s] + 1; q[tl++] = s2; } } } return d[goal]; }
+static int greedy_len(void) { int s = start, n = 0; while (s != goal && n < 4 * R * C) { int b = 0; for (int a = 1; a < 4; a++) if (Q[s][a] > Q[s][b]) b = a; double r; s = step(s, b, &r); n++; } return s == goal ? n : 1 << 30; }
+static void scaled_maze(int k) {
+    R = 6 * k; C = 9 * k; memset(wall, 0, sizeof wall); int w[7][2] = {{1,2},{2,2},{3,2},{4,5},{0,7},{1,7},{2,7}};
+    for (int i = 0; i < 7; i++) for (int x = 0; x < k; x++) for (int y = 0; y < k; y++) wall[(w[i][0] * k + x) * C + w[i][1] * k + y] = 1;
+    start = (2 * k) * C; goal = 8 * k + (k - 1);   /* goal in the top-right corner cell of the scaled block */
+}
+static void sweep(void) {
+    for (int k = 1; k <= 6; k++) {
+        long upd[2] = {0, 0};
+        for (int method = 0; method < 2; method++) for (int run = 0; run < 5; run++) {
+            st = 777ULL + run * 31ULL + k; scaled_maze(k); reset_model(); int opt = bfs_len(); long updates = 0, t = 0;
+            memset(pred_n, 0, sizeof(int) * R * C); for (int i = 0; i < R * C * 4; i++) pos[i] = -1; hn = 0;
+            for (int ep = 0; ep < 5000; ep++) {
+                int s = start;
+                while (s != goal) {
+                    int a = egreedy(s, 0.1); double r; int s2 = step(s, a, &r); t++;
+                    if (Ms[s][a] < 0) { int dup = 0; for (int i = 0; i < pred_n[s2]; i++) if (pred[s2][i] == s * 4 + a) dup = 1; if (!dup && pred_n[s2] < 16) pred[s2][pred_n[s2]++] = s * 4 + a; }
+                    remember(s, a, r, s2, t);
+                    if (method == 0) {          /* Dyna-Q: one real update and 5 random planning updates */
+                        Q[s][a] += 0.5 * (r + (s2 == goal ? 0 : 0.95 * qmax(s2)) - Q[s][a]); updates++;
+                        for (int p = 0; p < 5; p++) { plan(0.5, 0.95, 0, 0, t); updates++; }
+                    } else {                     /* prioritized sweeping: up to 5 updates in priority order */
+                        double P = fabs(r + (s2 == goal ? 0 : 0.95 * qmax(s2)) - Q[s][a]); if (P > 1e-4) hpush(s * 4 + a, P);
+                        for (int p = 0; p < 5 && hn > 0; p++) {
+                            int ka = hpop(), ss = ka / 4, aa = ka % 4, s3 = Ms[ss][aa];
+                            Q[ss][aa] += 0.5 * (Mr[ss][aa] + (s3 == goal ? 0 : 0.95 * qmax(s3)) - Q[ss][aa]); updates++;
+                            for (int i = 0; i < pred_n[ss]; i++) { int pk = pred[ss][i], ps = pk / 4, pa = pk % 4;
+                                double pp = fabs(Mr[ps][pa] + 0.95 * qmax(ss) - Q[ps][pa]); if (pp > 1e-4) hpush(pk, pp); }
+                        }
+                    }
+                    s = s2;
+                }
+                if (greedy_len() <= opt) break;
+            }
+            upd[method] += updates / 5;
+        }
+        printf("%d %d %ld %ld\n", k, R * C, upd[0], upd[1]);
+    }
+}
+int main(int argc, char **argv) {
+    if (argc < 2) return 1;
+    if (!strcmp(argv[1], "maze")) run_maze();
+    else if (!strcmp(argv[1], "blocking")) changing(0);
+    else if (!strcmp(argv[1], "shortcut")) changing(1);
+    else sweep();
+    return 0;
+}
+```
+
+Steps in the first, second and fifth episodes of the Dyna maze are 755, 774 and 295 without planning, 906, 152 and 22 with 5 planning steps, and 763, 40 and 17 with 50. In the blocking maze, cumulative rewards at steps 1,000, 2,000 and 3,000 are 45.0, 53.9 and 70.3 for Dyna-Q and 60.8, 91.9 and 140.5 for Dyna-Q+. For enlarged mazes of 54, 216, 486, 864, 1,350 and 1,944 states, Dyna-Q needs 128, 177, 173, 687, 620 and 730 thousand updates and prioritized sweeping 4, 20, 84, 169, 189 and 260 thousand.
+
+## Evidence and applications {layer=B}
+
+Experience replay, the storage and reuse of past transitions, became a core component of deep reinforcement learning with deep Q-networks [[IV.2.2]], building on Lin (1992), and prioritized experience replay (Schaul, Quan, Antonoglou and Silver 2016) is the deep-learning version of prioritized sweeping. In neuroscience, hippocampal neurons replay sequences of recently visited places during rest and sleep, and Mattar and Daw (2018) show that a model in which the brain prioritizes replays by their expected value for future decisions explains many features of the data, including replay of paths leading to rewards. Human choices in two-step tasks mix model-based and model-free control (Daw, Gershman, Seymour, Dayan and Dolan 2011) [[IX.1.1]]. In economics, the structural approach of estimating a model and then planning with it is standard in dynamic discrete choice [[IX.2.1]]; Dyna's interleaving of the two is close to the adaptive control of the operations-research literature, in which a firm repeatedly re-estimates its demand model and re-optimizes its prices [[IX.3.7]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How much planning?"}
+An agent takes one real step per second and can perform 10,000 Q-learning updates per second. How many planning steps can it perform between real steps, and when would more planning stop helping?
+
+:::solution
+It can perform about 10,000 planning updates per real step. More planning stops helping once the action values have converged to those of the current model, after which extra updates change nothing until new experience changes the model. Beyond that point, the limiting factor is the quality of the model, not computation.
+:::
+::::
+
+::::exercise{level=2 title="Sample or expected?"}
+A state has 400 equally likely successors. Compare the error of a value updated by an expected update with the error after 40 sample updates, using the formula of Proposition @prop:sample, and the cost of each.
+
+:::solution
+The expected update costs 400 successor evaluations and has zero error. Forty sample updates cost 40 evaluations and leave an error of $\sqrt{399/(400 \times 40)} \approx 0.158$ times the initial error. For a tenth of the cost, sampling removes about 84 percent of the error.
+:::
+::::
+
+::::exercise{level=3 title="When does a firm notice a shortcut?"}
+A firm uses a model of its suppliers, estimated from past orders, to plan its purchasing, and it only orders from suppliers its model rates highly. A new supplier enters at a lower price. Explain why the firm may never notice, and design an exploration bonus that would make it re-check.
+
+:::solution
+The firm's model is never contradicted, because the suppliers it uses still deliver as predicted, and it never orders from the new supplier, so it never observes its price: this is the shortcut maze. A Dyna-Q+-style bonus adds to the modelled value of each supplier an amount that grows with the time since it was last checked, for example $\kappa\sqrt\tau$, and gives untried suppliers a bonus from the start. The firm then periodically places a trial order or requests a quote. $\kappa$ should reflect how fast market conditions change and how costly a trial is, as in restless bandit problems.
+:::
+::::
+
+## History {layer=A}
+
+Sutton (1990) introduced the Dyna architecture and the Dyna maze, and Sutton and Barto (1998) the blocking and shortcut mazes and Dyna-Q+. Prioritized sweeping was introduced independently by Moore and Atkeson (1993) and Peng and Williams (1993). Lin (1992) introduced experience replay, and the comparison of expected and sample updates follows Sutton and Barto (2018). Whittle (1988) formulated restless bandits. In economics, the separation of model estimation and planning goes back to the certainty-equivalence tradition of Simon (1956) and Theil (1957) and the structural estimation of Rust (1987).
