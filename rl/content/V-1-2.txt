@@ -1,0 +1,214 @@
+:::summary
+REINFORCE is unbiased but slow, because every update rides on the luck of a whole episode. Two devices tame it. A baseline subtracts from the return an estimate of how well the agent was expected to do, which leaves the gradient unbiased while removing most of its noise. A critic goes further: it learns a value function and replaces the return by a temporal-difference estimate of the advantage, how much better an action did than expected. This is the actor–critic method. Generalized advantage estimation (GAE) interpolates between the two with a parameter λ: λ = 1 uses the observed return minus the critic, and is unbiased and noisy, while λ = 0 uses the one-step TD error, which has low variance but inherits any error in the critic. In the household consumption problem of [[V.1.1]], a state-value baseline cuts the per-household standard deviation of the gradient from 442 to 12, and one-step advantages from an accurate critic cut it to 5.4 with no detectable bias. With a crude critic, the one-step gradient points the wrong way, and the error of a gradient from 100 households is smallest at λ between 0.9 and 0.97. Every actor–critic variant learns a rule within 0.3 to 0.9 percent of the optimum, against 3.5 percent for REINFORCE without a baseline.
+:::
+
+## Motivation {layer=A}
+
+The consumption experiment of [[V.1.1]] made the problem with REINFORCE concrete: the per-household standard deviation of its gradient estimate was more than a thousand times that of the pathwise gradient, and after 1,500 updates its rule lost more than a household that consumed all its cash. The variance has two sources. The level of returns enters every update, so that when all utilities are negative every action is pushed down and only the differences in how far carry information. And the return from a state mixes the effect of the action taken with the luck of every later period, so that a good decision followed by bad income shocks is penalized as if it had been a bad decision.
+
+Baselines remove the first source and critics reduce the second. Both rely on a value function, so actor–critic methods combine the two families of the book: the actor is a parametrized policy updated by policy gradients, and the critic is a value function learned by TD methods as in Parts III and IV. The architecture goes back to Barto, Sutton and Anderson (1983), its convergence was established by Konda and Tsitsiklis (2000), and with the generalized advantage estimation of Schulman and coauthors (2016) it underlies the policy-gradient methods used in practice today, including PPO [[V.1.3]]. It also mirrors an older idea in economics, Howard's policy iteration [[II.1.2]], which alternates exact evaluation of a decision rule with its improvement, of which an actor–critic is the incremental, sampled version.
+
+## Baselines {layer=A}
+
+Subtracting a baseline $b(S_t)$ that does not depend on the action gives the update
+$$\boldsymbol\theta \leftarrow \boldsymbol\theta + \alpha\,\gamma^t\big(G_t - b(S_t)\big)\nabla\ln\pi(A_t \mid S_t, \boldsymbol\theta),$$
+which has the same expectation as REINFORCE, because $E[\nabla\ln\pi(A \mid s)] = 0$ [[V.1.1]], but can have far lower variance. The natural baseline is an estimate of the state value $\hat v(S_t, \mathbf w)$, learned alongside the policy, since $G_t - v_\pi(S_t)$ measures how much better the outcome was than expected from that state, and its sign says whether the action taken should become more or less likely. The variance-minimizing baseline weights returns by the squared norm of the score, $b^* = E[G\|\nabla\ln\pi\|^2]/E[\|\nabla\ln\pi\|^2]$ (Greensmith, Bartlett and Baxter 2004), but the state value is close to it in practice and is what algorithms use.
+
+## Actor–critic {layer=A}
+
+The return $G_t$ in the baseline update is still a Monte Carlo quantity, observed only at the end of an episode. Replacing it by the one-step bootstrapped target $R_{t+1} + \gamma\hat v(S_{t+1}, \mathbf w)$ turns the update into the TD error,
+$$\delta_t = R_{t+1} + \gamma\hat v(S_{t+1}, \mathbf w) - \hat v(S_t, \mathbf w),\qquad \boldsymbol\theta \leftarrow \boldsymbol\theta + \alpha_\theta\,\gamma^t\delta_t\nabla\ln\pi(A_t \mid S_t, \boldsymbol\theta),\qquad \mathbf w \leftarrow \mathbf w + \alpha_w\delta_t\nabla\hat v(S_t, \mathbf w).$$
+When the critic is exact, the expected TD error given the state and action is the advantage $a_\pi(s, a) = q_\pi(s, a) - v_\pi(s)$, as @prop:adv shows, so the actor's update is an unbiased estimate of the policy gradient with the state value as baseline, and it uses only the next reward rather than all future ones. When the critic is wrong, the update is biased by the critic's errors, which is the price of the lower variance. The method is online and incremental: actor and critic both learn at every step, with the critic on a faster time scale so that it tracks the slowly changing policy (Konda and Tsitsiklis 2000).
+
+```text
+One-step actor–critic, for estimating π_θ ≈ π*
+Input: a differentiable policy π(a|s, θ) and a differentiable state-value function v̂(s, w)
+Parameters: step sizes α_θ > 0, α_w > 0 (the critic's usually larger)
+Initialize: θ and w
+Loop for each episode:
+    S ← initial state; I ← 1
+    Loop while S is not terminal:
+        A ~ π(·|S, θ); take A, observe R and S'
+        δ ← R + γ v̂(S', w) − v̂(S, w)                  (v̂(S', w) ← 0 if S' is terminal)
+        w ← w + α_w δ ∇v̂(S, w)
+        θ ← θ + α_θ I δ ∇ln π(A|S, θ)
+        I ← γ I;  S ← S'
+```
+
+## Generalized advantage estimation {layer=A}
+
+Between the one-step TD error and the full return lie the $n$-step advantages $\hat A^{(n)}_t = \sum_{k=0}^{n-1}\gamma^kR_{t+k+1} + \gamma^n\hat v(S_{t+n}) - \hat v(S_t)$, which rely on the critic only $n$ steps ahead. Schulman and coauthors (2016) averaged them with the weights of TD(λ) [[III.3.2]], which gives the generalized advantage estimate
+$$\hat A^{\text{GAE}(\gamma,\lambda)}_t = \sum_{k\ge0}(\gamma\lambda)^k\delta_{t+k},$$
+an exponentially weighted sum of future TD errors. With $\lambda = 0$ it is the one-step TD error, and with $\lambda = 1$ the TD errors telescope into $G_t - \hat v(S_t)$, the return minus the baseline. Intermediate values trade the critic's bias against the return's variance, and Schulman and coauthors found values between 0.95 and 0.99 to work best in continuous-control tasks. In practice, A2C and PPO collect a batch of trajectories with the current policy, compute GAE advantages with the current critic, take gradient steps for the actor, and refit the critic to the λ-returns $\hat A_t + \hat v(S_t)$ (Mnih et al. 2016). The widget below shows how λ spreads weight over future TD errors and over $n$-step advantages.
+
+:::widget{type=rl-gae}
+:::
+
+## Learning a consumption rule with a critic {layer=A}
+
+We return to the household of [[V.1.1]], whose consumption share of cash on hand $m$ follows a logistic rule in $(1, \ln m, (\ln m)^2)$ with Gaussian noise on its logit, and add a critic $\hat v(m) = \mathbf w^\top\boldsymbol\phi(m)$, refitted by least squares to the λ-returns of each batch of 100 simulated households. Two critics are compared: an accurate one, cubic in $\ln m$, and a crude one, linear in $\ln m$. We first hold the rule fixed at its starting value and measure, from 20,000 simulated households, the bias and variance of the gradient estimates, with each critic fitted to its own λ-return fixed point as it would be during learning.
+
+The left panel of @fig:gae shows the result. Without a baseline, the error of a gradient computed from 100 households is 90, sixteen times the length of the true gradient, 5.7. Every critic-based estimator is far better. With the cubic critic, the per-household standard deviation of the first coefficient falls from 12.1 at $\lambda = 1$ to 5.4 at $\lambda = 0$, the mean gradient points in the same direction for every λ, and the error of a 100-household estimate is smallest at $\lambda = 0$, at 0.85. With the linear critic, the variance falls in the same way, but the one-step estimate is biased enough to point the wrong way, with a cosine of −0.16 between its mean and the true gradient, and the error of a 100-household estimate is smallest at $\lambda$ between 0.9 and 0.97, at about 2.0, against 7.5 at $\lambda = 0$ and 2.4 at $\lambda = 1$. A critic accurate enough to make one-step advantages unbiased makes low λ the best choice; a crude critic calls for λ near one, which is the regime that Schulman and coauthors found in practice.
+
+:::figure{src="V-1-2-gae" #fig:gae}
+Gradient estimators for the consumption rule at its starting value, from 20,000 simulated households, with critics fitted to their λ-return fixed points. Left: the root mean squared error of a gradient estimate from 100 households, against λ, for the .blue[cubic] and .orange[linear] critics; the true gradient has length 5.7 and the estimate without a baseline has error 90. Right: the cosine between the mean of each estimator and the true gradient.
+:::
+
+@fig:learn shows learning over 1,500 updates. Every actor–critic version learns a rule with a welfare loss between 0.3 and 0.9 percent of consumption after 1,500 updates, an order of magnitude better than REINFORCE without a baseline, at 3.5 percent. The cubic critic with one-step advantages is best and most consistent, at 0.30 percent with runs between 0.26 and 0.33, as the bias–variance analysis predicts, and with the linear critic the best results come from $\lambda = 0.97$, at 0.41 percent, and from $\lambda = 0$, at 0.38 percent, but only after a long plateau near 1.5 percent between 600 and 1,100 updates, the trace of a biased gradient whose bias changes as the rule and the refitted critic move. Other values of λ end between 0.34 and 1.9 percent across runs, so with three runs per setting the differences among them are not reliable, and the clearest lesson is the one common to all of them: a critic turns an estimator that barely learns into one that learns the rule nearly as well as the pathwise gradient of [[V.1.1]], without needing a differentiable model.
+
+:::figure{src="V-1-2-learn" #fig:learn}
+Actor–critic learning of the consumption rule, with 100 simulated households per update and the welfare loss of the rule in percent of consumption, averaged over three runs: the .blue[cubic critic] with $\lambda = 0$ (solid) and $\lambda = 1$ (dashed), and the .orange[linear critic] with $\lambda = 0$ (solid) and $\lambda = 0.97$ (dashed). The dotted line is REINFORCE without a baseline after 1,500 updates in [[V.1.1]].
+:::
+
+## Environment {layer=B}
+
+The agent follows a differentiable stochastic policy and learns a parametric critic, both from trajectories generated by the current policy.
+
+:::assumptions
+- **AC1 (On-policy data).** Trajectories are generated by the current policy, as in A2C and PPO, so that the critic estimates the value of the policy being improved.
+- **AC2 (Two time scales).** In incremental actor–critic, the critic's step sizes are larger than the actor's, $\alpha_\theta/\alpha_w \to 0$, so that the critic tracks the value of the slowly changing policy.
+- **AC3 (Critic class).** The critic is linear in features $\boldsymbol\phi(s)$, or a network, and is fitted to TD(λ) or λ-return targets.
+:::
+
+AC1 is required because the advantage estimates are for the current policy; using older data requires importance corrections, as in off-policy actor–critic. AC2 is the condition of the convergence theorem of Konda and Tsitsiklis (2000). AC3 determines the bias: the advantage estimates are unbiased only to the extent that the critic is accurate, or that λ is close to one.
+
+## Derivations and results {layer=B}
+
+The first result says that the TD error estimates the advantage.
+
+:::proposition{#prop:adv title="the TD error is an unbiased estimate of the advantage"}
+If $\hat v = v_\pi$, then $E[\delta_t \mid S_t = s, A_t = a] = q_\pi(s, a) - v_\pi(s) = a_\pi(s, a)$, and $E[\gamma^t\delta_t\nabla\ln\pi(A_t \mid S_t)]$ equals the contribution of time $t$ to the policy gradient. If $\hat v = v_\pi + e$ for an error function $e$, the bias of the one-step estimate is $E[(\gamma E[e(S_{t+1}) \mid S_t, A_t] - e(S_t))\nabla\ln\pi(A_t \mid S_t)]$, in which the term in $e(S_t)$ vanishes.
+:::
+
+With an exact critic, $E[R_{t+1} + \gamma v_\pi(S_{t+1}) \mid s, a] = q_\pi(s, a)$, so the expected TD error is the advantage, and since $v_\pi(s)$ is an action-independent baseline, replacing $q_\pi$ by $a_\pi$ in the policy gradient theorem leaves the gradient unchanged. With an error $e$, the TD error gains $\gamma e(S_{t+1}) - e(S_t)$; the term $e(S_t)$ does not depend on the action and drops out after multiplication by the score, but $e(S_{t+1})$ depends on the action through the next state, so an error in the critic's values at the states that actions lead to biases the gradient. This is why a crude critic biases one-step advantages, while its error at the current state, which acts only as a baseline, does no harm.
+
+The second result describes generalized advantage estimation.
+
+:::proposition{#prop:gae title="generalized advantage estimation"}
+For $0 \le \lambda \le 1$, $\hat A^{\text{GAE}}_t = \sum_k(\gamma\lambda)^k\delta_{t+k} = (1-\lambda)\sum_{n\ge1}\lambda^{n-1}\hat A^{(n)}_t$, so GAE is a weighted average of $n$-step advantages. With $\lambda = 1$ it equals $G_t - \hat v(S_t)$ and is unbiased for any critic; with $\hat v = v_\pi$ it is unbiased for any λ.
+:::
+
+The $n$-step advantage telescopes into a sum of TD errors, $\hat A^{(n)}_t = \sum_{k=0}^{n-1}\gamma^k\delta_{t+k}$, so the weighted average puts weight $(1-\lambda)\sum_{n>k}\lambda^{n-1} = \lambda^k$ on $\gamma^k\delta_{t+k}$, which gives the first identity. With $\lambda = 1$, $\sum_k\gamma^k\delta_{t+k} = G_t - \hat v(S_t)$, since the intermediate values cancel, so the critic acts only as a baseline and introduces no bias. With an exact critic every TD error has conditional mean zero beyond the first, so every λ gives an unbiased estimate. In between, the bias shrinks and the variance grows as λ rises, because the estimate relies on the critic at more distant states only with weight $(\gamma\lambda)^k$, but it accumulates the noise of more rewards.
+
+The third result, the compatible function approximation theorem, says when a critic introduces no bias at all.
+
+:::proposition{#prop:compat title="compatible function approximation (Sutton et al. 2000)"}
+Let the critic for action values be $\hat q_{\mathbf w}(s, a) = \mathbf w^\top\nabla\ln\pi(a \mid s, \boldsymbol\theta)$, linear in the score features of the policy, and let $\mathbf w$ minimize $E_\pi[(q_\pi(S, A) - \hat q_{\mathbf w}(S, A))^2]$. Then $E_\pi[\hat q_{\mathbf w}(S, A)\nabla\ln\pi(A \mid S)] = E_\pi[q_\pi(S, A)\nabla\ln\pi(A \mid S)]$, so the critic gives the exact policy gradient.
+:::
+
+The first-order condition of the least-squares problem is $E_\pi[(q_\pi - \mathbf w^\top\nabla\ln\pi)\nabla\ln\pi] = 0$, which is exactly the equality of the two expectations. The critic need not represent $q_\pi$, only its projection onto the score features, which have mean zero in each state and so represent advantages rather than values; this is why Konda and Tsitsiklis (2000) could prove convergence with a critic whose features include the score features. The result also explains the natural gradient of [[V.1.3]], since with a compatible critic the weights $\mathbf w$ equal the natural gradient of the policy.
+
+:::keyresult
+A baseline removes the level of returns from the policy gradient without bias, and a learned critic replaces the return by an estimate of the advantage, which removes most of the remaining noise; the TD error is an unbiased advantage estimate when the critic is exact, and otherwise errs through the critic's values at the states that actions lead to. Generalized advantage estimation weights TD errors by $(\gamma\lambda)^k$, moving from the one-step TD error at $\lambda = 0$ to the return minus the critic at $\lambda = 1$; with an accurate critic low λ is best, and with a crude critic λ near one keeps the gradient pointing the right way at a modest cost in variance.
+:::
+
+## Computation {layer=B}
+
+The code reuses the consumption problem, the optimal rule and the welfare measure of [[V.1.1]], runs batch actor–critic with GAE for two critics and five values of λ, three runs each, and measures bias and variance of the gradient estimators at the starting rule from 20,000 simulated households. It runs in about seven minutes.
+
+```python
+import numpy as np, os
+here = os.path.dirname(os.path.abspath('code/V-1-2.py'))
+# The consumption problem, its optimal rule (EGM), the rule family and the welfare measure come from V.1.1.
+src = open(os.path.join(here, 'V-1-1.py')).read()
+exec(src[src.index('# ---------- 2.'):src.index('def adam_run')])
+
+# ---------- actor-critic with generalized advantage estimation ----------
+# Actor: the consumption share's logit is Gaussian with mean theta . (1, ln m, ln^2 m) and sd 0.2 (as in V.1.1).
+# Critic: v(m) = w . phi(m), refitted by least squares to lambda-return targets on each batch. Two critics are compared:
+# a good one, cubic in z = ln m, and a crude one, linear in z.
+critics = {'cubic': lambda m: np.stack([np.ones_like(m), np.log(m), np.log(m) ** 2, np.log(m) ** 3], -1),
+           'linear': lambda m: np.stack([np.ones_like(m), np.log(m)], -1)}
+SD = 0.2; disc = beta ** np.arange(T)
+def rollout(th, P, rng, Tn=T):
+    m = np.ones(P); M = np.zeros((P, Tn + 1)); M[:, 0] = m; scores = np.zeros((P, Tn, 3)); r = np.zeros((P, Tn))
+    for t in range(Tn):
+        x = feat(m); mu = x @ th; nu = mu + SD * rng.normal(size=P); c = share(nu) * m
+        scores[:, t] = ((nu - mu) / SD ** 2)[:, None] * x; r[:, t] = u(c)
+        m = Rf * (m - c) + np.exp(sig_y * rng.normal(size=P) - sig_y ** 2 / 2); M[:, t + 1] = m
+    return M, scores, r
+def advantages(phi, M, r, w, lam):                            # GAE: discounted sums of TD errors with weight (beta lambda)^k
+    V = phi(M) @ w                                           # the critic's value at every date, including the truncation point
+    delta = r + beta * V[:, 1:] - V[:, :-1]; A = np.zeros_like(delta); acc = np.zeros(len(r))
+    for t in range(r.shape[1] - 1, -1, -1): acc = delta[:, t] + beta * lam * acc; A[:, t] = acc
+    return A, V[:, :-1]
+def fit_critic(phi, M, r, w, lam):                            # least squares on lambda-return targets
+    A, Vs = advantages(phi, M, r, w, lam); X = phi(M[:, :-1]).reshape(-1, len(w))
+    return np.linalg.solve(X.T @ X + 1e-6 * np.eye(len(w)), X.T @ (A + Vs).reshape(-1))
+def actor_critic(lam, crit='cubic', steps=1500, P=100, lr=0.03, seed=0):
+    phi = critics[crit]; rng = np.random.default_rng(seed); th = np.array([-1.0, 0.0, 0.0]); w = np.zeros(phi(np.ones(1)).shape[-1])
+    m_, v_ = np.zeros(3), np.zeros(3); hist = []
+    for k in range(1, steps + 1):
+        M, scores, r = rollout(th, P, rng)
+        w = fit_critic(phi, M, r, w, lam); A, _ = advantages(phi, M, r, w, lam)
+        g = (scores * (disc * A)[:, :, None]).sum(1).mean(0)
+        gn = np.linalg.norm(g); g = g * min(1.0, 10.0 / gn) if gn > 0 else g
+        m_ = 0.9 * m_ + 0.1 * g; v_ = 0.999 * v_ + 0.001 * g * g
+        th = th + lr * (m_ / (1 - 0.9 ** k)) / (np.sqrt(v_ / (1 - 0.999 ** k)) + 1e-8)
+        if k % 50 == 0: hist.append((k, ce_loss(lifetime(rule_of(th), Ytest[:2000]))))
+    return th, np.array(hist)
+lams = [0.0, 0.5, 0.9, 0.97, 1.0]
+res = {(crit, lam): [actor_critic(lam, crit, seed=s) for s in range(3)] for crit in critics for lam in lams}
+for (crit, lam), R in res.items():
+    H = np.array([x[1][:, 1] for x in R])
+    print(f'{crit:6} critic, GAE lambda {lam:4}: welfare loss after 250 / 750 / 1,500 updates (mean of 3 runs) '
+          + ' / '.join(f'{H[:, i].mean():.3%}' for i in (4, 14, 29)) + f'; runs at 1,500: {H[:, -1].min():.3%}-{H[:, -1].max():.3%}')
+
+# ---------- bias and variance of the gradient estimators at the starting rule ----------
+th0 = np.array([-1.0, 0.0, 0.0])
+M1, sc1, r1 = rollout(th0, 20_000, np.random.default_rng(42))           # sample used to fit each critic to its own fixed point
+M2, sc2, r2 = rollout(th0, 20_000, np.random.default_rng(43))           # independent sample used to measure the gradient estimates
+G2 = np.cumsum((r2 * disc)[:, ::-1], 1)[:, ::-1] / disc
+bv = {'no baseline': (sc2 * (disc * G2)[:, :, None]).sum(1)}
+for crit, phi in critics.items():
+    for lam in lams:
+        w = np.zeros(phi(np.ones(1)).shape[-1])
+        for _ in range(300):
+            wn = fit_critic(phi, M1, r1, w, lam)
+            if np.max(np.abs(wn - w)) < 1e-8: w = wn; break
+            w = wn
+        A, _ = advantages(phi, M2, r2, w, lam); bv[(crit, lam)] = (sc2 * (disc * A)[:, :, None]).sum(1)
+ref = bv[('cubic', 1.0)].mean(0)
+stats = {}
+for k, gp in bv.items():
+    mv = gp.mean(0); cos = mv @ ref / (np.linalg.norm(mv) * np.linalg.norm(ref)); rmse = np.sqrt(np.sum((mv - ref) ** 2) + np.trace(np.cov(gp.T)) / 100)
+    stats[k] = (cos, gp[:, 0].std(), rmse)
+    print(f'{str(k):18}: cosine with the unbiased gradient {cos:6.3f}; per-path standard deviation of the first coefficient {gp[:, 0].std():7.1f}; '
+          f'root mean squared error of a 100-path estimate {rmse:6.2f} (norm of the gradient {np.linalg.norm(ref):.2f})')
+```
+
+The mean welfare losses after 1,500 updates with the cubic critic are 0.30, 0.34, 0.69, 0.75 and 0.58 percent for λ = 0, 0.5, 0.9, 0.97 and 1, and with the linear critic 0.38, 0.88, 0.65, 0.41 and 0.49 percent; for comparison, REINFORCE with a time-dependent baseline reached 0.46 percent in [[V.1.1]]. The per-household standard deviations of the first gradient coefficient with the linear critic are 6.1, 6.5, 8.6, 10.4 and 12.5 for the same values of λ, close to those of the cubic critic, so the two critics differ in bias, not variance.
+
+## Evidence and applications {layer=B}
+
+Barto, Sutton and Anderson (1983) introduced the actor–critic architecture for the pole-balancing problem, and Konda and Tsitsiklis (2000) proved convergence of two-time-scale actor–critic with linear critics. Mnih and coauthors (2016) made actor–critic the standard deep reinforcement learning method with asynchronous and synchronous advantage actor–critic, A3C and A2C, and Schulman and coauthors (2016) introduced generalized advantage estimation, which PPO uses [[V.1.3]]. In neuroscience, O'Doherty and coauthors (2004) found that the ventral striatum responds to reward prediction errors whether or not actions are required, while the dorsal striatum does so only when actions are, a division of labour that matches a critic and an actor [[IX.1.2]]. In economics, actor–critic methods are used to solve heterogeneous-agent and general-equilibrium models, with the critic approximating value functions and the actor the decision rules [[IX.3.1]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The TD error and the advantage"}
+In a state with two actions, action 1 leads for sure to a state with value 10 and action 2 to a state with value 6, both with reward 0, and the policy chooses each with probability 1/2. With $\gamma = 0.9$ and an exact critic, compute $v_\pi(s)$, the advantages, and the expected TD error after each action.
+
+:::solution
+The action values are $q(s, 1) = 9$ and $q(s, 2) = 5.4$, so $v_\pi(s) = 7.2$ and the advantages are $1.8$ and $-1.8$. The TD error after action 1 is $0 + 0.9 \times 10 - 7.2 = 1.8$ and after action 2 is $0.9 \times 6 - 7.2 = -1.8$, equal to the advantages, so the actor raises the probability of action 1 and lowers that of action 2 in equal measure, while the average of the TD errors is zero.
+:::
+::::
+
+::::exercise{level=2 title="The best constant baseline"}
+For a policy-gradient estimator $(G - b)\,s$ with score $s = \nabla\ln\pi$ in one dimension, show that the variance-minimizing constant baseline is $b^* = E[Gs^2]/E[s^2]$, and explain why it differs from the mean return.
+
+:::solution
+Since $E[s] = 0$, the mean of $(G - b)s$ does not depend on $b$, so minimizing the variance is minimizing $E[(G - b)^2s^2] = E[G^2s^2] - 2bE[Gs^2] + b^2E[s^2]$, whose minimizer is $b^* = E[Gs^2]/E[s^2]$. It equals $E[G]$ only if $G$ and $s^2$ are uncorrelated; when large returns occur together with large scores, for example after unlikely actions, the best baseline weights those returns more heavily. In practice the state value is used, which is close to $b^*$ when the score's size varies little across outcomes.
+:::
+::::
+
+::::exercise{level=3 title="GAE with a constant critic error"}
+Suppose the critic is $\hat v = v_\pi + c$ for a constant $c$. Compute the bias of the GAE advantage at λ, and show that it vanishes at λ = 1 and grows as λ falls.
+
+:::solution
+Each TD error gains $\gamma c - c = -(1-\gamma)c$, so the GAE advantage gains $-(1-\gamma)c\sum_k(\gamma\lambda)^k = -(1-\gamma)c/(1-\gamma\lambda)$ in an infinite-horizon problem, which is a constant that does not depend on the action. Multiplied by the score, whose mean is zero, it adds no bias to the policy gradient for any λ, in line with @prop:adv: a constant error acts like a baseline. A bias requires an error that varies across the states that different actions lead to; with such an error $e(s)$, the TD error's dependence on $e(S_{t+1})$ is weighted by $1 - \lambda$ in the GAE advantage, since the λ-weighted sum replaces the next value by the realized continuation with weight λ, so the bias falls to zero as λ rises to one.
+:::
+::::
+
+## History {layer=A}
+
+Barto, Sutton and Anderson (1983) introduced the actor–critic architecture, Williams (1992) baselines for REINFORCE, and Sutton, McAllester, Singh and Mansour (2000) compatible function approximation. Konda and Tsitsiklis (2000) proved convergence of actor–critic algorithms, and Greensmith, Bartlett and Baxter (2004) analysed variance reduction with baselines and critics. Mnih and coauthors (2016) and Schulman and coauthors (2016) made advantage actor–critic and generalized advantage estimation the basis of modern policy optimization.

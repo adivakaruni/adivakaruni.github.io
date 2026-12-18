@@ -936,5 +936,25 @@
       tip: (p, x) => `p = <b>${fx(x, 2)}</b><br>value ${fx(val(Math.min(0.99, Math.max(0.01, x))), 2)}`
     });
   }
+  /* V.1.2 Generalized advantage estimation: how lambda spreads weight over future TD errors and n-step advantages. */
+  {
+    const CT = 'var(--series1)', CN = 'var(--series2)';
+    W['rl-gae'] = W.__line({
+      prefix: 'rl-gae',
+      title: 'How far ahead does the advantage look?',
+      sub: 'The generalized advantage $\\hat A_t = \\sum_k(\\gamma\\lambda)^k\\delta_{t+k}$ weights future TD errors by $(\\gamma\\lambda)^k$, which is the same as averaging $n$-step advantages with weights $(1-\\lambda)\\lambda^{n-1}$. Small $\\lambda$ leans on the critic (low variance, biased if the critic is wrong); $\\lambda = 1$ uses the whole observed return (unbiased, noisy).',
+      legend: [['Weight on the TD error k steps ahead', CT], ['Weight on the n-step advantage', CN]],
+      sliders: [{ id: 'rl-gae-l', key: 'l', label: 'λ', min: 0, max: 1, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) },
+                { id: 'rl-gae-g', key: 'g', label: 'Discount factor γ', min: 0.8, max: 0.999, step: 0.001, value: 0.96, fmt: v => v.toFixed(3) }],
+      x: p => [0, 60], xl: 'Steps ahead (k, or n − 1)', yl: 'Weight', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const ks = Array.from({ length: 61 }, (_, k) => k);
+        return [{ pts: ks.map(k => [k, Math.pow(p.g * p.l, k)]), color: CT, width: 2.2 },
+                { pts: ks.map(k => [k, p.l >= 1 ? (k === 60 ? 1 : 0) : (1 - p.l) * Math.pow(p.l, k)]), color: CN, width: 2, dash: '5 4' }]; },
+      marks: p => [],
+      readout: p => [['Effective horizon 1/(1 − γλ)', fx(1 / (1 - p.g * p.l), 1), true], ['Mean lookahead of the n-step mix 1/(1 − λ)', p.l >= 1 ? 'whole episode' : fx(1 / (1 - p.l), 1)],
+                     ['λ = 0', 'one-step TD error'], ['λ = 1', 'return minus critic']],
+      tip: (p, x) => { const k = Math.round(x); return `k = <b>${k}</b><br>TD-error weight ${fx(Math.pow(p.g * p.l, k), 3)}<br>n-step weight ${fx(p.l >= 1 ? 0 : (1 - p.l) * Math.pow(p.l, k), 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
