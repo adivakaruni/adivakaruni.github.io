@@ -1,0 +1,234 @@
+:::summary
+Within three years of DQN, researchers had proposed a series of improvements to it. Double DQN removes the upward bias that the maximum in the Q-learning target creates when value estimates contain errors. The dueling architecture represents a state's value separately from the relative advantages of its actions. Prioritized replay samples the transitions with the largest errors more often and corrects the resulting bias with importance weights. Multi-step returns propagate rewards faster, and noisy networks explore through learned randomness in the weights. Rainbow combined these with distributional learning and raised the median human-normalized score on 57 Atari games from 79 percent for DQN to 223 percent. In an economic analogue of the overestimation problem, choosing the best of 10 projects whose values are estimated by regression overstates the best value by 0.41 on a scale from −1 to 1, while the double estimator, which selects with one sample and evaluates with another, is unbiased. On the store of [[IV.2.2]], DQN overstates the value of its own policy by 4 percent and double DQN understates it by 4 percent. Every variant there earns 94 to 97 percent of the optimum, so in an easy problem the extensions add little.
+:::
+
+## Motivation {layer=A}
+
+DQN [[IV.2.2]] made Q-learning with deep networks work, but it left several weaknesses visible. Its target takes a maximum over estimated action values, which is biased upwards whenever the estimates are noisy, the problem of [[III.2.3]] in a new setting. It samples the replay buffer uniformly, so most updates are spent on transitions the network already predicts well. Its one-step targets propagate a reward back by only one step per update, and its ε-greedy exploration is undirected. Between 2015 and 2017, a series of papers addressed these weaknesses one at a time, and Hessel and coauthors (2018) combined six of the improvements into the agent they called Rainbow.
+
+Each improvement has an economic counterpart. The overestimation of the maximum is the winner's curse of auctions (Capen, Clapp and Campbell 1971) and the optimizer's curse of decision analysis (Smith and Winkler 2006), and its remedy, choosing with one sample and evaluating with another, is the sample splitting that cross-fitting uses in double machine learning (Chernozhukov et al. 2018). Prioritized replay with importance weights is choice-based sampling, in which rare but informative outcomes are oversampled and then reweighted (Manski and Lerman 1977). The dueling architecture is a decomposition into a level and mean-zero deviations, like a fixed effect with a normalization. This entry presents each improvement with its rationale and tests them on the store with persistent demand.
+
+## Double DQN {layer=A}
+
+The Q-learning target $r + \gamma\max_{a'}Q(s', a')$ uses the same estimates both to choose the best next action and to value it. When the estimates contain errors, the chosen action tends to be one whose error is positive, so the maximum overstates the value of the best action even when each estimate is unbiased. Van Hasselt (2010) proposed double Q-learning, which keeps two sets of estimates, chooses with one and evaluates with the other, and van Hasselt, Guez and Silver (2016) adapted it to DQN with almost no change: the online network chooses the next action and the target network values it,
+$$y = r + \gamma\,Q\big(s', \arg\max_{a'}Q(s', a'; \boldsymbol\theta); \boldsymbol\theta^-\big).$$
+Since the two networks are not independent, the correction is partial, but it removed most of DQN's overestimation on Atari games and improved scores in most of them.
+
+The overestimation does not require noise in rewards: approximation error alone produces it, as van Hasselt and coauthors showed and as @fig:over illustrates. Consider ten projects whose true value is the same function $\sin(s)$ of the state of the economy $s$. Each project's value is estimated by a polynomial of degree 5 fitted to 20 noisy observations at random states, as a firm might estimate the value of each investment opportunity from a short history. The estimates are unbiased on average, with a root mean squared error of 0.37, yet the largest of them overstates the value by 0.41 on average across states, and the overstatement grows with the number of projects, to 0.92 with 40. With 80 observations per project the fits are better and the overstatement smaller, 0.10 with ten projects, but it is still positive. Choosing the project with one set of fits and valuing it with an independent set gives an average error between −0.02 and 0.02 in every case. @prop:vh gives a lower bound on the overestimate.
+
+:::figure{src="IV-2-3-over" #fig:over}
+Projects with identical true values, $\sin(s)$, each estimated by a degree-5 polynomial fitted to noisy observations at random states. Left: ten estimates (grey), the .orange[largest estimate] at each state and the .blue[double estimate], which chooses with these fits and evaluates the chosen project with an independent fit. Right: the average overestimate of the best value across states, against the number of projects, with 20 (solid) and 80 (dashed) observations per project, for the .orange[single] and .blue[double] estimators.
+:::
+
+:::widget{type=rl-double}
+:::
+
+## Dueling networks {layer=A}
+
+In many states the choice of action matters little, and what the network most needs to learn is how good the state is. The dueling architecture of Wang and coauthors (2016) splits the network after its shared layers into two streams, one estimating the state value $V(s)$ and one estimating the advantages $A(s, a)$ of the actions, and combines them as
+$$Q(s, a) = V(s) + A(s, a) - \frac1{|\mathcal A|}\sum_{a'}A(s, a').$$
+Subtracting the mean advantage makes the decomposition unique, since otherwise any constant could be moved between $V$ and $A$, in the way a fixed-effects regression needs a normalization to identify the effects. With this normalization $V(s)$ equals the average of the action values, so every update, whichever action it concerns, improves the estimate of $V(s)$, which is shared by all actions. In the experiments of Wang and coauthors, the gain from the dueling architecture grew with the number of actions, since the state value then carries more of the signal shared across them.
+
+## Prioritized experience replay {layer=A}
+
+Uniform replay treats all stored transitions alike, although most of them have small TD errors and teach the network little. Prioritized replay (Schaul et al. 2016) samples transition $i$ with probability $P(i) = p_i^\alpha/\sum_jp_j^\alpha$, where the priority $p_i = |\delta_i| + \epsilon$ is the magnitude of its last TD error and $\alpha$ controls how strongly sampling favours large errors, and new transitions enter with the largest priority seen so far so that each is replayed at least once. This is the idea of prioritized sweeping [[III.4.1]] applied to a replay buffer. Prioritized sampling changes the distribution of the data, and with it the solution the network converges to, so each update is multiplied by an importance weight $w_i = (NP(i))^{-\beta}$, normalized by its maximum, with $\beta$ raised from about 0.4 to 1 over training; with $\beta = 1$ the weighted update has the same expectation as uniform replay, as @prop:per shows. Econometricians use the same device when they oversample rare outcomes, such as defaults or unemployment spells, and reweight by the ratio of population to sample shares (Manski and Lerman 1977).
+
+```text
+Prioritized replay (proportional variant), replacing uniform sampling in DQN
+Parameters: priority exponent α (e.g. 0.6); importance exponent β rising from β₀ (e.g. 0.4) to 1; small ε
+On storing a transition i: p_i^α ← (max priority so far)^α
+On each update:
+    Draw B indices with probabilities P(i) = p_i^α / Σ_j p_j^α     (a sum tree makes this O(log N))
+    w_i ← (N P(i))^(−β) / max_j w_j
+    Compute the TD errors δ_i of the minibatch; take a gradient step on (1/B) Σ_i w_i ℓ(δ_i)
+    p_i ← |δ_i| + ε for each sampled i
+```
+
+## Multi-step returns and noisy networks {layer=A}
+
+Multi-step targets replace the one-step target by the $n$-step return of [[III.3.1]],
+$$y_t = \sum_{k=0}^{n-1}\gamma^kR_{t+k+1} + \gamma^n\max_{a'}Q(S_{t+n}, a'; \boldsymbol\theta^-),$$
+which carries a reward back $n$ steps per update and puts less weight on the network's own, possibly wrong, estimates. In DQN the intermediate actions come from the ε-greedy behaviour policy, so the uncorrected $n$-step return mixes the values of the behaviour and greedy policies; with small $n$ and small ε the bias is small, and the faster propagation usually dominates, which is why Rainbow uses $n = 3$. Noisy networks (Fortunato et al. 2018) replace ε-greedy exploration by adding learned Gaussian noise to the weights of the last layers, so the agent explores more in states where its estimates are uncertain and less as it learns. Distributional learning, the sixth component of Rainbow, learns the whole distribution of returns rather than its mean and is the subject of [[IV.2.4]].
+
+## Rainbow and what matters {layer=A}
+
+Rainbow combined double Q-learning, dueling networks, prioritized replay, three-step returns, noisy networks and distributional learning. On 57 Atari games its median human-normalized score after training was 223 percent, against 79 percent for DQN, 117 percent for double DQN and 164 percent for the best single extension, distributional DQN, and it reached DQN's final performance after 7 million frames instead of 200 million (Hessel et al. 2018). Removing components one at a time showed that prioritized replay and multi-step returns contributed most, followed by distributional learning and noisy networks, while removing the dueling architecture or double Q-learning made little difference to the median, because the other components already reduced overestimation. Obando-Ceron and Castro (2021) repeated the study on smaller environments and found that the ranking of components changes from one environment to another, so that the Atari conclusions are not a general rule.
+
+## The store with persistent demand {layer=A}
+
+We test the extensions on the store of [[IV.2.2]], with the same network, buffer and learning rate, three runs of 100,000 steps each, and exact evaluation of every greedy policy: DQN, double DQN, double DQN with a dueling network, with prioritized replay and with three-step returns, and all four combined. The left panel of @fig:store shows that the differences in the value of the learned policies are small, because DQN already reaches 97 percent of the optimum in this problem. Averaged over the last 40,000 steps, the shares of the optimum range from 94.3 percent with prioritized replay to 97.4 percent with double DQN, and the combination of all four, at 96.1 percent, is not better than double DQN alone. Prioritized replay did worst, with one run falling to 77.5 percent: in a problem whose difficulty lies in demand noise rather than in rare informative events, transitions with large TD errors are often just unlucky days, and replaying them more often adds noise.
+
+:::figure{src="IV-2-3-store" #fig:store}
+DQN and its extensions on the store with persistent demand, three runs of 100,000 steps each. Left: the exact value of the greedy policy as a percentage of the optimum, for DQN (grey), .blue[double DQN], double DQN with .teal[dueling], .orange[prioritized replay] or .gold[three-step returns], and .pink[all four]. Right: the network's estimate of the value of its greedy policy relative to that policy's true value.
+:::
+
+The right panel shows the value estimates, where the differences are clearer. Late in training DQN overstates the value of its own greedy policy by 4.0 percent on average, while every variant with double Q-learning understates it by 1 to 5 percent, with double DQN at 4.2 percent below. This is the known tendency of the double estimator to err downwards: it evaluates the chosen action with an independent estimate, which on average is lower than the best estimate, and when the chosen action is not the truly best one, its value is below the maximum. Three-step returns change the speed of learning more than its end point: after 10,000 steps, the three-step agents' estimates reach 61 percent of the true value against 34 percent for double DQN, because a reward reaches the value of a state three steps earlier in a single update.
+
+## Environment {layer=B}
+
+The setting is that of [[IV.2.2]]: a Markov decision process with finitely many actions, a Q-network trained from a replay buffer with a target network, and minibatches drawn from the buffer. The propositions below concern the targets and sampling rules, holding the rest of the algorithm fixed.
+
+:::assumptions
+- **R1 (Unbiased, imperfect estimates).** At a given state, the estimation errors $\epsilon_a = Q(s, a) - q_*(s, a)$ have mean zero across actions or across repeated samples, and they are not all zero.
+- **R2 (Independent second estimate).** For the double estimator, the second set of estimates is independent of the errors that determine the choice of action.
+- **R3 (Fixed buffer).** For prioritized replay, the buffer holds $N$ transitions with gradients $g_i$, and minibatches are drawn with replacement from probabilities $P(i) > 0$.
+:::
+
+R1 describes estimates that are right on average but noisy, which is the situation of a network during training. R2 holds exactly for double Q-learning with two independently trained estimators and approximately for double DQN, whose target network is a lagged copy of the online network. R3 idealizes the buffer as fixed within the time scale of a few updates.
+
+## Derivations and results {layer=B}
+
+The first result is the lower bound of van Hasselt, Guez and Silver (2016) on the overestimate.
+
+:::proposition{#prop:vh title="the maximum of unbiased estimates overstates the best value"}
+Let all $m \ge 2$ actions at a state have the same true value $V$, and let the estimates have errors $\epsilon_a$ with $\sum_a\epsilon_a = 0$ and $\frac1m\sum_a\epsilon_a^2 = C > 0$. Then $\max_aQ(s, a) \ge V + \sqrt{C/(m-1)}$, and the bound is attained. The error of the double estimate, which values the chosen action with an independent estimate whose error has mean zero, has mean zero.
+:::
+
+Let $M = \max_a\epsilon_a$. For fixed $M$, the sum of squares $\sum_a\epsilon_a^2$ subject to $\epsilon_a \le M$ and $\sum_a\epsilon_a = 0$ is a convex function maximized at an extreme point of the feasible set, which has $m - 1$ errors equal to $M$ and one equal to $-(m-1)M$, giving $\sum_a\epsilon_a^2 = m(m-1)M^2$. So $mC \le m(m-1)M^2$, that is $M \ge \sqrt{C/(m-1)}$, with equality at that configuration. For the double estimator, the chosen action depends only on the first set of errors, and under R2 the second estimate of any fixed action has expected error zero, so conditioning on the choice leaves the expected error at zero. With unequal true values the double estimator is biased downwards, because the chosen action is sometimes not the best one, which is the underestimation seen in the store.
+
+The second result shows that importance weights undo the distortion of prioritized sampling.
+
+:::proposition{#prop:per title="importance weights make prioritized replay unbiased"}
+Under R3, with weights $w_i = (NP(i))^{-\beta}$, the expected weighted gradient of one draw is $\sum_iP(i)w_ig_i$. With $\beta = 1$ it equals the uniform-replay gradient $\frac1N\sum_ig_i$; with $\beta < 1$ it equals $\sum_i\pi_\beta(i)g_i$ up to a positive constant, where $\pi_\beta(i) \propto P(i)^{1-\beta}$ interpolates between the uniform and the prioritized distributions.
+:::
+
+The expectation of $w_Ig_I$ with $I$ drawn from $P$ is $\sum_iP(i)(NP(i))^{-\beta}g_i = N^{-\beta}\sum_iP(i)^{1-\beta}g_i$. With $\beta = 1$ this is $N^{-1}\sum_ig_i$. With $\beta < 1$ it is proportional to the gradient under the distribution $\pi_\beta$, so the fixed point of training shifts towards fitting the high-priority transitions better, which is why $\beta$ is raised towards 1 as training ends. The normalization by $\max_jw_j$ changes only the scale of the step.
+
+The third result describes the dueling decomposition.
+
+:::proposition{#prop:dueling title="identification in the dueling architecture"}
+For any action-value function $Q(s, \cdot)$ there is exactly one pair $(V(s), A(s, \cdot))$ with $\sum_aA(s, a) = 0$ such that $Q(s, a) = V(s) + A(s, a)$, namely $V(s) = \frac1{|\mathcal A|}\sum_aQ(s, a)$ and $A(s, a) = Q(s, a) - V(s)$. The gradient of a loss $L$ with respect to the value output is $\sum_a\partial L/\partial Q(s, a)$, and with respect to the advantage output $a$ it is $\partial L/\partial Q(s, a) - \frac1{|\mathcal A|}\sum_{a'}\partial L/\partial Q(s, a')$.
+:::
+
+Uniqueness follows from averaging $Q(s, a) = V(s) + A(s, a)$ over actions, which gives $V(s)$, and then $A$. The gradients follow from the chain rule applied to $Q = V + A - \bar A$. The first gradient shows why dueling shares information: a TD error on any single action updates the value stream by its full amount, while the advantage stream receives only the part of the error that is specific to that action. Wang and coauthors also tried subtracting the maximum advantage, which makes $V$ the value of the best action; subtracting the mean gives up that interpretation but makes optimization more stable, since the advantages need only follow changes in their mean rather than in their maximum.
+
+:::keyresult
+Double DQN removes the upward bias of the maximum by choosing the next action with the online network and evaluating it with the target network; the maximum of unbiased estimates overstates the best value by at least $\sqrt{C/(m-1)}$, while the double estimate is unbiased when all actions are equally good and errs downwards otherwise. Dueling networks share the estimate of a state's value across actions, prioritized replay focuses updates on large TD errors and corrects with importance weights, and multi-step returns speed up the propagation of rewards. Their value varies across problems: on Atari games prioritized replay and multi-step returns mattered most, while on the store, where DQN is already near optimal, they changed little.
+:::
+
+## Computation {layer=B}
+
+The code computes the overestimation experiment and then runs the six agents on the store, reusing the environment, its exact solution and the Q-network of [[IV.2.2]]. A dueling head adds one output, the state value, to the network. The eighteen runs take about twelve minutes on a laptop processor.
+
+```python
+import numpy as np, os
+here = os.path.dirname(os.path.abspath('code/IV-2-3.py'))
+
+# ---------- 1. Overestimation from approximation error (after van Hasselt, Guez and Silver 2016) ----------
+# k projects have the same true value v(s) = sin(s) at every state s in [-6, 6]. The value of each project is estimated by
+# a polynomial of degree 5 fitted to noisy observations at m states drawn at random for that project. The single estimator
+# reports max_a q_A(s, a); the double estimator picks the action with q_A and reports its value from an independent fit q_B.
+grid = np.linspace(-6, 6, 241); truth = np.sin(grid)
+def fit_values(rng, k, d=5, m=20, noise=0.1):
+    out = np.zeros((k, grid.size))
+    for a in range(k):
+        x = rng.uniform(-6, 6, m); y = np.sin(x) + noise * rng.normal(size=m)
+        c = np.polynomial.chebyshev.chebfit(x / 6, y, d); out[a] = np.clip(np.polynomial.chebyshev.chebval(grid / 6, c), -10, 10)
+    return out
+def bias(k, reps=400, seed=0, **kw):
+    rng = np.random.default_rng(seed); single = np.zeros(reps); double = np.zeros(reps); err = np.zeros(reps)
+    for r in range(reps):
+        qa, qb = fit_values(rng, k, **kw), fit_values(rng, k, **kw)
+        single[r] = np.mean(qa.max(0) - truth); double[r] = np.mean(qb[qa.argmax(0), np.arange(grid.size)] - truth)
+        err[r] = np.sqrt(np.mean((qa - truth) ** 2))
+    return single.mean(), double.mean(), err.mean()
+ks = (1, 2, 5, 10, 20, 40)
+curves = {m: [bias(k, m=m) for k in ks] for m in (20, 80)}
+for m in (20, 80):
+    print(f'{m} observations per project, fit error {curves[m][0][2]:.3f}; average overestimate of the best value for 1/2/5/10/20/40 projects: single '
+          + ' / '.join(f'{c[0]:.3f}' for c in curves[m]) + '; double ' + ' / '.join(f'{c[1]:.3f}' for c in curves[m]))
+ex = {}
+rng = np.random.default_rng(3); ex['qa'], ex['qb'] = fit_values(rng, 10), fit_values(rng, 10)
+
+# ---------- 2. The extensions on the store with persistent demand of IV.2.2 ----------
+src = open(os.path.join(here, 'IV-2-2.py')).read().split('# ---------- DQN with and without')[0]
+exec(src)                                                     # environment, exact solution, QNet, inputs (prints the optimal value)
+class Head:                                                   # plain or dueling head on top of a QNet
+    def __init__(self, seed, dueling):
+        self.dueling = dueling; self.net = QNet(seed, sizes=(2, 64, 64, NA + 1 if dueling else NA))
+    def copy_from(self, o): self.net.copy_from(o.net)
+    def q(self, X):
+        out = self.net.forward(X)
+        if not self.dueling: return out
+        V, Adv = out[:, :1], out[:, 1:]; return V + Adv - Adv.mean(1, keepdims=True)
+    def step(self, G, lr):                                    # gradient with respect to Q, mapped to the value and advantage outputs
+        self.net.step(np.column_stack([G.sum(1), G - G.mean(1, keepdims=True)]) if self.dueling else G, lr)
+def agent(seed, double=False, dueling=False, nstep=1, per=False, steps=100_000, buf=50_000, batch=64, sync=1000, lr=5e-4,
+          alpha=0.6, beta0=0.4):
+    rng = np.random.default_rng(seed); net, tgt = Head(seed, dueling), Head(seed, dueling); tgt.copy_from(net)
+    Sb, Kb, Ab, S2, K2 = (np.zeros(buf, int) for _ in range(5)); Rb = np.zeros(buf); Pa = np.zeros(buf)   # Pa holds priority^alpha
+    pend = []; s, k, n_in, ptr, pmax = 5, NZ // 2, 0, 0, 1.0; log = []
+    for t in range(1, steps + 1):
+        eps = max(0.05, 1 - 0.95 * t / 20_000)
+        a = int(rng.integers(NA)) if rng.random() < eps else int(np.argmax(net.q(inp(np.array([s]), np.array([k])))[0]))
+        y = min(s + ACTS[a], CAP); D = rng.poisson(3 * np.exp(zg[k])); sales = min(D, y)
+        R = 2 * sales - 0.1 * (y - sales) - ACTS[a] - (ACTS[a] > 0); s2 = y - sales
+        k2 = min(int(np.searchsorted(np.cumsum(Pz[k]), rng.random())), NZ - 1)
+        pend.append((s, k, a, R)); s, k = s2, k2
+        if len(pend) == nstep:                               # store the n-step transition that starts nstep steps ago
+            s0, k0, a0, _ = pend[0]; Rn = sum(gam ** j * p[3] for j, p in enumerate(pend)); pend.pop(0)
+            Sb[ptr], Kb[ptr], Ab[ptr], Rb[ptr], S2[ptr], K2[ptr] = s0, k0, a0, Rn, s, k
+            Pa[ptr] = pmax ** alpha; ptr = (ptr + 1) % buf; n_in = min(n_in + 1, buf)
+        if t >= 1000 and n_in >= batch:
+            if per:
+                c = np.cumsum(Pa[:n_in]); idx = np.minimum(np.searchsorted(c, rng.random(batch) * c[-1]), n_in - 1)
+                P = Pa[idx] / c[-1]; beta = beta0 + (1 - beta0) * t / steps; wis = (n_in * P) ** -beta; wis /= wis.max()
+            else: idx = rng.integers(0, n_in, batch); wis = np.ones(batch)
+            Xn = inp(S2[idx], K2[idx]); qt = tgt.q(Xn)
+            qn = qt[np.arange(batch), np.argmax(net.q(Xn), 1)] if double else qt.max(1)
+            y_t = Rb[idx] / SCALE + gam ** nstep * qn
+            Q = net.q(inp(Sb[idx], Kb[idx])); err = Q[np.arange(batch), Ab[idx]] - y_t
+            G = np.zeros_like(Q); G[np.arange(batch), Ab[idx]] = wis * np.clip(err, -1, 1)
+            net.step(G, lr)
+            if per:
+                pnew = np.abs(err) + 1e-3; Pa[idx] = pnew ** alpha; pmax = max(pmax, pnew.max())
+            if t % sync == 0: tgt.copy_from(net)
+        if t % 10_000 == 0:
+            Qa = net.q(X_all).reshape(NS, NZ, NA); pol = Qa.argmax(2); vpol = evaluate(pol)
+            est = float((mu * Qa.max(2)).sum() * SCALE)
+            log.append((t, float((mu * vpol).sum() / (mu * V).sum()), est / float((mu * vpol).sum())))
+    return np.array(log)
+configs = {'DQN': dict(), 'double DQN': dict(double=True), 'dueling (double)': dict(double=True, dueling=True),
+           'prioritized (double)': dict(double=True, per=True), '3-step (double)': dict(double=True, nstep=3),
+           'all four': dict(double=True, dueling=True, per=True, nstep=3)}
+logs = {name: np.array([agent(seed, **kw) for seed in range(3)]) for name, kw in configs.items()}
+for name, L in logs.items():
+    print(f'{name:22}: share of the optimum at 20k / 50k / 100k steps {L[:, 1, 1].mean():.1%} / {L[:, 4, 1].mean():.1%} / {L[:, -1, 1].mean():.1%}; '
+          f'mean over 60k-100k {L[:, 5:, 1].mean():.1%}; estimated / true value of the greedy policy, mean over 60k-100k {L[:, 5:, 2].mean():.3f}')
+```
+
+With 20 observations per project, the overestimates of the single estimator for 2, 5, 10, 20 and 40 projects are 0.13, 0.28, 0.41, 0.64 and 0.92, and with 80 observations 0.04, 0.08, 0.10, 0.13 and 0.16. On the store, the shares of the optimum after 100,000 steps are 97.3, 99.0, 96.2, 94.8, 97.6 and 97.8 percent for DQN, double DQN, dueling, prioritized, three-step and all four, and the worst checkpoints in the last 40,000 steps are 90.9, 92.4, 93.8, 77.5, 94.5 and 86.5 percent.
+
+## Evidence and applications {layer=B}
+
+Van Hasselt, Guez and Silver (2016) showed on Atari games that DQN's value estimates were often far above the true discounted returns of its policies, and that double DQN brought them close to the truth and improved scores. Hessel and coauthors (2018) documented Rainbow's gains and the ablations summarized above, and Obando-Ceron and Castro (2021) showed that conclusions drawn on Atari do not always transfer to smaller problems, which matches our experience with the store. In economics and finance, the overestimation of the best value is the selection problem behind inflated backtests of trading strategies [[III.2.3]], and the remedy of evaluating on a separate sample is the out-of-sample test. The deep Q-learning agents used in studies of algorithmic pricing [[VII.2.3]] and execution [[VIII.1.4]] typically include double Q-learning and often prioritized replay.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The bound with two actions"}
+With two equally good actions whose estimation errors are $\epsilon$ and $-\epsilon$, compute the overestimate of the maximum and check it against @prop:vh.
+
+:::solution
+The maximum overstates the value by $|\epsilon|$. Here $C = \epsilon^2$ and $m = 2$, so the bound $\sqrt{C/(m-1)} = |\epsilon|$ is attained. With two actions, any non-zero error pattern with mean zero makes one estimate too high, and the maximum always picks it.
+:::
+::::
+
+::::exercise{level=2 title="Expected overestimate with normal errors"}
+Suppose the errors of $m$ equally good actions are independent normal with standard deviation $\sigma$. Using the expected maximum of $m$ standard normals from [[III.2.3]], which is 0.56, 1.54 and 2.51 for $m$ = 2, 10 and 100, compute the expected overestimate, and compare it with the lower bound of @prop:vh, using $C \approx \sigma^2$.
+
+:::solution
+The expected overestimate is $\sigma$ times the expected maximum of $m$ standard normals: $0.56\sigma$, $1.54\sigma$ and $2.51\sigma$. The bound of @prop:vh, with $C \approx \sigma^2$, is $\sigma$, $\sigma/3$ and $\sigma/\sqrt{99} \approx 0.10\sigma$. The bound falls with $m$ because it covers the worst case for the maximum, in which most errors are equal and positive, while independent errors produce a maximum that grows like $\sigma\sqrt{2\ln m}$. The bound is therefore conservative for many actions, and the expected overestimate grows with the number of actions, as in @fig:over.
+:::
+::::
+
+::::exercise{level=3 title="Choice-based sampling"}
+A lender's buffer of past loans contains 2 percent defaults. A prioritized scheme samples defaults with probability 0.2. Using @prop:per, find the importance weights that make the weighted gradient match uniform sampling, and explain what happens to the estimated default probability if the weights are omitted.
+
+:::solution
+Each default has $P(i) = 0.2/(0.02N)$ and each non-default $P(i) = 0.8/(0.98N)$, so with $\beta = 1$ the weights are $1/(NP(i))$, that is $0.1$ for defaults and $1.225$ for non-defaults, and the weighted gradient equals the uniform one by @prop:per. Without weights, the model is trained as if defaults made up 20 percent of loans, so its estimated default probabilities are inflated roughly tenfold at low levels, the bias that Manski and Lerman (1977) corrected in choice-based samples. In reinforcement learning the same omission shifts the learned values towards the transitions with large errors.
+:::
+::::
+
+## History {layer=A}
+
+Thrun and Schwartz (1993) identified the overestimation caused by maximizing over approximate values, and van Hasselt (2010) introduced double Q-learning, which van Hasselt, Guez and Silver (2016) brought to DQN. Wang and coauthors (2016) introduced the dueling architecture, Schaul and coauthors (2016) prioritized replay, Fortunato and coauthors (2018) noisy networks, and Mnih and coauthors (2016) popularized multi-step targets in deep reinforcement learning, building on Sutton (1988). Hessel and coauthors (2018) combined these into Rainbow, and Obando-Ceron and Castro (2021) revisited its conclusions at smaller scale.

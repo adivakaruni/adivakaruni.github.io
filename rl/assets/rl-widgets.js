@@ -835,5 +835,47 @@
       tip: (p, x) => `ρ = <b>${fx(x, 2)}</b><br>last n steps ${fx(essSeq(p.n, x), 1)}<br>replay ${fx(essBuf(p.n, x, p.N * 1000), 1)}`
     });
   }
+  /* IV.2.3 Overestimation of the best value from approximation error, and the double estimator. */
+  {
+    const CT = 'var(--ink)', CS = 'var(--series2)', CD = 'var(--series1)';
+    const G = Array.from({ length: 121 }, (_, i) => -6 + 12 * i / 120), TR = G.map(Math.sin);
+    const prng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const cheb = (x, d) => { const T = [1, x]; for (let j = 2; j <= d; j++) T.push(2 * x * T[j - 1] - T[j - 2]); return T.slice(0, d + 1); };
+    const fit = (rnd, m, d, sd) => { const n = d + 1, A = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+      for (let i = 0; i < m; i++) { const x = -6 + 12 * rnd(), u1 = Math.max(rnd(), 1e-12), y = Math.sin(x) + sd * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * rnd()), T = cheb(x / 6, d);
+        for (let a = 0; a < n; a++) { for (let b = 0; b < n; b++) A[a][b] += T[a] * T[b]; A[a][n] += T[a] * y; } }
+      for (let a = 0; a < n; a++) A[a][a] += 1e-9;
+      for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]];
+        for (let r = 0; r < n; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j <= n; j++) A[r][j] -= f * A[c][j]; } }
+      const w = A.map((r, i) => r[n] / r[i]); return G.map(g => Math.max(-10, Math.min(10, cheb(g / 6, d).reduce((s, t, i) => s + t * w[i], 0)))); };
+    let memo = {};
+    const solve = p => { const key = [p.k, p.m, p.sd, p.d].join('|'); if (memo.key === key) return memo.v;
+      let bs = 0, bd = 0, ex = null; const R = 30;
+      for (let r = 0; r < R; r++) { const rnd = prng(1000 + r); const qa = [], qb = [];
+        for (let a = 0; a < p.k; a++) qa.push(fit(rnd, p.m, p.d, p.sd)); for (let a = 0; a < p.k; a++) qb.push(fit(rnd, p.m, p.d, p.sd));
+        const single = G.map((_, i) => Math.max(...qa.map(q => q[i]))), dbl = G.map((_, i) => { let b = 0; for (let a = 1; a < p.k; a++) if (qa[a][i] > qa[b][i]) b = a; return qb[b][i]; });
+        bs += single.reduce((s, v, i) => s + v - TR[i], 0) / G.length / R; bd += dbl.reduce((s, v, i) => s + v - TR[i], 0) / G.length / R;
+        if (r === 0) ex = { qa, single, dbl }; }
+      memo = { key, v: { bs, bd, ex } }; return memo.v; };
+    W['rl-double'] = W.__line({
+      prefix: 'rl-double',
+      title: 'Why the maximum of estimates is too high',
+      sub: 'Every project has the same true value $\\sin(s)$. Each project\'s value is estimated by a Chebyshev polynomial fitted to noisy observations at random states. Taking the largest estimate selects the project whose errors happen to be positive; the double estimator chooses with one set of fits and evaluates with an independent second set.',
+      legend: [['True value', CT], ['Single: largest estimate', CS], ['Double: independent estimate', CD]],
+      sliders: [{ id: 'rl-double-k', key: 'k', label: 'Projects (actions)', min: 1, max: 30, step: 1, value: 10, fmt: v => v.toFixed(0) },
+                { id: 'rl-double-m', key: 'm', label: 'Observations per project', min: 8, max: 100, step: 2, value: 20, fmt: v => v.toFixed(0) },
+                { id: 'rl-double-d', key: 'd', label: 'Polynomial degree', min: 1, max: 8, step: 1, value: 5, fmt: v => v.toFixed(0) },
+                { id: 'rl-double-sd', key: 'sd', label: 'Noise in observations', min: 0, max: 0.5, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [-6, 6], xl: 'State s', yl: 'Value', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [-2.5, 3.5],
+      series: p => { const q = solve(p);
+        return [...q.ex.qa.slice(0, 12).map(c => ({ pts: G.map((g, i) => [g, c[i]]), color: 'var(--grid)', width: 1 })),
+          { pts: G.map((g, i) => [g, TR[i]]), color: CT, width: 2.5 }, { pts: G.map((g, i) => [g, q.ex.dbl[i]]), color: CD, width: 1.6 },
+          { pts: G.map((g, i) => [g, q.ex.single[i]]), color: CS, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = solve(p); return [['Average overestimate, single', fx(q.bs, 3), true], ['Average overestimate, double', fx(q.bd, 3)]]; },
+      tip: (p, x) => { const q = solve(p); let i = Math.round((x + 6) / 12 * 120); i = Math.max(0, Math.min(120, i));
+        return `s = <b>${fx(G[i], 2)}</b><br>true ${fx(TR[i], 2)}<br>single ${fx(q.ex.single[i], 2)} · double ${fx(q.ex.dbl[i], 2)}`; }
+    });
+  }
   /* WIDGETS */
 }
