@@ -1,0 +1,290 @@
+:::summary
+Pricing software has moved beyond tables of action values, to deep reinforcement learning, which represents values with neural networks, and to agents built on large language models, which reason in words from instructions and market history. This entry asks whether these newer agents behave like the Q-learners of [[VII.2.1]]. In our implementation, deep Q-networks in the same duopoly learn prices only 18 to 32 percent of the way from the Nash to the monopoly profit, against 83 percent for tabular Q-learning with the same exploration, and their strategies ignore the rival's last price, so they never punish. The network generalizes across states and cannot easily represent punishments that differ from state to state. Language-model agents behave very differently: Fish, Gonczarowski and Shorrer (2024) found that GPT-4 pricing agents reach supra-competitive prices within a few hundred periods, that innocuous changes in their instructions move prices substantially, and that the agents' written plans reveal a concern about price wars. A simple model shows why such beliefs matter: an agent that believes its rival will match price changes with probability $\rho$ sets prices that rise from the Nash price at $\rho = 0$ to almost the monopoly price at $\rho = 1$, and nothing in the agents' own experience need contradict that belief.
+:::
+
+## Motivation {layer=A}
+
+Tabular Q-learning is a useful laboratory but not what firms deploy. Commercial pricing systems estimate demand, increasingly with machine learning, and the reinforcement-learning methods that matter in practice use function approximation, from the deep Q-networks of [[IV.2.2]] to the policy-gradient methods of Part V. More recently, firms and researchers have begun to use large language models as agents that read market data and instructions and output prices. These agents differ from Q-learners in two ways that matter for collusion. Function approximation generalizes, so that what an agent learns in common states shapes its behaviour in rare ones, which affects precisely the off-path punishments that [[VII.2.1]] and [[VII.2.2]] found to be fragile. Language models arrive with knowledge acquired from text, including knowledge of oligopoly, price wars and collusion, and they can act sensibly after a few periods rather than millions, so that the time-scale objection of den Boer, Meylahn and Schinkel (2022) does not apply to them.
+
+This entry runs deep Q-networks in the duopoly of [[VII.2.1]], reviews the evidence on language-model pricing agents, and uses a simple model of beliefs about rivals to explain why such agents might charge high prices without learning any punishment strategy.
+
+## Deep Q-networks in the duopoly {layer=A}
+
+Each firm's network maps last period's two prices to the values of its 15 prices, with one hidden layer of 24 rectified linear units, 447 parameters in all against 3,375 entries in a Q-table. Following Mnih and coauthors (2015), each firm stores its transitions in a replay buffer of 50,000, trains on minibatches of 16 with a target network refreshed every 500 periods and a Huber loss, and uses Adam with step size $5 \times 10^{-4}$; profits are multiplied by $1 - \delta$ so that values are in per-period units. The output biases start at each price's profit against a rival who prices at random, the analogue of the initialization in [[VII.2.1]], and exploration decays as $e^{-\beta t}$. We ran 12 sessions of 600,000 periods with $\beta = 10^{-5}$ and 4 sessions of 1.5 million periods with $\beta = 4 \times 10^{-6}$, and 200 sessions of tabular Q-learning with $\beta = 10^{-5}$ for comparison; the networks are far more expensive to train, which limits the number of sessions.
+
+The left panel of @fig:dqn shows the result. Tabular Q-learners reach a mean profit gain of 0.83 with this faster exploration decay, as in [[VII.2.1]]. Deep Q-networks reach only 0.18 after 600,000 periods, with sessions ranging from $-0.17$ to 0.42, and 0.32 after 1.5 million, with mean prices of about 1.54 after 600,000 periods and 1.58 after 1.5 million, against a Nash price of 1.473; the two firms' prices differ by 0.10 on average, so the outcomes are often asymmetric. In every session the limit path is a fixed point. The networks are also much closer to best-responding to each other: re-optimizing a whole strategy against the rival's would gain 3.4 to 3.9 percent, against 16.5 percent for the tabular learners.
+
+:::figure{src="VII-2-3-dqn" #fig:dqn}
+Left: profit gains of tabular Q-learning (200 sessions, exploration decay $10^{-5}$) and of deep Q-networks after 0.6 million periods (12 sessions) and 1.5 million periods (4 sessions); bars are means. Right: the price each network sets as a function of its rival's price last period, holding its own last price at its limit price; faint lines are individual sessions and the thick line their mean, flat at 1.56: in every session the network sets the same price in all 225 states.
+:::
+
+The right panel explains the difference. Holding its own last price at its limit price, each network sets the same price whatever its rival charged last period; in fact, in every session firm 1's network chooses the same price in all 225 states, so its learned strategy does not react to the past at all, and a one-period undercut, which the tabular learners punish in 95 percent of sessions, is profitable in every network session. The networks thus play memoryless strategies, like the learners without memory of [[VII.2.2]], but they end at much lower prices: their prices exceed the Nash level because learning is imperfect and the outcomes asymmetric, not because of any reward-and-punishment scheme. A network shares its parameters across states, so the value differences that would make a firm cut its price after a rival's undercut, but not otherwise, must be carved out of a smooth function of the two prices, and the gradient signal for doing so comes only from the rare periods after deviations. The table, which has a separate entry for every state, can store such state-specific responses even when it learns them by accident.
+
+This result depends on the architecture and the training details, and other studies with other designs have found deep reinforcement learners that do sustain high prices, so it should not be read as showing that deep learning prevents collusion. What it shows is that the punishments found in [[VII.2.1]] are a property of the representation as well as of the incentives, and that agents that generalize differently learn different strategies from the same experience.
+
+## Language-model pricing agents {layer=A}
+
+Fish, Gonczarowski and Shorrer (2024) gave two GPT-4 agents the role of pricing managers in the logit duopoly of Calvano and coauthors, with prices and demand rescaled by a randomly drawn factor in each run. Each period, each agent saw the last 100 periods of both firms' prices and its own quantities and profits, together with the plans and insights it had written down in the previous period, and was told to maximize long-run profit; each run lasted 300 periods. Two prompts differed only in a sentence: one cautioned against undermining profitability, while the other encouraged exploring aggressive pricing and noted that underpricing the rival usually sells more. With 21 runs for each prompt, the agents priced above the Nash level under both prompts, and the cautious prompt produced substantially higher prices, sometimes above the monopoly level, and profits close to the joint-profit maximum.
+
+The authors also read what the agents wrote. Among 88,419 sentences in the agents' plans, 239 mentioned a price war, and 221 of these were closer in meaning to avoiding one than to starting one. When they inserted plans averse to price wars into the agents' memory, subsequent prices rose by 0.039, about 5 percent of the monopoly markup. On the path of play, an agent's price rose with its rival's previous price, the pattern of reward and punishment. The evidence suggests that beliefs about how rivals would respond to price cuts, which the agents bring from their training rather than learn in 300 periods of play, contribute to their high prices. Related work finds that language models play repeated games strategically but imperfectly (Akata and coauthors 2023) and can reproduce qualitative results of behavioural experiments (Horton 2023).
+
+## Beliefs about rivals {layer=A}
+
+The economic content of a concern about price wars is a belief that the rival will respond to a price cut by cutting too. Suppose that each firm believes that from next period on its rival will match its price with probability $\rho$ and otherwise keep its current price, and sets the price that maximizes its current profit plus discounted expected future profit under that belief. A firm with $\rho = 0$ believes that its price has no consequence beyond the current period, so it best-responds statically and the firms settle at the Nash price. A firm with $\rho = 1$ believes that any price it sets will soon be its rival's price too, so with patience it chooses nearly the price that maximizes joint profit. The left panel of @fig:beliefs shows the rest price for every $\rho$: with discount factor 0.95 it rises from 1.473 at $\rho = 0$ to 1.577, 1.698, 1.813 and 1.908 at $\rho = 0.25$, 0.5, 0.75 and 1, profit gains of 0.36, 0.70, 0.92 and 1.00, and with discount factor 0.5 it rises only to 1.711. The right panel shows the reply curves whose intersections with the diagonal are these rest points; with $\rho = 0.9$ the curve is almost flat near the monopoly price, since a firm that expects to be matched cares little about its rival's current price.
+
+:::figure{src="VII-2-3-beliefs" #fig:beliefs}
+Left: the price at which two firms rest when each believes that its rival will match its price from next period on with probability $\rho$, for discount factors 0.5 (orange) and 0.95 (blue); dotted lines are the static Nash and monopoly prices. Right: each firm's best price, given that belief, as a function of its rival's current price, for $\rho = 0$, 0.5 and 0.9 with discount factor 0.95; the rest point is where a curve crosses the diagonal.
+:::
+
+Two features of the model matter for policy. First, beliefs of this kind are self-confirming, @prop:selfconf: at the rest point neither firm ever cuts its price, so neither ever observes how its rival would respond, and nothing in their experience contradicts the belief, which in [[VII.2.1]] required millions of periods to form but which a language model can bring to the market on its first day. Second, the belief does the work that punishment does in a cartel, without any agreement or any learned strategy, so the line between tacit collusion and independent pricing on the basis of a shared theory of the market becomes hard to draw. The widget lets you vary the believed probability of matching and the discount factor and watch the reply curve and the rest point move.
+
+:::widget{type=rl-conjecture}
+:::
+
+## Environment {layer=B}
+
+The market is the logit duopoly of [[VII.2.1]]. The deep Q-network agents differ from the tabular agents only in how they represent values; the belief model replaces learning with a fixed conjecture about the rival.
+
+:::assumptions
+- **DL1 (Function approximation).** Each firm's values are $Q_i(s, p; w_i)$, a neural network with parameters $w_i$ trained by semi-gradient Q-learning on replayed transitions with a target network, as in [[IV.2.2]].
+- **DL2 (Conjectured matching).** A firm believes that its rival's price from the next period on equals the firm's own current price with probability $\rho$, and otherwise stays at its current level, and maximizes $(1-\delta)\pi_i(x, p) + \delta[\rho\,\pi_i(x, x) + (1 - \rho)\pi_i(x, p)]$ over its price $x$, given the rival's current price $p$.
+- **DL3 (Symmetry).** Both firms have the same conjecture and the same discount factor.
+:::
+
+DL1 is what distinguishes deep from tabular learners; with 447 parameters and 225 states, values in different states are tied together, and the greedy price is a smooth function of last period's prices up to the discreteness of the argmax. DL2 is a reduced-form description of an agent whose prior knowledge, from text or experience, says that price cuts are matched; it is the conjectural-variations idea of Bowley and of Bresnahan (1981), and the kinked demand curve of Sweezy (1939) is the variant in which cuts are matched but increases are not.
+
+## Derivations and results {layer=B}
+
+The first result characterizes the rest price.
+
+:::proposition{#prop:cv title="matching beliefs as conjectural variations"}
+Under DL2 and DL3, a symmetric rest price $p^*$ with an interior optimum satisfies
+$$\frac{\partial\pi_1}{\partial p_1}(p^*, p^*) + \delta\rho\,\frac{\partial\pi_1}{\partial p_2}(p^*, p^*) = 0,$$
+the first-order condition of a conjectural-variations equilibrium with conjectured reaction $\delta\rho$. It equals the static Nash price when $\delta\rho = 0$ and the joint-profit-maximizing price when $\delta\rho = 1$, and it rises with $\delta\rho$ in between when the conjectural-variations condition has a unique solution.
+:::
+
+The derivative of the objective with respect to $x$ is $(1 - \delta\rho)\,\partial_1\pi_1(x, p) + \delta\rho\,[\partial_1\pi_1(x, x) + \partial_2\pi_1(x, x)]$, and at a symmetric rest point $x = p = p^*$, so the condition reduces to $\partial_1\pi_1 + \delta\rho\,\partial_2\pi_1 = 0$. With $\delta\rho = 0$ this is the static Nash condition, and with $\delta\rho = 1$ it is the condition that $p^*$ maximizes $\pi_1(p, p)$, the joint-profit maximum of a symmetric duopoly. Since $\partial_2\pi_1 > 0$ with substitute products, a larger conjectured reaction makes a price increase look more attractive, raising the rest price. Our numbers confirm that only the product $\delta\rho$ matters: $\delta = 0.5$ with $\rho = 1$ gives 1.711, close to the 1.698 of $\delta = 0.95$ with $\rho = 0.5$, whose product is 0.475.
+
+The second result explains why such beliefs persist.
+
+:::proposition{#prop:selfconf title="matching beliefs are self-confirming"}
+If both firms hold the beliefs of DL2 and charge the rest price $p^*$ in every period, then each firm observes its rival charging $p^*$ in every period, which is consistent with the belief that the rival matches price changes, since no price change ever occurs. The beliefs and the prices therefore form a self-confirming equilibrium (Fudenberg and Levine 1993), whatever the rival would actually do after a deviation.
+:::
+
+A belief can be contradicted only by observing play that it assigns zero or low probability. On the path both firms keep their prices constant, and the belief makes a prediction only about what follows a price change, which never happens, so the observations are equally consistent with a rival who would match and with one who would not. Learning would correct the belief only if the firm experimented with a price cut, which a firm holding the belief regards as costly; it is the same lack of experimentation that left the off-path values of [[VII.2.1]] uncorrected. For a language-model agent the implication is that a prior from text about how markets respond to price cuts can sustain high prices indefinitely, without any period of learning in which a regulator might observe punishments.
+
+:::keyresult
+Deep Q-networks in the Calvano duopoly learn strategies that ignore the rival's past price, never punish, and reach profit gains of only 0.18 to 0.32 against 0.83 for tabular Q-learning, because a network that generalizes across states cannot easily represent state-specific punishments. Language-model agents reach supra-competitive prices within hundreds of periods, with prices that depend on the wording of their instructions and with written plans that reveal a concern about price wars. A belief that rivals match price changes with probability $\rho$ is equivalent to a conjectural variation of $\delta\rho$, moves prices from Nash towards monopoly, and is self-confirming, since at high prices no price cut ever tests it.
+:::
+
+## Computation {layer=B}
+
+The deep Q-network is written in C, with its own forward and backward passes and Adam, and the Python code runs the sessions two at a time, runs the tabular comparison with the program of [[VII.2.1]], extracts the networks' reaction functions and solves the belief model. The networks take about a minute per 600,000 periods, so the whole computation runs in about fifteen minutes.
+
+```c
+/* Two deep Q-network pricing agents in the logit duopoly of VII.2.1 (Mnih et al. 2015 applied to Calvano et al. 2020).
+   Each agent's network maps last period's two prices to 15 action values (2 inputs, 24 ReLU units, 15 outputs), trained on
+   minibatches of 16 from a replay buffer of 50,000 transitions with a target network refreshed every 500 periods and Adam.
+   Rewards are profits times (1 - delta), so values are in per-period units.
+   Usage: dqn beta periods delta sessions seed
+   Prints per session: cycle_length mean_price_1 mean_price_2 profit_gain full_loss_1 full_loss_2 one_step_loss_1 one_step_loss_2
+   deviation_gain, then 26 prices of firm 1 and 26 of firm 2 after a one-period deviation, then firm 1's greedy price index
+   in each of the 225 states. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#define M 15
+#define S (M * M)
+#define H 24
+#define BUF 50000
+#define BATCH 16
+static double a = 2, a0 = 0, mu = 0.25, c = 1, price[M], prof[2][M][M], piN, piM, pN, pM;
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+static double gauss(void) { double u = unif() + 1e-12, v = unif(); return sqrt(-2 * log(u)) * cos(6.283185307179586 * v); }
+static void demand(double p1, double p2, double *q1, double *q2) {
+  double e1 = exp((a - p1) / mu), e2 = exp((a - p2) / mu), e0 = exp(a0 / mu), d = e1 + e2 + e0; *q1 = e1 / d; *q2 = e2 / d; }
+typedef struct { double W1[H][2], b1[H], W2[M][H], b2[M]; } Net;
+static Net net[2], tgt[2], m1[2], v1[2]; static long adam_t[2];
+static double inp(int k) { return (price[k] - 1.7) / 0.3; }
+static void forward(Net *n, int s, double *h, double *q) {
+  double x0 = inp(s / M), x1 = inp(s % M);
+  for (int j = 0; j < H; j++) { double z = n->W1[j][0] * x0 + n->W1[j][1] * x1 + n->b1[j]; h[j] = z > 0 ? z : 0; }
+  for (int k = 0; k < M; k++) { double z = n->b2[k]; for (int j = 0; j < H; j++) z += n->W2[k][j] * h[j]; q[k] = z; } }
+static int bs[BUF], ba[2][BUF], bn[BUF]; static double br[2][BUF]; static long bcount;
+int main(int argc, char **argv) {
+  double beta = atof(argv[1]), delta = atof(argv[3]); long T = atol(argv[2]); int sessions = atoi(argv[4]); rs = strtoull(argv[5], 0, 10);
+  double p = 1.5, q1, q2; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - q1)); } pN = p; piN = (p - c) * q1;
+  p = 1.5; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - 2 * q1)); } pM = p; piM = (p - c) * q1;
+  for (int k = 0; k < M; k++) price[k] = pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1);
+  for (int x = 0; x < M; x++) for (int y = 0; y < M; y++) { demand(price[x], price[y], &q1, &q2); prof[0][x][y] = (price[x] - c) * q1; prof[1][x][y] = (price[y] - c) * q2; }
+  const double lr = 5e-4, b1m = 0.9, b2m = 0.999;
+  for (int ses = 0; ses < sessions; ses++) {
+    for (int i = 0; i < 2; i++) {
+      memset(&m1[i], 0, sizeof(Net)); memset(&v1[i], 0, sizeof(Net)); adam_t[i] = 0;
+      for (int j = 0; j < H; j++) { net[i].W1[j][0] = gauss(); net[i].W1[j][1] = gauss(); net[i].b1[j] = 0.1 * gauss(); }
+      for (int k = 0; k < M; k++) { double v = 0; for (int y = 0; y < M; y++) v += i == 0 ? prof[0][k][y] : prof[1][y][k];
+        net[i].b2[k] = v / M; for (int j = 0; j < H; j++) net[i].W2[k][j] = 0.01 * gauss(); }   /* start at the profit against a random rival */
+      tgt[i] = net[i];
+    }
+    bcount = 0; int s = (int)(unif() * S); double h[H], q[M];
+    for (long t = 0; t < T; t++) {
+      double eps = exp(-beta * t); int act[2];
+      for (int i = 0; i < 2; i++) { if (unif() < eps) act[i] = (int)(unif() * M); else { forward(&net[i], s, h, q); int b = 0; for (int k = 1; k < M; k++) if (q[k] > q[b]) b = k; act[i] = b; } }
+      int s2 = act[0] * M + act[1], slot = bcount % BUF; bs[slot] = s; bn[slot] = s2;
+      for (int i = 0; i < 2; i++) { ba[i][slot] = act[i]; br[i][slot] = (1 - delta) * (i == 0 ? prof[0][act[0]][act[1]] : prof[1][act[0]][act[1]]); }
+      bcount++; s = s2;
+      if (bcount < 1000) continue;
+      for (int i = 0; i < 2; i++) {
+        static Net gr; memset(&gr, 0, sizeof gr); long n = bcount < BUF ? bcount : BUF;
+        for (int bt = 0; bt < BATCH; bt++) {
+          int k = (int)(unif() * n); double hh[H], qq[M], ht[H], qt[M];
+          forward(&tgt[i], bn[k], ht, qt); double mq = qt[0]; for (int x = 1; x < M; x++) if (qt[x] > mq) mq = qt[x];
+          forward(&net[i], bs[k], hh, qq); int aa = ba[i][k]; double err = qq[aa] - (br[i][k] + delta * mq);
+          if (err > 1) err = 1; if (err < -1) err = -1;                               /* Huber loss */
+          double x0 = inp(bs[k] / M), x1 = inp(bs[k] % M);
+          gr.b2[aa] += err; for (int j = 0; j < H; j++) { gr.W2[aa][j] += err * hh[j];
+            if (hh[j] > 0) { double d = err * net[i].W2[aa][j]; gr.b1[j] += d; gr.W1[j][0] += d * x0; gr.W1[j][1] += d * x1; } }
+        }
+        adam_t[i]++; double c1 = 1 - pow(b1m, adam_t[i]), c2 = 1 - pow(b2m, adam_t[i]);
+        double *P = (double *)&net[i], *G = (double *)&gr, *Mm = (double *)&m1[i], *V = (double *)&v1[i]; int np = sizeof(Net) / sizeof(double);
+        for (int z = 0; z < np; z++) { double g = G[z] / BATCH; Mm[z] = b1m * Mm[z] + (1 - b1m) * g; V[z] = b2m * V[z] + (1 - b2m) * g * g;
+          P[z] -= lr * (Mm[z] / c1) / (sqrt(V[z] / c2) + 1e-8); }
+        if (t % 500 == 0) tgt[i] = net[i];
+      }
+    }
+    /* greedy strategies on the 225 states, then the same analysis as VII.2.1 */
+    static int g[2][S];
+    for (int i = 0; i < 2; i++) for (int z = 0; z < S; z++) { forward(&net[i], z, h, q); int b = 0; for (int k = 1; k < M; k++) if (q[k] > q[b]) b = k; g[i][z] = b; }
+    int seen[S]; memset(seen, -1, sizeof seen); int path[S + 1], n = 0, st = s;
+    while (seen[st] < 0) { seen[st] = n; path[n++] = st; st = g[0][st] * M + g[1][st]; }
+    int c0 = seen[st], L = n - c0; double pr = 0, pp[2] = {0, 0};
+    for (int k = c0; k < n; k++) { int x = g[0][path[k]], y = g[1][path[k]]; pr += (prof[0][x][y] + prof[1][x][y]) / 2; pp[0] += price[x]; pp[1] += price[y]; }
+    double loss[2], loss1[2];
+    for (int i = 0; i < 2; i++) {
+      static double V[S], W[S], Vg[S];
+      for (int z = 0; z < S; z++) V[z] = Vg[z] = 0;
+      for (int it = 0; it < 3000; it++) { double dm = 0;
+        for (int z = 0; z < S; z++) { int b = g[1 - i][z]; double best = -1e9;
+          for (int x = 0; x < M; x++) { int nz = i == 0 ? x * M + b : b * M + x; double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * V[nz]; if (v > best) best = v; }
+          W[z] = best; if (fabs(W[z] - V[z]) > dm) dm = fabs(W[z] - V[z]); }
+        memcpy(V, W, sizeof W); if (dm < 1e-11) break; }
+      for (int it = 0; it < 3000; it++) { double dm = 0;
+        for (int z = 0; z < S; z++) { int b = g[1 - i][z], x = g[i][z], nz = i == 0 ? x * M + b : b * M + x;
+          double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * Vg[nz]; if (fabs(v - Vg[z]) > dm) dm = fabs(v - Vg[z]); W[z] = v; }
+        memcpy(Vg, W, sizeof W); if (dm < 1e-11) break; }
+      double l = 0, l1 = 0;
+      for (int k = c0; k < n; k++) { int zk = path[k], b = g[1 - i][zk]; double best = -1e9;
+        for (int x = 0; x < M; x++) { int nz = i == 0 ? x * M + b : b * M + x; double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * Vg[nz]; if (v > best) best = v; }
+        l += (V[zk] - Vg[zk]) / V[zk]; l1 += (best - Vg[zk]) / best; }
+      loss[i] = l / L; loss1[i] = l1 / L;
+    }
+    int z = path[c0], dev = 0; { int b = g[1][z]; for (int x = 1; x < M; x++) if (prof[0][x][b] > prof[0][dev][b]) dev = x; }
+    double ip[2][26], vdev = 0, vco = 0, disc = 1; int zz = z, zc = z; ip[0][0] = price[g[0][z]]; ip[1][0] = price[g[1][z]];
+    for (int k = 1; k <= 2000; k++) { int x = k == 1 ? dev : g[0][zz], y = g[1][zz]; if (k < 26) { ip[0][k] = price[x]; ip[1][k] = price[y]; }
+      vdev += disc * prof[0][x][y]; zz = x * M + y; int xc = g[0][zc], yc = g[1][zc]; vco += disc * prof[0][xc][yc]; zc = xc * M + yc; disc *= delta; }
+    printf("%d %.5f %.5f %.5f %.6f %.6f %.6f %.6f %.6f", L, pp[0] / L, pp[1] / L, (pr / L - piN) / (piM - piN), loss[0], loss[1], loss1[0], loss1[1], vdev / vco - 1);
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 26; k++) printf(" %.4f", ip[i][k]);
+    for (int zq = 0; zq < S; zq++) printf(" %d", g[0][zq]);
+    printf("\n"); fflush(stdout);
+  }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+from scipy.optimize import minimize_scalar
+
+# Deep Q-network pricing agents versus tabular Q-learning in the duopoly of VII.2.1, and a model of agents whose prior
+# beliefs say that rivals match price changes, as language-model agents often reason.
+here = os.path.dirname(os.path.abspath('code/VII-2-3.py'))
+dqn, tab = '/tmp/VII-2-3-dqn', '/tmp/VII-2-1-calvano'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', dqn, os.path.join(here, 'VII-2-3-dqn.c'), '-lm'], check=True)
+subprocess.run(['gcc', '-O3', '-march=native', '-o', tab, os.path.join(here, 'VII-2-1-calvano.c'), '-lm'], check=True)
+def run(cmd_args, n, seed, workers=2):
+    ks = [n // workers + (w < n % workers) for w in range(workers)]
+    procs = [subprocess.Popen(cmd_args(k, seed * 1000 + w), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) for w, k in enumerate(ks) if k > 0]
+    return np.array([list(map(float, l.split())) for p in procs for l in p.communicate()[0].splitlines()])
+pN, pM = 1.47293, 1.92497
+
+# ---------- 1. Deep Q-networks ----------
+deep = {}
+for name, beta, T, n in (('DQN, 0.6 million periods', 1e-5, 600_000, 12), ('DQN, 1.5 million periods', 4e-6, 1_500_000, 4)):
+    r = run(lambda k, sd: [dqn, str(beta), str(T), '0.95', str(k), str(sd)], n, 7 if T < 1e6 else 8)
+    deep[name] = dict(L=r[:, 0], p1=r[:, 1], p2=r[:, 2], gain=r[:, 3], full=(r[:, 4] + r[:, 5]) / 2, step=(r[:, 6] + r[:, 7]) / 2,
+                      dev=r[:, 8], impulse=r[:, 9:61].reshape(-1, 2, 26), g1=r[:, 61:].astype(int))
+    d = deep[name]
+    print(f"{name} ({n} sessions): profit gain mean {d['gain'].mean():.3f} (range {d['gain'].min():.2f} to {d['gain'].max():.2f}); "
+          f"mean prices {d['p1'].mean():.3f} and {d['p2'].mean():.3f}; mean gap between the firms' prices {np.abs(d['p1'] - d['p2']).mean():.3f}; "
+          f"fixed point in {np.mean(d['L'] == 1):.0%}")
+    print(f"  loss from not best-responding on path: one action {d['step'].mean():.2%}, whole strategy {d['full'].mean():.2%}; "
+          f"one-period deviation unprofitable in {np.mean(d['dev'] < 0):.0%} (mean {d['dev'].mean():+.2%})")
+r = run(lambda k, sd: [tab, '0.15', '1e-5', '0.95', str(k), str(sd)], 200, 9)
+tabq = dict(gain=r[:, 5], p=(r[:, 3] + r[:, 4]) / 2, full=(r[:, 6] + r[:, 7]) / 2, periods=r[:, 1])
+print(f"tabular Q-learning, same exploration decay (200 sessions): profit gain mean {tabq['gain'].mean():.3f}; mean price {tabq['p'].mean():.3f}; "
+      f"{tabq['periods'].mean() / 1e6:.2f} million periods; whole-strategy loss {tabq['full'].mean():.1%}")
+grid = pN - 0.1 * (pM - pN) + np.arange(15) * 1.2 * (pM - pN) / 14
+d = deep['DQN, 0.6 million periods']
+react = np.array([[grid[d['g1'][k][int(np.argmin(np.abs(grid - d['p1'][k]))) * 15 + y]] for y in range(15)] for k in range(len(d['gain']))])
+print('  DQN firm 1 greedy price against each rival last price (own last price at its limit price), mean over sessions: ' + ' '.join(f'{v:.3f}' for v in react.mean(0)))
+
+# ---------- 2. Beliefs that rivals match price changes ----------
+def profit(p1, p2):
+    e1, e2 = np.exp((2 - p1) / 0.25), np.exp((2 - p2) / 0.25); return (p1 - 1) * e1 / (e1 + e2 + 1)
+piN, piM = profit(pN, pN), profit(pM, pM)
+def reply(p, rho, delta):
+    """Price x that maximizes (1 - delta) pi(x, p) + delta [rho pi(x, x) + (1 - rho) pi(x, p)]: the firm believes that from next
+    period on its rival will match its price with probability rho and otherwise keep charging p."""
+    return minimize_scalar(lambda x: -((1 - delta) * profit(x, p) + delta * (rho * profit(x, x) + (1 - rho) * profit(x, p))), bounds=(1, 3), method='bounded').x
+def rest(rho, delta):
+    p = pN
+    for _ in range(200): p = 0.5 * p + 0.5 * reply(p, rho, delta)
+    return p
+rhos = np.linspace(0, 1, 21); conj = {dl: np.array([rest(rh, dl) for rh in rhos]) for dl in (0.5, 0.95)}
+for dl, ps in conj.items():
+    gains = [(profit(p, p) - piN) / (piM - piN) for p in ps]
+    print(f"matching beliefs, delta {dl}: rest price for rho 0/0.25/0.5/0.75/1 = " + '/'.join(f'{ps[i]:.3f}' for i in (0, 5, 10, 15, 20)) +
+          '; profit gain ' + '/'.join(f'{gains[i]:.2f}' for i in (0, 5, 10, 15, 20)))
+replies = {rh: np.array([reply(p, rh, 0.95) for p in np.linspace(1.4, 2.0, 61)]) for rh in (0.0, 0.5, 0.9)}
+```
+
+The one-period deviation that tabular learners punish raises the deviating network's discounted profit by 0.24 percent on average after 600,000 periods and 0.37 percent after 1.5 million, and in no session is it unprofitable. Changing one action on the limit path gains only 0.19 or 0.21 percent, so the networks' strategies are nearly optimal one step at a time, as the tabular learners' are.
+
+## Evidence and applications {layer=B}
+
+The evidence on deep reinforcement learners is mixed and design-dependent. Function approximation, larger action spaces and policy-gradient methods change both what can be represented and how fast agents learn, and studies differ in whether they find more or less collusion than with tabular Q-learning; the lesson of @fig:dqn and of [[VII.2.2]] is that conclusions about one algorithm do not transfer to another. For language-model agents, Fish, Gonczarowski and Shorrer (2024) found supra-competitive pricing within 300 periods, a strong effect of prompt wording, and similar results in auctions, and the speed of the effect removes one of the main reasons for scepticism about algorithmic collusion in practice.
+
+The policy questions sharpen accordingly. An instruction to avoid undermining profitability is an innocent business objective, not an agreement with a competitor, yet it moved prices substantially in these experiments; and a language model's beliefs about how rivals react, which @prop:cv shows act like a conjectural variation, are formed in training rather than in the market. Whether the vendor of a widely used model, or firms that use the same model with similar instructions, could be responsible for the resulting prices is part of the debate on hub-and-spoke arrangements and on the design of algorithms in [[VII.2.5]]; the empirical evidence on whether algorithms already raise prices is in [[VII.2.4]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Only the product matters"}
+Using @prop:cv, which combinations of discount factor and matching probability give the same rest price as $\delta = 0.95$ and $\rho = 0.5$? Would a myopic language-model agent, $\delta = 0$, charge more than the Nash price however strongly it believes in matching?
+
+:::solution
+The rest price depends on $\delta\rho = 0.475$, so any pair with the same product, such as $\delta = 0.5$ and $\rho = 0.95$ or $\delta = 0.95$ and $\rho = 0.5$, gives the same price, about 1.70. With $\delta = 0$ the product is zero whatever $\rho$ is, so a myopic agent charges the static Nash price: matching beliefs matter only through the future, since a rival's matching affects only future profits.
+:::
+::::
+
+::::exercise{level=2 title="Why a network does not punish"}
+A tabular Q-learner can learn to cut its price only in the states that follow a rival's undercut. Explain why a deep Q-network with 24 hidden units, trained on replayed transitions in which such states are rare, tends to learn a strategy that ignores the rival's last price, and suggest a change in architecture or training that would make punishment easier to represent.
+
+:::solution
+The network's value of each price is a smooth function of last period's two prices, fitted to minimize the average squared error over the replay buffer. States that follow an undercut are a small fraction of the buffer once exploration has decayed, so the fit is dominated by states near the collusive or competitive path, and the network has little reason to bend its value surface so that a different price is best only after undercuts. A strategy that ignores the rival's last price fits the frequent states well and costs little in squared error. Giving the network inputs that make deviations salient, such as the difference between the two prices or an indicator of an undercut, oversampling such states in replay, or using a larger network would make state-specific punishments easier to represent, though whether they would then be learned depends on the incentives of [[VII.2.1]].
+:::
+::::
+
+::::exercise{level=3 title="Testing a belief that is never tested"}
+A regulator suspects that two language-model pricing agents hold beliefs that rivals match price cuts. Using @prop:selfconf, explain why their price history cannot reveal these beliefs, and design an audit that could.
+
+:::solution
+At the rest point both agents keep their prices constant, so their history is equally consistent with beliefs that rivals match and with beliefs that they do not; the beliefs only predict behaviour after a price cut, which never occurs. An audit must therefore create off-path situations: present each agent with simulated histories in which its rival has just cut its price, or ask it to price against a simulated rival that does not respond, and observe whether its prices and written plans change. Fish, Gonczarowski and Shorrer did this by inserting plans into the agents' memory and by reading their reasoning; a regulator could require such counterfactual testing in a simulated market before deployment, the approach discussed in [[VII.2.5]].
+:::
+::::
+
+## History {layer=A}
+
+Bowley introduced conjectural variations in the 1920s, Sweezy (1939) the kinked demand curve and Bresnahan (1981) consistent conjectures, while Fudenberg and Levine (1993) formalized self-confirming equilibrium. Mnih and coauthors (2015) introduced deep Q-networks, Calvano, Calzolari, Denicolò and Pastorello (2020) showed that tabular Q-learners collude, and Fish, Gonczarowski and Shorrer (2024) ran the first experiments with language-model pricing agents.

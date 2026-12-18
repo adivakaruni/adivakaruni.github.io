@@ -1551,5 +1551,28 @@
       tip: (p, x) => { const r = sim(p.m, p.c, p.d, p.b, p.s), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 100) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>firm 1 ${fx(r.pts1[i][1], 3)}<br>firm 2 ${fx(r.pts2[i][1], 3)}` : ''; }
     });
   }
+  /* VII.2.3 Pricing agents whose beliefs say that rivals match price changes. */
+  {
+    const CR = 'var(--series2)', CI = 'var(--ink2)';
+    const prof = (p1, p2) => { const e1 = Math.exp((2 - p1) / 0.25), e2 = Math.exp((2 - p2) / 0.25); return (p1 - 1) * e1 / (e1 + e2 + 1); };
+    const pN = 1.47293, pM = 1.92497, piN = prof(pN, pN), piM = prof(pM, pM);
+    const reply = (p, rho, de) => { const f = x => (1 - de) * prof(x, p) + de * (rho * prof(x, x) + (1 - rho) * prof(x, p));
+      let lo = 1, hi = 3; for (let k = 0; k < 80; k++) { const m1 = lo + (hi - lo) * 0.382, m2 = lo + (hi - lo) * 0.618; if (f(m1) < f(m2)) lo = m1; else hi = m2; } return (lo + hi) / 2; };
+    const rest = (rho, de) => { let p = pN; for (let k = 0; k < 150; k++) p = 0.5 * p + 0.5 * reply(p, rho, de); return p; };
+    W['rl-conjecture'] = W.__line({
+      prefix: 'rl-conjecture',
+      title: 'When a pricing agent believes its rival will match',
+      sub: 'Each firm sets the price that maximizes its profit this period plus its discounted profit from next period on, believing that the rival will then match its price with probability $\\rho$ and otherwise keep its current price. The orange curve is that best price for each rival price; where it crosses the diagonal both firms are content, the rest point.',
+      legend: [['Best price given the belief', CR], ['Diagonal', CI]],
+      sliders: [{ id: 'rl-conjecture-r', key: 'r', label: 'Believed probability of matching ρ', min: 0, max: 1, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-conjecture-d', key: 'd', label: 'Discount factor δ', min: 0, max: 0.99, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) }],
+      x: p => [1.4, 2.0], xl: "Rival's current price", yl: 'Best price', xf: v => v.toFixed(2), yf: v => v.toFixed(2), ylim: p => [1.4, 2.0],
+      series: p => { const xs = Array.from({ length: 61 }, (_, i) => 1.4 + i * 0.01);
+        return [{ pts: [[1.4, 1.4], [2.0, 2.0]], color: CI, width: 1.2, dash: '3 3' }, { pts: xs.map(x => [x, reply(x, p.r, p.d)]), color: CR, width: 2.2 }]; },
+      marks: p => { const q = rest(p.r, p.d); return [{ x: q, y: q, color: CR }]; },
+      readout: p => { const q = rest(p.r, p.d); return [['Rest price', fx(q, 3), true], ['Profit gain', fx((prof(q, q) - piN) / (piM - piN), 2)], ['Nash / monopoly price', '1.473 / 1.925']]; },
+      tip: (p, x) => `rival price <b>${fx(x, 3)}</b><br>best price ${fx(reply(x, p.r, p.d), 3)}`
+    });
+  }
   /* WIDGETS */
 }
