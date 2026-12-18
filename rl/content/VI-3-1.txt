@@ -1,0 +1,250 @@
+:::summary
+Expected discounted reward is the objective of most of reinforcement learning, but economic decision makers care about risk and face constraints, and both change what a good policy looks like. Risk-sensitive reinforcement learning replaces the expectation by a risk measure: exponential utility keeps a Bellman equation and is equivalent to evaluating outcomes under a pessimistic tilt of their distribution, while the conditional value at risk (CVaR), the mean of the worst outcomes, requires the profit accumulated so far as an extra state and yields plans that are not time consistent. Constrained Markov decision processes maximize reward subject to limits on expected costs; they are solved by linear programming or Lagrangian methods, and their optimal policies may need to randomize. In a store's 20-day season, mild exponential risk aversion trims the volatility of profit at almost no cost to its mean, strong aversion lowers both the mean and the bad tail, and maximizing the CVaR produces a target-hitting policy that stops ordering once the season is safe. A service-level constraint capping stockouts at 3 percent costs 5 percent of profit, and a Lagrangian learner reaches it only on average, oscillating between two deterministic policies.
+:::
+
+## Motivation {layer=A}
+
+A risk-neutral decision maker values a policy by the mean of its return, and the Bellman equation of [[I.3.2]] is built on that choice. Economists rarely accept it without qualification. Households are risk averse, which shapes their saving and portfolios [[II.2.2]]; firms and banks face regulators who cap the probability or the size of losses; and many operational decisions come with service-level requirements, such as a retailer promising that shelves are stocked or a payment system promising that settlements clear. Reinforcement learning has the same needs: a trading agent should not take risks that its owner would refuse, a robot must keep its probability of a fall below a threshold, and an algorithm that maximizes engagement should respect limits on harm.
+
+Two families of methods address these needs. Risk-sensitive reinforcement learning changes the objective, replacing the expected return by a risk measure of its distribution, which distributional methods [[IV.2.4]] make it possible to estimate. Constrained reinforcement learning keeps the expected return as the objective but adds constraints on the expected values of other costs, in the framework of constrained Markov decision processes (Altman 1999). Both bring difficulties that the risk-neutral problem does not have: some risk measures break the dynamic programming principle, so that optimal plans are no longer time consistent, and constraints can make randomized policies strictly better than any deterministic one.
+
+## Risk-sensitive objectives {layer=A}
+
+Expected utility of the return is the economist's first answer. With exponential utility $u(G) = -e^{-\theta G}$ and coefficient of absolute risk aversion $\theta > 0$, the certainty equivalent of a return $G$ is $\mathrm{CE}_\theta(G) = -\frac1\theta\ln E[e^{-\theta G}]$, and Howard and Matheson (1972) showed that for undiscounted returns it obeys a Bellman equation,
+$$V_t(s) = \max_a\Big\{-\frac1\theta\ln E\big[e^{-\theta(r(s, a) + V_{t+1}(S'))}\big]\Big\},$$
+because the exponential turns sums of rewards into products of factors. The certainty equivalent lies below the mean by approximately $\frac\theta2$ times the variance when $\theta$ is small, so exponential utility trades mean against variance. It also has a second interpretation that connects risk to model uncertainty: by the Donsker–Varadhan formula, $\mathrm{CE}_\theta(G) = \min_q\{E_q[G] + \frac1\theta\mathrm{KL}(q\,\|\,p)\}$, so a risk-averse agent behaves like a risk-neutral one who evaluates outcomes under the most pessimistic distribution $q$, penalized for its distance from the true distribution $p$, @prop:entropic. The minimizing $q$ tilts probability towards bad outcomes in proportion to $e^{-\theta G}$, as the widget shows; this is the bridge to robust control and the multiplier preferences of Hansen and Sargent [[VI.3.2]].
+
+:::widget{type=rl-tilt}
+:::
+
+Mean-variance criteria, the finance practitioner's answer, are harder: the variance of a return does not satisfy a Bellman equation of the usual kind (Sobel 1982), and a plan that is mean-variance optimal at the start is not optimal from later dates, because the variance of the total return depends on outcomes already realized. Tamar, Di Castro and Mannor (2012) derived policy gradients for such criteria. The conditional value at risk at level $\alpha$, the mean of the worst fraction $\alpha$ of outcomes, is the risk manager's answer and a coherent risk measure in the sense of Artzner and coauthors (1999). Rockafellar and Uryasev (2000) showed that $\mathrm{CVaR}_\alpha(G) = \max_b\{b - \frac1\alpha E[(b - G)^+]\}$, and Bäuerle and Ott (2011) used this to optimize CVaR in Markov decision processes: for each threshold $b$, minimizing the expected shortfall $E[(b - G)^+]$ is an ordinary dynamic program once the reward accumulated so far is added to the state, @prop:cvar. The resulting policy depends on history through the accumulated reward and is a precommitment: once the threshold is safely passed, the objective stops caring about further gains.
+
+## Risk in a store's season {layer=A}
+
+We give the store of [[I.3.1]] a season of 20 days, with Poisson demand of mean 3, and compare policies that maximize the expected season profit, the certainty equivalent of exponential utility for $\theta$ from 0.05 to 1, and the CVaR of the worst 5 percent of seasons. The risk-neutral policy, on the first day, orders up to 10 units whenever 2 or fewer remain, and earns 41.3 on average with a standard deviation of 6.9, a 5 percent quantile of 29.9 and a mean over the worst 5 percent of seasons of 27.0. @fig:risk shows how the objectives change the distribution of profit.
+
+Mild exponential risk aversion is nearly free: with $\theta = 0.3$ the policy orders up to 8 instead of 10, the mean falls by 1.8 percent to 40.5, the standard deviation by 9 percent to 6.3, and the mean of the worst 5 percent rises to 27.7, so that the policy is better on both the volatility and the tail. Strong aversion is not: with $\theta = 1$ the policy orders only up to 6 and only when 1 or no unit remains, the mean falls to 35.3 and, although the standard deviation falls to 5.1, the worst seasons become worse, with a tail mean of 25.2, because exponential utility with high $\theta$ penalizes the volatility of good seasons as much as the losses in bad ones, and smaller orders mean more lost sales in every season. The CVaR-optimal policy behaves differently again. It chooses a threshold of $b^* = 30.8$, orders aggressively while the season's profit is behind the path to it, and stops ordering once the season is safely past it, unless profit is so far ahead that no order could push it back below. In 98 percent of seasons profit ends within 3 of the threshold, the tail mean rises to 28.4, the best of all policies, and the mean collapses to 31.7.
+
+:::figure{src="VI-3-1-risk" #fig:risk}
+Policies for a 20-day season of the store with Poisson demand of mean 3, evaluated on 200,000 simulated seasons. Left: cumulative distributions of season profit for the risk-neutral policy (black), exponential utility with .blue[θ = 0.3] and .orange[θ = 1], and the .teal[CVaR-optimal policy] for the worst 5 percent of seasons, which concentrates profit just above its threshold of 30.8. Right: mean profit against the mean of the worst 5 percent of seasons, for exponential utility with θ from 0 to 1 and for the CVaR-optimal policy.
+:::
+
+The CVaR policy is a cautionary example for two reasons. It is not time consistent: a store that reached the threshold on day 16 and stopped ordering would, if it re-optimized the CVaR of its remaining profit, start ordering again, so the plan is credible only with commitment, a property economists know from mean-variance portfolio problems and from Kydland and Prescott's analysis of policy. And it resembles the income targeting that Camerer, Babcock, Loewenstein and Thaler (1997) found among New York cab drivers, who seemed to stop working once they reached a daily income target even on days when earnings per hour were high. Risk measures that are time consistent can be built recursively, by applying a risk measure period by period (Ruszczyński 2010), which is the structure of Epstein and Zin's (1989) recursive preferences in economics; the price is that the measure no longer has the simple interpretation of a quantile of the total return.
+
+## Constrained Markov decision processes {layer=A}
+
+A constrained Markov decision process maximizes the expected discounted reward subject to bounds on the expected discounted values of other costs, $E_\pi[\sum_t\gamma^tc_k(S_t, A_t)] \le \kappa_k$. Because both the objective and the constraints are linear in the discounted occupancy measure of the policy, the frequency with which it visits each state and takes each action, the problem is a linear program over occupancy measures, @prop:cmdp. Its solution has a feature with no counterpart in ordinary Markov decision processes: the optimal policy may need to randomize, in at most as many states as there are binding constraints, because a constraint can bind between the costs of two deterministic policies. The Lagrangian approach maximizes the reward minus multipliers times the costs, which is an ordinary Markov decision process for each multiplier, and adjusts the multipliers by dual ascent; model-free versions combine this with Q-learning or policy gradients, and constrained policy optimization (CPO; Achiam et al. 2017) adds trust-region steps [[V.1.3]].
+
+We impose a service level on the store, now with discount factor 0.95 and starting from an empty shelf: the discounted frequency of stockouts, days on which demand exceeds the stock on the shelf, may not exceed $\kappa$. The unconstrained optimal policy has a stockout rate of 8.6 percent. @fig:constraint shows the price of tighter service levels, computed by linear programming: capping stockouts at 5 percent costs 2.1 percent of discounted profit, at 3 percent 5.0 percent, and at 1 percent 12.3 percent, and each constrained optimum randomizes in exactly one state. Seven deterministic policies are optimal for some Lagrange multiplier, and they lie on the frontier at its kinks; between them, only randomization attains the frontier.
+
+:::figure{src="VI-3-1-constraint" #fig:constraint}
+A service-level constraint on the store, with discount factor 0.95, from an empty shelf. Left: the largest discounted profit attainable at each discounted stockout rate, computed by linear programming (blue), and the seven deterministic policies that maximize the Lagrangian reward minus $\lambda$ times the stockout probability for some $\lambda$ (orange). Right: dual ascent on $\lambda$ for a stockout limit of 0.03, with the inner problem solved exactly: the greedy policy's stockout rate alternates between two deterministic policies, while its running average converges to the limit.
+:::
+
+The right panel shows why Lagrangian learning needs care. Dual ascent on the multiplier for a 3 percent limit converges to $\lambda \approx 5.4$, but at that multiplier the greedy policy flips between a policy with a stockout rate of 1.7 percent and one with 4.1 percent, depending on which side of the critical multiplier the current iterate lies. Neither satisfies the constraint with equality, the second violates it, and only the average over iterations, 3.0 percent with an average profit of 36.64 against the linear program's 36.65, attains the optimum. Model-free primal-dual methods inherit this oscillation, which is why practical constrained reinforcement learning uses averaged or stochastic policies, damped multiplier updates or penalty terms.
+
+## Environment {layer=B}
+
+The agent faces a Markov decision process with rewards $r$, cost functions $c_1, \ldots, c_K$, initial distribution $\nu$ and discount factor $\gamma < 1$, or a finite horizon $T$ for the risk-sensitive results.
+
+:::assumptions
+- **RS1 (Bounded rewards).** Rewards and costs are bounded, so returns, their exponential moments and their quantiles are finite.
+- **RS2 (Risk measure).** The objective is a risk measure $\rho$ of the total return: exponential utility, CVaR at level $\alpha$, or a recursive composition of one-period risk measures.
+- **RS3 (Constraints).** For constrained problems, the constraints are on expected discounted costs, $E^\pi_\nu[\sum_t\gamma^tc_k] \le \kappa_k$, and some policy satisfies them strictly (Slater's condition).
+:::
+
+RS2 distinguishes the risk measures by their dynamic structure: exponential utility of the undiscounted total, and recursive compositions, admit Bellman equations in the original state; CVaR of the total requires the accumulated reward as a state; mean-variance has no Bellman equation of the usual kind. RS3 restricts constraints to expectations, which keeps the problem linear in occupancy measures; probabilistic constraints, such as a bound on the probability of ruin, are not of this form and are harder.
+
+## Derivations and results {layer=B}
+
+The first result gives exponential utility its Bellman equation and its robust interpretation.
+
+:::proposition{#prop:entropic title="exponential utility: Bellman equation and pessimistic tilt"}
+For an undiscounted finite-horizon problem with return $G = \sum_{t<T}R_t$, the certainty equivalents $V_t(s) = \max_\pi-\frac1\theta\ln E^\pi[e^{-\theta\sum_{u\ge t}R_u} \mid S_t = s]$ satisfy the Bellman equation in the text. Moreover, for any random variable $X$ with distribution $p$, $-\frac1\theta\ln E_p[e^{-\theta X}] = \min_q\{E_q[X] + \frac1\theta\mathrm{KL}(q\,\|\,p)\}$, attained at $q \propto p\,e^{-\theta X}$.
+:::
+
+Conditional on $S_t = s$ and the action, $E[e^{-\theta\sum_{u\ge t}R_u}] = E\big[e^{-\theta R_t}E[e^{-\theta\sum_{u>t}R_u} \mid S_{t+1}]\big]$, and under the optimal continuation the inner expectation is $e^{-\theta V_{t+1}(S_{t+1})}$; since $x \mapsto -\frac1\theta\ln x$ is decreasing, maximizing the certainty equivalent means minimizing the expectation, which gives the recursion. For the variational formula, write $E_q[X] + \frac1\theta\mathrm{KL}(q\,\|\,p) = \frac1\theta E_q[\ln(q/(p\,e^{-\theta X}))]$, which equals $\frac1\theta\mathrm{KL}(q\,\|\,q^*) - \frac1\theta\ln Z$ with $q^* = p\,e^{-\theta X}/Z$ and $Z = E_p[e^{-\theta X}]$, and is minimized at $q = q^*$, the same Gibbs argument as in [[V.2.1]] with the sign reversed. With discounting, the recursion holds only if the risk aversion is scaled by $\gamma^t$ at date $t$, which is one reason recursive formulations are preferred in economics.
+
+The second result is the state augmentation that makes CVaR tractable.
+
+:::proposition{#prop:cvar title="optimizing CVaR by state augmentation (Bäuerle and Ott 2011)"}
+For a finite-horizon problem with return $G$, $\max_\pi\mathrm{CVaR}_\alpha^\pi(G) = \max_b\{b - \frac1\alpha\min_\pi E^\pi[(b - G)^+]\}$, and for each $b$ the inner problem is a Markov decision process on the augmented state $(s, w)$, where $w$ is the reward accumulated so far minus $b$, with terminal cost $(-w)^+$ and no running cost. The optimal policy is Markov in $(s, w)$ but generally not in $s$ alone, and the plan is not time consistent.
+:::
+
+By Rockafellar and Uryasev, $\mathrm{CVaR}_\alpha(G) = \max_b\{b - \frac1\alpha E[(b - G)^+]\}$ for any distribution, so maximizing over policies and $b$ can be done in either order. For fixed $b$, $E[(b - G)^+] = E[(-w_T)^+]$ with $w_t = \sum_{u<t}R_u - b$, whose evolution $w_{t+1} = w_t + R_t$ makes $(S_t, w_t)$ a Markov state, so backward induction applies; since the problem for $b$ is the problem for 0 with $w$ shifted by $b$, one dynamic program on a grid of $w$ solves all thresholds at once, as the code does. The policy depends on $w$, the history of rewards, and when re-optimized at a later date the relevant objective is the CVaR of the remaining return, which differs from the continuation of the original plan; the original plan is optimal only for an agent who commits to it at the start.
+
+The third result is the linear-programming solution of constrained problems.
+
+:::proposition{#prop:cmdp title="constrained MDPs as linear programs (Altman 1999)"}
+The discounted occupancy measures $x(s, a) = (1-\gamma)\sum_t\gamma^tP^\pi_\nu(S_t = s, A_t = a)$ of all stationary policies form the polytope $\{x \ge 0: \sum_ax(s', a) - \gamma\sum_{s, a}p(s' \mid s, a)x(s, a) = (1-\gamma)\nu(s')\}$, and the constrained problem is the linear program of maximizing $\sum x\,r$ subject to $\sum x\,c_k \le (1-\gamma)\kappa_k$ on this polytope. An optimal policy $\pi(a \mid s) = x(s, a)/\sum_bx(s, b)$ exists that randomizes in at most $K$ states, and under RS3 strong duality holds: the optimal value equals $\min_{\lambda\ge0}\max_\pi E^\pi[\sum_t\gamma^t(r - \lambda^\top c)] + \lambda^\top\kappa$.
+:::
+
+Every policy's occupancy measure satisfies the flow equations, by summing the Chapman–Kolmogorov equations with discount weights, and conversely any non-negative solution defines a stationary policy with that occupancy measure, so the problem is a linear program. A basic optimal solution has at most as many positive variables as constraints, one flow equation per state plus $K$ cost constraints, so at most $K$ states can have more than one action with positive occupancy. Strong duality follows from linear programming duality under Slater's condition. The dual minimizer $\lambda^*$ generally makes several deterministic policies optimal for the Lagrangian, and the constrained optimum mixes them, which is why the dual ascent in @fig:constraint oscillates: at any $\lambda$ near $\lambda^*$ the inner maximization returns one of the two vertices, never the mixture.
+
+:::keyresult
+Risk-sensitive objectives replace the expected return by a risk measure. Exponential utility keeps a Bellman equation and equals evaluation under a pessimistic, KL-penalized tilt of the outcome distribution; CVaR is optimized by adding the accumulated reward to the state, gives time-inconsistent, target-hitting plans, and protects the tail at a large cost in the mean. Constrained Markov decision processes are linear programs over occupancy measures whose optima may randomize in as many states as there are binding constraints, and Lagrangian learning reaches them only on average.
+:::
+
+## Computation {layer=B}
+
+The code computes exponential-utility policies by backward induction for eight values of $\theta$, the CVaR-optimal policy by dynamic programming on stock and accumulated profit, evaluates all of them on 200,000 simulated seasons, solves the constrained problem as a linear program for seven service levels, enumerates the deterministic Lagrangian optima, and runs dual ascent. It runs in about five seconds.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+from scipy.optimize import linprog
+from scipy.special import logsumexp
+
+# The store of I.3.1: shelf 0..10, Poisson demand of mean 3, price 2, unit cost 1, fixed order cost 1, holding cost 0.1.
+S = 10; dd = np.arange(31); pd = poisson.pmf(dd, 3.0); pd[-1] += 1 - pd.sum()
+feas = [np.arange(S + 1 - s) for s in range(S + 1)]
+def outcome(s, a):                                           # profit and next stock for each possible demand
+    y = s + a; sales = np.minimum(dd, y); left = y - sales
+    return 2 * sales - 0.1 * left - a - (a > 0), left
+
+# ---------- 1. Risk-sensitive ordering over a 20-day season: exponential utility ----------
+# Maximize the certainty equivalent -(1/theta) log E[exp(-theta * total profit)], by backward induction on
+# V_t(s) = max_a -(1/theta) log sum_d p(d) exp(-theta (r(s, a, d) + V_{t+1}(s'))).
+T = 20
+def entropic_policy(theta):
+    V = np.zeros(S + 1); pol = np.zeros((T, S + 1), int)
+    for t in range(T - 1, -1, -1):
+        Vn = np.zeros(S + 1)
+        for s in range(S + 1):
+            vals = []
+            for a in feas[s]:
+                r, s2 = outcome(s, a); X = r + V[s2]
+                vals.append(pd @ X if theta == 0 else -logsumexp(-theta * X, b=pd) / theta)
+            pol[t, s] = int(np.argmax(vals)); Vn[s] = max(vals)
+        V = Vn
+    return pol, V[0]
+def simulate(pol, n=200_000, seed=0):
+    rng = np.random.default_rng(seed); s = np.zeros(n, int); G = np.zeros(n); cdf = np.cumsum(pd)
+    for t in range(T):
+        a = pol[t, s]; y = s + a; d = np.minimum(np.searchsorted(cdf, rng.random(n)), 30); sales = np.minimum(d, y); left = y - sales
+        G += 2 * sales - 0.1 * left - a - (a > 0); s = left
+    return G
+thetas = [0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0]; risk = {}
+for th in thetas:
+    pol, ce = entropic_policy(th); G = simulate(pol); q5 = np.quantile(G, 0.05)
+    upto = sorted({int(s + pol[0, s]) for s in range(S + 1) if pol[0, s] > 0}); trig = max([s for s in range(S + 1) if pol[0, s] > 0], default=-1)
+    risk[th] = dict(G=G, ce=ce, mean=G.mean(), sd=G.std(), q5=q5, cvar5=np.sort(G)[:len(G) // 20].mean(), trig=trig, upto=upto)
+    print(f'theta {th}: on day 1 orders when stock is at most {trig}, up to {upto}; 20-day profit mean {G.mean():.2f}, sd {G.std():.2f}, '
+          f'5% quantile {q5:.2f}, mean of the worst 5% {np.sort(G)[:len(G) // 20].mean():.2f}; certainty equivalent {ce:.2f}')
+
+# Maximizing the mean of the worst 5% of seasons (CVaR) directly. By Rockafellar and Uryasev, CVaR_a(G) = max_b {b - E[(b - G)^+]/a},
+# and for each b the inner problem is an MDP on the augmented state (stock, profit so far) (Bauerle and Ott 2011). Profits move in
+# steps of 0.1, so profit so far lives exactly on a grid; shifting the grid by b solves all b at once.
+al = 0.05; W = np.arange(-600, 901); NW = len(W)            # profit so far minus b, in tenths
+Vc = np.maximum(0, -W / 10.0)[None, :].repeat(S + 1, 0); polc = np.zeros((T, S + 1, NW), np.int8); pol0, _ = entropic_policy(0.0)
+for t in range(T - 1, -1, -1):
+    Vn = np.zeros((S + 1, NW))
+    for s in range(S + 1):
+        best = np.full(NW, np.inf); arg = np.zeros(NW, np.int8)
+        for a in [pol0[t, s]] + [x for x in feas[s] if x != pol0[t, s]]:   # ties go to the risk-neutral order
+            r, s2 = outcome(s, a); ri = np.round(r * 10).astype(int); q = np.zeros(NW)
+            for k in range(len(dd)): q += pd[k] * Vc[s2[k], np.clip(np.arange(NW) + ri[k], 0, NW - 1)]
+            better = q < best - 1e-12; best = np.where(better, q, best); arg = np.where(better, a, arg)
+        Vn[s] = best; polc[t, s] = arg
+    Vc = Vn
+bvals = np.arange(0, 600); obj = bvals / 10 - Vc[0, 600 - bvals] / al; bstar = int(bvals[np.argmax(obj)])
+def simulate_cvar(n=200_000, seed=0):
+    rng = np.random.default_rng(seed); s = np.zeros(n, int); w = np.full(n, 600 - bstar); G = np.zeros(n); cdf = np.cumsum(pd)
+    for t in range(T):
+        a = polc[t, s, np.clip(w, 0, NW - 1)].astype(int); y = s + a; d = np.minimum(np.searchsorted(cdf, rng.random(n)), 30)
+        sales = np.minimum(d, y); left = y - sales; r = 2 * sales - 0.1 * left - a - (a > 0); G += r; w += np.round(r * 10).astype(int); s = left
+    return G
+Gc = simulate_cvar(); q5c = np.quantile(Gc, al)
+risk['CVaR'] = dict(G=Gc, mean=Gc.mean(), sd=Gc.std(), q5=q5c, cvar5=np.sort(Gc)[:len(Gc) // 20].mean())
+print(f'CVaR-optimal (precommitted) policy: threshold b* = {bstar / 10:.1f}, predicted CVaR {obj.max():.2f}; 20-day profit mean {Gc.mean():.2f}, sd {Gc.std():.2f}, '
+      f'5% quantile {q5c:.2f}, mean of the worst 5% {np.sort(Gc)[:len(Gc) // 20].mean():.2f}')
+lead = polc[0, 0, 600 - bstar]
+row = {dx: int(polc[15, 0, 600 + int(10 * dx)]) for dx in (-5, -2, 0, 5, 20)}
+print(f'   on day 1 with an empty shelf it orders {int(lead)} units; on day 16 with an empty shelf it orders '
+      + ', '.join(f'{v} units when profit so far is {dx:+d} relative to b*' for dx, v in row.items()) + f' (risk-neutral: {pol0[15, 0]})')
+print(f'   share of seasons whose profit ends within 3 of b*: {np.mean(np.abs(Gc - bstar / 10) < 3):.0%}')
+
+# ---------- 2. A service-level constraint: maximize profit subject to a limit on stockouts ----------
+# Discounted (gamma 0.95) from an empty shelf. Cost c(s, a) = probability that demand exceeds the stock on the shelf.
+gam = 0.95; pairs = [(s, a) for s in range(S + 1) for a in feas[s]]; m = len(pairs)
+rvec = np.array([pd @ outcome(s, a)[0] for s, a in pairs]); cvec = np.array([1 - pd[:s + a + 1].sum() for s, a in pairs])
+Pm = np.zeros((m, S + 1))
+for i, (s, a) in enumerate(pairs): np.add.at(Pm[i], outcome(s, a)[1], pd)
+A_eq = np.zeros((S + 1, m))                                  # occupancy measure: sum_a x(s', a) - gamma sum x(s, a) P(s' | s, a) = (1 - gamma) 1{s' = 0}
+for i, (s, a) in enumerate(pairs): A_eq[s, i] += 1
+A_eq -= gam * Pm.T; b_eq = np.zeros(S + 1); b_eq[0] = 1 - gam
+def lp(kappa):
+    res = linprog(-rvec, A_ub=None if kappa is None else cvec[None, :], b_ub=None if kappa is None else [kappa], A_eq=A_eq, b_eq=b_eq, bounds=(0, None), method='highs')
+    x = res.x; prof = rvec @ x / (1 - gam); rate = cvec @ x
+    occ = np.zeros(S + 1); np.add.at(occ, [s for s, _ in pairs], x)
+    randomized = sum(1 for s in range(S + 1) if occ[s] > 1e-9 and np.sum(x[[i for i, (ss, _) in enumerate(pairs) if ss == s]] > 1e-9 * max(occ[s], 1e-12) * 1e3) > 1)
+    return prof, rate, randomized, x
+p0, c0, _, _ = lp(None)
+print(f'unconstrained optimum: discounted profit {p0:.2f}, discounted stockout rate {c0:.3f}')
+kappas = [0.08, 0.06, 0.05, 0.04, 0.03, 0.02, 0.01]; cons = {}
+for k in kappas:
+    pk, ck, nr, _ = lp(k); cons[k] = (pk, ck, nr)
+    print(f'stockout rate at most {k:.2f}: profit {pk:.2f} ({pk / p0 - 1:+.1%}); states where the optimal policy randomizes: {nr}')
+def solve_pen(lam):                                          # deterministic optimum of the Lagrangian r - lam c
+    V = np.zeros(S + 1)
+    for _ in range(3000):
+        Q = rvec - lam * cvec + gam * Pm @ V; Vn = np.full(S + 1, -np.inf)
+        for i, (s, a) in enumerate(pairs): Vn[s] = max(Vn[s], Q[i])
+        if np.abs(Vn - V).max() < 1e-10: V = Vn; break
+        V = Vn
+    pol = np.zeros(S + 1, int); best = np.full(S + 1, -np.inf)
+    for i, (s, a) in enumerate(pairs):
+        if Q[i] > best[s] + 1e-12: best[s] = Q[i]; pol[s] = a
+    x = np.zeros(m); idx = [pairs.index((s, pol[s])) for s in range(S + 1)]                  # occupancy of the deterministic policy
+    Ppol = Pm[idx]; d = np.linalg.solve(np.eye(S + 1) - gam * Ppol.T, b_eq)
+    for s in range(S + 1): x[idx[s]] = d[s]
+    return rvec @ x / (1 - gam), cvec @ x, pol
+lams = np.concatenate([np.linspace(0, 40, 81), np.linspace(41, 200, 40)]); det = np.array([solve_pen(l)[:2] for l in lams])
+uniq = np.unique(np.round(det, 6), axis=0)
+print(f'{len(uniq)} distinct deterministic policies are optimal for some multiplier')
+# Dual ascent on the multiplier for the constraint 0.03, with the inner problem solved exactly
+kappa = 0.03; lam = 0.0; traj = []
+for it in range(60):
+    pk, ck, _ = solve_pen(lam); traj.append((lam, pk, ck)); lam = max(0.0, lam + 200.0 * (ck - kappa))
+traj = np.array(traj)
+print(f'dual ascent for stockout rate 0.03: multiplier after 60 steps {traj[-1, 0]:.1f}; stockout rate of the greedy policy alternates between '
+      f'{traj[30:, 2].min():.3f} and {traj[30:, 2].max():.3f}; average over the last 30 steps {traj[30:, 2].mean():.3f} with profit {traj[30:, 1].mean():.2f} (LP {cons[0.03][0]:.2f})')
+```
+
+For $\theta$ = 0, 0.1, 0.3, 0.5 and 1, mean season profits are 41.26, 41.18, 40.51, 40.02 and 35.32, standard deviations 6.94, 6.71, 6.30, 6.18 and 5.07, and means of the worst 5 percent 27.00, 27.36, 27.73, 27.54 and 25.19; the CVaR-optimal policy has a mean of 31.74, a standard deviation of 1.14 and a worst-5-percent mean of 28.38. With stockout limits of 8, 6, 5, 4, 3, 2 and 1 percent, the constrained optimum loses 0.4, 1.5, 2.1, 2.8, 5.0, 7.2 and 12.3 percent of the unconstrained discounted profit of 38.59.
+
+## Evidence and applications {layer=B}
+
+In finance, risk constraints are pervasive: banks are regulated by value-at-risk and, under the Basel framework's market-risk rules, by expected shortfall, which is CVaR; portfolio insurance and target-date strategies are precommitted plans of the kind CVaR optimization produces; and reinforcement learning methods for hedging and trading increasingly optimize CVaR or mean-variance objectives using distributional critics [[VIII.2.4]] [[VIII.2.3]]. In macroeconomics and asset pricing, Epstein–Zin preferences, recursive and time consistent, are the standard way to separate risk aversion from intertemporal substitution, and Kreps and Porteus (1978) showed why such preferences make the timing of the resolution of uncertainty matter.
+
+In reinforcement learning, Chow, Tamar, Mannor and Pavone (2015) connected CVaR optimization to robustness against modelling errors, Achiam and coauthors (2017) developed constrained policy optimization for safe exploration, and constrained formulations have become standard in robotics and in the alignment of language models, where helpfulness is maximized subject to limits on harmfulness [[X.1.1]]. In operations, service-level constraints like the one in @fig:constraint are the usual way to formulate inventory and staffing problems, and the randomization the linear program prescribes is often implemented as a deterministic rule that alternates over time, which attains the same averages.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The certainty equivalent of a normal return"}
+Show that for $G \sim N(\mu, \sigma^2)$, $\mathrm{CE}_\theta(G) = \mu - \frac\theta2\sigma^2$. Apply it to the risk-neutral season, with mean 41.26 and standard deviation 6.94, at $\theta = 0.1$, and compare with the code's certainty equivalent of 38.92 for the policy optimal at $\theta = 0.1$.
+
+:::solution
+$E[e^{-\theta G}] = e^{-\theta\mu + \theta^2\sigma^2/2}$ for a normal variable, so $-\frac1\theta\ln E[e^{-\theta G}] = \mu - \frac\theta2\sigma^2$. For the risk-neutral season, $41.26 - 0.05 \times 48.16 = 38.85$. The policy optimal for $\theta = 0.1$ has mean 41.18 and standard deviation 6.71, giving $41.18 - 0.05 \times 45.0 = 38.93$, close to the exact 38.92; the small differences reflect the departure of season profit from normality, and the improvement over 38.85 is what the optimizing policy gains by trading 0.08 of mean for a lower variance.
+:::
+::::
+
+::::exercise{level=2 title="CVaR by the Rockafellar–Uryasev formula"}
+A season's profit is 20 with probability 0.1 and 40 with probability 0.9. Compute $\mathrm{CVaR}_{0.05}$ and $\mathrm{CVaR}_{0.2}$ directly and by maximizing $b - \frac1\alpha E[(b - G)^+]$ over $b$.
+
+:::solution
+At $\alpha = 0.05$, the worst 5 percent of outcomes all equal 20, so the CVaR is 20; the function $b - 20E[(b - G)^+]$ equals $b$ for $b \le 20$ and $b - 20 \times 0.1(b - 20) = 40 - b$ for $20 \le b \le 40$, maximized at $b = 20$ with value 20. At $\alpha = 0.2$, the worst 20 percent consist of the 10 percent at 20 and 10 percent at 40, so the CVaR is 30; the function is $b$ for $b \le 20$ and $b - 5 \times 0.1(b - 20) = 0.5b + 10$ for $20 \le b \le 40$, rising to 30 at $b = 40$, and falls beyond 40, so the maximum is 30 at $b = 40$, the 20 percent quantile.
+:::
+::::
+
+::::exercise{level=3 title="Mixing two policies to meet a service level"}
+Two deterministic policies of the store have discounted stockout rates of 0.0199 and 0.0409 and discounted profits of 35.80 and 37.57. Find the mixture that meets a limit of 0.03 exactly and its profit, and compare with the linear program's 36.65. Why does a mixture of occupancy measures correspond to a feasible policy, and why can the optimum randomize in a single state rather than between whole policies?
+
+:::solution
+With weight $w$ on the first policy, $0.0199w + 0.0409(1 - w) = 0.03$ gives $w = 0.0109/0.0210 = 0.519$, and the profit is $0.519 \times 35.80 + 0.481 \times 37.57 = 36.65$, the linear program's value: the optimum lies on the edge of the polytope between the two vertices. A convex combination of occupancy measures satisfies the linear flow equations, so it is the occupancy measure of some stationary policy, obtained by normalizing $x(s, \cdot)$ in each state; since the two deterministic policies at adjacent vertices differ in one state, the mixture differs from them only there, so the stationary policy randomizes in that state alone. Randomizing once at the start between the two whole policies gives the same expected costs and profit, but not the same distribution of outcomes.
+:::
+::::
+
+## History {layer=A}
+
+Howard and Matheson (1972) introduced risk-sensitive Markov decision processes with exponential utility, Whittle (1981) developed risk-sensitive linear-quadratic control and its link to robustness, and Sobel (1982) analysed the variance of discounted returns. Kreps and Porteus (1978) and Epstein and Zin (1989) built recursive preferences in economics, Artzner and coauthors (1999) axiomatized coherent risk measures, Rockafellar and Uryasev (2000) gave the variational formula for CVaR, and Bäuerle and Ott (2011) and Ruszczyński (2010) brought CVaR and dynamic risk measures to Markov decision processes. Altman's (1999) monograph systematized constrained Markov decision processes, and Achiam and coauthors (2017) and Chow and coauthors (2015) adapted these ideas to deep reinforcement learning.

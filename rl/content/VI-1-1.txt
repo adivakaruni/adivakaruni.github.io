@@ -1,0 +1,314 @@
+:::summary
+AlphaGo, AlphaGo Zero, AlphaZero and MuZero combine two ideas that earlier entries treated separately: lookahead search with a model [[III.4.2]] and a value function and policy learned by neural networks [[IV.2.2]] [[V.1.2]]. A policy-value network proposes moves and evaluates positions; Monte Carlo tree search, guided by the network, looks ahead and returns a better policy than the network's own; and the network is trained to imitate the search's choices and to predict the outcomes of games it plays against itself. Each component improves the other, a form of approximate policy iteration in which search does the improvement. MuZero removes the need for the rules by learning a model that predicts only what planning needs: rewards, values and policies. On tic-tac-toe, a small AlphaZero learns from 1,600 games of self-play to pick an optimal move in 92 percent of all positions without search and 99.5 percent with 64 simulations, while search without learned guidance needs about three times as many simulations to reach 97 percent. The network is nearly perfect in the 729 positions that its own play reaches and much weaker elsewhere, which is how adversaries later beat superhuman Go programs.
+:::
+
+## Motivation {layer=A}
+
+Strong human players decide in two ways: they recognize good moves at a glance, and they calculate, checking a few candidate lines several moves deep. The two complement each other, since recognition tells calculation where to look and calculation corrects recognition where it fails, and the best players have both. Game-playing programs long had only calculation. Deep Blue, which defeated Kasparov in 1997, searched hundreds of millions of positions per second with an evaluation function written by experts, while Monte Carlo tree search [[III.4.2]], which from 2006 onwards made Go programs competitive with strong amateurs, replaced the expert evaluation with random playouts.
+
+AlphaGo (Silver et al. 2016) added recognition, in the form of deep networks: a policy network trained on 30 million positions from expert games and then by self-play suggested moves, and a value network evaluated positions, so that tree search needed to explore only promising lines and could stop before the end of the game. It defeated the European champion Fan Hui by five games to none in 2015 and the world champion Lee Sedol by four to one in 2016. AlphaGo Zero (Silver et al. 2017) dropped the human games and learned only from self-play, defeating the version that beat Lee Sedol by 100 games to 0; AlphaZero (Silver et al. 2018) applied the same algorithm, unchanged, to chess and shogi; and MuZero (Schrittwieser et al. 2020) learned to plan without being given the rules. The logic matters for economists beyond games: it is a general recipe for decisions where a model can be simulated but the state space is too large for dynamic programming, and it offers a precise version of the old distinction between intuition and deliberation.
+
+## AlphaZero {layer=A}
+
+AlphaZero has one network $f_{\boldsymbol\theta}(s) = (\mathbf p, v)$, which maps a position $s$ to a probability vector $\mathbf p$ over legal moves, the prior, and a value $v \in [-1, 1]$, the predicted outcome for the side to move. To choose a move, it runs a number of simulations of Monte Carlo tree search from the current position. Each simulation descends the tree from the root, choosing at each node the move that maximizes the PUCT score (predictor upper confidence bound applied to trees, after Rosin 2011)
+$$Q(s, a) + c\,P(s, a)\frac{\sqrt{N(s)}}{1 + N(s, a)},$$
+where $Q(s, a)$ is the mean value of the simulations through move $a$, $N(s, a)$ their number, $N(s) = \sum_bN(s, b)$, $P(s, a)$ the network's prior and $c$ a constant. When the descent reaches a position not yet in the tree, the network evaluates it, its prior and value are stored, and the value is passed back up the path, with its sign switched at each level because the players alternate. No random playouts are used: the network's value replaces them. After the simulations, the visit counts at the root define the search policy $\boldsymbol\pi(a) \propto N(s_0, a)^{1/\tau}$, from which the move is drawn, with temperature $\tau = 1$ early in self-play games for variety and $\tau \to 0$, the most visited move, otherwise.
+
+The search is a bandit at every node [[I.2.2]], but with a prior: the exploration bonus is proportional to the network's probability of the move, so moves the network thinks are bad are tried late, and it decays with visits, so the search concentrates on moves whose values hold up. The widget shows how the prior and the constant $c$ allocate simulations among four moves of known value.
+
+:::widget{type=rl-puct}
+:::
+
+Training closes the loop. The current network plays games against itself, choosing each move by search, and every position $s_t$ is stored with the search policy $\boldsymbol\pi_t$ and the eventual result $z_t \in \{-1, 0, 1\}$ from the perspective of the side to move. The network is trained on these records to minimize
+$$\ell(\boldsymbol\theta) = (z - v)^2 - \boldsymbol\pi^\top\ln\mathbf p + c_2\|\boldsymbol\theta\|^2,$$
+so that its value predicts the result of self-play and its prior imitates the search. Since search with a better network produces better policies, and a network trained on better policies searches better, the two improve together.
+
+```text
+AlphaZero (Silver et al. 2017, 2018)
+Initialize: network f_θ(s) = (p, v) with random weights; empty buffer
+Loop for each iteration:
+    Self-play: for each game, from the initial position s:
+        Loop until the game ends:
+            Run K simulations of MCTS from s:
+                descend by a = argmax_a [ Q(s, a) + c P(s, a) √N(s) / (1 + N(s, a)) ]
+                at a new position s_L: (p, v) ← f_θ(s_L), store P(s_L, ·) ← p; at a terminal position v ← outcome
+                back up v along the path, switching its sign at each level: N ← N + 1, W ← W ± v, Q ← W / N
+            π(a) ∝ N(s, a)^{1/τ}; store (s, π); draw a from π; s ← next position
+        Label each stored position with the result z from the perspective of the side to move
+    Training: update θ by gradient steps on minibatches of (s, π, z) to minimize (z − v)² − πᵀ ln p + c₂‖θ‖²
+```
+
+## MuZero: planning with a learned model {layer=A}
+
+AlphaZero needs the rules: its search applies moves to positions with a perfect simulator. MuZero (Schrittwieser et al. 2020) learns a model instead, with three functions: a representation function that maps the observed history to a hidden state, a dynamics function that maps a hidden state and an action to the next hidden state and a reward, and a prediction function that maps a hidden state to a policy and a value, like AlphaZero's network. The search runs entirely in the hidden states. The model is trained so that, unrolled along the actions actually taken, it predicts the observed rewards, the search policies and the value targets, which are $n$-step returns bootstrapped from the search's values [[III.3.1]]; nothing requires the hidden state to resemble the true state.
+
+This is the value equivalence principle of Grimm and coauthors (2020): for planning, a model need only get right the quantities that planning uses. An economist will recognize the idea from the use of reduced-form or sufficient-statistic models: a model of a firm's environment need not describe every competitor if it predicts the profits of the firm's alternatives correctly. MuZero matched AlphaZero in Go, chess and shogi without being given the rules and set a new state of the art on the 57 games of the Atari benchmark, where earlier model-based methods had failed because predicting the next screen, pixel by pixel, wastes effort on details that do not matter for decisions.
+
+## AlphaZero on tic-tac-toe {layer=A}
+
+We train AlphaZero on tic-tac-toe, small enough that we can compute the minimax value and the optimal moves of all 4,520 positions with a move to make, and so measure exactly what the network and the search know. The network has 18 inputs, the positions of each side's stones, two hidden layers of 64 units and the two heads. Each iteration plays 40 games of self-play with 32 simulations per move, adding Dirichlet noise to the prior at the root and sampling the first two moves of each game from the search policy, and then trains the network on 150 minibatches from the last 10,000 positions, using the eight symmetries of the board.
+
+@fig:train shows the results. A move chosen at random is optimal in 58 percent of positions, many of which have several optimal moves; the untrained network picks optimal moves in 59 percent, and in 94 percent with 32 simulations, because the search finds immediate wins and blocks by itself. After 400 games the network alone picks optimal moves in 91 percent of positions and in 98.5 percent with 32 simulations, after which both plateau, at about 92 and 99 percent. Against a perfect opponent that chooses at random among optimal moves, the trained network without search draws every game when it moves first and loses 7 percent when it moves second; with 16 simulations per move it draws all 400 games.
+
+:::figure{src="VI-1-1-train" #fig:train}
+AlphaZero learning tic-tac-toe from self-play, 40 games per iteration. Left: the share of all 4,520 positions with a move to make in which the move chosen is optimal, for the .blue[network alone] (its most probable move) and the .teal[network with 32 simulations of search] (on 1,500 positions); a move chosen at random is optimal in 58 percent of positions on average. Right: the root mean squared error of the network's value against the exact minimax value, over .orange[all positions], and at the end of training over the .blue[positions that self-play still reaches] and the .pink[positions it never reaches].
+:::
+
+The right panel of @fig:train shows where the network's knowledge lies. Over all positions, its value is off by 0.57 on average, on a scale from $-1$ to 1, which seems poor. But only 729 positions appear among the last 10,000 positions of self-play, and on those the value error is 0.14 and the network picks an optimal move in 99.7 percent of cases; on the other 3,791 positions, which arise only after mistakes that the self-playing network no longer makes, the error is 0.62 and the network picks optimal moves in 91 percent. The network learns the game that its own play produces, not the game. This is the mechanism behind the adversarial policies of Wang, Gleave and coauthors (2023), which beat KataGo, an open-source descendant of AlphaZero, in more than 97 percent of games at superhuman settings by steering it into positions that its self-play never visits, while losing to human amateurs.
+
+@fig:search measures what learned guidance is worth. With the trained network, search improves the share of optimal moves from 92 to 94, 97 and 99.5 percent at 4, 16 and 64 simulations. Search guided by an untrained network picks optimal moves in 77 percent of positions with 4 simulations, and search with uniform priors and random playouts, as in [[III.4.2]], in 74 percent; both need about 64 simulations to reach 98 percent, a level the trained network reaches with about 25. The network's prior and value substitute for search, as they did at scale: AlphaZero searched about 60,000 positions per second in chess, against about 60 million for Stockfish, and still won the match.
+
+:::figure{src="VI-1-1-search" #fig:search}
+The value of learned guidance: the share of 600 positions in which the move chosen is optimal, by number of simulations per move, for search guided by the .blue[trained network], by an .pink[untrained network], and by .orange[uniform priors with random playouts]. At zero simulations the network's most probable move is played.
+:::
+
+## Environment {layer=B}
+
+AlphaZero is designed for two-player, zero-sum, deterministic games of perfect information with a known simulator; MuZero relaxes the simulator, and later variants handle stochastic transitions and single-agent problems with rewards.
+
+:::assumptions
+- **AZ1 (Game).** A finite two-player zero-sum game of perfect information, with positions $s$, legal moves $\mathcal A(s)$ and a terminal outcome in $\{-1, 0, 1\}$; the minimax value $v^*(s)$ exists by backward induction.
+- **AZ2 (Simulator).** The rules can be applied to any position, so search can look ahead exactly; for MuZero, a learned model replaces the rules.
+- **AZ3 (Prior support).** The prior assigns positive probability to every legal move, $P(s, a) > 0$.
+- **AZ4 (Training).** The network is trained by stochastic gradient descent on positions generated by its own self-play, so the training distribution changes with the policy.
+:::
+
+AZ1 makes the minimax value the target of learning, as the optimal value is in a Markov decision process [[I.3.3]], with the opponent's minimization in place of nature's expectation. AZ3 guarantees that search eventually considers every move, which is needed for search to correct the network's errors, and the Dirichlet noise in self-play keeps the training distribution from collapsing onto one line of play. AZ4 is the source of both the method's efficiency, since it learns where good play goes, and of its blind spots, since it learns little elsewhere.
+
+## Derivations and results {layer=B}
+
+The first result interprets the search: its visit distribution solves a regularized policy improvement problem.
+
+:::proposition{#prop:grill title="search as regularized policy optimization (Grill et al. 2020)"}
+At a node with action values $\mathbf q$, prior $\mathbf p$ and $N$ simulations, the PUCT rule keeps the empirical visit distribution close to
+$$\bar{\boldsymbol\pi} = \arg\max_{\boldsymbol\pi}\Big\{\mathbf q^\top\boldsymbol\pi - \lambda_N\,\mathrm{KL}(\mathbf p\,\|\,\boldsymbol\pi)\Big\}, \qquad \lambda_N = c\frac{\sqrt N}{|\mathcal A| + N},$$
+whose solution is $\bar\pi(a) = \lambda_N p(a)/(\alpha - q(a))$, with $\alpha$ chosen so that the probabilities sum to one.
+:::
+
+The PUCT rule sends each simulation to the action whose score $q(a) + c\,p(a)\sqrt N/(1 + N(a))$ is highest, which balances the scores of the actions. Writing $\hat\pi(a) = N(a)/N$, balanced scores mean $q(a) + c\,p(a)\sqrt N/(1 + N\hat\pi(a)) \approx \alpha$ for all visited actions, and for large $N$ this gives $\hat\pi(a) \approx (c\sqrt N/N)\,p(a)/(\alpha - q(a))$, the same form as $\bar\pi$ up to the difference between $N$ and $|\mathcal A| + N$. The first-order condition of the regularized problem, $q(a) + \lambda_Np(a)/\pi(a) = \alpha$, gives the closed form directly. The interpretation is the one of [[V.1.3]]: with few simulations, $\lambda_N$ is large and the search policy stays near the prior; with many, $\lambda_N$ falls like $c/\sqrt N$ and the search policy moves towards the best actions, so search is a policy improvement step whose size grows with computation.
+
+The second result gives the conditions under which search alone finds the minimax move.
+
+:::proposition{#prop:consistent title="consistency of search with a positive prior"}
+Under AZ1–AZ3, in a finite game tree, as the number of simulations from a position goes to infinity, every move at every node is visited infinitely often, the mean values $Q(s, a)$ converge to the minimax values of the moves, and the most visited move at the root is a minimax-optimal move, whatever the network's values.
+:::
+
+Suppose a move $a$ at some node were visited only finitely often while the node is visited infinitely often. Its exploration bonus $c\,P(s, a)\sqrt{N(s)}/(1 + N(s, a))$ then grows without bound, since $P(s, a) > 0$, while the scores of the other moves are bounded, because values lie in $[-1, 1]$ and their bonuses grow more slowly once they are visited often; so $a$ would eventually be chosen, a contradiction. With every move visited infinitely often, the subtree below each move is searched infinitely often, and by induction from the leaves, where values are exact outcomes, the mean values converge to the minimax values. Since the bonuses of often-visited moves vanish relative to their values, the moves with the highest minimax value attract almost all visits. In practice the number of simulations is small and the network's values and priors determine where search looks, which is why their quality matters so much in @fig:search; the result guarantees only that search corrects them eventually.
+
+The third result explains why MuZero's model can ignore the true state.
+
+:::proposition{#prop:ve title="value equivalence (Grimm et al. 2020)"}
+Let a learned model, started from the representation of position $s$, predict for every sequence of $k \le K$ actions the same expected rewards as the environment, and let its prediction function return the true values of the positions reached after $K$ actions. Then the action values computed by a search of depth $K$ on the model equal those computed on the environment, so both choose the same moves.
+:::
+
+A depth-$K$ search computes each action value as a function of the rewards along the action sequences it explores and of the values at their ends, by backups that use only these quantities. If the model reproduces the expected rewards for every sequence and the leaf values, every backup returns the same numbers, whatever the hidden states look like. MuZero's training objective, which fits rewards, values and policies along the actions actually taken, targets exactly these quantities, so its hidden states need not reconstruct the board or the screen; the cost is that the model is reliable only for action sequences similar to those in its training data, the same limitation as AlphaZero's value network in @fig:train.
+
+:::keyresult
+AlphaZero learns a policy-value network by self-play: tree search guided by the network's prior and value returns an improved policy, the network is trained to imitate the search and to predict game outcomes, and the cycle is approximate policy iteration with search as the improvement step. The search policy approximately solves a KL-regularized improvement problem whose regularization falls with computation, and with a positive prior search finds the minimax move eventually; MuZero plans in a learned model that predicts only rewards, values and policies. Learned guidance substitutes for search, but the network is reliable only on the distribution of positions its own play produces.
+:::
+
+## Computation {layer=B}
+
+The code computes the minimax values of all positions, trains the network for 40 iterations of 40 self-play games, compares search with the trained network, an untrained network and random playouts at 0 to 256 simulations, and plays 800 games against a perfect opponent. The code uses $\sqrt{N(s) + 1}$ in the PUCT score so that the prior guides the first simulation at a new node. It runs in about 40 seconds.
+
+```python
+import numpy as np, math
+from collections import deque
+
+# ---------- Tic-tac-toe, always seen from the side to move: +1 own stones, -1 the opponent's ----------
+LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6)]
+def lost(b):                                                # the opponent (who just moved) has three in a row
+    return any(b[i] == b[j] == b[k] == -1 for i, j, k in LINES)
+def play(b, a):
+    c = b.copy(); c[a] = 1; return -c                       # place a stone, then hand the board to the other side
+def terminal_value(b):                                      # value for the side to move, or None if the game goes on
+    if lost(b): return -1.0
+    if not (b == 0).any(): return 0.0
+    return None
+key = lambda b: b.tobytes()
+memo = {}
+def minimax(b):                                             # exact value for the side to move, and the set of optimal moves
+    k = key(b)
+    if k in memo: return memo[k]
+    tv = terminal_value(b)
+    if tv is not None: memo[k] = (tv, ()); return memo[k]
+    vals = {a: -minimax(play(b, a))[0] for a in np.flatnonzero(b == 0)}
+    best = max(vals.values()); memo[k] = (best, tuple(a for a, v in vals.items() if v == best)); return memo[k]
+start = np.zeros(9, np.int8); minimax(start)
+states = [np.frombuffer(k, np.int8).copy() for k, (v, opt) in memo.items() if opt]   # every reachable position that is not over
+V_true = np.array([memo[key(b)][0] for b in states]); OPT = [memo[key(b)][1] for b in states]
+print(f'{len(memo)} reachable positions, {len(states)} with a move to make; value of the empty board {memo[key(start)][0] + 0.0:+.0f} (a draw)')
+rand_share = np.mean([len(o) / (b == 0).sum() for b, o in zip(states, OPT)])
+print(f'a move chosen at random is optimal in {rand_share:.1%} of positions on average')
+
+# ---------- Policy-value network: 18 inputs, two hidden layers of 64, 9 move logits and a value ----------
+feat = lambda B: np.concatenate([(B == 1), (B == -1)], -1).astype(float)
+class Net:
+    def __init__(self, seed, H=64):
+        r = np.random.default_rng(seed); sz = [18, H, H, 10]
+        self.W = [r.normal(0, np.sqrt(2 / a), (a, b)) for a, b in zip(sz[:-1], sz[1:])]; self.W[-1] *= 0.1
+        self.b = [np.zeros(b) for b in sz[1:]]; self.m = [np.zeros_like(p) for p in self.W + self.b]; self.v = [np.zeros_like(p) for p in self.W + self.b]; self.t = 0
+    def forward(self, X):
+        A = [X]
+        for i, (W, b) in enumerate(zip(self.W, self.b)):
+            Z = A[-1] @ W + b; A.append(np.maximum(Z, 0) if i < 2 else Z)
+        self.A = A; return A[-1][:, :9], np.tanh(A[-1][:, 9])
+    def predict(self, B):                                   # prior over legal moves and value, for a batch of boards
+        L, v = self.forward(feat(B)); L = np.where(B == 0, L, -1e9); L -= L.max(1, keepdims=True); P = np.exp(L); P /= P.sum(1, keepdims=True)
+        return P, v
+    def train_step(self, B, PI, Z, lr=2e-3, wd=1e-4):
+        P, v = self.predict(B); n = len(B)
+        g = np.zeros((n, 10)); g[:, :9] = (P - PI) / n; g[:, 9] = 2 * (v - Z) * (1 - v ** 2) / n   # cross-entropy and squared error
+        grads = []; d = g
+        for i in range(2, -1, -1):
+            grads.append((self.A[i].T @ d + wd * self.W[i], d.sum(0)))
+            if i > 0: d = (d @ self.W[i].T) * (self.A[i] > 0)
+        gW = [gw for gw, _ in grads[::-1]]; gb = [gb for _, gb in grads[::-1]]; self.t += 1
+        for j, (p, gr) in enumerate(zip(self.W + self.b, gW + gb)):
+            self.m[j] = 0.9 * self.m[j] + 0.1 * gr; self.v[j] = 0.999 * self.v[j] + 0.001 * gr ** 2
+            p -= lr * (self.m[j] / (1 - 0.9 ** self.t)) / (np.sqrt(self.v[j] / (1 - 0.999 ** self.t)) + 1e-8)
+        return float(-(PI * np.log(P + 1e-12)).sum(1).mean()), float(((v - Z) ** 2).mean())
+
+# ---------- Monte Carlo tree search with the PUCT rule (Silver et al. 2017, 2018) ----------
+class Node:
+    __slots__ = ('P', 'N', 'W', 'kids', 'value', 'term')
+def make_node(b, evaluate):
+    nd = Node(); tv = terminal_value(b); nd.kids = {}; nd.N = np.zeros(9); nd.W = np.zeros(9)
+    if tv is not None: nd.term, nd.value, nd.P = True, tv, None
+    else: nd.term = False; nd.P, nd.value = evaluate(b)
+    return nd
+def mcts(b, evaluate, sims, c=1.5, noise=None, rng=None):
+    root = make_node(b, evaluate)
+    if noise is not None:
+        legal = b == 0; d = np.zeros(9); d[legal] = rng.dirichlet([noise] * legal.sum()); root.P = 0.75 * root.P + 0.25 * d
+    for _ in range(sims):
+        nd, bb, path = root, b, []
+        while True:
+            if nd.term: v = nd.value; break
+            Q = np.where(nd.N > 0, nd.W / np.maximum(nd.N, 1), 0.0)
+            U = Q + c * nd.P * math.sqrt(nd.N.sum() + 1) / (1 + nd.N); U[bb != 0] = -np.inf
+            a = int(U.argmax()); path.append((nd, a)); bb = play(bb, a)
+            if a not in nd.kids: nd.kids[a] = make_node(bb, evaluate); v = nd.kids[a].value; break
+            nd = nd.kids[a]
+        for nd_, a in reversed(path):                       # values alternate sign between the two sides
+            v = -v; nd_.N[a] += 1; nd_.W[a] += v
+    return root
+def net_eval(net):
+    def f(b):
+        P, v = net.predict(b[None, :]); return P[0], float(v[0])
+    return f
+def rollout_eval(rng):                                      # pure MCTS: uniform prior, value from one random playout
+    def f(b):
+        legal = b == 0; P = legal / legal.sum(); bb, sign = b, 1.0
+        while True:
+            tv = terminal_value(bb)
+            if tv is not None: return P, sign * tv
+            bb = play(bb, rng.choice(np.flatnonzero(bb == 0))); sign = -sign
+    return f
+def choose(b, evaluate, sims):
+    if sims == 0: P, _ = evaluate(b); return int(np.argmax(np.where(b == 0, P, -1)))
+    N = mcts(b, evaluate, sims).N; return int(np.argmax(N))
+def accuracy(evaluate, sims, idx):                          # share of positions where the chosen move is optimal
+    return np.mean([choose(states[i], evaluate, sims) in OPT[i] for i in idx])
+
+# ---------- AlphaZero: self-play with search, then fit the network to the search's choices and the outcomes ----------
+SYM = []
+g = np.arange(9).reshape(3, 3)
+for k in range(4):
+    for fl in (False, True):
+        m = np.rot90(g, k); SYM.append((np.fliplr(m) if fl else m).ravel())
+Sall = np.array(states); Xall_idx = np.arange(len(states))
+def self_play(net, rng, sims=32):
+    b, hist = start.copy(), []
+    while terminal_value(b) is None:
+        root = mcts(b, net_eval(net), sims, noise=0.5, rng=rng); pi = root.N / root.N.sum()
+        a = rng.choice(9, p=pi) if len(hist) < 2 else int(pi.argmax())
+        hist.append((b, pi)); b = play(b, a)
+    z = terminal_value(b); out = []                         # outcome for the side to move at the end; alternate backwards
+    for b_, pi in reversed(hist):
+        z = -z; out.append((b_, pi, z))
+    return out
+rng = np.random.default_rng(0); net = Net(0); buf = deque(maxlen=10_000); log = []
+eval_idx = rng.choice(len(states), 1500, replace=False)
+def snapshot(it):
+    P, v = net.predict(Sall); raw = np.mean([int(np.argmax(P[i])) in OPT[i] for i in range(len(states))])
+    rec = dict(it=it, raw=raw, rmse=float(np.sqrt(((v - V_true) ** 2).mean())))
+    if it % 5 == 0: rec['search32'] = accuracy(net_eval(net), 32, eval_idx)
+    log.append(rec); return rec
+snapshot(0)
+for it in range(1, 41):
+    for _ in range(40): buf.extend(self_play(net, rng))
+    B = np.array([x[0] for x in buf]); PI = np.array([x[1] for x in buf]); Z = np.array([x[2] for x in buf])
+    for _ in range(150):
+        i = rng.integers(0, len(B), 128); s = SYM[rng.integers(8)]
+        net.train_step(B[i][:, s], PI[i][:, s], Z[i])
+    r = snapshot(it)
+    if it in (1, 2, 5, 10, 20, 30, 40):
+        if it == 1: print(f'iteration  0 (    0 self-play games): network alone picks an optimal move in {log[0]["raw"]:.1%} of positions, value error {log[0]["rmse"]:.3f}; with 32 simulations {log[0]["search32"]:.1%}')
+        print(f'iteration {it:>2} ({it * 40:>5} self-play games): network alone picks an optimal move in {r["raw"]:.1%} of positions, '
+              f'value error {r["rmse"]:.3f}' + (f'; with 32 simulations {r["search32"]:.1%}' if 'search32' in r else ''))
+
+seen = {key(b) for b in B}; on = np.array([key(b) in seen for b in states])          # positions that self-play still reaches
+P, v = net.predict(Sall); okm = np.array([int(np.argmax(P[i])) in OPT[i] for i in range(len(states))])
+print(f'{on.sum()} of {len(states)} positions occur in the last 10,000 self-play positions: there the value error is {np.sqrt(((v - V_true)[on] ** 2).mean()):.3f} '
+      f'and the network picks an optimal move in {okm[on].mean():.1%}; elsewhere {np.sqrt(((v - V_true)[~on] ** 2).mean()):.3f} and {okm[~on].mean():.1%}')
+
+# ---------- How much search is worth, with and without learned guidance ----------
+sims_grid = [0, 4, 16, 64, 256]; sub = eval_idx[:600]
+curves = {'trained network': [accuracy(net_eval(net), s, sub) for s in sims_grid],
+          'untrained network': [accuracy(net_eval(Net(1)), s, sub) for s in sims_grid],
+          'random rollouts': [accuracy(rollout_eval(np.random.default_rng(3)), s, sub) for s in sims_grid[1:]]}
+for k, c in curves.items():
+    print(f'{k:>18}: optimal-move share at ' + ', '.join(f'{s} sims {x:.1%}' for s, x in zip(sims_grid if len(c) == 5 else sims_grid[1:], c)))
+def match(agent_sims, as_first, rng, games=200):            # against a perfect player who picks at random among optimal moves
+    res = []
+    for gm in range(games):
+        b, me = start.copy(), as_first
+        while terminal_value(b) is None:
+            a = choose(b, net_eval(net), agent_sims) if me else rng.choice(memo[key(b)][1])
+            b = play(b, a); me = not me
+        res.append(-terminal_value(b) if not me else terminal_value(b))   # outcome for the agent
+    res = np.array(res); return (res < 0).mean(), (res == 0).mean()
+for s in (0, 16):
+    for first in (True, False):
+        l, d = match(s, first, np.random.default_rng(9))
+        print(f'against perfect play, {"moving first" if first else "moving second"}, {s} simulations: lost {l:.1%}, drew {d:.1%}')
+```
+
+The network alone picks optimal moves in 59.4, 87.6, 91.1, 92.5 and 92.1 percent of positions after 0, 200, 400, 1,200 and 1,600 self-play games, and in 94.1, 97.6, 98.5, 98.7 and 98.6 percent with 32 simulations. At 0, 4, 16, 64 and 256 simulations, search with the trained network picks optimal moves in 91.5, 93.7, 97.3, 99.5 and 99.7 percent of 600 positions, with the untrained network in 55.3, 76.5, 89.3, 97.8 and 99.3 percent, and with random playouts, at 4 to 256 simulations, in 73.8, 92.5, 97.8 and 99.7 percent.
+
+## Evidence and applications {layer=B}
+
+The evidence from games is unambiguous. AlphaGo Zero, after three days of self-play, defeated the version of AlphaGo that beat Lee Sedol by 100 games to 0, and AlphaZero, given only the rules, outperformed the world-champion programs in chess, shogi and Go after hours of training; in a 1,000-game chess match against Stockfish it won 155 games and lost 6, drawing the rest. MuZero matched AlphaZero without the rules. The same recipe of search with learned guidance has been applied outside games, for example by AlphaTensor (Fawzi et al. 2022) to discover algorithms for matrix multiplication, and expert iteration (Anthony, Tian and Barber 2017) formalizes the alternation between a fast learned policy and slow deliberate search in terms that echo dual-process accounts of human decisions.
+
+For economists, two strands of evidence on human behaviour stand out. Shin, Kim, van Opheusden and Griffiths (2023) analysed 5.8 million moves by professional Go players over 71 years and found that the quality of human decisions, measured by a superhuman program, rose after AlphaGo appeared, together with the frequency of novel moves, suggesting that the machine expanded the set of strategies people considered. Gaessler and Piezunka (2023) used the staggered spread of chess computers in the 1970s and 1980s to show that training with machines improved players by substituting for scarce human sparring partners, but that players who trained with machines learned less about exploiting typical human errors, a human counterpart of the distribution effect in @fig:train. The adversarial attacks on KataGo show the same effect on the machine side: superhuman average performance can coexist with simple exploitable weaknesses off the distribution of self-play, a warning for any use of self-play agents in markets [[VII.1.3]] [[VIII.1.5]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The PUCT score by hand"}
+At the root, move A has prior 0.6, 10 visits and mean value 0.1; move B has prior 0.1, 2 visits and mean value 0.3. With $c = 1.5$, which move receives the next simulation? What if B had 0 visits and a mean value of 0 by convention?
+
+:::solution
+The total is $N = 12$, so $\sqrt{N} = 3.46$. Move A scores $0.1 + 1.5 \times 0.6 \times 3.46/11 = 0.1 + 0.283 = 0.383$, and move B scores $0.3 + 1.5 \times 0.1 \times 3.46/3 = 0.3 + 0.173 = 0.473$, so B is searched next. With no visits for B, the total is 10, A scores $0.1 + 1.5 \times 0.6 \times 3.16/11 = 0.359$ and B scores $0 + 1.5 \times 0.1 \times 3.16/1 = 0.474$, so B is again chosen: the bonus of an unvisited move grows with the square root of the total visits, so even a move with a small prior is eventually tried.
+:::
+::::
+
+::::exercise{level=2 title="The regularized policy at the root"}
+Using @prop:grill, compute the search policy $\bar{\boldsymbol\pi}$ for two moves with values $q = (0.2, 0)$ and prior $\mathbf p = (0.3, 0.7)$ when $\lambda_N = 0.5$ and when $\lambda_N = 0.05$. Interpret.
+
+:::solution
+$\bar\pi(a) = \lambda p(a)/(\alpha - q(a))$ with $\alpha > 0.2$ such that the two sum to one. For $\lambda = 0.5$: $0.15/(\alpha - 0.2) + 0.35/\alpha = 1$, which gives $\alpha^2 - 0.7\alpha + 0.07 = 0$ and $\alpha = 0.579$, so $\bar\pi \approx (0.40, 0.60)$, only slightly tilted from the prior towards the better move. For $\lambda = 0.05$: $0.015/(\alpha - 0.2) + 0.035/\alpha = 1$, so $\alpha^2 - 0.25\alpha + 0.007 = 0$ and $\alpha = 0.218$, giving $\bar\pi \approx (0.84, 0.16)$. With more simulations the regularization weakens and the search policy moves most of the probability to the better move, overriding a prior that favoured the worse one.
+:::
+::::
+
+::::exercise{level=3 title="Why self-play misses positions"}
+In the tic-tac-toe experiment, only 729 of 4,520 positions occur in the last 10,000 positions of self-play. Explain why the network's value is accurate there and poor elsewhere, why search with 16 simulations still never loses to a perfect player, and what an adversary would need to exploit the network without search.
+
+:::solution
+The value head is trained only on positions that self-play visits, with targets equal to the outcomes of good play from them, so it is accurate where it has data; positions reachable only after mistakes that the network no longer makes, such as a missed block, rarely appear, so their values are extrapolations from a different distribution. Search corrects this, because 16 simulations from a position reach terminal positions within a few moves in tic-tac-toe, where values are exact, and the PUCT rule tries every move. An adversary against the raw network needs to reach positions where its prior is wrong; since a perfect player that never errs keeps the game in familiar territory except when it moves second, the losses come from openings in which the opponent's legitimate but unusual moves lead off the self-play distribution, which is the strategy of the adversarial policies against KataGo.
+:::
+::::
+
+## History {layer=A}
+
+Samuel's checkers program (1959) learned an evaluation function from self-play, and Tesauro's TD-Gammon (1995) learned backgammon by temporal-difference learning with a neural network. Monte Carlo tree search came from Coulom (2006) and from Kocsis and Szepesvári's UCT (2006), and Rosin (2011) introduced the predictor-guided bandit rule that became PUCT. Silver and coauthors combined search with deep networks in AlphaGo (2016), removed human data in AlphaGo Zero (2017), generalized to chess and shogi in AlphaZero (2018), and Schrittwieser and coauthors (2020) replaced the rules with a learned model in MuZero. Anthony, Tian and Barber (2017) developed the same alternation of search and learning independently as expert iteration, and Grill and coauthors (2020) connected the search to regularized policy optimization.

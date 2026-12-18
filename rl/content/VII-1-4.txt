@@ -1,0 +1,214 @@
+:::summary
+When a game has very many players, each of whom is small, a player's best response depends on the others only through the distribution of their states and actions, and an equilibrium is a fixed point: a policy that is optimal given a population distribution, and a distribution that the policy generates. This is a mean-field game, and economists have been solving them for decades under another name: the stationary equilibrium of a heterogeneous-agent economy, in which households optimize given prices and prices are set by the households' aggregate behaviour. Computing the fixed point by letting everyone best-respond at once usually fails: a crowd choosing among ten congested locations rushes from one to another, and in an Aiyagari economy the interest rate jumps between its bounds. Damping, or fictitious play, in which the population responds to the average of past distributions, converges in both cases, and reinforcement learning methods for mean-field games build on the same idea, replacing the household's dynamic programme by learning.
+:::
+
+## Motivation {layer=A}
+
+The multi-agent methods of [[VII.1.3]] scale poorly with the number of agents: the joint action space grows exponentially, and each agent's environment depends on everyone else's learning. In many economic settings, however, agents are numerous and individually negligible, and what matters to each is an aggregate: the distribution of wealth that determines the interest rate, the crowd at a location that determines its congestion, the mass of firms that determines the price. Lasry and Lions (2007) and Huang, Malhamé and Caines (2006) developed mean-field games for this case, letting the number of players go to infinity so that each faces a deterministic population distribution that it cannot influence.
+
+Macroeconomists recognize the structure. In Aiyagari's (1994) model, households face uninsurable income risk and save in capital, the interest rate is the marginal product of the aggregate capital they supply, and a stationary equilibrium is an interest rate at which households' optimal saving, aggregated over the stationary wealth distribution that their saving rules generate, equals what firms demand. Hopenhayn's (1992) model of firm dynamics and Krusell and Smith's (1998) model with aggregate shocks have the same form, and Achdou, Han, Lasry, Lions and Moll (2022) rewrote heterogeneous-agent macroeconomics explicitly as mean-field games. Reinforcement learning enters in two ways: as a method for computing the fixed point when the individual problem is hard (Guo et al. 2019; Perrin et al. 2020), and as a model of how a population of learning agents might reach, or miss, the equilibrium.
+
+## Mean-field equilibrium {layer=A}
+
+A mean-field game has a representative agent with state $x$ and action $a$, whose reward $r(x, a, \mu)$ and transition $p(x' \mid x, a, \mu)$ depend on the population distribution $\mu$ of states (and possibly actions). Given a stationary distribution $\mu$, the agent faces an ordinary Markov decision process and has an optimal policy $\pi^*(\mu)$; given a policy $\pi$, the population's states evolve to a stationary distribution $\Phi(\pi)$. A stationary mean-field equilibrium is a pair $(\pi, \mu)$ with $\pi = \pi^*(\mu)$ and $\mu = \Phi(\pi)$: each agent best-responds to the population, and the population is what the best responses produce.
+
+The natural way to compute it, iterating $\mu_{k+1} = \Phi(\pi^*(\mu_k))$, lets every agent best-respond at once to the current distribution, and it typically overshoots: if a location is uncrowded, everyone goes there, and if capital is scarce, the high interest rate makes everyone save, so that capital becomes abundant. The remedies are the ones of [[VII.1.1]]. Damping moves the distribution only part of the way, $\mu_{k+1} = (1-\lambda)\mu_k + \lambda\Phi(\pi^*(\mu_k))$; fictitious play uses the average of all past best-response distributions, a damping that shrinks as $1/k$; and smoothing replaces the best response by a logit response, which makes the map continuous. Fictitious play converges in mean-field games with a potential or a monotone structure, where crowding is unattractive (Cardaliaguet and Hadikhanloo 2017; Perrin et al. 2020), @prop:mfg.
+
+```text
+Fictitious play for a mean-field game
+Initialize: population distribution μ̄_0
+Loop for k = 1, 2, ...:
+    Best response: solve (or learn, e.g. by Q-learning) the agent's MDP given μ̄_{k−1}: policy π_k
+    Distribution: μ_k ← the distribution that π_k generates (simulate a population, or iterate the transition)
+    Average: μ̄_k ← μ̄_{k−1} + (μ_k − μ̄_{k−1}) / k
+Return π_k and μ̄_k; the gain from deviating, max over policies of value against μ̄_k minus value of π_k, measures the distance from equilibrium
+```
+
+## A crowd choosing where to go {layer=A}
+
+A continuum of agents chooses among ten locations whose intrinsic values fall from 1 to 0.1, each location being worth its value minus 2 times the share of the crowd there. The equilibrium, in the sense of Wardrop (1952) for traffic, equalizes the payoffs of all used locations: in it, six locations are used and the four worst are empty. We measure distance from equilibrium by the gain an individual could make by switching to the best location, which is zero in equilibrium. The left panel of @fig:mfg shows the iterations. When everyone best-responds at once, the whole crowd moves to whichever location is best given the last distribution, which then becomes the worst, and the gain from switching alternates between 1.9 and 2.1 forever. A logit response with a low temperature, 0.05, behaves similarly, alternating between two distributions with gains of 1.64 and 1.89. A logit response with temperature 0.5 converges, but to a logit equilibrium in which the crowd is spread over all ten locations and an individual could still gain 0.23 by switching. Fictitious play converges to the Wardrop equilibrium: the gain falls to 0.10 after 10 iterations, 0.025 after 50 and 0.004 after 200. The game is a relative of Arthur's (1994) El Farol problem, in which people deciding whether to go to a bar that is pleasant only when not too crowded cannot all forecast attendance correctly, since any forecast that everyone shares defeats itself.
+
+The widget lets you vary the congestion cost, the share of the crowd that moves each iteration and the logit temperature. When everyone moves, the crowd cycles at any congestion cost; when only a small share moves towards the best response, the crowd comes close to equilibrium but keeps a gain from switching roughly proportional to that share and to the congestion cost, whereas fictitious play's shrinking steps drive the gain towards zero.
+
+:::widget{type=rl-crowd}
+:::
+
+## An Aiyagari economy as a mean-field game {layer=A}
+
+We set up a standard Aiyagari economy. Households have constant relative risk aversion 2 and discount factor 0.96, earn labour income that follows a persistent AR(1) process in logs, discretized into seven states, cannot borrow, and save in capital. A competitive firm with Cobb–Douglas technology, capital share 0.36 and depreciation 8 percent pays the marginal products as the interest rate and the wage. Given the interest rate, we solve the household problem by the endogenous grid method of [[II.2.2]] and compute the stationary wealth distribution on a grid with lotteries between grid points (Young 2010), which gives the capital households supply. The right panel of @fig:mfg shows the supply curve, along which capital rises slowly with the interest rate at low rates and very fast as the rate approaches the rate of time preference, 4.17 percent, since impatience then no longer offsets the precautionary motive and households accumulate wealth without bound. The equilibrium, found by bisection, has an interest rate of 3.54 percent, below the rate of time preference, the hallmark of precautionary saving, and capital of 5.9.
+
+:::figure{src="VII-1-4-mfg" #fig:mfg}
+Left: a crowd choosing among ten congested locations, the gain an individual could make by switching to the best location, by iteration, when the whole crowd best-responds to the last distribution (orange), responds with logit noise at temperature 0.05 (pink) or 0.5 (gold, dashed), or plays fictitious play (blue). Right: the Aiyagari economy's capital supply by households (blue) and demand by firms (orange); the star marks the stationary equilibrium at an interest rate of 3.54 percent, below the rate of time preference (dotted).
+:::
+
+@fig:iter shows four ways of iterating towards the equilibrium from an interest rate of zero. Best-responding at once fails: at a zero interest rate households supply little capital, the marginal product of that capital is high, and the interest rate jumps to the top of the range we allow, just below the rate of time preference, where households save so much that the interest rate collapses to the bottom of the range, −5 percent; the iteration alternates between the two forever. Damping by 0.3 rises to 3.67 percent by the sixth iteration and then oscillates between about 3.1 and 3.7 percent without settling, while damping by 0.1 converges smoothly, reaching 3.54 percent after 19 iterations. Fictitious play, in which the interest rate each iteration is the marginal product of the average capital supplied so far, jumps to the top of the range and then to −3.7 percent, since the average of a small and a very large supply is large, but it then climbs steadily and reaches 3.54 percent after 12 iterations. The steepness of the supply curve is what makes the naive iteration unstable: near the equilibrium, a rise of 0.1 percentage point in the interest rate raises the capital households supply by about a sixth, so the map from the current interest rate to the marginal product of the capital supplied has a slope of about −12.8, and damping converges only when it moves less than about 15 percent of the way each iteration, @prop:aiyagari.
+
+:::figure{src="VII-1-4-iter" #fig:iter}
+Iterating towards the stationary equilibrium of the Aiyagari economy from a zero interest rate: households best-respond to the current rate, and the rate is set to the marginal product of the capital they supply (orange), moved 30 or 10 percent of the way there (gold, teal), or set to the marginal product of the average capital supplied so far, fictitious play (blue). The dotted line is the equilibrium rate of 3.54 percent.
+:::
+
+## Environment {layer=B}
+
+A continuum of identical agents, each with state $x$ in a finite set, chooses actions $a$ and receives $r(x, a, \mu)$, with transitions $p(x' \mid x, a, \mu)$ depending on the population distribution $\mu$.
+
+:::assumptions
+- **MF1 (Anonymity).** Each agent's reward and transitions depend on the others only through the distribution $\mu$, and no single agent affects $\mu$.
+- **MF2 (Stationarity).** The population is in a stationary distribution, so $\mu$ is constant over time; with aggregate shocks, $\mu$ becomes a random state variable, as in Krusell and Smith (1998).
+- **MF3 (Monotonicity).** The game discourages crowding: $\sum_x(\mu(x) - \mu'(x))(r(x, \cdot, \mu) - r(x, \cdot, \mu')) \le 0$ for all distributions, as in congestion and in markets where more supply lowers the price.
+:::
+
+MF1 is what makes the problem tractable: each agent solves a single-agent problem, and the game reduces to the consistency of that problem's solution with the distribution. MF2 is the stationary-equilibrium concept of macroeconomics; relaxing it leads to transition dynamics and, with aggregate shocks, to the problem of agents forecasting an infinite-dimensional state, which Krusell and Smith solved by approximating it with a few moments. MF3, due to Lasry and Lions, guarantees uniqueness of equilibrium and convergence of fictitious play; it holds for the crowd game, where more people at a location lower its value, and in the Aiyagari economy, where more capital lowers the interest rate.
+
+## Derivations and results {layer=B}
+
+The first result is the existence and uniqueness of equilibrium.
+
+:::proposition{#prop:mfgeq title="existence and uniqueness of mean-field equilibrium"}
+Under MF1 and MF2, with finite states and actions and rewards and transitions continuous in $\mu$, a stationary mean-field equilibrium in mixed policies exists. Under MF3, with rewards strictly monotone in $\mu$ and transitions that do not depend on $\mu$, it is unique in the distribution $\mu$ (Lasry and Lions 2007).
+:::
+
+The map from a distribution to the set of stationary distributions generated by optimal (possibly mixed) policies is non-empty, convex-valued and upper hemicontinuous, because optimal policies of an MDP depend upper-hemicontinuously on its parameters and stationary distributions continuously on the policy, so Kakutani's theorem gives a fixed point. For uniqueness, if $(\pi, \mu)$ and $(\pi', \mu')$ are two equilibria, each policy is optimal against its own distribution, and since transitions do not depend on $\mu$ both populations could have chosen the other's behaviour, so each earns at least as much against its own distribution as the other's behaviour would; adding the two inequalities gives $\sum_x(\mu(x) - \mu'(x))(r(x, \mu) - r(x, \mu')) \ge 0$, which contradicts strict monotonicity unless $\mu = \mu'$: if two populations differed, the more crowded states would have to be at least as attractive in the more crowded population, which monotonicity rules out.
+
+The second result explains why best responses overshoot and averaging converges.
+
+:::proposition{#prop:mfg title="fictitious play in monotone mean-field games"}
+Under MF1–MF3, with a unique best response for each distribution, the iteration $\mu_{k+1} = \Phi(\pi^*(\mu_k))$ need not converge, but fictitious play $\bar\mu_{k+1} = \bar\mu_k + \frac1{k+1}(\Phi(\pi^*(\bar\mu_k)) - \bar\mu_k)$ converges to the equilibrium distribution, and the gain from deviating against $\bar\mu_k$ goes to zero.
+:::
+
+In the static crowd game, the best response to a distribution is to go to the location with the highest payoff, so the best-response iteration moves the whole population to one location, which by monotonicity is then the worst, and it cycles. Fictitious play is a discrete version of the best-response dynamics $\dot{\bar\mu} = b - \bar\mu$, where $b = BR(\bar\mu)$, with step sizes $1/k$. Along these dynamics the gain from deviating, $L = \max_x r(x, \bar\mu) - \bar\mu \cdot r(\bar\mu)$, changes at the rate $\dot L = \dot{\bar\mu}' Dr\, \dot{\bar\mu} - L$ by the envelope theorem, and monotonicity makes the first term non-positive, so $\dot L \le -L$ and the gain decays exponentially (Hofbauer and Sandholm 2009). The discrete steps of size $1/k$ are small enough eventually and sum to infinity, so the iteration inherits the convergence; Perrin and coauthors (2020) prove the result for dynamic mean-field games, where the best response is a policy computed by dynamic programming or reinforcement learning, and the potential case is due to Cardaliaguet and Hadikhanloo (2017).
+
+The third result connects the Aiyagari fixed point to the general theory.
+
+:::proposition{#prop:aiyagari title="the Aiyagari equilibrium as a mean-field fixed point"}
+In the Aiyagari economy, the household's MDP depends on the population only through the interest rate $r$ (and the wage, a function of $r$), and the equilibrium interest rate solves $r = F_K(K(r), 1) - \delta$, where $K(r)$ is aggregate capital in the stationary distribution generated by optimal saving at $r$. Since $K(r)$ is continuous and diverges as $r$ approaches $1/\beta - 1$, while capital demand is continuous, decreasing and unbounded as $r$ falls towards $-\delta$, an equilibrium with $r < 1/\beta - 1$ exists; the best-response iteration $r_{k+1} = F_K(K(r_k), 1) - \delta$ is unstable whenever $|F_{KK}K'(r^*)| > 1$ at the equilibrium.
+:::
+
+Given $r$, the household's problem is the income fluctuation problem of [[II.2.2]], with a stationary wealth distribution whose mean is $K(r)$; with a precautionary motive and a borrowing limit, mean wealth rises with $r$ and diverges as $\beta(1 + r) \to 1$, the classic result that self-insurance drives assets without bound when the return to saving matches impatience. Capital demand $(F_K)^{-1}(r + \delta)$ is finite for $r > -\delta$, while supply is finite at low interest rates and unbounded near $1/\beta - 1$, so by continuity the two curves cross at some $r^* < 1/\beta - 1$. The iteration is a one-dimensional map with slope $s = F_{KK}(K(r^*), 1)K'(r^*)$ at the equilibrium, about $-12.8$ in our calibration, so it cannot converge, and damping by $\lambda$ replaces the slope by $1 - \lambda + \lambda s$, which lies inside $(-1, 1)$ only when $\lambda < 2/(1 - s)$, about 0.145 here.
+
+:::keyresult
+In a mean-field game, each small agent best-responds to the population distribution, and an equilibrium is a fixed point between optimal policies and the distribution they generate; heterogeneous-agent macroeconomic models such as Aiyagari's are mean-field games, with prices as the aggregate. Letting everyone best-respond at once overshoots and cycles, because crowding into the best option makes it the worst; damping, smoothing and especially fictitious play, which responds to the average of past distributions, converge in monotone games, and reinforcement learning can replace the individual dynamic programme inside the loop.
+:::
+
+## Computation {layer=B}
+
+The code iterates the crowd game for 200 rounds under best responses, logit responses at two temperatures and fictitious play; solves the Aiyagari household problem by the endogenous grid method with the stationary distribution on a 250-point grid; finds the equilibrium by bisection; and runs best-response, damped and fictitious-play iterations for 25 rounds from a zero interest rate. It runs in about two minutes.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+# ---------- 1. A crowd choosing among locations: best responses versus fictitious play ----------
+# A continuum of agents chooses among 10 locations; location l is worth q_l - 2 m_l to each agent there, where m_l is the
+# share of the population at l (congestion). An equilibrium (Wardrop) equalizes the payoffs of all used locations.
+q = np.linspace(1.0, 0.1, 10); c = 2.0
+pay = lambda m: q - c * m
+def exploit(m): return pay(m).max() - m @ pay(m)           # gain of the best deviation over the average payoff
+def crowd(rule, K=200, tau=0.05):
+    m = np.ones(10) / 10; out = []
+    for k in range(1, K + 1):
+        u = pay(m)
+        if rule == 'best response': m = np.eye(10)[np.argmax(u)]
+        elif rule == 'fictitious play': m = m + (np.eye(10)[np.argmax(u)] - m) / (k + 1)
+        else: e = np.exp((u - u.max()) / tau); m = e / e.sum()            # logit response of the whole crowd
+        out.append(exploit(m))
+    return np.array(out), m
+crowd_res = {r: crowd(r) for r in ('best response', 'fictitious play', 'logit response')}
+crowd_res['logit response, temperature 0.5'] = crowd('logit', tau=0.5)
+for r, (ex, m) in crowd_res.items():
+    print(f'{r:>32}: exploitability after 10/50/200 iterations {ex[9]:.3f}/{ex[49]:.3f}/{ex[199]:.4f}; locations used at the end {int((m > 1e-3).sum())}')
+
+# ---------- 2. A heterogeneous-agent economy as a mean-field game (Aiyagari 1994) ----------
+# Households: CRRA 2, beta 0.96, labour income AR(1) in logs (persistence 0.9, innovation sd 0.1, 7 states), no borrowing.
+# Firms: Cobb-Douglas with capital share 0.36, depreciation 0.08, labour 1. Each household best-responds to the interest
+# rate; the interest rate is the marginal product of the capital that households' savings supply: a fixed point.
+alpha, delta, beta, crra = 0.36, 0.08, 0.96, 2.0
+def tauchen(n=7, rho=0.9, sig=0.1, m=3):
+    sd = sig / np.sqrt(1 - rho ** 2); x = np.linspace(-m * sd, m * sd, n); h = x[1] - x[0]
+    P = norm.cdf((x[None, :] + h / 2 - rho * x[:, None]) / sig) - norm.cdf((x[None, :] - h / 2 - rho * x[:, None]) / sig)
+    P[:, 0] = norm.cdf((x[0] + h / 2 - rho * x) / sig); P[:, -1] = 1 - norm.cdf((x[-1] - h / 2 - rho * x) / sig); return np.exp(x), P
+ly, Py = tauchen(); pi_y = np.linalg.matrix_power(Py, 500)[0]; ly = ly / (pi_y @ ly)
+A = 60 * np.linspace(0, 1, 250) ** 2
+K_demand = lambda r: (alpha / (r + delta)) ** (1 / (1 - alpha))
+r_of_K = lambda K: alpha * K ** (alpha - 1) - delta
+def supply(r):
+    w = (1 - alpha) * K_demand(r) ** alpha; R = 1 + r
+    C = np.maximum(R * A[:, None] + w * ly[None, :] - A[:, None] * 0.0, 1e-8) * 0.5 + 0.1   # initial guess for consumption on the grid
+    for _ in range(2000):                                   # endogenous grid method (Carroll 2006)
+        EMU = (C ** -crra) @ Py.T                           # E[u'(c') | y], on next-period assets A
+        c_end = (beta * R * EMU) ** (-1 / crra); a_end = (c_end + A[:, None] - w * ly[None, :]) / R
+        Cn = np.empty_like(C)
+        for j in range(len(ly)):
+            Cn[:, j] = np.interp(A, a_end[:, j], c_end[:, j])
+            bind = A < a_end[0, j]; Cn[bind, j] = R * A[bind] + w * ly[j]                # borrowing constraint binds
+        if np.abs(Cn - C).max() < 1e-9: C = Cn; break
+        C = Cn
+    Anext = np.clip(R * A[:, None] + w * ly[None, :] - C, 0, A[-1])
+    idx = np.clip(np.searchsorted(A, Anext) - 1, 0, len(A) - 2); wt = (Anext - A[idx]) / (A[idx + 1] - A[idx])    # lotteries between grid points (Young 2010)
+    mu = np.outer(np.ones(len(A)) / len(A), pi_y)
+    for _ in range(3000):
+        new = np.zeros_like(mu)
+        for j in range(len(ly)):
+            np.add.at(new, (idx[:, j], slice(None)), (mu[:, j] * (1 - wt[:, j]))[:, None] * Py[j][None, :])
+            np.add.at(new, (idx[:, j] + 1, slice(None)), (mu[:, j] * wt[:, j])[:, None] * Py[j][None, :])
+        if np.abs(new - mu).max() < 1e-12: mu = new; break
+        mu = new
+    return float((mu.sum(1) * A).sum())
+lo, hi = -0.02, 1 / beta - 1 - 1e-4                          # bisection: the economist's standard way to find the fixed point
+for _ in range(40):
+    mid = 0.5 * (lo + hi)
+    if supply(mid) > K_demand(mid): hi = mid
+    else: lo = mid
+r_star = 0.5 * (lo + hi); K_star = K_demand(r_star)
+print(f'stationary equilibrium: interest rate {100 * r_star:.3f}% (rate of time preference {100 * (1 / beta - 1):.3f}%), capital {K_star:.3f}')
+def iterate(rule, n=25, r0=0.0):
+    r = r0; path = [r]; Ks = []; clip = lambda x: float(np.clip(x, -0.05, 1 / beta - 1 - 1e-4))
+    for k in range(1, n + 1):
+        K = supply(r); Ks.append(K); target = clip(r_of_K(K))       # households re-optimize; the market would clear at this rate
+        if rule == 'best response': r = target
+        elif rule.startswith('damped'): lam = float(rule.split()[-1]); r = (1 - lam) * r + lam * target
+        else: r = clip(r_of_K(np.mean(Ks)))                           # fictitious play: firms face the average of past supplies
+        path.append(r)
+    return np.array(path)
+paths = {rule: iterate(rule) for rule in ('best response', 'damped 0.3', 'damped 0.1', 'fictitious play')}
+for rule, p in paths.items():
+    print(f'{rule:>15}: interest rate after 1/5/10/25 iterations ' + '/'.join(f'{100 * p[i]:.2f}%' for i in (1, 5, 10, 25)) + f' (equilibrium {100 * r_star:.2f}%)')
+r_grid = np.linspace(-0.02, 0.0412, 16); K_supply = np.array([supply(r) for r in r_grid])        # the supply curve, for the figure
+```
+
+In the crowd game, the gain from switching after 10, 50 and 200 iterations is 2.10 under best responses and 1.64 under logit responses at temperature 0.05, the larger and smaller values of their cycles at even iterations, 0.23 at temperature 0.5, and 0.100, 0.025 and 0.004 under fictitious play. In the Aiyagari economy, the interest rate after 1, 5, 10 and 25 iterations is 1.25, 3.46, 3.17 and 3.65 percent with damping 0.3, 0.42, 1.70, 2.71 and 3.54 percent with damping 0.1, and 4.16, $-0.26$, 3.30 and 3.54 percent under fictitious play, against an equilibrium of 3.54 percent.
+
+## Evidence and applications {layer=B}
+
+Mean-field games have been applied to crowd and traffic flows, to the dynamics of firms and industries, to the distribution of income and wealth, and to financial markets with many small traders, and Carmona and Delarue (2018) survey the theory. In macroeconomics, the computational methods for heterogeneous-agent models, from Aiyagari's original bisection to the sequence-space Jacobian methods of recent years, are methods for computing mean-field equilibria and their transition dynamics, and the instability of naive iterations in @fig:iter is a routine practical problem in that literature.
+
+In reinforcement learning, Guo, Hu, Xu and Zhang (2019) combined Q-learning with smoothed policy updates to learn mean-field equilibria when the agent's model is unknown, Perrin and coauthors (2020) analysed fictitious play in continuous time and computed the best responses by reinforcement learning in crowd problems such as a beach-bar game close to ours, and Yang and coauthors (2018) approximated large multi-agent problems by letting each agent interact with the average action of its neighbours. For economists, these methods make it possible to compute equilibria of heterogeneous-agent models whose individual problems are too high-dimensional for grids [[IX.3.1]] [[IX.3.2]], with the stability lessons of this entry carried over to the outer loop.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Equilibrium of the crowd game"}
+With location values $q_l = 1.1 - 0.1l$ for $l = 1, \ldots, 10$ and congestion cost $c = 2$, find the equilibrium shares when the first six locations are used, and check that the seventh is not worth visiting.
+
+:::solution
+Used locations have equal payoffs $v$: $q_l - 2m_l = v$, so $m_l = (q_l - v)/2$, and the shares of the six used locations sum to one: $(\sum_{l\le6}q_l - 6v)/2 = 1$, with $\sum_{l\le6}q_l = 1 + 0.9 + \cdots + 0.5 = 4.5$, so $v = (4.5 - 2)/6 = 0.417$. The shares are $(q_l - 0.417)/2$: 0.29, 0.24, 0.19, 0.14, 0.09 and 0.04. The seventh location is worth 0.4 when empty, less than 0.417, so no one wants to go there, while using only five locations would give $v = (4.0 - 2)/5 = 0.4$, below the sixth location's empty value of 0.5, so six is the right number.
+:::
+::::
+
+::::exercise{level=2 title="Why best responses in the crowd game cycle"}
+Starting from an equal split over the ten locations, describe the first three iterations of the best-response update in the crowd game and explain why the gain from switching never falls below 1.9.
+
+:::solution
+With equal shares of 0.1, location 1 pays $1 - 0.2 = 0.8$, the most, so everyone moves there; then location 1 pays $1 - 2 = -1$ and location 2, empty, pays 0.9, so everyone moves to location 2, which then pays $-1.1$ while location 1, now empty, pays 1, so everyone moves back to location 1, and so on. In each round the whole crowd is at one location earning about $-1$ while the best empty location offers about 1, so the gain from switching is 1.9 when the crowd is at location 1, with location 2 empty, and 2.1 when it is at location 2, with location 1 empty. The cycle never ends because each agent responds as if no one else were moving.
+:::
+::::
+
+::::exercise{level=3 title="How much damping the Aiyagari economy needs"}
+Near the equilibrium of this entry's Aiyagari economy, the capital households supply rises by about 1.03 for each 0.1 percentage point on the interest rate, and the marginal product of capital falls by about 0.0125 per unit of capital. Compute the slope of the best-response map, the damping weights $\lambda$ for which the damped iteration converges locally, and the weight that converges fastest. Then explain the behaviour of damping by 0.3 and 0.1 in @fig:iter and when fictitious play's steps become small enough.
+
+:::solution
+A rise of $dr$ in the interest rate raises capital by $1{,}030\,dr$ and lowers the marginal product by $0.0125 \times 1{,}030\,dr$, so the slope is $s \approx -12.8$. The damped map has slope $1 - \lambda + \lambda s = 1 - 13.8\lambda$, which lies inside $(-1, 1)$ when $\lambda < 2/13.8 = 0.145$; the fastest local convergence, a slope of zero, comes at $\lambda = 1/13.8 = 0.072$. Damping by 0.3 gives a slope of $-3.1$, so the equilibrium is locally unstable and the iteration settles into the bounded oscillation of @fig:iter, which the curvature of the supply curve keeps from exploding, while damping by 0.1 gives a slope of $-0.38$ and converges with small alternations. Fictitious play's steps $1/k$ start large, which is why its first iterations overshoot, but they fall below 0.145 from the seventh iteration on and keep shrinking, so it converges without the slope being known in advance.
+:::
+::::
+
+## History {layer=A}
+
+Wardrop (1952) defined equilibrium in congested networks, Aiyagari (1994), Hopenhayn (1992) and Krusell and Smith (1998) built the heterogeneous-agent models of modern macroeconomics, and Lasry and Lions (2007) and Huang, Malhamé and Caines (2006) founded mean-field game theory. Cardaliaguet and Hadikhanloo (2017) proved the convergence of fictitious play in potential mean-field games, Achdou and coauthors (2022) connected the theory to macroeconomics, and Yang and coauthors (2018), Guo and coauthors (2019) and Perrin and coauthors (2020) developed reinforcement learning methods for mean-field games.

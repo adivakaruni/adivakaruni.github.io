@@ -1,0 +1,212 @@
+:::summary
+With continuous actions, a policy can be deterministic: a function that maps each state to one action, such as a consumption level, a price or a portfolio weight. The deterministic policy gradient theorem shows that such a policy improves by moving its action in the direction that raises a learned action-value function, which turns policy improvement into gradient ascent on the critic. Deep deterministic policy gradient (DDPG) combines this with the replay buffer and target networks of DQN. TD3 corrects DDPG's tendency to overestimate values with twin critics, delayed actor updates and smoothed targets. For economists, the method has a familiar fixed point: when the critic is accurate, the actor stops moving where the marginal value of an action is zero, which for a household's consumption rule is the Euler equation. Learning that rule without a model, from a stream of simulated households, all three methods reach welfare losses between 0.3 and 2 percent of consumption within 30,000 updates. Twin critics remove the residual overestimate of the value, 1.1 percent for DDPG, but in this one-dimensional problem they change the quality of the rule little, and one TD3 run briefly collapsed before recovering.
+:::
+
+## Motivation {layer=A}
+
+Most economic decisions are continuous: how much to consume, what price to set, how many shares to trade, what fraction of wealth to put in stocks. Value-based methods such as DQN [[IV.2.2]] need a maximum over actions in every target, which is cheap with a handful of discrete actions and expensive or impossible with a continuum. Stochastic policy gradients [[V.1.1]] handle continuous actions, but their score-function estimates are noisy, and the noise grows as the policy's randomness shrinks. The pathwise gradient of [[V.1.1]] was far more precise, but it needed a known, differentiable model of how the state evolves.
+
+The deterministic policy gradient (Silver et al. 2014) obtains a pathwise-style gradient without a model by differentiating a learned action-value function instead of the model. The actor $\mu(s, \boldsymbol\theta)$ chooses an action, the critic $Q(s, a, \mathbf w)$ estimates its value, and the actor moves its action along $\nabla_aQ$, the direction in which the critic says value rises. Lillicrap and coauthors (2016) made this work with deep networks in DDPG, and Fujimoto, van Hoof and Meger (2018) fixed its main weakness, the overestimation that comes from an actor that maximizes an imperfect critic, in TD3. Together with soft actor–critic [[V.2.1]], these are the standard algorithms for continuous control.
+
+## The deterministic policy gradient {layer=A}
+
+For a deterministic policy $\mu_{\boldsymbol\theta}$ and the discounted objective $J(\boldsymbol\theta) = E[v_{\mu}(S_0)]$, the deterministic policy gradient theorem states
+$$\nabla_{\boldsymbol\theta}J(\boldsymbol\theta) = \frac1{1-\gamma}E_{s\sim d^\mu}\Big[\nabla_{\boldsymbol\theta}\mu_{\boldsymbol\theta}(s)\,\nabla_aq_\mu(s, a)\big|_{a=\mu_{\boldsymbol\theta}(s)}\Big],$$
+where $d^\mu$ is the discounted state distribution of the policy. The gradient chains how the action responds to the parameters with how the value responds to the action, and, as in the stochastic theorem of [[V.1.1]], the effect of the policy on the distribution of states does not appear. There is no expectation over actions, since the policy chooses only one, so the gradient can be estimated from states alone, which is why it has far less variance than the score-function estimate; Silver and coauthors showed that it is the limit of the stochastic policy gradient as the policy's variance goes to zero. Because the theorem uses the action-value function of the current policy at actions that the policy would take, the critic can be learned off-policy, from data collected with exploration noise and stored in a replay buffer, by Q-learning-style targets $r + \gamma Q(s', \mu(s'))$.
+
+The economics of the update is transparent. In the household's problem, choosing consumption $c$ out of cash on hand $m$ yields $q(m, c) = u(c) + \beta E[v(R(m - c) + y')]$, so $\partial q/\partial c = u'(c) - \beta R\,E[v'(m')]$, the marginal utility of consuming minus the discounted marginal value of saving. The actor raises consumption where this is positive and lowers it where it is negative, so with an accurate critic its rest point is the Euler equation $u'(c) = \beta R\,E[v'(m')]$, or the borrowing constraint where the household would like to consume more than it has, as @prop:euler states. The deterministic policy gradient is time iteration on the first-order condition, with a learned critic supplying the marginal value of wealth that economists compute from a model.
+
+## DDPG and TD3 {layer=A}
+
+DDPG (Lillicrap et al. 2016) trains an actor network and a critic network with the machinery of DQN [[IV.2.2]]: transitions collected with an exploration noise added to the actor's action are stored in a replay buffer, the critic is trained on minibatches with targets computed by target networks, and the target networks track the online networks slowly, $\boldsymbol\theta^- \leftarrow (1-\tau)\boldsymbol\theta^- + \tau\boldsymbol\theta$ with $\tau$ around 0.005. The actor takes a step along $\nabla_aQ(s, a)\nabla_{\boldsymbol\theta}\mu(s)$ averaged over the minibatch.
+
+```text
+DDPG and TD3 (Lillicrap et al. 2016; Fujimoto et al. 2018)
+Initialize: actor μ(s; θ); critics Q(s, a; w₁) [and Q(s, a; w₂) for TD3]; targets θ⁻ ← θ, w⁻ ← w; empty buffer
+Loop for each step:
+    a ← μ(s; θ) + exploration noise; act, observe r and s'; store (s, a, r, s')
+    Draw a minibatch (s_i, a_i, r_i, s'_i) from the buffer
+    a'_i ← μ(s'_i; θ⁻)                      TD3: a'_i ← a'_i + clip(N(0, σ̃²), −c, c)   (target policy smoothing)
+    y_i ← r_i + γ Q(s'_i, a'_i; w⁻)          TD3: y_i ← r_i + γ min_j Q(s'_i, a'_i; w⁻_j)  (clipped double Q)
+    Update each critic by a gradient step on (1/B) Σ_i (Q(s_i, a_i; w) − y_i)²
+    Every step (DDPG), or every d-th step (TD3, delayed updates):
+        Update the actor by a gradient ascent step on (1/B) Σ_i Q(s_i, μ(s_i; θ); w₁)
+        θ⁻ ← (1 − τ) θ⁻ + τ θ;  w⁻ ← (1 − τ) w⁻ + τ w
+```
+
+TD3 makes three changes, each aimed at the errors of an actor that maximizes an approximate critic. Clipped double Q-learning trains two critics and uses the smaller of their estimates in the target, which counters the upward bias of maximization, as double Q-learning did for DQN [[IV.2.3]]. Delayed policy updates change the actor and the targets only every second critic update, so that the actor follows a critic whose errors have had time to shrink. Target policy smoothing adds clipped noise to the target action, which averages the critic over nearby actions and keeps the actor from exploiting narrow spikes in the critic, the problem the widget below illustrates.
+
+:::widget{type=rl-smooth}
+:::
+
+## Learning a consumption rule without a model {layer=A}
+
+We return to the household of [[V.1.1]], with relative risk aversion of 2, discount factor 0.96, interest rate 3 percent and lognormal income, now learned by DDPG and TD3 from a stream of simulated households without access to the model. The actor maps $\ln m$ to the consumption share through two hidden layers of 64 units, the critic maps $\ln m$ and the share to a value, rewards are scaled by $1 - \beta$ so that values are of order one, and 32 households act in parallel, each restarting at $m = 1$ with probability 1/150 per period. Exploration adds noise with standard deviation 0.3 to the logit of the share. We compare DDPG, DDPG with twin critics, and TD3, three runs each of 30,000 updates.
+
+@fig:ddpg shows the results. All three methods learn good rules quickly: DDPG's welfare losses fall below 1 percent of consumption within 5,000 updates on average and TD3's within 10,000, and after 30,000 updates the runs end between 0.31 and 2.1 percent, with means of 0.96 percent for DDPG, 0.62 percent with twin critics and 0.52 percent for TD3. The differences among the methods are within the spread across runs, and the learned rules track the optimal consumption function where households spend most of their time, between cash on hand of about 0.8 and 2, while diverging at high cash on hand, which households rarely reach. Compared with [[V.1.1]], the model-free methods come within a factor of two to four of the pathwise gradient through the known model, which reached 0.24 percent, and do much better than REINFORCE without a baseline.
+
+:::figure{src="V-1-4-ddpg" #fig:ddpg}
+Learning the household's consumption rule without a model, three runs of 30,000 updates for each method. Left: the welfare loss of the actor's rule, in percent of consumption, averaged over runs, for .orange[DDPG], .teal[DDPG with twin critics] and .blue[TD3]; the spike near 18,000 updates is a transient collapse in one TD3 run. Middle: the critic's value at cash on hand 1 minus the true value of the actor's rule, in percent. Right: the rules after 30,000 updates in the first run, and the optimal rule from the endogenous grid method (black).
+:::
+
+The middle panel shows the critics. All start far above the truth, because their initial values are close to zero while true values are negative, and they converge from above as targets propagate. After 30,000 updates the DDPG critic still overstates the value of its own rule by 1.1 percent, while the twin critics are within 0.0 percent, which is the overestimation that clipped double Q-learning is designed to remove. TD3's critics converge more slowly, at 3.5 percent above the truth after 30,000 updates, because its delayed updates move the target networks half as often, and one TD3 run collapsed briefly after about 18,000 updates, when its rule lost 520 percent of consumption at one checkpoint before recovering to 1.7 percent at the next and 0.65 percent within 3,000 more updates. In this one-dimensional problem the overestimation that TD3 targets is small, so its corrections help the value estimates more than the rules; in the high-dimensional control tasks of Fujimoto and coauthors, where DDPG's overestimation is large, the same corrections improved on DDPG in every benchmark task, in some by large factors.
+
+## Environment {layer=B}
+
+The agent controls a Markov decision process with a continuous action set $\mathcal A \subseteq \mathbb R^k$ and a deterministic policy $\mu_{\boldsymbol\theta}: \mathcal S \to \mathcal A$.
+
+:::assumptions
+- **DP1 (Differentiability).** The transition density $p(s' \mid s, a)$, the reward $r(s, a)$, the policy $\mu_{\boldsymbol\theta}(s)$ and its gradient are continuous in all arguments, and the action-value function $q_\mu(s, a)$ is differentiable in $a$.
+- **DP2 (Exploration).** Data are collected with a behaviour policy that adds noise to the actor's action, so that the critic sees actions near the actor's, where its slope matters.
+- **DP3 (Critic).** The critic is trained by temporal-difference targets on replayed transitions, with slowly tracking target networks.
+:::
+
+DP1 is the condition of the theorem of Silver and coauthors (2014); it fails with discrete actions or with kinks in the reward, although in practice the methods tolerate occasional kinks, such as the borrowing constraint. DP2 matters because the actor uses only the critic's slope at its own actions, so the critic must be accurate in a neighbourhood of the policy, not everywhere. DP3 brings the stabilizers of DQN and also its weaknesses, including the deadly triad of [[IV.1.5]].
+
+## Derivations and results {layer=B}
+
+The first result is the deterministic policy gradient theorem.
+
+:::proposition{#prop:dpg title="the deterministic policy gradient theorem (Silver et al. 2014)"}
+Under DP1, $\nabla_{\boldsymbol\theta}v_\mu(s_0) = \sum_{t\ge0}\gamma^tE\big[\nabla_{\boldsymbol\theta}\mu_{\boldsymbol\theta}(S_t)\nabla_aq_\mu(S_t, a)|_{a=\mu_{\boldsymbol\theta}(S_t)} \mid S_0 = s_0\big]$, which with the discounted state distribution $d^\mu$ is the formula in the text.
+:::
+
+Write $v_\mu(s) = q_\mu(s, \mu_{\boldsymbol\theta}(s))$ and $q_\mu(s, a) = r(s, a) + \gamma\int p(s' \mid s, a)v_\mu(s')\,ds'$. Differentiating $v_\mu(s)$ gives two terms: the change in the action, $\nabla_{\boldsymbol\theta}\mu(s)\nabla_aq_\mu(s, a)$, and the change in future values holding the current action fixed, $\gamma\int p(s' \mid s, \mu(s))\nabla_{\boldsymbol\theta}v_\mu(s')\,ds'$, since the reward and transition depend on $\boldsymbol\theta$ only through the action, whose effect the first term already contains. Unrolling this recursion, exactly as in the proof of the stochastic theorem in [[V.1.1]], sums the first term over the states visited with discount weights. Silver and coauthors also show that for stochastic policies $\pi_{\boldsymbol\theta,\sigma}$ concentrating on $\mu_{\boldsymbol\theta}$ as $\sigma \to 0$, the stochastic policy gradient converges to this expression.
+
+The second result says where the actor stops, and connects the method to the Euler equation.
+
+:::proposition{#prop:euler title="the rest point of the deterministic actor is the first-order condition"}
+Suppose the critic is exact, $Q = q_\mu$, and the actor is flexible enough to choose the action in each state separately. Then the actor's update vanishes at $\mu$ if and only if $\nabla_aq_\mu(s, \mu(s)) = 0$ at every visited state where the action is interior. For the household, with $c = \kappa m$ and $q_\mu(m, c) = u(c) + \beta E[v_\mu(R(m - c) + y')]$, this is $u'(c) = \beta R\,E[v_\mu'(m')]$, and at the optimum, by the envelope condition $v'(m) = u'(c(m))$, it is the Euler equation $u'(c_t) = \beta R\,E_t[u'(c_{t+1})]$ wherever the borrowing constraint does not bind.
+:::
+
+With a flexible actor, the update at state $s$ is proportional to $\nabla_aq_\mu(s, \mu(s))$ times a matrix of full rank, so it vanishes only when the action's marginal value is zero. For the household, $\partial q_\mu/\partial c = u'(c) - \beta R\,E[v_\mu'(m')]$, and since the policy that satisfies this condition in every state with the true value function of the optimal policy is optimal, combining with the envelope theorem gives the Euler equation. Where the constraint $c \le m$ binds, the gradient is positive and the share is pushed to its upper bound, which is the corner solution. With an imperfect critic, the actor solves the first-order condition of the critic rather than of the true problem, which is why errors in the critic's slope, not its level, determine the quality of the learned rule.
+
+The third result quantifies the correction of twin critics.
+
+:::proposition{#prop:twin title="clipped double Q-learning underestimates by the expected minimum"}
+If two critics estimate the same value $q$ with independent errors $\epsilon_1, \epsilon_2 \sim N(0, \sigma^2)$, the clipped target uses $q + \min(\epsilon_1, \epsilon_2)$, whose expectation is $q - \sigma/\sqrt\pi$, while maximizing over actions with a single noisy critic biases the target upwards.
+:::
+
+For two independent standard normals, $E[\min(Z_1, Z_2)] = -E[\max(Z_1, Z_2)] = -1/\sqrt\pi$, since $\max(Z_1, Z_2) = \frac{Z_1 + Z_2}2 + \frac{|Z_1 - Z_2|}2$ and $E|Z_1 - Z_2| = 2/\sqrt\pi$. The clipped target is therefore biased downwards by about $0.56\sigma$, the opposite of the upward bias of an actor maximizing a noisy critic, which [[IV.2.3]] showed grows with the number of effectively independent actions. Fujimoto and coauthors argue that an underestimate is the safer error, since an actor is not drawn towards actions whose value is understated, whereas overstated values attract it and propagate through the targets.
+
+:::keyresult
+A deterministic policy improves along $\nabla_{\boldsymbol\theta}\mu(s)\nabla_aq_\mu(s, a)$, so a learned critic's slope replaces the model in a pathwise gradient, and with an accurate critic the actor rests where the marginal value of the action is zero, the Euler equation in a consumption problem. DDPG trains actor and critic with replay and target networks; TD3 adds twin critics, delayed actor updates and target smoothing to counter the overestimation and error-chasing of an actor that maximizes an imperfect critic. Learning a household's consumption rule without a model, these methods come within a factor of two to four of the model-based pathwise gradient.
+:::
+
+## Computation {layer=B}
+
+The code implements actor and critic networks with input gradients in numpy, simulates 32 households in parallel, and runs DDPG, DDPG with twin critics and TD3 for three runs of 30,000 updates each, scoring every 1,000 updates the actor's rule by its welfare loss and the critic by its error at cash on hand 1. It runs in about ten minutes.
+
+```python
+import numpy as np, os
+here = os.path.dirname(os.path.abspath('code/V-1-4.py'))
+# The household's consumption problem, the optimal rule (EGM) and the welfare measure come from V.1.1.
+src = open(os.path.join(here, 'V-1-1.py')).read(); exec(src[src.index('# ---------- 2.'):src.index('def adam_run')])
+
+# ---------- a small network with gradients with respect to its inputs (needed for the deterministic policy gradient) ----------
+class Net:
+    def __init__(self, sizes, seed, out_scale=1.0):
+        g = np.random.default_rng(seed)
+        self.W = [g.normal(0, np.sqrt(2 / m), (m, n)) for m, n in zip(sizes[:-1], sizes[1:])]; self.W[-1] *= out_scale
+        self.b = [np.zeros(n) for n in sizes[1:]]; self.m = [np.zeros_like(p) for p in self.W + self.b]; self.v = [np.zeros_like(p) for p in self.W + self.b]; self.t = 0
+    def copy(self):
+        n = Net.__new__(Net); n.W = [w.copy() for w in self.W]; n.b = [b.copy() for b in self.b]; return n
+    def polyak(self, src, tau):
+        for p, q in zip(self.W + self.b, src.W + src.b): p *= 1 - tau; p += tau * q
+    def forward(self, X):
+        A, Z = [X], []
+        for i, (W, b) in enumerate(zip(self.W, self.b)):
+            z = A[-1] @ W + b; Z.append(z); A.append(z if i == len(self.W) - 1 else np.maximum(z, 0))
+        self.cache = (A, Z); return A[-1][:, 0]
+    def backward(self, g):                                   # g = d loss / d output; returns parameter gradients and d loss / d input
+        A, Z = self.cache; d = g[:, None]; gW, gb = [], []
+        for i in range(len(self.W) - 1, -1, -1):
+            gW.insert(0, A[i].T @ d); gb.insert(0, d.sum(0)); d = d @ self.W[i].T
+            if i > 0: d = d * (Z[i - 1] > 0)
+        return gW + gb, d
+    def adam(self, grads, lr):
+        self.t += 1
+        for p, g, m, v in zip(self.W + self.b, grads, self.m, self.v):
+            m *= 0.9; m += 0.1 * g; v *= 0.999; v += 0.001 * g * g
+            p -= lr * (m / (1 - 0.9 ** self.t)) / (np.sqrt(v / (1 - 0.999 ** self.t)) + 1e-8)
+
+# State input: z = ln m; action: the consumption share k = 0.02 + 0.98 sigmoid(a), a the actor's output; reward (1 - beta) u(c),
+# so that action values are of order one. Households restart at m = 1 with probability 1/150 each period.
+KS = lambda a: KMIN + (1 - KMIN) * sigm(a); dKS = lambda a: (1 - KMIN) * sigm(a) * (1 - sigm(a))
+SC = 1 - beta
+def agent(kind, seed, updates=30_000, H=32, batch=256, lr_c=1e-3, lr_a=3e-4, tau=0.005, expl=0.3, delay=2, smooth=0.2, clip=0.5):
+    rng = np.random.default_rng(seed)
+    actor = Net([1, 64, 64, 1], seed, 0.1); critics = [Net([2, 64, 64, 1], seed + 10 + i, 0.1) for i in range(2 if kind != 'ddpg' else 1)]
+    actor_t, critics_t = actor.copy(), [c.copy() for c in critics]
+    N = 200_000; Zs = np.zeros(N); Ks = np.zeros(N); Rs = np.zeros(N); Z2 = np.zeros(N); n, ptr = 0, 0
+    m = np.ones(H); hist = []
+    twin = kind in ('td3', 'twin'); delayed = kind == 'td3'
+    for k in range(1, updates + 1):
+        z = np.log(m); a = actor.forward(z[:, None]) + expl * rng.normal(size=H); kap = KS(a); c = kap * m
+        r = SC * u(c); m2 = Rf * (m - c) + np.exp(sig_y * rng.normal(size=H) - sig_y ** 2 / 2)
+        idx = (ptr + np.arange(H)) % N; Zs[idx], Ks[idx], Rs[idx], Z2[idx] = z, kap, r, np.log(m2); ptr = (ptr + H) % N; n = min(n + H, N)
+        m = np.where(rng.random(H) < 1 / 150, 1.0, m2)
+        if n < 2000: continue
+        i = rng.integers(0, n, batch)
+        a2 = actor_t.forward(Z2[i][:, None])
+        if kind == 'td3': a2 = a2 + np.clip(smooth * rng.normal(size=batch), -clip, clip)   # target policy smoothing
+        X2 = np.column_stack([Z2[i], KS(a2)])
+        q2 = np.min([ct.forward(X2) for ct in critics_t], 0) if twin else critics_t[0].forward(X2)
+        y = Rs[i] + beta * q2
+        X = np.column_stack([Zs[i], Ks[i]])
+        for cn in critics:
+            q = cn.forward(X); gr, _ = cn.backward(2 * (q - y) / batch); cn.adam(gr, lr_c)
+        if not delayed or k % delay == 0:
+            a_ = actor.forward(Zs[i][:, None]); Xa = np.column_stack([Zs[i], KS(a_)])
+            critics[0].forward(Xa); _, dX = critics[0].backward(-np.ones(batch) / batch)          # ascend Q: loss = -mean Q
+            g_a = dX[:, 1] * dKS(a_); actor.forward(Zs[i][:, None]); ga, _ = actor.backward(g_a); actor.adam(ga, lr_a)
+            actor_t.polyak(actor, tau)
+            for ct, cn in zip(critics_t, critics): ct.polyak(cn, tau)
+        if k % 1000 == 0:
+            rule = lambda mm: KS(actor.forward(np.log(mm)[:, None])) * mm
+            J = lifetime(rule, Ytest[:2000]); Q1 = critics[0].forward(np.array([[0.0, KS(actor.forward(np.zeros((1, 1))))[0]]]))[0]
+            hist.append((k, ce_loss(J), (Q1 - SC * J) / abs(SC * J)))     # critic's value at m = 1 minus the rule's true value, relative
+    return np.array(hist), actor
+kinds = {'ddpg': 'DDPG', 'twin': 'DDPG with twin critics', 'td3': 'TD3'}
+res = {kd: [agent(kd, s) for s in range(3)] for kd in kinds}
+for kd, name in kinds.items():
+    H_ = np.array([r[0] for r in res[kd]])
+    print(f'{name:22}: welfare loss after 5k / 10k / 30k updates (mean of 3 runs) ' + ' / '.join(f'{H_[:, j, 1].mean():.3%}' for j in (4, 9, 29))
+          + f'; runs at 30k {H_[:, -1, 1].min():.3%}-{H_[:, -1, 1].max():.3%}; critic error at m = 1 after 10k / 20k / 30k ' + ' / '.join(f'{H_[:, j, 2].mean():+.1%}' for j in (9, 19, 29)))
+```
+
+After 5,000, 10,000 and 30,000 updates, the mean welfare losses are 0.74, 0.91 and 0.96 percent for DDPG, 0.66, 0.89 and 0.62 percent with twin critics and 1.57, 0.57 and 0.52 percent for TD3; the runs end at 0.33 to 2.13, 0.44 to 0.93 and 0.31 to 0.76 percent. The critics' errors at cash on hand 1 after 10,000, 20,000 and 30,000 updates are 13.5, 2.8 and 1.1 percent for DDPG, 10.8, 1.2 and 0.0 percent with twin critics and 30.7, 10.5 and 3.5 percent for TD3.
+
+## Evidence and applications {layer=B}
+
+Silver and coauthors (2014) showed that deterministic policy gradients outperformed stochastic ones in high-dimensional continuous bandits and control problems, and Lillicrap and coauthors (2016) learned more than 20 simulated physics tasks from low-dimensional states and from pixels with DDPG. Fujimoto, van Hoof and Meger (2018) showed that DDPG's critics overestimate values substantially on such tasks and that TD3 improved on DDPG across the standard MuJoCo benchmarks. In finance, deterministic actor–critic methods are used for continuous trading, hedging and execution decisions trained on simulators, as surveyed by Hambly, Xu and Yang (2023) [[VIII.2.3]] [[VIII.2.4]], and in economics, actor–critic methods with deterministic actors are among the tools for solving models with continuous choices and many state variables [[IX.3.1]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A linear deterministic actor"}
+Let the actor be linear, $\mu(s) = \boldsymbol\theta^\top\mathbf x(s)$ with a scalar action, and let the critic be $Q(s, a) = w_0(s) - \frac{w_1}2(a - \boldsymbol\phi^\top\mathbf x(s))^2$ with $w_1 > 0$. Write the deterministic policy gradient update and find its rest point.
+
+:::solution
+$\nabla_{\boldsymbol\theta}\mu(s) = \mathbf x(s)$ and $\partial Q/\partial a = -w_1(\mu(s) - \boldsymbol\phi^\top\mathbf x(s))$, so the update is $\boldsymbol\theta \leftarrow \boldsymbol\theta - \alpha w_1E[\mathbf x(s)\mathbf x(s)^\top](\boldsymbol\theta - \boldsymbol\phi)$, a gradient step on a least-squares problem, whose rest point is $\boldsymbol\theta = \boldsymbol\phi$, the action that the critic rates highest in every state. Convergence is fast when the features are well conditioned, as in any regression, which is why normalized inputs matter for actor networks.
+:::
+::::
+
+::::exercise{level=2 title="The Euler equation from the critic"}
+For the household with $u(c) = -1/c$, $\beta = 0.96$ and $R = 1.03$, suppose the critic is exact and the household holds $m = 2$ with optimal consumption $c^*$. Show that at $c^*$, $\partial q/\partial c = 0$ implies $1/c^{*2} = 0.9888\,E[1/c(m')^2]$, and explain what the actor does if its current consumption is too low.
+
+:::solution
+$u'(c) = 1/c^2$ and $\partial q/\partial c = u'(c) - \beta R\,E[v'(m')]$ with $v'(m') = u'(c(m'))$ by the envelope condition, so the rest point satisfies $1/c^{*2} = 0.96 \times 1.03\,E[1/c(m')^2] = 0.9888\,E[1/c(m')^2]$. If consumption is too low, marginal utility today exceeds the discounted marginal value of saving, $\partial q/\partial c > 0$, and the actor raises consumption, as a household would by the logic of the Euler equation.
+:::
+::::
+
+::::exercise{level=3 title="How much does clipping underestimate?"}
+Two critics have independent normal errors with standard deviation $\sigma$ at every action, and the target action is the same for both. Show that the clipped target underestimates by $\sigma/\sqrt\pi$ on average, and discuss how the bias compounds through bootstrapping when the discount factor is $\gamma$.
+
+:::solution
+By @prop:twin, $E[\min(\epsilon_1, \epsilon_2)] = -\sigma/\sqrt\pi \approx -0.56\sigma$. Each backup adds this downward bias to the target, and since the target's next-state value was itself fitted to biased targets, the bias accumulates geometrically: if the critic's error were the same at every state, the fixed point would be biased by $-0.56\sigma\gamma/(1-\gamma)$, which for $\gamma = 0.96$ is 24 times the per-step bias. In practice the critics' errors are not independent, since they are trained on the same data, so the bias is smaller, and the downward bias is limited by the fact that the critics are refit to data.
+:::
+::::
+
+## History {layer=A}
+
+Silver and coauthors (2014) proved the deterministic policy gradient theorem, building on the policy gradient theorem of Sutton and coauthors (2000). Lillicrap and coauthors (2016) combined it with deep networks, replay and target networks in DDPG, and Fujimoto, van Hoof and Meger (2018) identified overestimation and error accumulation in DDPG and proposed TD3. In economics, the first-order logic of the deterministic actor is that of time iteration on Euler equations, a standard method for solving consumption and growth models.

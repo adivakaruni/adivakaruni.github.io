@@ -1,0 +1,269 @@
+:::summary
+Maximum-entropy reinforcement learning adds to each reward a bonus equal to a temperature times the entropy of the policy, so the agent is paid for keeping its options open. The best policy under this objective is no longer deterministic but a logit over action values, which puts most probability on the best action and spreads the rest over near-ties in proportion to how close they are, and the Bellman equation becomes a smooth "soft" equation in which a log-sum-exp replaces the maximum. Soft actor–critic (SAC) learns such a policy off-policy, with twin critics, a reparameterized stochastic actor and a temperature that adjusts itself to hold the policy's entropy at a target. In the store of [[I.3.1]], a low temperature costs 0.7 percent of profit while randomizing among nearly equivalent orders, but it buys almost no robustness to a shift in demand. Learning the household's consumption rule of [[V.1.4]] without a model, SAC reaches a mean welfare loss of 0.58 percent after 30,000 updates, similar to TD3, with a steadier learning curve and no collapse.
+:::
+
+## Motivation {layer=A}
+
+The deterministic actors of [[V.1.4]] explore only through noise added from outside, whose size the designer sets and which plays no part in the objective. This creates two difficulties. Exploration that is not part of the objective has no reason to be large where the agent is uncertain and small where it is not, and an actor that maximizes an imperfect critic collapses onto whichever action the critic currently rates highest, which makes learning brittle, as the TD3 run that lost 520 percent of consumption at one checkpoint showed. Entropy-regularized methods address both by building randomness into the objective itself: the agent earns, in each state, a bonus $\alpha H(\pi(\cdot \mid s))$, where $H$ is the entropy of its action distribution and the temperature $\alpha$ prices randomness in units of reward.
+
+The idea has long roots. Williams and Peng (1991) added an entropy term to policy gradients to prevent premature convergence, and asynchronous actor–critic methods [[V.1.2]] still do. Ziebart and coauthors (2008) showed that the distribution of behaviour that maximizes entropy subject to matching observed choices is a logit in the value of actions, and Haarnoja and coauthors (2017, 2018) turned the entropy-regularized objective into soft Q-learning and soft actor–critic, the latter now one of the two standard algorithms for continuous control together with TD3. For economists, the soft-optimal policy is familiar: it is the conditional logit of McFadden (1974), and in dynamic problems it is the choice rule of Rust (1987), a connection that [[V.2.2]] develops.
+
+## The entropy-regularized objective {layer=A}
+
+The maximum-entropy objective of a policy $\pi$ is
+$$J_\alpha(\pi) = E_\pi\Big[\sum_{t\ge0}\gamma^t\big(r(S_t, A_t) + \alpha H(\pi(\cdot \mid S_t))\big)\Big], \qquad H(\pi(\cdot \mid s)) = -\sum_a\pi(a \mid s)\ln\pi(a \mid s),$$
+with an integral and a density in place of the sum for continuous actions. Since the bonus depends only on the policy, its soft value functions satisfy Bellman equations in which the maximum over actions is replaced by a smooth version. The soft action value is $q_\alpha(s, a) = r(s, a) + \gamma E[v_\alpha(S') \mid s, a]$, and the soft state value of the best policy is
+$$v_\alpha(s) = \max_\pi\Big\{\sum_a\pi(a \mid s)q_\alpha(s, a) + \alpha H(\pi(\cdot \mid s))\Big\} = \alpha\ln\sum_a\exp\big(q_\alpha(s, a)/\alpha\big),$$
+attained by the policy
+$$\pi_\alpha(a \mid s) = \exp\big((q_\alpha(s, a) - v_\alpha(s))/\alpha\big),$$
+a logit, or Boltzmann, distribution over the soft action values. The temperature controls how far the policy departs from the greedy one: as $\alpha \to 0$ the log-sum-exp tends to the maximum and the policy to the best action, and as $\alpha$ grows the policy tends to uniform. Two actions whose values differ by $\Delta$ are chosen in the ratio $e^{\Delta/\alpha}$, so an action that is worse by a few multiples of the temperature is almost never taken, while near-ties share probability almost equally. The widget shows this on a set of action values with two peaks.
+
+:::widget{type=rl-soft}
+:::
+
+The randomness of the soft-optimal policy is therefore not uniform noise but a structured hedge: the policy randomizes most where the values of the alternatives are close, which is where the agent's estimates are least able to tell them apart and where a wrong choice costs least. The temperature also bounds what the entropy bonus can cost. Since a policy's entropy in a state with $|\mathcal A|$ actions is at most $\ln|\mathcal A|$, the soft-optimal policy loses at most $\alpha\ln|\mathcal A|/(1-\gamma)$ of ordinary value relative to the optimal policy, as @prop:loss shows.
+
+## Soft-optimal ordering in the store {layer=A}
+
+We solve the store of [[I.3.1]], with Poisson demand of mean 3, a shelf of 10 units and discount factor 0.9, by soft value iteration at temperatures from 0 to 1, and evaluate each soft-optimal policy by its ordinary expected discounted profit, without the entropy bonus. @fig:soft shows the results. With an empty shelf, the optimal policy orders 7 units; at temperature 0.05 the soft-optimal policy still orders 7 units with probability 0.41 and spreads the rest over 5, 6 and 8, whose values fall short of the best by 0.01 to 0.09, at most half a percent, and it loses only 0.72 percent of expected profit, far less than the bound of @prop:loss. At temperature 0.2 the policy orders 7 units with probability 0.20 and loses 4.0 percent, and at temperature 1 it loses 20 percent, because its randomness now extends to orders that are clearly worse.
+
+:::figure{src="V-2-1-soft" #fig:soft}
+Soft-optimal ordering in the store of [[I.3.1]], with Poisson demand of mean 3. Left: the probability of each order with an empty shelf, for the greedy optimal policy (black) and soft-optimal policies at temperatures .blue[0.05], .teal[0.2] and .orange[0.5]. Right: expected discounted profit from an empty shelf of the policies designed for mean demand 3 (dotted line) when mean demand is in fact between 2 and 4, relative to the best policy for the demand that occurs.
+:::
+
+The right panel asks whether the hedge pays when the model is wrong. We evaluate each policy designed for mean demand 3 when demand in fact has a mean between 2 and 4. The soft policy at temperature 0.05 loses 10.5 percent when mean demand is 2, against 11.9 percent for the greedy policy, and roughly ties it at 2.5, but it loses more when demand is higher, and all higher temperatures lose more at every demand level. In this problem, then, the entropy bonus buys little robustness to a misspecified demand level, because its randomness hedges against errors in the comparison of nearby actions rather than against a shift that makes every order too large or too small. Eysenbach and Levine (2022) show that maximum-entropy policies are robust to a particular class of adversarial perturbations of the reward; their value in practice comes mainly from exploration and from the stability of the optimization, which the next sections examine.
+
+## Soft actor–critic {layer=A}
+
+Soft actor–critic (Haarnoja et al. 2018) learns the soft-optimal policy for continuous actions from replayed transitions. It trains two critics to the soft Bellman target, uses the smaller of the two in that target as TD3 does [[V.1.4]], and trains a stochastic actor to minimize the Kullback–Leibler divergence between its policy and the logit of the critic, $\exp(Q(s, \cdot)/\alpha)$, which amounts to maximizing $E_{a\sim\pi}[Q(s, a) - \alpha\ln\pi(a \mid s)]$. The actor is a Gaussian on an unbounded variable, squashed through a $\tanh$ or, in our household problem, a logistic function into the action set, and its gradient is computed by the reparameterization of [[V.1.1]]: an action is drawn as $a = \mu_{\boldsymbol\theta}(s) + \sigma_{\boldsymbol\theta}(s)\varepsilon$ with $\varepsilon \sim N(0, 1)$, so that the derivative passes through the critic's slope in the action, as in the deterministic policy gradient, and through the log density, which rewards spreading out.
+
+```text
+Soft actor–critic (Haarnoja et al. 2018)
+Initialize: stochastic actor π(a | s; θ) = squash(μ(s; θ) + σ(s; θ) ε); critics Q(s, a; w₁), Q(s, a; w₂); targets w⁻ ← w; log α; empty buffer
+Loop for each step:
+    Draw a ~ π(· | s); act, observe r and s'; store (s, a, r, s')
+    Draw a minibatch (s_i, a_i, r_i, s'_i) from the buffer
+    a'_i ~ π(· | s'_i)                                            (a fresh draw from the current actor)
+    y_i ← r_i + γ ( min_j Q(s'_i, a'_i; w⁻_j) − α ln π(a'_i | s'_i) )   (soft target with clipped double Q)
+    Update each critic by a gradient step on (1/B) Σ_i (Q(s_i, a_i; w) − y_i)²
+    ã_i ← squash(μ(s_i; θ) + σ(s_i; θ) ε_i), ε_i ~ N(0, 1)         (reparameterized actions)
+    Update the actor by a gradient step on (1/B) Σ_i ( α ln π(ã_i | s_i) − min_j Q(s_i, ã_i; w_j) )
+    Update the temperature by a gradient step on −α (1/B) Σ_i ( ln π(ã_i | s_i) + H̄ )   (target entropy H̄)
+    w⁻ ← (1 − τ) w⁻ + τ w
+```
+
+The last line is the automatic temperature of Haarnoja and coauthors (2018b). Choosing $\alpha$ by hand is awkward, because the right value depends on the scale of rewards and changes as the policy improves; instead, SAC treats the entropy as a constraint, $E[-\ln\pi(A \mid S)] \ge \bar H$, and adjusts $\alpha$, its Lagrange multiplier, by dual gradient descent, raising the temperature when the policy is less random than the target and lowering it when it is more. The target entropy then becomes the designer's choice, and it has a direct interpretation as the amount of randomness the agent keeps.
+
+## Learning a consumption rule with soft actor–critic {layer=A}
+
+We return to the household of [[V.1.4]], with the same networks, rewards scaled by $1 - \beta$, 32 households in parallel and 30,000 updates. The actor's mean and log standard deviation apply to the logit of the consumption share, which is then mapped into the interval from 0.02 to 1. We set the target entropy of the share's density to $-3.5$ nats, which corresponds to a standard deviation of the share of about 0.007, less than one percentage point of consumption. The usual default of minus the number of action dimensions is meant for actions on the interval from $-1$ to 1, and a density on a short interval has negative entropy, so the target must be chosen on the scale of the action.
+
+@fig:sac shows the results. SAC learns as quickly as DDPG and TD3: the median welfare loss is 0.68 percent after 1,000 updates and never exceeds 1.4 percent afterwards, and after 5,000, 10,000 and 30,000 updates the mean losses are 0.45, 0.68 and 0.58 percent of consumption, with the three runs ending between 0.31 and 0.88 percent. The learning is steadier than with the deterministic methods: after the first 1,000 updates no checkpoint of any run loses more than 2.5 percent, and 80 percent of checkpoints lose less than 1 percent, against 67 percent for DDPG, 83 percent for DDPG with twin critics and 77 percent for TD3, whose collapse in [[V.1.4]] has no counterpart here. The right panel shows the temperature at work. Early on, the policy's standard deviation on the logit is 0.23 and the temperature is high; as the actor concentrates, the temperature falls by an order of magnitude, to about 0.0004, so that the entropy settles at its target and the standard deviation at about 0.04 on the logit.
+
+:::figure{src="V-2-1-sac" #fig:sac}
+Learning the household's consumption rule without a model. Left: the median welfare loss over three runs, in percent of consumption, for .blue[SAC], and for .orange[DDPG] and .teal[TD3] from [[V.1.4]]. Right: SAC's automatic .pink[temperature] and the .blue[standard deviation of its policy] on the logit of the consumption share, averaged over three runs.
+:::
+
+In this one-dimensional problem, which a deterministic actor solves well, SAC's advantage lies in the reliability of learning rather than in the quality of the final rule, and the differences among the three methods at 30,000 updates are within the spread across runs. That is also the pattern in the benchmarks of Haarnoja and coauthors, where SAC matched or exceeded TD3 on most tasks and varied much less across random seeds, which matters in practice because a method that sometimes collapses must be run several times and monitored.
+
+## Environment {layer=B}
+
+The agent controls a Markov decision process with discount factor $\gamma < 1$ and bounded rewards, and is evaluated by the entropy-regularized objective $J_\alpha$ with temperature $\alpha > 0$.
+
+:::assumptions
+- **ME1 (Finite actions or bounded densities).** In the tabular results the action set $\mathcal A(s)$ is finite, with at most $|\mathcal A|$ actions; for continuous actions, policies have densities with finite entropy.
+- **ME2 (Soft evaluation).** For the policy iteration results, the soft action value $q^\pi_\alpha$ of each policy can be computed exactly.
+- **ME3 (Function approximation).** SAC replaces exact soft evaluation and improvement by gradient steps on parameterized critics and actors, trained on replayed transitions.
+:::
+
+ME1 ensures that entropies are bounded, which keeps soft values finite and gives the bound of @prop:loss; with continuous actions, entropies of densities can be negative and are unbounded below, which is why the target entropy must be set on the scale of the action. ME2 is the setting of the soft policy iteration theorem of Haarnoja and coauthors, and ME3 is where SAC, like every deep method, loses the guarantees of the tabular theory.
+
+## Derivations and results {layer=B}
+
+The first result is the variational formula behind the soft maximum.
+
+:::proposition{#prop:gibbs title="the soft maximum and the logit (Gibbs variational principle)"}
+For any values $q(a)$ on a finite set and $\alpha > 0$, $\max_{\pi}\{\sum_a\pi(a)q(a) + \alpha H(\pi)\} = \alpha\ln\sum_a\exp(q(a)/\alpha)$, uniquely attained by $\pi(a) \propto \exp(q(a)/\alpha)$. Moreover, $\max_aq(a) \le \alpha\ln\sum_a\exp(q(a)/\alpha) \le \max_aq(a) + \alpha\ln|\mathcal A|$.
+:::
+
+For the logit $\pi^*(a) = \exp(q(a)/\alpha)/Z$ with $Z = \sum_a\exp(q(a)/\alpha)$, any $\pi$ satisfies $\sum_a\pi(a)q(a) + \alpha H(\pi) = \alpha\ln Z - \alpha\,\mathrm{KL}(\pi\,\|\,\pi^*)$, which follows by substituting $q(a) = \alpha\ln\pi^*(a) + \alpha\ln Z$. Since the divergence is non-negative and zero only at $\pi = \pi^*$, the maximum is $\alpha\ln Z$. The bounds follow from $\exp(\max_aq/\alpha) \le Z \le |\mathcal A|\exp(\max_aq/\alpha)$. The identity also shows why the actor of SAC minimizes a divergence to the logit of its critic: maximizing the regularized value and approaching the logit are the same problem.
+
+The second result shows that the soft Bellman equation has a unique solution that value iteration finds.
+
+:::proposition{#prop:softbellman title="the soft Bellman operator is a contraction"}
+Under ME1, the operator $(\mathcal T_\alpha q)(s, a) = r(s, a) + \gamma E\big[\alpha\ln\sum_{a'}\exp(q(S', a')/\alpha) \mid s, a\big]$ is a $\gamma$-contraction in the supremum norm. Its fixed point is the soft action value $q_\alpha$, and the logit policy $\pi_\alpha$ built from it maximizes $J_\alpha$ in every state.
+:::
+
+The log-sum-exp is monotone and shifts one for one with a constant, since adding $c$ to every $q(a)$ adds $c$ to $\alpha\ln\sum_a\exp(q(a)/\alpha)$, so it is non-expansive in the supremum norm, and the discounting makes $\mathcal T_\alpha$ a $\gamma$-contraction, exactly as for the ordinary Bellman operator in [[II.1.2]]. Optimality of the logit follows from @prop:gibbs applied state by state: the soft Bellman equation is the Bellman equation of a problem whose per-period payoff is $r + \alpha H$, and in each state the logit is the unique maximizer of the bracket.
+
+The third result bounds what the entropy bonus costs in ordinary value.
+
+:::proposition{#prop:loss title="the cost of the entropy bonus"}
+Under ME1, let $v^*$ be the optimal value of the ordinary problem and $v^{\pi_\alpha}$ the ordinary value, without the entropy bonus, of the soft-optimal policy. Then $0 \le v^*(s) - v^{\pi_\alpha}(s) \le \alpha\ln|\mathcal A|/(1-\gamma)$ for every state $s$.
+:::
+
+The soft-optimal policy is at least as good as the ordinary optimal policy $\pi^*$ under $J_\alpha$, and $\pi^*$'s soft value is at least $v^*$, because entropies of distributions on finite sets are non-negative, so $J_\alpha(\pi_\alpha) \ge v^*$. Removing the bonus from $\pi_\alpha$'s soft value subtracts the discounted sum of its entropies, at most $\alpha\ln|\mathcal A|/(1-\gamma)$, which gives the upper bound; the lower bound holds because $v^*$ is optimal. In the store, with $\alpha = 0.05$, at most 11 actions and $\gamma = 0.9$, the bound is 1.20, against an actual loss of 0.13, because the soft-optimal policy is far from uniform.
+
+The fourth result is the policy improvement step on which SAC rests.
+
+:::proposition{#prop:softpi title="soft policy improvement (Haarnoja et al. 2018)"}
+Under ME1 and ME2, let $\pi'(\cdot \mid s) \propto \exp(q^\pi_\alpha(s, \cdot)/\alpha)$ for every $s$. Then $q^{\pi'}_\alpha(s, a) \ge q^\pi_\alpha(s, a)$ for all states and actions, and alternating soft evaluation and this improvement converges to the soft-optimal policy.
+:::
+
+By @prop:gibbs, in every state $\sum_a\pi'(a \mid s)q^\pi_\alpha(s, a) + \alpha H(\pi'(\cdot \mid s)) \ge \sum_a\pi(a \mid s)q^\pi_\alpha(s, a) + \alpha H(\pi(\cdot \mid s)) = v^\pi_\alpha(s)$. Substituting this inequality repeatedly into the soft Bellman equation for $q^\pi_\alpha$, as in the ordinary policy improvement theorem of [[II.1.1]], shows that following $\pi'$ for any number of steps and then $\pi$ yields at least $q^\pi_\alpha$, and the limit is $q^{\pi'}_\alpha$. The sequence of soft values is monotone and bounded, and its limit satisfies the soft Bellman equation, which by @prop:softbellman has a unique solution. With a parametric actor, SAC replaces the exact logit by the member of its family closest in Kullback–Leibler divergence, and Haarnoja and coauthors show that this projection still improves the soft value.
+
+:::keyresult
+Adding an entropy bonus with temperature $\alpha$ turns the maximum in the Bellman equation into a log-sum-exp and the optimal policy into a logit over soft action values, which randomizes among near-ties and costs at most $\alpha\ln|\mathcal A|/(1-\gamma)$ of ordinary value. Soft actor–critic learns this policy off-policy, with twin soft critics, a reparameterized Gaussian actor and a temperature tuned to a target entropy. In the store, a low temperature costs 0.7 percent of profit but buys little robustness to a shift in demand; learning a household's consumption rule, SAC matches TD3's final welfare loss and learns more steadily.
+:::
+
+## Computation {layer=B}
+
+The code solves the store by soft value iteration at five temperatures, evaluates each soft-optimal policy under five demand levels, and runs SAC three times for 30,000 updates on the household's problem, reusing the environment and networks of [[V.1.4]]. It runs in about seven minutes.
+
+```python
+import numpy as np, os
+from scipy.stats import poisson
+from scipy.special import logsumexp
+here = os.path.dirname(os.path.abspath('code/V-2-1.py'))
+
+# ---------- 1. Soft value iteration on the store of I.3.1 ----------
+# Shelf 0..10, Poisson demand with mean lam, price 2, unit cost 1, fixed order cost 1, holding 0.1, gamma 0.9.
+# The entropy-regularized Bellman equation: Q(s,a) = r(s,a) + gamma E[V(s')], V(s) = alpha log sum_a exp(Q(s,a)/alpha),
+# and the soft-optimal policy is pi(a|s) = exp((Q(s,a) - V(s))/alpha), a logit over orders.
+S, gam = 10, 0.9
+def model(lam):
+    dd = np.arange(41); pd = poisson.pmf(dd, lam); pd[-1] += 1 - pd.sum()
+    R = np.full((S + 1, S + 1), -np.inf); P = np.zeros((S + 1, S + 1, S + 1))
+    for s in range(S + 1):
+        for a in range(S + 1 - s):
+            y = s + a; sales = np.minimum(dd, y); left = y - sales
+            R[s, a] = pd @ (2 * sales - 0.1 * left) - a - (a > 0); np.add.at(P[s, a], left, pd)
+    return R, P
+def soft_solve(R, P, alpha, iters=5000):
+    V = np.zeros(S + 1); ok = np.isfinite(R)
+    for _ in range(iters):
+        Q = np.where(ok, R + gam * np.einsum('sat,t->sa', P, V), -np.inf)
+        Vn = Q.max(1) if alpha == 0 else alpha * logsumexp(Q / alpha, axis=1)
+        if np.max(np.abs(Vn - V)) < 1e-11: V = Vn; break
+        V = Vn
+    if alpha == 0: pi = (Q == Q.max(1, keepdims=True)).astype(float); pi /= pi.sum(1, keepdims=True)
+    else: pi = np.exp((Q - V[:, None]) / alpha)
+    return Q, V, np.where(ok, pi, 0)
+def evaluate(pi, R, P):                                       # expected discounted profit of a stochastic policy (no entropy bonus)
+    r = np.nansum(np.where(np.isfinite(R), pi * R, 0), 1); Pp = np.einsum('sa,sat->st', pi, P)
+    return np.linalg.solve(np.eye(S + 1) - gam * Pp, r)
+R3, P3 = model(3.0)
+alphas = [0.0, 0.05, 0.2, 0.5, 1.0]
+soft = {al: soft_solve(R3, P3, al) for al in alphas}
+v_opt = evaluate(soft[0.0][2], R3, P3)[0]
+for al in alphas:
+    pi = soft[al][2]; H = -np.nansum(np.where(pi > 0, pi * np.log(np.where(pi > 0, pi, 1)), 0), 1)
+    print(f'temperature {al:4}: expected profit from an empty shelf {evaluate(pi, R3, P3)[0]:.3f} ({evaluate(pi, R3, P3)[0] / v_opt - 1:+.2%} vs optimum); '
+          f'average policy entropy {H.mean():.2f} nats; P(order 7 | empty) {pi[0, 7]:.2f}, P(no order | 3 units) {pi[3, 0]:.2f}')
+lams = [2.0, 2.5, 3.0, 3.5, 4.0]
+robust = {}
+for lam in lams:
+    R_, P_ = model(lam); best = evaluate(soft_solve(R_, P_, 0.0)[2], R_, P_)[0]
+    robust[lam] = [evaluate(soft[al][2], R_, P_)[0] / best - 1 for al in alphas]
+    print(f'demand mean {lam}: loss of the policies designed for mean 3 against the best policy for {lam}: '
+          + ', '.join(f'T={al}: {x:+.2%}' for al, x in zip(alphas, robust[lam])))
+
+# ---------- 2. Soft actor-critic for the household's consumption rule ----------
+src = open(os.path.join(here, 'V-1-4.py')).read(); exec(src[:src.index('def agent(')])   # environment, welfare measure, networks (V.1.1, V.1.4)
+LOG2PI = np.log(2 * np.pi)
+def sac(seed, updates=30_000, H=32, batch=256, lr=(1e-3, 3e-4, 3e-4), tau=0.005, H_target=-3.5, alpha0=0.05, fixed_alpha=None):
+    rng = np.random.default_rng(seed)
+    actor = Net([1, 64, 64, 2], seed, 0.1); critics = [Net([2, 64, 64, 1], seed + 10 + i, 0.1) for i in range(2)]; targets = [c.copy() for c in critics]
+    log_alpha = np.log(alpha0 if fixed_alpha is None else fixed_alpha); ma = va = 0.0
+    N = 200_000; Zs, Ks, Rs, Z2 = (np.zeros(N) for _ in range(4)); n = ptr = 0; m = np.ones(H); hist = []
+    def sample(z):                                            # reparameterized draw: a = mu + sigma eps, share k = KS(a); log density of k
+        out = actor.forward(z[:, None] if z.ndim == 1 else z); mu, ls = out[:, 0], np.clip(out[:, 1], -5, 1)
+        eps = rng.normal(size=len(mu)); a = mu + np.exp(ls) * eps; s_ = sigm(a)
+        logp = -0.5 * eps ** 2 - ls - 0.5 * LOG2PI - np.log((1 - KMIN) * s_ * (1 - s_) + 1e-12)
+        return a, KS(a), logp, eps, ls, s_
+    for k in range(1, updates + 1):
+        z = np.log(m); _, kap, _, _, _, _ = sample(z); c = kap * m
+        r = SC * u(c); m2 = Rf * (m - c) + np.exp(sig_y * rng.normal(size=H) - sig_y ** 2 / 2)
+        idx = (ptr + np.arange(H)) % N; Zs[idx], Ks[idx], Rs[idx], Z2[idx] = z, kap, r, np.log(m2); ptr = (ptr + H) % N; n = min(n + H, N)
+        m = np.where(rng.random(H) < 1 / 150, 1.0, m2)
+        if n < 2000: continue
+        i = rng.integers(0, n, batch); alpha = np.exp(log_alpha)
+        _, k2, lp2, _, _, _ = sample(Z2[i]); X2 = np.column_stack([Z2[i], k2])
+        y = Rs[i] + beta * (np.min([t.forward(X2) for t in targets], 0) - SC * alpha * lp2)    # soft target (entropy bonus scaled like rewards)
+        X = np.column_stack([Zs[i], Ks[i]])
+        for cn in critics:
+            q = cn.forward(X); gr, _ = cn.backward(2 * (q - y) / batch); cn.adam(gr, lr[0])
+        # actor: minimize E[ SC alpha log pi(k|z) - min_j Q_j(z, k) ] with k reparameterized
+        a, kk, lp, eps, ls, s_ = sample(Zs[i]); sig = np.exp(ls); Xa = np.column_stack([Zs[i], kk])
+        q1 = critics[0].forward(Xa); q2 = critics[1].forward(Xa); use1 = q1 <= q2
+        critics[0].forward(Xa); _, d1 = critics[0].backward(np.ones(batch)); critics[1].forward(Xa); _, d2 = critics[1].backward(np.ones(batch))
+        dQdk = np.where(use1, d1[:, 1], d2[:, 1]); dk_da = (1 - KMIN) * s_ * (1 - s_); dlogJ_da = 1 - 2 * s_
+        g_mu = (-dQdk * dk_da + SC * alpha * (-dlogJ_da)) / batch
+        g_ls = (-dQdk * dk_da * sig * eps + SC * alpha * (-1 - dlogJ_da * sig * eps)) / batch
+        g_ls = np.where((ls <= -5) | (ls >= 1), 0, g_ls)
+        actor.forward(Zs[i][:, None]); ga, _ = actor.backward2(np.column_stack([g_mu, g_ls])); actor.adam(ga, lr[1])
+        if fixed_alpha is None:                               # temperature: keep the policy's entropy near the target
+            g_al = -(lp.mean() + H_target); ma = 0.9 * ma + 0.1 * g_al; va = 0.999 * va + 0.001 * g_al ** 2
+            log_alpha -= lr[2] * 10 * (ma / (1 - 0.9 ** k)) / (np.sqrt(va / (1 - 0.999 ** k)) + 1e-8)
+        for t, cn in zip(targets, critics): t.polyak(cn, tau)
+        if k % 1000 == 0:
+            rule = lambda mm: KS(actor.forward(np.log(mm)[:, None])[:, 0]) * mm
+            J = lifetime(rule, Ytest[:2000]); ent = -lp.mean()
+            hist.append((k, ce_loss(J), np.exp(log_alpha), ent, float(np.exp(ls).mean())))
+    return np.array(hist), actor
+def backward2(self, G):                                       # multi-output backward pass for the actor (mean and log standard deviation)
+    A, Z = self.cache; d = G; gW, gb = [], []
+    for i in range(len(self.W) - 1, -1, -1):
+        gW.insert(0, A[i].T @ d); gb.insert(0, d.sum(0)); d = d @ self.W[i].T
+        if i > 0: d = d * (Z[i - 1] > 0)
+    return gW + gb, d
+Net.backward2 = backward2
+_fwd = Net.forward
+def forward_multi(self, X):                                   # return all outputs when the last layer has more than one unit
+    out = _fwd(self, X); A, _ = self.cache
+    return A[-1] if A[-1].shape[1] > 1 else out
+Net.forward = forward_multi
+runs = [sac(s) for s in range(3)]
+Hs = np.array([r[0] for r in runs])
+print(f'SAC, 3 runs: welfare loss after 5k / 10k / 30k updates {Hs[:, 4, 1].mean():.3%} / {Hs[:, 9, 1].mean():.3%} / {Hs[:, -1, 1].mean():.3%}; '
+      f'runs at 30k {Hs[:, -1, 1].min():.3%}-{Hs[:, -1, 1].max():.3%}; temperature at 30k {Hs[:, -1, 2].mean():.4f}; '
+      f'policy standard deviation on the logit at 1k / 30k {Hs[:, 0, 4].mean():.3f} / {Hs[:, -1, 4].mean():.3f}')
+```
+
+The soft-optimal policies lose 0.72, 4.0, 12.3 and 20.1 percent of expected profit at temperatures 0.05, 0.2, 0.5 and 1, with average entropies of 0.37, 0.64, 1.09 and 1.35 nats per state. When mean demand is 2, 2.5, 3.5 and 4 instead of 3, the greedy policy loses 11.9, 3.4, 0.0 and 0.5 percent relative to the best policy for that demand, and the policy at temperature 0.05 loses 10.5, 3.3, 1.2 and 2.1 percent. SAC's mean welfare losses after 5,000, 10,000 and 30,000 updates are 0.45, 0.68 and 0.58 percent.
+
+## Evidence and applications {layer=B}
+
+Haarnoja and coauthors (2018) showed that SAC matched or outperformed DDPG, TD3 and PPO on the standard MuJoCo benchmarks, with much less variation across random seeds, and Haarnoja and coauthors (2019) used it to teach a four-legged robot to walk from a few hours of real-world experience, a setting in which unreliable learning would be costly. Ziebart and coauthors (2008) used the maximum-entropy principle to infer rewards from observed behaviour, inverse reinforcement learning, in which the logit form of choices makes the likelihood tractable, which is exactly the role the logit plays in the estimation of dynamic discrete choice models [[V.2.2]] [[IX.2.1]].
+
+In economics, entropy-regularized choice appears with a different interpretation. Matějka and McKay (2015) showed that a decision maker who pays a cost proportional to the mutual information of her signals chooses with logit probabilities tilted towards a default distribution, which is the soft-optimal policy with the entropy replaced by the divergence from a prior policy, so rational inattention gives a behavioural foundation for the temperature. In continuous-time finance, Wang, Zariphopoulou and Zhou (2020) formulated exploration as entropy-regularized stochastic control and showed that the optimal exploration in linear–quadratic problems is Gaussian, centred on the classical optimal control, with a variance that decreases as the temperature falls; Wang and Zhou (2020) applied this framework to learn mean–variance portfolios without estimating the parameters of the asset returns [[VIII.2.1]] [[VIII.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Two actions"}
+An agent chooses between two actions whose values differ by $\Delta$. Show that the soft-optimal policy takes the better action with probability $1/(1 + e^{-\Delta/\alpha})$, and compute it for $\Delta = 0.1$ and temperatures 0.05 and 0.5. What is the expected loss relative to choosing the better action?
+
+:::solution
+By @prop:gibbs, $\pi(\text{better}) = e^{q_1/\alpha}/(e^{q_1/\alpha} + e^{q_2/\alpha}) = 1/(1 + e^{-\Delta/\alpha})$. For $\Delta/\alpha = 2$ this is 0.881, and for $\Delta/\alpha = 0.2$ it is 0.550. The expected loss is $\Delta$ times the probability of the worse action, $0.1 \times 0.119 = 0.012$ at the low temperature and $0.1 \times 0.450 = 0.045$ at the high one, both well below the bound $\alpha\ln 2$ of 0.035 and 0.35, because the bound allows for the worst values, not these.
+:::
+::::
+
+::::exercise{level=2 title="The bound in the store"}
+Using @prop:loss, bound the loss of the soft-optimal policy in the store at temperatures 0.05 and 1, with at most 11 actions and $\gamma = 0.9$, and compare with the losses of 0.126 and 3.54 from an empty shelf in the code's output. Why is the bound so loose at the lower temperature?
+
+:::solution
+The bound is $\alpha\ln 11/(1 - 0.9) = 23.98\alpha$, which is 1.20 at $\alpha = 0.05$ and 24.0 at $\alpha = 1$, against actual losses of 0.126 and 3.54. The bound uses the maximum entropy $\ln 11 = 2.40$ nats in every state, while the soft-optimal policy's entropy averages 0.37 nats at the lower temperature, so the policy is far from uniform; moreover, most of its randomness is among orders whose values are nearly equal, so each unit of entropy costs much less than $\alpha$ times the value gap the bound allows.
+:::
+::::
+
+::::exercise{level=3 title="Choosing the target entropy"}
+SAC's actor draws a logit $a \sim N(\mu, \sigma^2)$ and consumes the share $k = 0.02 + 0.98\,\mathrm{sigm}(a)$. Show that the entropy of $k$'s density is approximately $\frac12\ln(2\pi e\sigma^2) + \ln\big(0.98\,s(1-s)\big)$ with $s = \mathrm{sigm}(\mu)$ when $\sigma$ is small, and find the standard deviation $\sigma$ that meets a target entropy of $-3.5$ nats at a typical share of 0.7. Compare with the learned standard deviations of 0.034 to 0.049 in the three runs.
+
+:::solution
+For a smooth increasing map $k = g(a)$, the density of $k$ is $p_a(a)/g'(a)$, so its entropy is $H(a) + E[\ln g'(a)]$, and for small $\sigma$, $E[\ln g'(a)] \approx \ln g'(\mu) = \ln(0.98\,s(1-s))$, while $H(a) = \frac12\ln(2\pi e\sigma^2) = 1.419 + \ln\sigma$. At a share of 0.7, $s = 0.694$ and $\ln(0.98 \times 0.694 \times 0.306) = -1.57$, so $1.419 + \ln\sigma - 1.57 = -3.5$ gives $\ln\sigma = -3.35$ and $\sigma = 0.035$, within the range learned in the three runs. The standard deviation of the share itself is about $0.208 \times 0.035 = 0.007$, which is how the target translates into consumption.
+:::
+::::
+
+## History {layer=A}
+
+Williams and Peng (1991) added entropy to policy gradient objectives to keep policies from converging prematurely. Ziebart and coauthors (2008) and Ziebart (2010) developed maximum-entropy inverse reinforcement learning and the soft Bellman equation, and Todorov (2009) showed that control problems with a divergence cost relative to passive dynamics have linear Bellman equations. Fox, Pakman and Tishby (2016) proposed soft Q-learning updates to reduce the bias of noisy maximization, Haarnoja and coauthors (2017) combined soft Q-learning with deep networks, and Haarnoja and coauthors (2018) introduced soft actor–critic, adding automatic temperature tuning in a sequel. Levine (2018) surveyed the interpretation of maximum-entropy reinforcement learning as probabilistic inference. In economics, the logit choice rule goes back to McFadden (1974), its dynamic version to Rust (1987), and its rational-inattention foundation to Matějka and McKay (2015).

@@ -1,0 +1,268 @@
+:::summary
+Model-based reinforcement learning learns a model of how the environment responds, its transitions and rewards, and then plans with it, either by solving the model, as economists solve an estimated structural model, or by training a policy on simulated experience, as Dyna and Dreamer do. When the model captures the right structure, the gain in data efficiency is enormous: in a store whose only unknown is an exogenous demand process, a parametric demand model estimated from 50 days of sales gives a plan within 1 percent of the optimum, while model-free Q-learning reaches 95 percent only after 300,000 days. The same approach fails in three ways that every user of a learned model meets: one-step errors compound over long horizons, the planner exploits errors that flatter its plans, and a misspecified model converges to the wrong answer however much data it sees. A model without structure, estimated transition by transition, needs about as much data as model-free learning, and with little data it plans better with a discount factor well below the true one, because a shorter horizon limits how far its errors compound.
+:::
+
+## Motivation {layer=A}
+
+Economists are model-based by training. A structural economist estimates the primitives of a decision problem, preferences, technologies and the laws of motion of exogenous variables, and then solves the estimated model for policies and counterfactuals [[V.2.2]] [[II.2.2]]. Most of the reinforcement learning in this book has been model-free, learning values or policies directly from experience, which needs no assumptions about the environment but uses data wastefully, since each experience updates only the value of the situation in which it occurred. Model-based reinforcement learning sits between the two: it learns a model of the environment from experience, with as much or as little structure as the designer imposes, and plans with it.
+
+The tabular version appeared in [[III.4.1]], where Dyna replayed remembered transitions to update values between real steps. This entry asks the general questions. How much data does a learned model save, and on what does the saving depend? What goes wrong when the model is imperfect, as it always is? And how do modern methods, from PILCO to Dreamer, learn models of high-dimensional environments that are good enough to plan in? The answers matter for economists in both directions: they explain why structural models are efficient when their structure is right, and they formalize, in the language of the Lucas (1976) critique, why a model fitted to data generated under one policy can mislead a planner that chooses a different one.
+
+## Learning a model and planning with it {layer=A}
+
+A model is a pair $(\hat p, \hat r)$ that predicts the next state and the reward from the current state and action. Learning it is supervised learning: each observed transition $(s, a, r, s')$ is an example of the input $(s, a)$ and the outputs $r$ and $s'$, so the model can be fitted by counts in a small tabular problem, by regression with economic structure, or by neural networks for images. Planning with the model can take two forms. Decision-time planning solves the model from the current state whenever a decision is needed, as model predictive control and tree search [[VI.1.1]] do. Background planning uses the model to generate simulated experience on which a value function or policy is trained, as in Dyna, model-based policy optimization (MBPO) and Dreamer, so that acting requires only the learned policy.
+
+```text
+Model-based reinforcement learning (generic loop)
+Initialize: model (p̂, r̂); policy π or value function; dataset D of real transitions
+Loop:
+    Act in the real environment with π (plus exploration); add the transitions to D
+    Fit the model to D by supervised learning: predict r and s' from (s, a)
+    Plan with the model:
+        either solve it (value iteration, tree search, model predictive control) from the current state,
+        or generate simulated transitions from states in D, branching k steps into the model,
+        and update π or the value function on them with any model-free method
+```
+
+The simplest version, which estimates the model by sample frequencies and then solves it as if it were true, is certainty-equivalence planning, which [[III.2.1]] showed is what batch temporal-difference learning converges to. The gain from it depends on the structure the model imposes. A model that knows which parts of the environment are known, such as accounting identities, and which parts are unknown, such as demand, uses each observation to learn about every decision it bears on; a model without structure learns about one state-action pair at a time and needs nearly as much data as model-free learning.
+
+## How much a model saves: the store with persistent demand {layer=A}
+
+We return to the store of [[IV.2.2]], with stock from 0 to 15 units, orders of 0, 2, 4, 6 or 8 units, and Poisson demand whose mean $3e^{z}$ follows a persistent demand level $z$, a 21-state discretization of an AR(1) with persistence 0.8, which the store observes. The optimal policy, computed by value iteration on the true model, earns a stationary average value of 46.3, and a rule that ignores demand earns 84 percent of it. The only unknown is the demand process, which is exogenous: it evolves the same way whatever the store orders. So a history of demand levels and demands, under any ordering policy, is all a model needs, and we compare five learners, each scored by the share of the optimal value that its plan achieves, averaged over 20 simulated histories.
+
+The parametric model knows the form of the demand process, an AR(1) for $z$ and Poisson demand with log-mean linear in $z$, and estimates its four parameters by least squares and Poisson regression. The nonparametric model estimates the transition probabilities of $z$ and the distribution of demand at each $z$ by sample frequencies. A misspecified model treats demand as independent from day to day, with one pooled distribution. A model without structure does not know that demand is exogenous and estimates the probability of every next stock and demand level, and the mean reward, for each of the 1,680 combinations of stock, demand level and order, from a history in which orders are chosen at random; combinations never tried are assumed to earn nothing. Finally, model-free Q-learning [[III.2.2]] learns from its own experience with ε-greedy exploration.
+
+@fig:eff shows the results. The parametric model gives plans worth 99.2 percent of the optimum after 50 days of data and 99.8 percent after 100. The nonparametric model needs more data, reaching 95.2 percent after 50 days, 98.5 percent after 200 and 99.7 percent after 1,000, because it estimates the demand distribution separately at each of the 21 demand levels, some of which are rarely visited. The misspecified model learns quickly but stops at 96.5 percent, the value of the best plan that ignores the persistence of demand, however much data it sees. The model without structure needs 100,000 days to reach 95.8 percent, and model-free Q-learning reaches 95.2 percent after 300,000 days. Structure, not the use of a model as such, is what saves data: the parametric model plans better after 50 days than Q-learning after 300,000, a ratio of 6,000 in the data needed.
+
+:::figure{src="VI-1-2-eff" #fig:eff}
+Learning to run the store with persistent demand, by the share of the optimal value achieved by the learned plan, against days of data on a log scale. Plans from a .blue[parametric] and a .teal[nonparametric] model of the exogenous demand process, from a .gold[misspecified model that treats demand as independent across days], from a .pink[model without structure] estimated for every combination of stock, demand level and order, and from .orange[model-free Q-learning]. Structured models are means over 20 histories, the model without structure over 10 and Q-learning over 3.
+:::
+
+## What goes wrong: compounding, exploitation and misspecification {layer=A}
+
+A learned model is never exact, and its errors hurt planning in ways that its one-step prediction accuracy understates. The first problem is compounding. A plan depends on predictions many steps ahead, which the model makes by applying its one-step predictions repeatedly, so a small error in the persistence of a shock, for example, produces errors in the predicted path that grow for many periods before they fade. The simulation lemma of @prop:sim makes this precise: a model whose one-step transition probabilities are off by $\epsilon$ in total variation can misvalue a policy by up to $\gamma\epsilon R_{\max}/(1-\gamma)^2$, so the error in values grows with the square of the horizon $1/(1-\gamma)$. The widget shows the mechanism for a persistent shock.
+
+:::widget{type=rl-compound}
+:::
+
+The second problem is exploitation. A planner chooses the policy that looks best in the model, and the policies that look best are disproportionately those whose values the model overstates, the optimizer's curse of [[III.2.3]] in another guise. In the store, the nonparametric model overstates the value of its own plan by 5.6 percent with 50 days of data, 3.8 percent with 200 and 1.2 percent with 500, and the bias vanishes only when the model is accurate. With flexible models of high-dimensional environments, the effect can be much worse, since a policy can steer into states where the model has no data and predicts whatever its functional form extrapolates; that is why modern methods represent the model's uncertainty, by ensembles of networks in PETS (Chua et al. 2018) or Gaussian processes in PILCO (Deisenroth and Rasmussen 2011), and plan against it, and why MBPO (Janner et al. 2019) branches only short rollouts from real states. The third problem, misspecification, is the most familiar to economists: a model that cannot represent the truth converges to the best plan within its class, as the misspecified demand model in @fig:eff converges to 96.5 percent.
+
+An inaccurate model also changes how far ahead one should plan. @fig:horizon solves the model without structure with planning discount factors from 0.5 to 0.95, evaluating each plan with the true discount factor of 0.95. With the true model, the plan with the true discount factor is best, as it must be. With 1,000 days of data, when only 35 percent of the combinations of stock, demand level and order have been tried, the best plan uses a discount factor of 0.5 and achieves 75.5 percent of the optimum, against 59.1 percent with the true discount factor; with 3,000, 10,000, 30,000 and 100,000 days the best planning discount factors are 0.6, 0.7, 0.85 and 0.9. Jiang, Kulesza, Singh and Lewis (2015) explain the pattern: a shorter planning horizon biases the plan but limits how far model errors compound and how much the planner can exploit them, so the best horizon rises with the accuracy of the model, @prop:horizon. For economists, this offers a rationale for the short horizons of practical decision rules that does not rely on impatience: an agent who knows her model of the distant future is poor may do better by acting as if she discounts it heavily.
+
+:::figure{src="VI-1-2-horizon" #fig:horizon}
+Planning with a model estimated without structure, from histories in which orders are random. Left: the share of the optimal value achieved by the plan, by the discount factor used for planning, for 1,000 to 100,000 days of data (means of 10 histories) and for the true model (black, dashed); every plan is evaluated with the true discount factor of 0.95. Right: the .blue[best planning discount factor] rises with the amount of data, together with the .orange[share of state–action combinations tried at least once].
+:::
+
+## World models with neural networks {layer=A}
+
+For environments with high-dimensional observations, such as images, the model must also learn a compact representation of the state. Ha and Schmidhuber (2018) trained a variational autoencoder to compress game screens, a recurrent network to predict the next compressed state, and a small controller entirely inside the learned model, the world model. Dreamer (Hafner et al. 2020) learns a latent dynamics model from images and rewards and trains an actor and a critic on imagined trajectories in the latent space, so that policy gradients flow through the model's predictions; its third generation, DreamerV3 (Hafner et al. 2025), uses one configuration to outperform specialized methods on more than 150 tasks and was the first algorithm to collect diamonds in Minecraft from scratch, a task that requires long sequences of actions with sparse rewards. MuZero [[VI.1.1]] takes the other route, learning a model that predicts only values, rewards and policies, which is all that planning needs. Both families avoid predicting observations they do not need, which is the reason they succeed where models that reconstruct every pixel failed.
+
+## Environment {layer=B}
+
+The agent faces a Markov decision process with discount factor $\gamma$ and rewards in $[0, R_{\max}]$, and learns a model $(\hat p, \hat r)$ from data.
+
+:::assumptions
+- **MB1 (Model error).** For every state and action, $\|\hat p(\cdot \mid s, a) - p(\cdot \mid s, a)\|_1 \le 2\epsilon_p$ and $|\hat r(s, a) - r(s, a)| \le \epsilon_r$.
+- **MB2 (Certainty equivalence).** The agent plans by solving the estimated model as if it were true, with a planning discount factor $\gamma_e \le \gamma$.
+- **MB3 (Data).** The model is estimated from transitions whose distribution depends on the policy that generated them, and is accurate only where the data are dense.
+:::
+
+MB1 is a worst-case accuracy condition; with finite data it holds only with high probability and, by MB3, only on states and actions that the data cover, which is why exploitation of model errors matters in practice. MB2 describes the experiments in this entry and the structural econometrician's two-step procedure; Bayesian or robust planners [[VI.3.2]] replace it by planning against a distribution or a set of models.
+
+## Derivations and results {layer=B}
+
+The first result bounds how model errors become value errors.
+
+:::proposition{#prop:sim title="the simulation lemma (Kearns and Singh 2002)"}
+Under MB1, for every policy $\pi$ and state $s$, the value of $\pi$ in the model, $\hat v^\pi$, and in the environment, $v^\pi$, satisfy
+$$\|\hat v^\pi - v^\pi\|_\infty \le \frac{\epsilon_r}{1-\gamma} + \frac{\gamma\epsilon_pR_{\max}}{(1-\gamma)^2},$$
+and the policy that is optimal in the model is suboptimal in the environment by at most twice this bound.
+:::
+
+Write the Bellman equations $v^\pi = r_\pi + \gamma P_\pi v^\pi$ and $\hat v^\pi = \hat r_\pi + \gamma\hat P_\pi\hat v^\pi$ and subtract: $\hat v^\pi - v^\pi = (\hat r_\pi - r_\pi) + \gamma(\hat P_\pi - P_\pi)v^\pi + \gamma\hat P_\pi(\hat v^\pi - v^\pi)$. Since $\hat P_\pi$ is a stochastic matrix, taking norms gives $(1-\gamma)\|\hat v^\pi - v^\pi\|_\infty \le \epsilon_r + \gamma\|(\hat P_\pi - P_\pi)v^\pi\|_\infty$, and because values lie in $[0, R_{\max}/(1-\gamma)]$, the difference of two distributions applied to $v^\pi$ is at most $\epsilon_p R_{\max}/(1-\gamma)$, half the $\ell_1$ distance times the range. For the second claim, let $\hat\pi$ be optimal in the model and $\pi^*$ in the environment: $v^{\pi^*} - v^{\hat\pi} = (v^{\pi^*} - \hat v^{\pi^*}) + (\hat v^{\pi^*} - \hat v^{\hat\pi}) + (\hat v^{\hat\pi} - v^{\hat\pi})$, where the middle term is non-positive and each of the others is bounded by the first claim. The factor $1/(1-\gamma)^2$ is the compounding: one factor for the horizon over which the error in each step's prediction accumulates and one for the scale of the values those predictions are applied to.
+
+The second result describes the optimism of certainty-equivalence planning.
+
+:::proposition{#prop:optimism title="certainty-equivalence plans are flattered by their model"}
+Suppose that for every fixed policy $\pi$ the model's evaluation is unbiased, $E[\hat v^\pi] = v^\pi$, and let $\hat\pi$ maximize $\hat v^\pi$ at a given state. Then $E[\hat v^{\hat\pi}] \ge v^{\pi^*} \ge E[v^{\hat\pi}]$: in expectation the model overstates the value of its own plan.
+:::
+
+Since $\hat v^{\hat\pi} \ge \hat v^{\pi^*}$ for every realization of the data, $E[\hat v^{\hat\pi}] \ge E[\hat v^{\pi^*}] = v^{\pi^*}$, and $v^{\pi^*} \ge v^{\hat\pi}$ for every realization because $\pi^*$ is optimal. The inequality is the optimizer's curse of Smith and Winkler [[III.2.3]]: selecting the maximum of noisy estimates selects upward errors. In the store the assumption holds only approximately, because values are nonlinear in the estimated transition probabilities, but the measured overstatement, 5.6 percent with 50 days falling to zero with 1,000, has the predicted sign and vanishes as the model's errors shrink.
+
+The third result explains why less data calls for shorter planning horizons.
+
+:::proposition{#prop:horizon title="the planning horizon trades bias against estimation error (Jiang et al. 2015)"}
+With rewards in $[0, R_{\max}]$, let $\pi^*_{\gamma_e}$ be optimal for the true model with discount factor $\gamma_e \le \gamma$. Then
+$$v^*_\gamma - v^{\pi^*_{\gamma_e}}_\gamma \le \frac{(\gamma - \gamma_e)R_{\max}}{(1-\gamma)(1-\gamma_e)},$$
+while the loss from planning on an estimated model with discount factor $\gamma_e$ is bounded, by @prop:sim with $\gamma_e$ in place of $\gamma$, by a term proportional to $\epsilon/(1-\gamma_e)^2$. The first term falls and the second rises with $\gamma_e$, so the best planning discount factor rises as the model's error $\epsilon$ falls.
+:::
+
+For any policy, the values under the two discount factors differ by at most $\sum_t(\gamma^t - \gamma_e^t)R_{\max} = R_{\max}(\gamma - \gamma_e)/((1-\gamma)(1-\gamma_e))$, and with non-negative rewards the value under $\gamma$ is the larger. Then $v^*_\gamma - v^{\pi^*_{\gamma_e}}_\gamma \le v^{\pi^*}_\gamma - v^{\pi^*}_{\gamma_e} + (v^{\pi^*}_{\gamma_e} - v^{\pi^*_{\gamma_e}}_{\gamma_e}) + (v^{\pi^*_{\gamma_e}}_{\gamma_e} - v^{\pi^*_{\gamma_e}}_\gamma)$, where the middle term is non-positive by the optimality of $\pi^*_{\gamma_e}$ for $\gamma_e$ and the last is non-positive because rewards are non-negative, leaving the first, which the sum bounds. Jiang and coauthors sharpen the estimation term by noting that the set of policies that are optimal for some model with a small discount factor is smaller, so a planner with a short horizon has fewer ways to overfit the data, the same logic as choosing a simpler model when data are scarce.
+
+:::keyresult
+A learned model turns reinforcement learning into estimation followed by planning, and its value depends on the structure it imposes: a model that separates known accounting from an unknown exogenous process learned to run the store from 50 days of data, while a model without structure and model-free Q-learning needed hundreds of thousands. Model errors compound with the square of the horizon, planners exploit errors that flatter their plans, and misspecified models converge to the wrong plan; uncertainty-aware models, short rollouts and shorter planning horizons limit the damage, and with little data the best planning discount factor is well below the true one.
+:::
+
+## Computation {layer=B}
+
+The code reuses the store of [[IV.2.2]], estimates the parametric, nonparametric and misspecified demand models from 50 to 20,000 days of simulated history in 20 replications, solves each by value iteration, runs tabular Q-learning for 300,000 days in three replications, and estimates the model without structure from 1,000 to 100,000 days of history with random orders in 10 replications, planning with seven discount factors. It runs in about a minute.
+
+```python
+import numpy as np, os
+from scipy.stats import poisson
+here = os.path.dirname(os.path.abspath('code/VI-1-2.py'))
+src = open(os.path.join(here, 'IV-2-2.py')).read(); exec(src[:src.index('# ---------- a Q-network')])   # the store with persistent demand (IV.2.2)
+
+# ---------- 1. Learning a model of demand from data, then planning on it ----------
+# Demand is exogenous: the demand level z and the day's demand evolve the same way whatever the store orders.
+# So a model can be learned from any history of (z, demand) and then solved by value iteration.
+def simulate_market(n, rng):
+    cd, cz = np.cumsum(pdem, 1), np.cumsum(Pz, 1); U = rng.random((n + 1, 2))
+    k = np.zeros(n + 1, int); k[0] = min(int(np.searchsorted(np.cumsum(np.linalg.matrix_power(Pz, 200)[0]), U[n, 0])), NZ - 1); d = np.zeros(n, int)
+    for t in range(n):
+        d[t] = min(int(np.searchsorted(cd[k[t]], U[t, 0])), dmax); k[t + 1] = min(int(np.searchsorted(cz[k[t]], U[t, 1])), NZ - 1)
+    return k, d
+def model_from(Pz_h, pdem_h):                                # rewards and stock transitions implied by an estimated demand distribution
+    r_h = np.zeros((NS, NZ, NA)); T_h = np.zeros((NS, NZ, NA, NS))
+    for s in range(NS):
+        for a, q in enumerate(ACTS):
+            y = min(s + q, CAP); sales = np.minimum(dd, y); left = y - sales
+            for kk in range(NZ):
+                r_h[s, kk, a] = pdem_h[kk] @ (2 * sales - 0.1 * left) - q - (q > 0); np.add.at(T_h[s, kk, a], left, pdem_h[kk])
+    return r_h, T_h
+def plan(Pz_h, r_h, T_h, g=gam):                             # value iteration on a model; returns the greedy policy and its value in the model
+    V_ = np.zeros((NS, NZ))
+    for _ in range(5000):
+        EV = np.einsum('kj,sj->sk', Pz_h, V_); Q_ = r_h + g * np.einsum('skat,tk->ska', T_h, EV); Vn = Q_.max(2)
+        if np.abs(Vn - V_).max() < 1e-9: V_ = Vn; break
+        V_ = Vn
+    return Q_.argmax(2), V_
+def value_in(pol, Pz_h, r_h, T_h):                           # value of a policy in a (possibly estimated) model, discount gam
+    n = NS * NZ; Pm = np.zeros((n, n)); rv = np.zeros(n)
+    for s in range(NS):
+        for kk in range(NZ):
+            a = pol[s, kk]; i = s * NZ + kk; rv[i] = r_h[s, kk, a]; Pm[i] = np.outer(T_h[s, kk, a], Pz_h[kk]).ravel()
+    return np.linalg.solve(np.eye(n) - gam * Pm, rv).reshape(NS, NZ)
+def estimate(k, d, kind):
+    if kind == 'nonparametric':                              # empirical transition frequencies and demand distributions, state by state
+        C = np.zeros((NZ, NZ)); np.add.at(C, (k[:-1], k[1:]), 1); Pz_h = np.where(C.sum(1, keepdims=True) > 0, C / np.maximum(C.sum(1, keepdims=True), 1), np.eye(NZ))
+        D = np.zeros((NZ, dmax + 1)); np.add.at(D, (k[:-1], d), 1)
+        pooled = D.sum(0) / D.sum(); pd_h = np.where(D.sum(1, keepdims=True) > 0, D / np.maximum(D.sum(1, keepdims=True), 1), pooled)
+    elif kind == 'parametric':                               # AR(1) for z by least squares, Poisson demand with log mean a + b z
+        x, y = zg[k[:-1]], zg[k[1:]]; rho = np.sum(x * y) / np.sum(x * x); sd_e = np.std(y - rho * x)
+        Pz_h = ar1_on_grid(min(rho, 0.99), max(sd_e, 1e-3))
+        X = np.column_stack([np.ones(len(d)), zg[k[:-1]]]); b = np.array([np.log(max(d.mean(), 0.1)), 0.0])
+        for _ in range(50):                                  # Poisson regression by Newton's method
+            mu_ = np.exp(X @ b); b = b + np.linalg.solve((X * mu_[:, None]).T @ X + 1e-9 * np.eye(2), X.T @ (d - mu_))
+        pd_h = np.array([poisson.pmf(dd, np.exp(b[0] + b[1] * z)) for z in zg]); pd_h[:, -1] += 1 - pd_h.sum(1)
+    elif kind == 'i.i.d. demand':                            # misspecified: demand drawn from one pooled distribution every day
+        pooled = np.bincount(d, minlength=dmax + 1) / len(d); pd_h = np.tile(pooled, (NZ, 1)); Pz_h = Pz.copy()
+    return Pz_h, pd_h
+def ar1_on_grid(rho, sd_e):                                  # transition matrix of an estimated AR(1) on the grid of z values
+    from scipy.stats import norm
+    h = zg[1] - zg[0]
+    P = norm.cdf((zg[None, :] + h / 2 - rho * zg[:, None]) / sd_e) - norm.cdf((zg[None, :] - h / 2 - rho * zg[:, None]) / sd_e)
+    P[:, 0] = norm.cdf((zg[0] + h / 2 - rho * zg) / sd_e); P[:, -1] = 1 - norm.cdf((zg[-1] - h / 2 - rho * zg) / sd_e)
+    return P
+days = [50, 100, 200, 500, 1000, 2000, 5000, 20000]; kinds = ['parametric', 'nonparametric', 'i.i.d. demand']; seeds = 20
+res = {kd: np.zeros((seeds, len(days))) for kd in kinds}; optim = np.zeros((seeds, len(days)))
+for sd_ in range(seeds):
+    kpath, dpath = simulate_market(max(days), np.random.default_rng(100 + sd_))
+    for j, n in enumerate(days):
+        for kd in kinds:
+            Pz_h, pd_h = estimate(kpath[:n + 1], dpath[:n], kd); r_h, T_h = model_from(Pz_h, pd_h); pol, Vm = plan(Pz_h, r_h, T_h)
+            res[kd][sd_, j] = score(pol)
+            if kd == 'nonparametric': optim[sd_, j] = (mu * Vm).sum() / (mu * evaluate(pol)).sum() - 1   # how much the model flatters its own plan
+for kd in kinds:
+    print(f'{kd:>14} model: share of optimal value after ' + ', '.join(f'{n:,} days {res[kd][:, j].mean():.1%}' for j, n in enumerate(days)))
+print('nonparametric model: predicted value of its plan relative to the true value, ' + ', '.join(f'{n:,} days {optim[:, j].mean():+.1%}' for j, n in enumerate(days)))
+
+# Model-free comparison: tabular Q-learning on the same kind of stream (epsilon-greedy, step 1/n(s,z,a)^0.6)
+def q_learning(steps, rng, checkpoints):
+    Q = np.zeros((NS, NZ, NA)); N = np.zeros((NS, NZ, NA)); s, kk = 5, NZ // 2; out = {}
+    cd, cz = np.cumsum(pdem, 1), np.cumsum(Pz, 1); U = rng.random((steps, 3))
+    for t in range(1, steps + 1):
+        u = U[t - 1]; a = int(u[2] * 10 * NA) % NA if u[2] < 0.1 else int(Q[s, kk].argmax())
+        dem = min(int(np.searchsorted(cd[kk], u[0])), dmax); y = min(s + ACTS[a], CAP); sale = min(dem, y); s2 = y - sale; k2 = min(int(np.searchsorted(cz[kk], u[1])), NZ - 1)
+        rew = 2 * sale - 0.1 * s2 - ACTS[a] - (ACTS[a] > 0)
+        N[s, kk, a] += 1; Q[s, kk, a] += (rew + gam * Q[s2, k2].max() - Q[s, kk, a]) / N[s, kk, a] ** 0.6
+        s, kk = s2, k2
+        if t in checkpoints: out[t] = score(Q.argmax(2))
+    return out
+qdays = [1000, 5000, 20000, 100000, 300000]
+qres = np.array([[v for _, v in sorted(q_learning(max(qdays), np.random.default_rng(7 + i), set(qdays)).items())] for i in range(3)])
+print('model-free Q-learning: share of optimal value after ' + ', '.join(f'{n:,} days {x:.1%}' for n, x in zip(qdays, qres.mean(0))))
+
+# ---------- 2. A model without structure, and how far ahead to plan with it ----------
+# A learner that does not know demand is exogenous must estimate P(s', z' | s, z, a) and the mean reward for each of the
+# 1,680 state-action pairs, here from a history in which orders are chosen at random. Pairs never tried get reward 0 and stay put.
+def unstructured(n_list, rng):
+    n = max(n_list); cd, cz = np.cumsum(pdem, 1), np.cumsum(Pz, 1); U = rng.random((n, 3)); s, kk = 5, NZ // 2
+    C = np.zeros((NS * NZ, NA, NS * NZ)); Rs = np.zeros((NS * NZ, NA)); Nn = np.zeros((NS * NZ, NA)); out = {}
+    for t in range(1, n + 1):
+        a = int(U[t - 1, 2] * NA); dem = min(int(np.searchsorted(cd[kk], U[t - 1, 0])), dmax); y = min(s + ACTS[a], CAP); sale = min(dem, y); s2 = y - sale
+        k2 = min(int(np.searchsorted(cz[kk], U[t - 1, 1])), NZ - 1); i_, j_ = s * NZ + kk, s2 * NZ + k2
+        C[i_, a, j_] += 1; Rs[i_, a] += 2 * sale - 0.1 * s2 - ACTS[a] - (ACTS[a] > 0); Nn[i_, a] += 1; s, kk = s2, k2
+        if t in n_list:
+            P = np.where(Nn[..., None] > 0, C / np.maximum(Nn[..., None], 1), 0.0); R = np.where(Nn > 0, Rs / np.maximum(Nn, 1), 0.0)
+            ii, aa = np.nonzero(Nn == 0); P[ii, aa, ii] = 1.0; out[t] = (P, R, (Nn > 0).mean())
+    return out
+def plan_u(P, R, g):
+    V_ = np.zeros(NS * NZ)
+    for _ in range(5000):
+        Q_ = R + g * P @ V_; Vn = Q_.max(1)
+        if np.abs(Vn - V_).max() < 1e-9: V_ = Vn; break
+        V_ = Vn
+    return Q_.argmax(1).reshape(NS, NZ)
+gplans = [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95]; udays = [1000, 3000, 10000, 30000, 100000]; useeds = 10
+hor = np.zeros((useeds, len(udays), len(gplans))); cover = np.zeros((useeds, len(udays)))
+for sd_ in range(useeds):
+    snaps = unstructured(set(udays), np.random.default_rng(900 + sd_))
+    for j, n in enumerate(udays):
+        P, R, cv = snaps[n]; cover[sd_, j] = cv
+        for i_, gp in enumerate(gplans): hor[sd_, j, i_] = score(plan_u(P, R, gp))
+for j, n in enumerate(udays):
+    m = hor[:, j].mean(0); print(f'unstructured model, {n:>7,} days ({cover[:, j].mean():.0%} of pairs tried): share of optimal value by planning discount factor '
+                                 + ', '.join(f'{gp}: {x:.1%}' for gp, x in zip(gplans, m)) + f'; best {gplans[int(m.argmax())]}')
+print('unstructured model planned with the true discount factor 0.95: ' + ', '.join(f'{n:,} days {hor[:, j, -1].mean():.1%}' for j, n in enumerate(udays)))
+true_model = [score(plan(Pz, r, T, gp)[0]) for gp in gplans]
+print('true model: ' + ', '.join(f'{gp}: {x:.1%}' for gp, x in zip(gplans, true_model)))
+```
+
+After 50, 100, 200, 500, 1,000 and 5,000 days, plans from the parametric model achieve 99.2, 99.8, 99.9, 100.0, 100.0 and 100.0 percent of the optimal value, from the nonparametric model 95.2, 97.0, 98.5, 99.3, 99.7 and 100.0 percent, and from the misspecified model 95.9, 96.1, 96.2, 96.4, 96.5 and 96.5 percent. Q-learning achieves 65.6, 80.8, 85.2, 91.4 and 95.2 percent after 1,000, 5,000, 20,000, 100,000 and 300,000 days, and the model without structure, planned with the true discount factor, 59.1, 74.7, 85.4, 91.0 and 95.8 percent after 1,000, 3,000, 10,000, 30,000 and 100,000 days, having tried 35, 55, 72, 83 and 92 percent of the state–action combinations.
+
+## Evidence and applications {layer=B}
+
+PILCO (Deisenroth and Rasmussen 2011) learned to swing up and balance a real cart-pole from seconds of experience by propagating the uncertainty of a Gaussian-process model through its plans, orders of magnitude less data than model-free methods of the time. PETS (Chua et al. 2018) matched the asymptotic performance of model-free algorithms on simulated robot tasks with far fewer samples, MBPO (Janner et al. 2019) did the same while learning a policy that acts without planning, and Dreamer and its successors extended model-based learning to images and to open-ended tasks. Moerland and coauthors (2023) survey the field.
+
+In economics, the structural approach is model-based reinforcement learning with a parametric model, and its efficiency in @fig:eff is the reason it dominates when the economist trusts the structure. Its standard justification, the Lucas (1976) critique, is the same as the warning about exploitation: a model fitted to behaviour under one policy predicts poorly when the planner moves to a different one, unless the model is built from primitives that do not change with the policy, such as the exogenous demand process in the store. Anticipated utility (Kreps 1998; Cogley and Sargent 2008) describes agents who re-estimate their model and plan with it as if it were true, certainty-equivalence planning in the sense of this entry, and robust control [[VI.3.2]] describes agents who plan against the worst model in a set, a remedy for model error that the methods above approximate with ensembles and pessimism [[VI.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Compounding in a persistent process"}
+A demand shock decays at rate $\rho = 0.9$ per period, and a model estimates $\hat\rho = 0.93$. With $\gamma = 0.95$, compute the discounted value of a unit shock, $\sum_k\gamma^k\rho^k = 1/(1 - \gamma\rho)$, in truth and in the model, and compare the error with the one-step error of 0.03.
+
+:::solution
+In truth $1/(1 - 0.855) = 6.90$; in the model $1/(1 - 0.8835) = 8.58$. The error, 1.69, is 56 times the one-step error of 0.03, because the error in the persistence compounds over the horizon: the derivative of $1/(1 - \gamma\rho)$ with respect to $\rho$ is $\gamma/(1 - \gamma\rho)^2$, which is 45 at the true value and grows towards the model's value, the $1/(1-\gamma)^2$ scaling of @prop:sim in a one-dimensional example.
+:::
+::::
+
+::::exercise{level=2 title="The bias of a short horizon"}
+Using @prop:horizon, bound the loss from planning with $\gamma_e = 0.5$ when the true discount factor is 0.95 and rewards are at most $R_{\max}$, relative to the scale of values $R_{\max}/(1-\gamma)$. Why did the plan with $\gamma_e = 0.5$ achieve 85.5 percent of the optimal value with the true model, far better than the bound suggests?
+
+:::solution
+The bound is $(0.95 - 0.5)R_{\max}/(0.05 \times 0.5) = 18R_{\max}$, which is 90 percent of the maximal value $20R_{\max}$, so it allows almost any loss. The bound is loose because it assumes that the short-horizon plan forgoes rewards at every future date; in the store, a plan that looks two periods ahead still orders sensibly, because most of the consequences of an order arrive within a few days, and it errs mainly by not building stock ahead of persistent high demand. The bound is useful for its form, which shows the bias falling as $\gamma_e$ approaches $\gamma$, not for its level.
+:::
+::::
+
+::::exercise{level=3 title="Why structure saves data"}
+The parametric model needs about 50 days to plan within 1 percent of the optimum and the model without structure about 100,000 days to plan within 5 percent. Explain the difference by counting what each model must estimate and how many observations inform each estimate. What would break the parametric model's advantage?
+
+:::solution
+The parametric model has four parameters, the AR(1) coefficient and innovation variance of the demand level and the intercept and slope of log-mean demand, and every day's observation informs all of them, so 50 days give 50 observations per parameter. The model without structure estimates a distribution over 336 next states and a mean reward for each of 1,680 state–action pairs, and each day informs only the pair that occurred, so 100,000 days give about 60 observations per pair on average and none for many rare pairs. The structure that makes the difference is the knowledge that demand is exogenous and that stock evolves by an accounting identity, which lets one day's demand inform every order decision at that demand level. The advantage would break if the structure were wrong, for example if demand responded to the store's stock through lost goodwill after stockouts, in which case the parametric model would be misspecified like the i.i.d. demand model and would converge to a suboptimal plan.
+:::
+::::
+
+## History {layer=A}
+
+Planning with a learned model goes back to adaptive control in engineering and to the certainty-equivalence principle in economics (Simon 1956; Theil 1957). In reinforcement learning, Sutton (1990) proposed Dyna, Kearns and Singh (2002) proved the simulation lemma in their analysis of efficient exploration, and Deisenroth and Rasmussen (2011) showed with PILCO that accounting for model uncertainty makes learned models usable for control. Deep world models followed with Ha and Schmidhuber (2018), PETS (Chua et al. 2018), MBPO (Janner et al. 2019) and Dreamer (Hafner et al. 2020, 2025), while Jiang and coauthors (2015) analysed how model accuracy should shape the planning horizon.

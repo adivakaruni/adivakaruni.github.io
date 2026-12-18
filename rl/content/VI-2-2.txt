@@ -1,0 +1,190 @@
+:::summary
+Offline reinforcement learning learns a policy from a fixed log of past decisions, without further experimentation, which is the situation of most firms and of every econometrician. Its central difficulty is distribution shift: a learner that maximizes over actions rarely or never taken in the data relies on value estimates that nothing has tested, and the maximization selects exactly the estimates that are too high. In the store with persistent demand, offline deep Q-learning on 20,000 days logged by a manager who usually follows a simple rule learns an excellent policy when the manager experimented often, but when he deviated on only 10 or 3 percent of days it orders the maximum every day, loses money and claims to be worth several times the optimum. Pessimistic methods, which restrict the policy to actions the data support (BCQ) or penalize the values of unsupported actions (CQL), never collapse; with moderately diverse data the support constraint improves on the manager by 7 points of the optimum, while with narrow data no method can do more than imitate him. How much pessimism is right depends on the coverage of the data, which the data themselves only partly reveal.
+:::
+
+## Motivation {layer=A}
+
+Online reinforcement learning improves by trying actions and observing what happens, which is affordable in a simulator and costly or dangerous in a bank, a hospital or a market. Most real decisions are instead recorded in logs: a lender knows which loans its officers approved and which were repaid, a retailer which prices it set and what sold, a central bank which rates it chose and what followed. Offline reinforcement learning, also called batch reinforcement learning, asks how good a policy can be learned from such a log alone, and it is the setting of structural econometrics, where a model is estimated from observational data and then used to choose policies never observed [[V.2.2]] [[VI.1.2]].
+
+The obstacle is familiar to economists as the problem of evaluating policies outside the support of the data. Off-policy evaluation [[VI.2.1]] showed that the value of a fixed policy can be estimated only where the logged behaviour overlaps with it; offline learning adds a maximization, which is worse, because the learner searches for the policy that looks best and the policies that look best are disproportionately those whose estimated values are inflated by extrapolation. Fujimoto, Meger and Precup (2019) called this extrapolation error and showed that standard off-policy deep reinforcement learning, which works well with data from its own exploration, can fail completely on fixed data from another policy. The remedies of the last few years share one idea, pessimism: act as if poorly supported actions are worse than they look.
+
+## Extrapolation error and two remedies {layer=A}
+
+Q-learning with function approximation computes targets $r + \gamma\max_{a'}Q(s', a')$ and fits $Q(s, a)$ to them for the logged actions. When the data contain few or no observations of some action $a'$ in states like $s'$, the network's value for it is an extrapolation, unconstrained by any target, and the maximum selects it whenever the extrapolation happens to be high. The inflated value enters the targets of the states that lead to $s'$, so the error propagates backwards through the Bellman equation and grows, and the greedy policy steers towards the unsupported actions, where its values are least reliable. With online data the learner would try those actions and correct the estimates; with fixed data nothing corrects them.
+
+Batch-constrained Q-learning (BCQ; Fujimoto et al. 2019) restricts both the targets and the policy to actions that the logged behaviour took often enough: in its version for discrete actions, the maximum runs only over actions whose estimated behaviour probability is at least a fraction $\tau$ of the most likely action's. Conservative Q-learning (CQL; Kumar et al. 2020) keeps the maximum but adds to the regression a penalty that pushes down a soft maximum of the Q-values over all actions and pushes up the values of logged actions,
+$$\min_Q\ E_{\mathcal D}\big[(Q(s, a) - y)^2\big] + \alpha\,E_{s\sim\mathcal D}\Big[\ln\sum_{b}\exp Q(s, b) - E_{a\sim\mathcal D(\cdot \mid s)}Q(s, a)\Big],$$
+so that actions without data receive low values; Kumar and coauthors show that with an appropriate $\alpha$ the learned values bound the true values of the learned policy from below. Both methods interpolate between Q-learning, at $\tau = 0$ or $\alpha = 0$, and imitation of the logged behaviour, behaviour cloning, at large $\tau$ or $\alpha$. Implicit Q-learning (Kostrikov et al. 2022) avoids querying unseen actions altogether, and model-based methods such as MOPO (Yu et al. 2020) penalize rewards in a learned model by its uncertainty [[VI.1.2]].
+
+```text
+Offline deep Q-learning with pessimism (discrete actions)
+Input: logged transitions D = {(s, a, r, s')}; behaviour estimate β̂(a | s) from D (counts or a classifier)
+Initialize: Q-network Q(s, a; w), target network w⁻ ← w
+Loop for each step:
+    Draw a minibatch from D
+    Targets:  naive  y = r + γ max_{a'} Q(s', a'; w⁻)
+              BCQ    y = r + γ max_{a' : β̂(a'|s') ≥ τ max_b β̂(b|s')} Q(s', a'; w⁻)
+    Loss: (Q(s, a; w) − y)²  [CQL adds α ( log Σ_b exp Q(s, b; w) − Q(s, a; w) )]
+    Gradient step on w; every C steps w⁻ ← w
+Policy: π(s) = argmax over all actions (naive, CQL) or over supported actions (BCQ) of Q(s, a; w)
+```
+
+The widget isolates the logic in a single decision. Logged outcomes concentrate on the manager's usual action, and the learner picks the action with the highest estimated value minus a penalty $c/\sqrt{n_a}$ that shrinks with the number of logged observations of the action, a lower confidence bound [[I.2.2]] used pessimistically rather than optimistically.
+
+:::widget{type=rl-pessimism}
+:::
+
+## Learning from a store manager's logs {layer=A}
+
+We use the store with persistent demand of [[IV.2.2]], where the optimal policy orders more when demand is high and a rule that ignores demand, ordering 4 units whenever fewer than 3 are left, earns 84.3 percent of the optimal value. A manager follows this rule but deviates to a random order with probability $\varepsilon$, and we log 20,000 days of his decisions with $\varepsilon = 0.3$ (wide data), 0.1 (medium) and 0.03 (narrow). From each log we learn a policy by behaviour cloning (the most frequent logged order in each state), by offline deep Q-learning with the network and settings of [[IV.2.2]], and by its BCQ ($\tau = 0.02$) and CQL ($\alpha = 0.1$) versions, three runs each, and score each policy by the share of the optimal value it achieves when deployed.
+
+@fig:offline shows the results. With wide data, the optimal order was logged at least once in states covering 98 percent of the optimal policy's stationary distribution, and naive offline Q-learning and BCQ both learn policies worth 96 percent of the optimum, far better than the manager; CQL, whose penalty pulls it towards the manager's choices, reaches 90 percent. With medium data, naive Q-learning collapses to $-19$ percent: its policy orders 8 units every day, an order the manager placed so rarely that in states covering 20 percent of the stationary distribution it was never logged, and the network values this policy at 140 percent of the optimal value above its true value. BCQ, which never chooses an order logged less than 2 percent as often as the manager's usual one, reaches 91 percent, 7 points better than the manager, while CQL stays at 85 percent. With narrow data, naive Q-learning loses money, $-157$ percent of the optimal value, and no method improves on the manager: BCQ reaches 82 percent and CQL 84 percent, essentially imitation.
+
+:::figure{src="VI-2-2-offline" #fig:offline}
+Learning to run the store with persistent demand from 20,000 logged days of a manager who follows a demand-blind rule (84.3 percent of the optimal value, dotted) and deviates at random with probability ε. Left: share of the optimal value achieved by behaviour cloning (grey), .orange[naive offline deep Q-learning], .blue[BCQ] and .teal[CQL], means of three runs; naive Q-learning on narrow data reaches $-157$ percent (clipped). Right: on medium data, the share achieved as pessimism increases, by the BCQ support threshold τ (top labels) and the CQL penalty α (bottom labels), means of two runs.
+:::
+
+The right panel of @fig:offline shows how much pessimism the medium data call for. A little support constraint does most of the work: BCQ with $\tau = 0.005$, which excludes only orders almost never logged in a state, reaches 92 percent, and stronger constraints move it smoothly towards the manager's 84 percent. CQL is more abrupt in this problem: with $\alpha = 0.01$ the penalty is too weak to prevent the collapse, and from $\alpha = 0.03$ it is strong enough to make the learner imitate the manager, with little room in between where it improves on him. The experiment illustrates the general lesson of Jin, Yang and Wang (2021): pessimistic methods can compete with any policy that the data cover well, here policies close to the manager's with occasional deviations in the right direction, but no method can learn the value of actions the data do not contain, and the amount of pessimism trades the risk of collapse against the gain from departing from the logged behaviour.
+
+## Environment {layer=B}
+
+The learner has a dataset $\mathcal D$ of $n$ transitions $(s, a, r, s')$ logged by an unknown behaviour policy $\beta$ in a Markov decision process, and returns a policy $\hat\pi$ without further interaction; its quality is $v^*(s) - v^{\hat\pi}(s)$ under a reference distribution of initial states.
+
+:::assumptions
+- **OF1 (Markov data).** Given the logged state and action, the reward and next state are drawn from the true environment, independently of how the action was chosen (no hidden confounding, as in [[VI.2.1]]).
+- **OF2 (Partial coverage).** The data cover some policies well: the ratio of a policy's state–action distribution to the data's, its concentrability coefficient, is bounded for the comparison policy, but not necessarily for all policies.
+- **OF3 (Function class).** Q-functions are represented by a class that can express the values of the policies considered, and fitted by regression on targets computed from the data.
+:::
+
+OF2 is the key distinction from earlier analyses of batch reinforcement learning, which required all policies to be covered, full coverage, under which naive fitted Q iteration is consistent [[IV.1.3]]. With only partial coverage, as in data from a manager who rarely deviates, naive methods can fail arbitrarily badly while pessimistic methods are guaranteed to do as well as the covered comparison policy, up to estimation error. OF1 rules out the selection problems familiar from observational data in economics, such as loan officers approving applicants on information not recorded in the log, which no reinforcement learning method can fix without further assumptions.
+
+## Derivations and results {layer=B}
+
+The first result explains why maximizing over poorly estimated actions inflates values, and why the inflation compounds.
+
+:::proposition{#prop:extrap title="the overestimation of greedy targets on fixed data"}
+If at a state $s'$ the estimates $\hat Q(s', a) = Q(s', a) + e_a$ have errors with mean zero and standard deviations $\sigma_a$ that are large for actions with few observations, then $E[\max_a\hat Q(s', a)] - \max_aQ(s', a) \ge 0$, and the gap grows with $\max_a\sigma_a$; with fixed data, fitted Q iteration propagates the gaps backwards, so that the error in values can grow by a factor up to $1/(1-\gamma)$.
+:::
+
+Jensen's inequality gives $E[\max_a\hat Q] \ge \max_aE[\hat Q] = \max_aQ$, the maximization bias of [[III.2.3]]. For independent normal errors, the expected maximum exceeds the true maximum by an amount that grows with the largest standard deviation, roughly like $\sigma_{\max}\sqrt{2\ln K}$ when the true values are close, and an action with no data at all has an error that the function class, not the data, determines. In fitted Q iteration, the inflated maximum enters the target for every state that leads to $s'$, and with fixed data no new observation corrects it, so iterating the backup accumulates the bias with weights $\gamma^k$, up to the factor $1/(1-\gamma)$. With online data, the learner would take the overvalued action, observe its true outcomes and lower its estimate, which is why the same algorithm is stable online and unstable offline.
+
+The second result is the guarantee for pessimism.
+
+:::proposition{#prop:pess title="pessimism competes with any well-covered policy (Jin, Yang and Wang 2021)"}
+Suppose that for every state and action the learner has an uncertainty bonus $\Gamma(s, a)$ such that, with probability at least $1 - \delta$, the estimated Bellman backup differs from the true one by at most $\Gamma(s, a)$. Pessimistic value iteration, which subtracts $\Gamma$ from every backup, returns a policy $\hat\pi$ with
+$$v^{\pi}(s_0) - v^{\hat\pi}(s_0) \le 2\sum_{t\ge0}\gamma^tE_{\pi}\big[\Gamma(S_t, A_t)\big]$$
+for every comparison policy $\pi$, where the expectation is over the states and actions that $\pi$ visits.
+:::
+
+Pessimism makes the estimated value of every policy a lower bound on its true value, with high probability, since each backup subtracts at least the possible error. The returned policy maximizes the pessimistic estimate, so its true value is at least its pessimistic estimate, which is at least the pessimistic estimate of the comparison policy $\pi$, which in turn falls short of $\pi$'s true value by at most the accumulated bonuses along $\pi$'s own trajectories. The bound depends only on the uncertainty where $\pi$ goes: if the data cover a good policy well, its bonuses are small and the learner nearly matches it, whatever the uncertainty about actions that policy never takes. Without pessimism, the corresponding argument fails because the learner's own policy may go where the uncertainty is largest, which is what naive Q-learning did in @fig:offline.
+
+:::keyresult
+Offline reinforcement learning maximizes over actions using fixed data, so it selects actions whose values are overestimated by extrapolation, and fitted Q iteration propagates the overestimates; naive methods that work with diverse data can collapse with narrow data. Pessimism, restricting the policy to supported actions or penalizing unsupported ones, guarantees performance comparable to any policy the data cover well, but cannot learn the value of actions the data never show; the right amount of pessimism falls as the data's coverage rises.
+:::
+
+## Computation {layer=B}
+
+The code reuses the store and the Q-network of [[IV.2.2]], logs 20,000 days for each of three deviation rates, and trains naive offline DQN, BCQ and CQL for 15,000 minibatch updates of 256 transitions, three runs each, then sweeps the BCQ threshold and the CQL penalty on the medium data, two runs each. It runs in about fifteen minutes. Because the target network is updated only 15 times, values propagate about 15 periods back, so the stable learners understate the values of their policies by about 30 percent of the optimal value; their policies are nonetheless good, because the ranking of orders is learned before the levels of values, whereas the naive learner's values exceed the truth by 140 percent of the optimal value on the medium data and 380 percent on the narrow data.
+
+```python
+import numpy as np, os
+here = os.path.dirname(os.path.abspath('code/VI-2-2.py'))
+src = open(os.path.join(here, 'IV-2-2.py')).read(); exec(src[:src.index('# ---------- DQN with and without')])   # store, exact optimum, Q-network (IV.2.2)
+
+# ---------- 1. Logged data from a manager who mostly follows a rule that ignores demand ----------
+# The manager orders 4 units when fewer than 3 are left (84% of the optimal value), deviating to a random order with
+# probability eps: wide data eps = 0.3, medium 0.1, narrow 0.03. 20,000 logged days each.
+def log_data(eps, n, rng):
+    cd, cz = np.cumsum(pdem, 1), np.cumsum(Pz, 1); s, k = 5, NZ // 2; D = np.zeros((n, 6))
+    for t in range(n):
+        a = int(rng.integers(NA)) if rng.random() < eps else int(naive[s, k])
+        dem = min(int(np.searchsorted(cd[k], rng.random())), dmax); y = min(s + ACTS[a], CAP); sale = min(dem, y); s2 = y - sale
+        k2 = min(int(np.searchsorted(cz[k], rng.random())), NZ - 1)
+        D[t] = (s, k, a, 2 * sale - 0.1 * s2 - ACTS[a] - (ACTS[a] > 0), s2, k2); s, k = s2, k2
+    return D
+def counts(D):
+    C = np.zeros((NS, NZ, NA)); np.add.at(C, (D[:, 0].astype(int), D[:, 1].astype(int), D[:, 2].astype(int)), 1); return C
+
+# ---------- 2. Offline deep Q-learning: naive, constrained to logged actions (BCQ), or conservative (CQL) ----------
+def offline(D, kind, seed, steps=15_000, batch=256, lr=5e-4, sync=1000, alpha=0.1, tau=0.02):
+    rng = np.random.default_rng(seed); net, tgt = QNet(seed), QNet(seed); tgt.copy_from(net)
+    S_, K_, A_, R_, S2_, K2_ = (D[:, j] for j in range(6)); S_, K_, A_, S2_, K2_ = (x.astype(int) for x in (S_, K_, A_, S2_, K2_))
+    C = counts(D); allowed = C / np.maximum(C.max(2, keepdims=True), 1) >= tau       # BCQ: actions logged often enough relative to the most common
+    allowed[C.sum(2) == 0] = True
+    for t in range(1, steps + 1):
+        i = rng.integers(0, len(D), batch); Xn = inp(S2_[i], K2_[i]); qn = tgt.forward(Xn)
+        if kind == 'BCQ': qn = np.where(allowed[S2_[i], K2_[i]], qn, -np.inf)
+        y_t = R_[i] / SCALE + gam * qn.max(1)
+        Q = net.forward(inp(S_[i], K_[i])); err = Q[np.arange(batch), A_[i]] - y_t
+        G = np.zeros_like(Q); G[np.arange(batch), A_[i]] = np.clip(err, -1, 1)
+        if kind == 'CQL':                                     # push down a soft maximum over all actions, push up the logged action
+            sm = np.exp(Q - Q.max(1, keepdims=True)); sm /= sm.sum(1, keepdims=True); G += alpha * sm; G[np.arange(batch), A_[i]] -= alpha
+        net.step(G, lr)
+        if t % sync == 0: tgt.copy_from(net)
+    Qa = net.forward(X_all).reshape(NS, NZ, NA)
+    if kind == 'BCQ': Qa = np.where(allowed, Qa, -np.inf)
+    pol = Qa.argmax(2); claimed = float((mu * Qa.max(2)).sum() * SCALE)
+    return score(pol), (claimed - float((mu * evaluate(pol)).sum())) / float((mu * V).sum()), pol   # overstatement, in units of the optimal value
+def clone(D):                                                # behaviour cloning: the most frequent logged action in each state
+    C = counts(D); pol = C.argmax(2); pol[C.sum(2) == 0] = naive[C.sum(2) == 0]; return pol
+datasets = {'wide (eps 0.3)': 0.3, 'medium (eps 0.1)': 0.1, 'narrow (eps 0.03)': 0.03}; kinds = ['naive', 'BCQ', 'CQL']; seeds = 3
+res = {}; logs_ = {}
+for dname, eps in datasets.items():
+    D = log_data(eps, 20_000, np.random.default_rng(42)); C = counts(D); logs_[dname] = D
+    cov_opt = float((mu * (np.take_along_axis(C, pistar[..., None], 2)[..., 0] > 0)).sum())
+    res[dname] = {'behaviour cloning': (score(clone(D)), np.nan)}
+    for kd in kinds:
+        out = [offline(D, kd, s) for s in range(seeds)]; res[dname][kd] = (np.mean([o[0] for o in out]), np.mean([o[1] for o in out]))
+        if kd == 'naive': pol_naive = out[0][2]
+    print(f'{dname}: optimal order logged in states covering {cov_opt:.0%} of the optimal stationary distribution; ' + '; '.join(
+        f'{kd} {v[0]:.1%}' + ('' if np.isnan(v[1]) else f' (overstates by {v[1]:+.0%} of the optimal value)') for kd, v in res[dname].items()))
+    unl = np.take_along_axis(C, pol_naive[..., None], 2)[..., 0] == 0
+    print(f'   naive policy, run 0: average order {float((mu * ACTS[pol_naive]).sum()):.1f} units (optimal {float((mu * ACTS[pistar]).sum()):.1f}); '
+          f'chooses a never-logged order in states covering {float((mu * unl).sum()):.0%} of the optimal stationary distribution')
+
+# ---------- 3. How much pessimism? (medium data, two runs per setting) ----------
+Dm = logs_['medium (eps 0.1)']; taus = [0.0, 0.005, 0.02, 0.05, 0.1, 0.3]; alphas = [0.0, 0.01, 0.03, 0.1, 0.3, 1.0]
+naive2 = np.mean([offline(Dm, 'naive', s)[0] for s in range(2)])
+sweep_tau = [naive2] + [np.mean([offline(Dm, 'BCQ', s, tau=t)[0] for s in range(2)]) for t in taus[1:]]
+sweep_alpha = [naive2] + [np.mean([offline(Dm, 'CQL', s, alpha=a)[0] for s in range(2)]) for a in alphas[1:]]
+print('medium data, BCQ by support threshold: ' + ', '.join(f'{t}: {x:.1%}' for t, x in zip(taus, sweep_tau)))
+print('medium data, CQL by penalty weight: ' + ', '.join(f'{a}: {x:.1%}' for a, x in zip(alphas, sweep_alpha)))
+```
+
+With wide, medium and narrow data, behaviour cloning achieves 84.3 percent of the optimal value in every case, naive offline Q-learning 96.2, $-19.2$ and $-157.0$ percent, BCQ 96.3, 91.3 and 82.1 percent and CQL 89.7, 84.7 and 84.3 percent. On the medium data, BCQ with thresholds 0, 0.005, 0.02, 0.05, 0.1 and 0.3 achieves $-19.8$, 91.9, 90.6, 85.1, 84.5 and 84.3 percent, and CQL with penalties 0, 0.01, 0.03, 0.1, 0.3 and 1 achieves $-19.8$, 0.3, 83.5, 84.8, 84.3 and 84.3 percent.
+
+## Evidence and applications {layer=B}
+
+Fujimoto, Meger and Precup (2019) showed that off-policy algorithms such as DDPG fail on fixed data from other policies even when the data come from an expert, and the D4RL benchmark of Fu and coauthors (2020) became the standard test, with datasets from random, medium and expert behaviour on simulated control tasks; on it, conservative and implicit Q-learning and the simple TD3+BC of Fujimoto and Gu (2021) are strong, and no method dominates across datasets. Agarwal, Schuurmans and Norouzi (2020) gave the optimistic counterpoint: with the very large and diverse logs produced by training DQN agents on Atari games, offline learners can match or exceed the online agents, as the wide data of @fig:offline suggest. Levine, Kumar, Tucker and Fu (2020) survey the field.
+
+In economics and finance, offline learning is the default, and its difficulties have economic names. Lenders learn approval rules from the repayment of loans they approved, a selection problem called reject inference in credit scoring and selective labels by Kleinberg and coauthors (2018), who evaluated algorithmic bail decisions using only the outcomes of released defendants [[VIII.3.1]]. Pricing and targeting rules learned from logs of past prices face the overlap problem of [[VI.2.1]], and robo-advisers and trading systems are trained on historical data that cover only the strategies past traders used [[VIII.2.3]] [[VIII.3.2]]. The design lesson is the same as for off-policy evaluation: deployed policies should keep some randomization, so that tomorrow's offline learner has data on the actions it may want to take.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The expected maximum of noisy estimates"}
+Two actions have the same true value 0. Action A was logged 400 times and action B 4 times, with outcome noise of standard deviation 1. What is the expected value of the larger estimate, and what does a pessimistic learner with penalty $c/\sqrt n$ choose for $c = 1$?
+
+:::solution
+The estimates have standard deviations $1/20 = 0.05$ and $1/2 = 0.5$, so their difference has standard deviation $\sqrt{0.0025 + 0.25} = 0.502$, and the expected maximum of two independent normals with mean zero is $\sqrt{(\sigma_A^2 + \sigma_B^2)/(2\pi)} = 0.502/2.507 = 0.200$: the larger estimate overstates the true value by 0.2 on average, almost entirely because of B. With $c = 1$, the learner compares $\hat Q_A - 0.05$ with $\hat Q_B - 0.5$; B is chosen only if its estimate exceeds A's by more than 0.45, which happens with probability about $1 - \Phi(0.45/0.502) = 0.185$ instead of 0.5.
+:::
+::::
+
+::::exercise{level=2 title="Coverage and the pessimism bound"}
+In @prop:pess, suppose the bonus is $\Gamma(s, a) = c/\sqrt{n(s, a)}$, where $n(s, a)$ is the number of logged visits. Compare the bound for a comparison policy that always takes the manager's usual action, logged 900 times in every state it visits, with one that takes a different action logged 9 times, when $c = 1$ and $\gamma = 0.95$.
+
+:::solution
+For the manager's policy the bonus is $1/30$ in every state it visits, so the bound is $2 \times (1/30)/(1 - 0.95) = 1.33$; for the other policy it is $2 \times (1/3)/0.05 = 13.3$. The pessimistic learner is guaranteed to be within 1.33 of the manager's value but only within 13.3 of the other policy's, so it can beat the manager only if the other policy is better by more than its larger uncertainty; this is why pessimistic methods on narrow data, like those in @fig:offline, end up close to the logged behaviour.
+:::
+::::
+
+::::exercise{level=3 title="When offline learning cannot help"}
+The narrow data in @fig:offline contain the optimal order in states covering 85 percent of the optimal stationary distribution, yet BCQ and CQL do not improve on the manager. Explain why coverage of the optimal actions is not enough, and propose a change to the manager's logging that would make offline learning effective at little cost to the store.
+
+:::solution
+Each optimal order that differs from the manager's appears only about 0.6 percent of the time in a state, a handful of observations, so its estimated value is too noisy to justify departing from the manager's well-measured action under any reasonable penalty; coverage in the sense of at least one observation is not the same as enough observations to estimate a value precisely, which is what the bonus in @prop:pess measures. Moreover, the optimal policy reaches states, such as high stock after large orders in high demand, that the manager's rule rarely produces, so even the states are poorly covered. A cheap remedy is targeted randomization: deviating more often in the states where the manager's rule is most likely to be wrong, for example when demand is high, or randomizing among orders close to his usual one, raises the number of informative observations without much loss, as the wide data show, where 30 percent deviations cost the store less than the gain they enable.
+:::
+::::
+
+## History {layer=A}
+
+Batch reinforcement learning goes back to fitted Q iteration (Ernst, Geurts and Wehenkel 2005) and the analyses of approximate dynamic programming with fixed data, which assumed full coverage. Fujimoto, Meger and Precup (2019) identified extrapolation error as the reason deep off-policy methods fail offline and proposed BCQ, Kumar and coauthors (2020) conservative Q-learning, Yu and coauthors (2020) model-based pessimism, and Kostrikov, Nair and Levine (2022) implicit Q-learning, while Jin, Yang and Wang (2021) and others established that pessimism makes offline learning efficient under partial coverage. Econometrics met the same problems earlier, in the evaluation of policies outside the support of observational data.

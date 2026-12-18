@@ -1,0 +1,226 @@
+:::summary
+Off-policy evaluation estimates how a new policy would perform from data logged under an old one, before the new policy is deployed. In a single decision, it is the program-evaluation problem of econometrics: the direct method fits a model of rewards and is biased when the model is wrong, inverse propensity weighting is unbiased when the logged propensities are known but noisy when the new policy takes actions the old one rarely took, and the doubly robust estimator combines the two, staying consistent if either the model or the propensities are right. Evaluating a retailer's new targeting rule from 10,000 logged offers, a misspecified reward model is off by 6 percent, inverse weighting by 2.4 percent with good overlap but, with poor overlap, by 20 to over 1,000 percent depending on the sample, and capping the weights restores accuracy at a small bias. In sequential decisions the weights multiply along a trajectory, so their variance grows exponentially with the horizon: evaluating a store's ordering rule over 80 periods, importance sampling is useless while fitted Q evaluation, which exploits the Markov structure, errs by less than 1 percent.
+:::
+
+## Motivation {layer=A}
+
+A firm that wants to change a policy, the way it prices, targets offers, approves loans or recommends products, would like to know how the new policy will perform before deploying it. An experiment answers the question, but it takes time, costs money while the new policy may underperform, and can test only a few alternatives. Most firms, however, already have logs of what their current policy did and what happened as a result, and off-policy evaluation asks how much those logs reveal about a policy that was never run. The question is central to offline reinforcement learning [[VI.2.2]], which learns policies from fixed data and must judge them without trying them, and to the evaluation of any learning system in production.
+
+Economists know the single-decision version as program evaluation. If the old policy assigned treatments to people with known probabilities, as a randomized experiment or a scoring rule with randomization does, then the value of any new assignment rule is a weighted average of observed outcomes, the logic of Horvitz and Thompson (1952) and of the inverse probability weighting estimators of treatment effects [[III.1.3]]. Kitagawa and Tetenov (2018) and Athey and Wager (2021) use the same estimators to choose treatment rules, and Murphy (2003) extended them to sequences of treatments in medicine. What reinforcement learning adds is the sequential setting, where a policy's choices change the states that later decisions face, and where the weights that correct for the change in policy multiply along a trajectory.
+
+## Three estimators for one decision {layer=A}
+
+In a contextual bandit, a context $x$ arrives, the logging policy $\mu$ chooses action $a$ with probability $\mu(a \mid x)$, and a reward $r$ is observed with mean $f(x, a)$. The value of a new policy $\pi$ is $V(\pi) = E_x\big[\sum_a\pi(a \mid x)f(x, a)\big]$, and we observe $n$ logged triples $(x_i, a_i, r_i)$ with the propensities $\mu(a_i \mid x_i)$. The direct method (DM) fits a model $\hat f$ of rewards and averages its predictions for the new policy's actions, $\hat V_{\mathrm{DM}} = \frac1n\sum_i\sum_a\pi(a \mid x_i)\hat f(x_i, a)$; it has low variance but inherits the model's bias, which can be large when the new policy takes actions in contexts where the old one rarely did, since the model is extrapolating there. Inverse propensity scoring (IPS) reweights observed rewards by how much more likely the new policy is to take the logged action,
+$$\hat V_{\mathrm{IPS}} = \frac1n\sum_i\frac{\pi(a_i \mid x_i)}{\mu(a_i \mid x_i)}r_i,$$
+which is unbiased whenever the logging policy gives positive probability to every action the new policy might take, but whose variance grows with the weights. The self-normalized version (SNIPS) divides by the sum of the weights instead of $n$, the Hájek estimator of survey sampling, which trades a small bias for much lower variance when weights are uneven.
+
+The doubly robust estimator (DR) of Robins, Rotnitzky and Zhao (1994), introduced to off-policy evaluation by Dudík, Langford and Li (2011), uses the model and corrects it with weighted residuals,
+$$\hat V_{\mathrm{DR}} = \frac1n\sum_i\Big[\sum_a\pi(a \mid x_i)\hat f(x_i, a) + \frac{\pi(a_i \mid x_i)}{\mu(a_i \mid x_i)}\big(r_i - \hat f(x_i, a_i)\big)\Big].$$
+If the propensities are right, the correction removes the model's bias in expectation; if the model is right, the correction has mean zero whatever the propensities; and since the weights now multiply residuals rather than rewards, the variance is smaller when the model is good, @prop:dr. The widget compares the three estimators for a single decision, as the probability that the logging policy took the new policy's action falls.
+
+:::widget{type=rl-dr}
+:::
+
+## Evaluating a retailer's new targeting rule {layer=A}
+
+A retailer offers each customer one of five discounts, and the profit from a customer depends on five features and the discount, with a quadratic term in the first feature that a linear model misses. The current policy chose discounts by a softmax of an older linear model, with an inverse temperature $\beta$ that sets how concentrated its choices were, and logged its propensities. The new rule chooses the profit-maximizing discount for each customer and is worth 1.32 per customer, against 0.84 for the logging policy with $\beta = 1$ and 1.09 with $\beta = 4$. We estimate the new rule's value from logs of 300 to 10,000 customers, 500 times at each size, with the direct method using one linear regression per discount, IPS, SNIPS, DR, and DR with weights capped at 20.
+
+@fig:bandit shows the root mean squared errors. With good overlap, $\beta = 1$, the effective sample, the share of observations that carry information about the new rule after weighting, is about 30 percent. The direct method is biased by $-6.3$ percent at every sample size, because its linear model misses the curvature that the new rule exploits, while the weighting estimators are unbiased and their errors fall with the square root of the sample: with 10,000 customers IPS errs by 2.4 percent and SNIPS and DR by 1.8 percent. With poor overlap, $\beta = 4$, the logging policy rarely chose some of the discounts the new rule prefers, so a few customers receive enormous weights, with a median largest weight of 189 among 10,000 customers. IPS and DR then become unreliable: the errors of IPS are 141, 20, 1,120 and 27 percent at the four sample sizes, and those of DR similar, depending on whether the sample happens to contain a customer with a tiny propensity. SNIPS errs by 7.5 to 19 percent, and capping the weights at 20 brings DR's error down to 6 to 12 percent, at the cost of a bias of about $-6$ percent, which is still smaller than the direct method's $-10$ percent.
+
+:::figure{src="VI-2-1-bandit" #fig:bandit}
+Estimating the value of a retailer's new targeting rule from logs, by number of logged customers: root mean squared error in percent of the true value over 500 samples, for the .gold[direct method] (a misspecified linear reward model), .orange[inverse propensity scoring], the .teal[self-normalized] version, the .blue[doubly robust] estimator, and the .pink[doubly robust estimator with weights capped at 20]. Left: the logging policy randomized widely ($\beta = 1$). Right: it concentrated on its favoured offers ($\beta = 4$), so the new rule's choices were rare in the logs.
+:::
+
+The lesson is that overlap, not the number of observations, limits off-policy evaluation. A policy that differs sharply from the one that generated the data can be evaluated only through the few observations where the two agree, and the estimators differ in how they cope: weighting estimators are honest about the problem but noisy, model-based estimators hide it behind extrapolation, and the practical estimators, capped, self-normalized or switching between weights and model as in Wang, Agarwal and Dudík (2017), compromise. For a firm, the corresponding design advice is to keep some randomization in its policies, since logs from a deterministic policy cannot evaluate any other policy without a model.
+
+## Sequential decisions and the curse of the horizon {layer=A}
+
+In a Markov decision process, a trajectory $(s_0, a_0, r_0, \ldots, s_{H-1}, a_{H-1}, r_{H-1})$ logged under $\mu$ has probability under $\pi$ relative to $\mu$ equal to the product of the per-step ratios $\rho_t = \pi(a_t \mid s_t)/\mu(a_t \mid s_t)$, since the transition probabilities cancel [[III.1.3]]. Trajectory-wise importance sampling weights the whole return by $\rho_{0:H-1} = \prod_t\rho_t$; per-decision importance sampling (PDIS; Precup, Sutton and Singh 2000) weights each reward by the product of ratios up to its own date, $\sum_t\gamma^t\rho_{0:t}r_t$, since later actions cannot affect earlier rewards; and weighted PDIS normalizes each date's weights. All share a fatal property: the variance of a product of $H$ ratios grows exponentially with $H$, @prop:curse. With a deterministic target policy and a logging policy that agrees with it with probability 0.7 at each step, a trajectory of 80 periods agrees entirely with probability $0.7^{80} \approx 4 \times 10^{-13}$, so no logged trajectory carries weight.
+
+The alternative is to exploit the Markov structure. Fitted Q evaluation (FQE; Le, Voloshin and Yue 2019) estimates the new policy's action-value function by regression, iterating $Q_{h}(s, a) \leftarrow$ fit of $r + \gamma Q_{h-1}(s', \pi(s'))$ on all logged transitions, which is the policy-evaluation version of fitted Q iteration [[IV.1.3]] and, in a tabular problem, certainty-equivalence evaluation with the estimated model [[III.2.1]]. Because every transition informs the regression at its state and action whatever happened before, FQE needs no products of ratios; it needs instead that the logged data cover the states the new policy visits and that the function class can represent its values. The doubly robust estimator of Jiang and Li (2016) applies the correction of the bandit case step by step, recursively, $\hat V_{\mathrm{DR}}^{(t)} = \hat V(s_t) + \rho_t\big(r_t + \gamma\hat V_{\mathrm{DR}}^{(t+1)} - \hat Q(s_t, a_t)\big)$, and marginalized importance sampling (Liu et al. 2018) weights each transition by the ratio of the state distributions of the two policies, $d^\pi(s)/d^\mu(s)$, times a single action ratio, which breaks the exponential growth when the state distributions overlap.
+
+We evaluate the ordering rule of the store of [[I.3.1]], which orders up to 7 units when fewer than 3 are left, from 200 logged trajectories in which the store followed the rule with probability 0.7 and otherwise placed a random feasible order. The target is the discounted profit over $H$ periods from an empty shelf, with $\gamma = 0.95$, for horizons from 5 to 80 periods, and each estimator is computed in 200 replications. @fig:horizon shows the results. Over 5 periods, all estimators are usable, with errors from 4.9 percent for FQE to 17 percent for trajectory-wise importance sampling. Over 20 periods, trajectory-wise importance sampling errs by 150 percent and per-decision importance sampling by 33 percent, and over 40 periods or more, no logged trajectory follows the rule throughout, so the trajectory-wise estimate is zero in every replication. Weighted PDIS is biased downwards by 31 to 40 percent at long horizons, because late rewards are averaged over the few trajectories that still carry weight. The doubly robust estimator stays unbiased but its error grows to 30 percent, as the importance-weighted corrections accumulate. FQE errs by 1.7 percent over 20 periods and 0.7 percent over 80, improving with the horizon because longer logs contain more transitions, every one of which informs the backup of every period.
+
+:::figure{src="VI-2-1-horizon" #fig:horizon}
+Evaluating the store's ordering rule from 200 logged trajectories in which the store followed it with probability 0.7, by horizon, over 200 replications. Left: root mean squared error in percent of the true discounted profit, on a log scale. Right: mean error. Trajectory-wise importance sampling returns zero in every replication from 40 periods on, because no logged trajectory follows the rule throughout.
+:::
+
+## Environment {layer=B}
+
+Data are $n$ trajectories logged under a policy $\mu$ in a Markov decision process, or $n$ logged decisions in a contextual bandit, and the goal is the value $V(\pi)$ of a fixed target policy $\pi$.
+
+:::assumptions
+- **OP1 (Known propensities).** The logging probabilities $\mu(a \mid s)$ of the actions taken are recorded or can be computed.
+- **OP2 (Overlap).** $\mu(a \mid s) > 0$ whenever $\pi(a \mid s) > 0$ at the states the target policy reaches.
+- **OP3 (No hidden confounding).** The logging policy's choices depend only on the recorded state, so that given the state, the logged action is independent of the rewards and transitions it would have produced.
+- **OP4 (Markov structure).** For FQE and marginalized importance sampling, the recorded state is Markov: transitions and rewards depend only on the current state and action.
+:::
+
+OP1–OP3 are the identification conditions of program evaluation: known assignment probabilities, overlap and unconfoundedness. In logged data from a firm's own system, OP1 and OP3 hold by construction if the system recorded its own randomization; with data from human decisions, propensities must be estimated and unconfoundedness assumed, as in observational studies. OP2 is what the experiments above stress: without it, no estimator can learn the value of actions that were never taken without extrapolating from a model. OP4 is the price of the sequential estimators that avoid the curse of the horizon; trajectory-wise importance sampling needs no such assumption, which is its one advantage.
+
+## Derivations and results {layer=B}
+
+The first result states the properties of inverse propensity weighting in one decision.
+
+:::proposition{#prop:ips title="unbiasedness and variance of inverse propensity scoring"}
+Under OP1–OP3, $E[\hat V_{\mathrm{IPS}}] = V(\pi)$, and for a deterministic target policy, with $p(x) = \mu(\pi(x) \mid x)$ and reward variance $\sigma^2(x, a)$,
+$$n\,\mathrm{Var}(\hat V_{\mathrm{IPS}}) = E_x\Big[\frac{f(x, \pi(x))^2 + \sigma^2(x, \pi(x))}{p(x)}\Big] - V(\pi)^2.$$
+:::
+
+For each observation, $E[\rho r \mid x] = \sum_a\mu(a \mid x)\frac{\pi(a \mid x)}{\mu(a \mid x)}f(x, a) = \sum_a\pi(a \mid x)f(x, a)$, using OP2 to divide and OP3 to take the mean reward of the logged action as $f(x, a)$; averaging over $x$ gives $V(\pi)$. For the variance, with a deterministic target the weight is $1/p(x)$ when the logged action matches and zero otherwise, so $E[\rho^2r^2 \mid x] = p(x)\cdot E[r^2 \mid x, \pi(x)]/p(x)^2 = (f^2 + \sigma^2)/p(x)$. The variance is governed by the smallest propensities of the target's actions, which is why poor overlap in @fig:bandit produces occasional enormous errors.
+
+The second result is double robustness.
+
+:::proposition{#prop:dr title="the doubly robust estimator (Robins et al. 1994; Dudík et al. 2011)"}
+Let $\hat\mu$ be the propensities used for weighting and $\hat f$ the reward model, both fixed. Then $E[\hat V_{\mathrm{DR}}] = V(\pi)$ if either $\hat\mu = \mu$ or $\hat f = f$. If $\hat\mu = \mu$ and the target is deterministic,
+$$n\,\mathrm{Var}(\hat V_{\mathrm{DR}}) = E_x\Big[\frac{\delta(x)^2 + \sigma^2(x, \pi(x))}{p(x)} - \delta(x)^2\Big] + \mathrm{Var}_x\big(f(x, \pi(x))\big),$$
+with $\delta(x) = \hat f(x, \pi(x)) - f(x, \pi(x))$ the model's error at the target action.
+:::
+
+Given $x$, the expected correction is $\sum_a\mu(a \mid x)\frac{\pi(a \mid x)}{\hat\mu(a \mid x)}(f(x, a) - \hat f(x, a))$. If $\hat\mu = \mu$, this equals $\sum_a\pi(a \mid x)(f - \hat f)$, which cancels the model's bias; if $\hat f = f$, it is zero whatever $\hat\mu$ is. For the variance, the correction for a deterministic target equals $(r - \hat f(x, \pi(x)))/p(x)$ with probability $p(x)$ and zero otherwise, with mean $-\delta(x)$ and second moment $(\delta^2 + \sigma^2)/p(x)$, while the model term contributes $\hat f(x, \pi(x))$, whose sum with the mean correction is $f(x, \pi(x))$, giving the stated decomposition by the law of total variance. Compared with @prop:ips, the weights multiply the model's residuals $\delta^2 + \sigma^2$ instead of $f^2 + \sigma^2$, so a good model reduces the variance most where rewards are large relative to their noise.
+
+The third result is the curse of the horizon.
+
+:::proposition{#prop:curse title="importance weights grow exponentially with the horizon"}
+For a deterministic target policy and a logging policy that takes the target's action with probability at most $\bar p < 1$ at every state, the trajectory weight $\rho_{0:H-1}$ has mean one and second moment at least $\bar p^{-H}$, and the probability that it is positive is at most $\bar p^H$. Under OP4, if the ratio of state distributions $w_t(s) = d^\pi_t(s)/d^\mu_t(s)$ is bounded by $\bar w$, the marginalized estimator $\sum_t\gamma^t\frac1n\sum_iw_t(s_{it})\rho_t^{(i)}r_t^{(i)}$ is unbiased with per-period second moments bounded by $\bar w/\bar p$ times those of the rewards, which do not grow with $H$.
+:::
+
+By the tower property, $E[\rho_{0:H-1}] = 1$ and $E[\rho_{0:H-1}^2] = E\big[\prod_t\rho_t^2\big]$; each factor has conditional second moment $\sum_a\mu(a \mid s)\pi(a \mid s)^2/\mu(a \mid s)^2 = 1/\mu(\pi(s) \mid s) \ge 1/\bar p$, and multiplying the $H$ factors gives the bound, while the weight is positive only if every logged action matched the target, an event of probability at most $\bar p^H$. For the marginalized estimator, the expected weighted reward at date $t$ is $\sum_sd_t^\mu(s)w_t(s)\sum_a\pi(a \mid s)f(s, a) = \sum_sd_t^\pi(s)\sum_a\pi(a \mid s)f(s, a)$, the date-$t$ expected reward under $\pi$, and its second moment involves one state ratio and one action ratio rather than a product over all earlier dates. The difficulty moves to estimating $w_t$, which Liu and coauthors do from the logged transitions by solving a stationarity equation, a problem related to the projected Bellman equation of [[IV.1.3]].
+
+:::keyresult
+Off-policy evaluation estimates a new policy's value from logs: the direct method relies on a reward model and inherits its bias, inverse propensity weighting is unbiased under known propensities and overlap but its variance is governed by the smallest propensities of the new policy's actions, and the doubly robust estimator is consistent if either the model or the propensities are right and has lower variance when the model is good. In sequential problems, products of importance ratios have variance exponential in the horizon, so estimators that use the Markov structure, fitted Q evaluation, sequential doubly robust and marginalized importance sampling, are needed beyond a few periods. Overlap, not sample size, is the binding constraint.
+:::
+
+## Computation {layer=B}
+
+The code simulates the retailer's logs at two levels of overlap and four sample sizes, 500 times each, and computes the five bandit estimators; it then simulates the store's logged trajectories for five horizons, 200 times each, and computes trajectory-wise, per-decision and weighted per-decision importance sampling, fitted Q evaluation with a tabular model, and the sequential doubly robust estimator. It runs in about ten seconds.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# ---------- 1. Evaluating a new targeting rule from a retailer's logs (a contextual bandit) ----------
+# Each customer has 5 features x ~ N(0, I); the retailer offers one of 5 discounts a. Profit has mean
+# f(x, a) = b_a + theta_a . x + c_a (x_1^2 - 1) / 2 and noise with sd 1. The logging policy was a softmax of an older,
+# linear model with inverse temperature beta, and logged its propensities. The new rule picks argmax_a f(x, a).
+K, d = 5, 5; rng0 = np.random.default_rng(1)
+b_ = np.array([0.0, 0.3, 0.5, 0.6, 0.6]); TH = rng0.normal(0, 0.4, (K, d)); C = np.array([0.0, 0.2, 0.4, 0.6, 0.8])
+f = lambda X: b_[None, :] + X @ TH.T + np.outer((X[:, 0] ** 2 - 1) / 2, C)
+G_old = TH + rng0.normal(0, 0.3, (K, d))                       # the old model the logging policy used
+def mu_probs(X, beta):
+    s = beta * (b_[None, :] + X @ G_old.T); s -= s.max(1, keepdims=True); p = np.exp(s); return p / p.sum(1, keepdims=True)
+target = lambda X: f(X).argmax(1)
+Xbig = rng0.normal(size=(2_000_000, d)); V_true = f(Xbig)[np.arange(len(Xbig)), target(Xbig)].mean()
+V_log = {beta: (mu_probs(Xbig[:200_000], beta) * f(Xbig[:200_000])).sum(1).mean() for beta in (1.0, 4.0)}
+print(f'value of the new rule {V_true:.3f}; of the logging policy {V_log[1.0]:.3f} (beta 1) and {V_log[4.0]:.3f} (beta 4)')
+def estimates(n, beta, rng):
+    X = rng.normal(size=(n, d)); P = mu_probs(X, beta); A = (P.cumsum(1) > rng.random((n, 1))).argmax(1)
+    R = f(X)[np.arange(n), A] + rng.normal(size=n); pa = P[np.arange(n), A]; tgt = target(X); w = (A == tgt) / pa
+    Z = np.column_stack([np.ones(n), X]); fhat = np.zeros((n, K))                     # direct method: one linear regression per offer
+    for a in range(K):
+        m = A == a; coef = np.linalg.lstsq(Z[m], R[m], rcond=None)[0] if m.sum() > d + 1 else np.zeros(d + 1); fhat[:, a] = Z @ coef
+    dm_t = fhat[np.arange(n), tgt]
+    wc = np.minimum(w, 20.0)                                   # weights capped at 20: a little bias for much less variance
+    return dict(DM=dm_t.mean(), IPS=(w * R).mean(), SNIPS=(w * R).sum() / w.sum(), DR=(dm_t + w * (R - fhat[np.arange(n), A])).mean(),
+                capped_DR=(dm_t + wc * (R - fhat[np.arange(n), A])).mean(), ess=w.sum() ** 2 / (w ** 2).sum() / n, wmax=w.max())
+ns, betas, reps = [300, 1000, 3000, 10000], [1.0, 4.0], 500
+band = {}
+for beta in betas:
+    for n in ns:
+        rng = np.random.default_rng(int(10 * beta) + n); E = [estimates(n, beta, rng) for _ in range(reps)]
+        band[beta, n] = {k: np.array([e[k] for e in E]) for k in E[0]}
+        s = band[beta, n]
+        print(f'logging beta {beta}, n = {n:>6,}: effective sample share {s["ess"].mean():.1%}, median largest weight {np.median(s["wmax"]):.0f}; ' + '; '.join(
+            f'{k} bias {100 * (s[k].mean() / V_true - 1):+.1f}% RMSE {100 * np.sqrt(((s[k] / V_true - 1) ** 2).mean()):.1f}%' for k in ('DM', 'IPS', 'SNIPS', 'DR', 'capped_DR')))
+
+# ---------- 2. Evaluating an ordering rule from a store's history: the curse of the horizon ----------
+# The store of I.3.1: shelf 0..10, Poisson demand of mean 3, price 2, unit cost 1, fixed cost 1, holding 0.1, gamma 0.95.
+# Target: order up to 7 when fewer than 3 units are left. Logged behaviour: the target's order with probability 0.7,
+# otherwise a random feasible order. We estimate the H-period discounted profit from an empty shelf.
+S, gam = 10, 0.95; dd = np.arange(41); pd = poisson.pmf(dd, 3.0); pd[-1] += 1 - pd.sum()
+R = np.full((S + 1, S + 1), np.nan); P = np.zeros((S + 1, S + 1, S + 1))
+for s in range(S + 1):
+    for a in range(S + 1 - s):
+        y = s + a; sales = np.minimum(dd, y); left = y - sales; R[s, a] = pd @ (2 * sales - 0.1 * left) - a - (a > 0); np.add.at(P[s, a], left, pd)
+pi = np.array([7 - s if s < 3 else 0 for s in range(S + 1)])
+nfeas = S + 1 - np.arange(S + 1); mu = np.zeros((S + 1, S + 1))
+for s in range(S + 1): mu[s, :nfeas[s]] = 0.3 / nfeas[s]; mu[s, pi[s]] += 0.7
+def true_value(H):
+    V = np.zeros(S + 1)
+    for _ in range(H): V = R[np.arange(S + 1), pi] + gam * P[np.arange(S + 1), pi] @ V
+    return V[0]
+cdf_d = np.cumsum(pd); cdf_mu = np.cumsum(mu, 1)
+def logs(n, H, rng):                                           # n trajectories of H periods from an empty shelf
+    s = np.zeros(n, int); St, At, Rt = (np.zeros((n, H), int), np.zeros((n, H), int), np.zeros((n, H)))
+    for t in range(H):
+        a = (cdf_mu[s] > rng.random((n, 1))).argmax(1); y = s + a
+        dem = np.minimum(np.searchsorted(cdf_d, rng.random(n)), 40); sales = np.minimum(dem, y); left = y - sales
+        St[:, t], At[:, t], Rt[:, t] = s, a, 2 * sales - 0.1 * left - a - (a > 0); s = left
+    return St, At, Rt
+def ope(St, At, Rt):
+    n, H = St.shape; rho = (At == pi[St]) / mu[St, At]; cum = np.cumprod(rho, 1); disc = gam ** np.arange(H)
+    out = dict(IS=(cum[:, -1] * (Rt @ disc)).mean(), PDIS=(cum * Rt * disc).sum(1).mean(),
+               WPDIS=(disc * (cum * Rt).sum(0) / np.maximum(cum.sum(0), 1e-300)).sum())
+    Nsa = np.zeros((S + 1, S + 1)); Rsa = np.zeros((S + 1, S + 1)); Psa = np.zeros((S + 1, S + 1, S + 1))   # tabular model of the logged transitions
+    np.add.at(Nsa, (St.ravel(), At.ravel()), 1); np.add.at(Rsa, (St.ravel(), At.ravel()), Rt.ravel())
+    np.add.at(Psa, (St[:, :-1].ravel(), At[:, :-1].ravel(), St[:, 1:].ravel()), 1)
+    nxt = Psa.sum(2, keepdims=True); Ph = np.where(nxt > 0, Psa / np.maximum(nxt, 1), 0); Rh = np.where(Nsa > 0, Rsa / np.maximum(Nsa, 1), 0)
+    for s in range(S + 1):
+        for a in range(S + 1):
+            if nxt[s, a, 0] == 0: Ph[s, a, s] = 1.0
+    Qs = [np.zeros((S + 1, S + 1))]                            # fitted Q evaluation: Qs[h] = h-period value of (s, a) followed by the target
+    for h in range(H):
+        Vn = Qs[-1][np.arange(S + 1), pi]; Qs.append(Rh + gam * Ph @ Vn)
+    out['FQE'] = Qs[H][0, pi[0]]
+    dr = np.zeros(n)                                           # doubly robust (Jiang and Li 2016), recursively from the last period
+    for t in range(H - 1, -1, -1):
+        h = H - t; Q = Qs[h]; s, a = St[:, t], At[:, t]
+        dr = Q[s, pi[s]] + rho[:, t] * (Rt[:, t] + gam * dr - Q[s, a])
+    out['DR'] = dr.mean(); return out
+Hs, nt, reps2 = [5, 10, 20, 40, 80], 200, 200
+hor = {}
+for H in Hs:
+    v = true_value(H); rng = np.random.default_rng(H); E = [ope(*logs(nt, H, rng)) for _ in range(reps2)]
+    hor[H] = {k: np.array([e[k] for e in E]) / v - 1 for k in E[0]}
+    print(f'H = {H:>2} (true value {v:.2f}): ' + '; '.join(f'{k} bias {100 * x.mean():+.1f}% RMSE {100 * np.sqrt((x ** 2).mean()):.1f}%' for k, x in hor[H].items()))
+pmatch = np.array([mu[s, pi[s]] for s in range(S + 1)])
+print(f'probability that the logged action matches the target: {pmatch.min():.2f} to {pmatch.max():.2f}; a whole {Hs[-1]}-period trajectory matches with probability about {0.7 ** Hs[-1]:.1e}')
+```
+
+With good overlap, the errors with 300, 1,000, 3,000 and 10,000 customers are 10.1, 7.3, 6.6 and 6.4 percent for the direct method, 14.8, 7.3, 4.1 and 2.4 percent for IPS, 11.1, 5.5, 3.2 and 1.8 percent for SNIPS and 11.0, 5.6, 3.1 and 1.8 percent for DR. With poor overlap, they are 12.3, 10.7, 10.3 and 10.2 percent for the direct method, 141, 20, 1,120 and 27 percent for IPS, 19.2, 10.0, 12.4 and 7.5 percent for SNIPS, 116, 13.5, 1,067 and 24.6 percent for DR and 11.7, 7.8, 6.6 and 6.0 percent for capped DR. In the store, the errors over 5, 10, 20, 40 and 80 periods are 17, 35, 151, 100 and 100 percent for trajectory-wise importance sampling, 13, 16, 33, 175 and 489 percent for PDIS, 8.9, 8.4, 15.0, 33.0 and 41.5 percent for weighted PDIS, 7.6, 6.7, 10.0, 28.1 and 30.0 percent for DR and 4.9, 2.4, 1.7, 1.0 and 0.7 percent for FQE.
+
+## Evidence and applications {layer=B}
+
+Li, Chu, Langford and Wang (2011) evaluated news recommendation policies offline from randomized logs of the Yahoo! front page and showed that the estimates matched the policies' online performance, and Bottou and coauthors (2013) used importance-weighted counterfactual estimates to guide changes to the ad placement of a large search engine; both depended on the systems having logged their own randomization. In a benchmark across environments, Voloshin and coauthors (2021) found that no estimator dominates but that model-based and fitted Q evaluation are often the most accurate in long-horizon problems, consistent with @fig:horizon, while importance-weighted estimators are preferable when models are hard to specify and horizons short.
+
+In economics, the bandit estimators are the standard tools for evaluating and choosing treatment rules: Kitagawa and Tetenov (2018) choose rules by maximizing inverse-propensity-weighted welfare, Athey and Wager (2021) use doubly robust scores, which are also the basis of double machine learning (Chernozhukov et al. 2018), and dynamic treatment regimes (Murphy 2003) apply the sequential versions to medicine. Lenders evaluating new approval or credit-limit rules [[VIII.3.1]], retailers evaluating pricing and targeting rules [[IX.3.7]] and platforms evaluating recommenders [[IX.3.8]] face exactly the trade-offs of @fig:bandit, and the recurring design lesson is to log propensities and keep some randomization in deployed policies.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A single weight"}
+A logging policy offered a discount to a customer with probability 0.05, and the customer bought, earning a profit of 2. The new policy always offers the discount to such customers. What does this observation contribute to the IPS estimate with $n = 1{,}000$ observations, and what is the per-observation variance of IPS if such customers make up 10 percent of the data, the profit is always 2 when the discount is offered, and otherwise contributes nothing?
+
+:::solution
+The weight is $1/0.05 = 20$, so the observation contributes $20 \times 2/1{,}000 = 0.04$ to the estimate. For these customers the weighted reward is 40 with probability 0.05 and 0 otherwise, so its mean is 2 and its second moment $0.05 \times 1{,}600 = 80$. If the other 90 percent contribute zero, the per-observation weighted reward has mean $0.1 \times 2 = 0.2$ and second moment $0.1 \times 80 = 8$, so its variance is $8 - 0.04 = 7.96$, and with $n = 1{,}000$ the standard error is $\sqrt{7.96/1{,}000} = 0.089$, 45 percent of the value 0.2.
+:::
+::::
+
+::::exercise{level=2 title="Double robustness with wrong propensities"}
+Suppose the reward model is exact, $\hat f = f$, but the propensities used for weighting are wrong, $\hat\mu \ne \mu$. Show that DR is unbiased. Then suppose instead that the propensities are right but the model is off by a constant $\delta$ at every action. Show that DR is unbiased and compute how the constant error affects its variance relative to an exact model.
+
+:::solution
+With $\hat f = f$, the correction is $\frac{\pi(a \mid x)}{\hat\mu(a \mid x)}(r - f(x, a))$, whose conditional mean given $x$ and $a$ is zero, so it adds nothing in expectation, and the model term averages to $V(\pi)$. With correct propensities and $\hat f = f + \delta$, the model term is $V(\pi) + \delta$ in expectation and the correction has mean $\sum_a\pi(a \mid x)(f - \hat f) = -\delta$, so the bias cancels. By @prop:dr, the variance gains $E_x[\delta^2/p(x) - \delta^2] = \delta^2E_x[1/p(x) - 1]$ per observation relative to an exact model, small when overlap is good and large when the target's actions are rare.
+:::
+::::
+
+::::exercise{level=3 title="Why fitted Q evaluation escapes the curse"}
+In the store experiment, explain why FQE's error falls as the horizon grows while every importance sampling estimator's error rises, and describe a situation in which FQE would be badly biased while importance sampling would not.
+
+:::solution
+FQE estimates the transition and reward of each state and action from all logged transitions, regardless of whether earlier actions matched the target, so its information per state grows with the length of the logs instead of shrinking; with a discount factor of 0.95, values over long horizons are dominated by the stationary behaviour of the store, which the logged data, generated by a policy close to the target, cover well, and errors in different periods partly average out. Importance sampling instead uses only the parts of trajectories that match the target, a share that shrinks like $0.7^H$. FQE would be badly biased if the Markov assumption failed, for example if demand depended on an unrecorded persistent state, since then pooling transitions across histories would mix different situations, or if the target policy visited states that the logging policy never reached, where FQE must extrapolate; trajectory-wise importance sampling remains unbiased in both cases, provided the target's actions have positive logging probability.
+:::
+::::
+
+## History {layer=A}
+
+Horvitz and Thompson (1952) introduced inverse probability weighting in survey sampling, Robins, Rotnitzky and Zhao (1994) the augmented, doubly robust estimator in biostatistics, and Hirano, Imbens and Ridder (2003) analysed its efficiency for treatment effects. Precup, Sutton and Singh (2000) brought importance sampling to off-policy evaluation in reinforcement learning, and Dudík, Langford and Li (2011) the doubly robust estimator to contextual bandits. For Markov decision processes, Jiang and Li (2016) and Thomas and Brunskill (2016) developed sequential doubly robust estimators, Liu and coauthors (2018) marginalized importance sampling to break the curse of the horizon, and Le, Voloshin and Yue (2019) fitted Q evaluation.

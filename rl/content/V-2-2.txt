@@ -1,0 +1,305 @@
+:::summary
+The soft-optimal policy of maximum-entropy reinforcement learning is the same object as the choice rule of an economist's dynamic discrete choice model. When a decision maker sees private utility shocks with a type-I extreme value distribution, the probabilities with which she chooses are a logit over choice-specific values, and her expected value satisfies the soft Bellman equation, with the scale of the shocks in the role of the temperature and the entropy bonus equal to the expected shock of the option she picks. Rust's (1987) bus-engine model is therefore a soft-optimal agent, and soft Q-learning reproduces its choices from experience without the transition model, to within 0.1 percentage point after a million periods. The equivalence also runs the other way: inverse reinforcement learning, recovering rewards from observed behaviour, is structural estimation, and the estimators of econometrics, Rust's nested fixed point and Hotz and Miller's conditional choice probabilities, solve it. Choices identify utilities only up to the scale of the shocks and up to potential-based reshaping, which leaves behaviour unchanged while altering costs drastically, so counterfactuals need more than the data alone provide.
+:::
+
+## Motivation {layer=A}
+
+Economists and computer scientists arrived at the logit policy from opposite directions. McFadden (1974) derived the conditional logit as the choice rule of a decision maker whose utility has a component the econometrician does not observe, distributed as type-I extreme value, and Rust (1987) extended it to dynamic problems, where the observed choices of a bus-fleet manager, Harold Zurcher, revealed the costs of maintaining and replacing engines. Two decades later, maximum-entropy reinforcement learning [[V.2.1]] arrived at the same logit as the policy that best trades reward against randomness, and Ziebart and coauthors (2008) used it to infer the preferences of taxi drivers from their routes, calling the exercise inverse reinforcement learning.
+
+The correspondence is exact, not an analogy, and it has three consequences that this entry develops. First, the temperature of maximum-entropy learning has an economic interpretation, the scale of the decision maker's private information about the value of her options, and the entropy bonus is the expected value of that information. Second, model-free reinforcement learning can solve dynamic discrete choice models without a transition model, which matters when transitions are hard to specify. Third, the econometrics of dynamic discrete choice, which spent three decades on estimation and identification, answers questions that inverse reinforcement learning still faces, in particular which features of preferences behaviour can reveal at all.
+
+## Logit shocks and the soft Bellman equation {layer=A}
+
+We return to the bus-engine problem of [[I.1.1]], now with Rust's private shocks. Each period the manager observes the engine's mileage $x$, in bins of 5,000 miles, and decides whether to keep the engine, paying maintenance $\theta x$, or to replace it at cost $RC$, which resets mileage. She also observes shocks $\varepsilon(\text{keep})$ and $\varepsilon(\text{replace})$, independent across options and periods, with a type-I extreme value distribution of scale $\sigma$, which stand for everything that affects her choice and that the econometrician does not see: a bus needed urgently today, a mechanic on holiday, a convenient gap in the schedule. Her payoff from option $a$ is $u(x, a) + \varepsilon(a)$, with $u(x, \text{keep}) = -\theta x$ and $u(x, \text{replace}) = -RC$, and her choice-specific value is
+$$v(x, a) = u(x, a) + \beta E\big[V(x') \mid x, a\big],$$
+where $V(x)$ is her expected value before the shocks of the period are drawn. Two properties of the extreme value distribution turn this into maximum-entropy reinforcement learning. The expected maximum of the values plus shocks has a closed form,
+$$V(x) = E\Big[\max_a\big(v(x, a) + \varepsilon(a)\big)\Big] = \sigma\ln\sum_a\exp\big(v(x, a)/\sigma\big) + \sigma\gamma_E,$$
+where $\gamma_E \approx 0.5772$ is Euler's constant, and the probability that option $a$ is chosen is the logit $P(a \mid x) = \exp(v(x, a)/\sigma)/\sum_{a'}\exp(v(x, a')/\sigma)$, as @prop:gumbel shows. Apart from the constant $\sigma\gamma_E$, which adds $\sigma\gamma_E/(1-\beta)$ to every value and changes no choice, these are the soft Bellman equation and the soft-optimal policy of [[V.2.1]] with temperature $\alpha = \sigma$.
+
+The correspondence also explains the entropy bonus. The expected shock of the option the manager chooses is $\sigma(\gamma_E + H(P(\cdot \mid x)))$, so the bonus $\sigma H$ that maximum-entropy learning adds to the reward is the value of the manager's private information beyond its unconditional mean, @prop:entropy. A policy that randomizes more is one whose choices are driven more by shocks, which is worth more to an agent who experiences the shocks; an outside observer who sees only the states sees the randomness, while the agent sees a deterministic choice of the option with the highest value plus shock. The temperature therefore measures how much of the decision the observer cannot explain, and a model fitted with temperature $\sigma$ predicts that choices will look random to that degree, however rational the agent.
+
+@fig:logit shows the manager's replacement probability for shock scales from 0 to 2, with $\theta = 0.06$, $RC = 8$ and $\beta = 0.95$. Without shocks she replaces at 16 bins, 80,000 miles, exactly; with shocks of scale 0.25 the probability rises from 0.1 percent at 10 bins to 69 percent at 20 bins, and with scale 1, Rust's normalization, it rises more slowly, from 6 percent at 10 bins to 36 percent at 20 and 62 percent at 30, so that some engines are replaced early because of a favourable shock and others survive long past the threshold. More shocks mean more replacements overall, 5.3 percent of bus-periods at scale 1 against 4.4 percent without shocks, because a shock that favours replacing is acted on whenever the cost of replacing early is small, which is true over a wide band of mileages. The widget lets you vary the costs, the shock scale and the discount factor.
+
+:::widget{type=rl-rust}
+:::
+
+:::figure{src="V-2-2-logit" #fig:logit}
+The bus-engine manager as a soft-optimal agent, with $\theta = 0.06$, $RC = 8$ and $\beta = 0.95$. Left: the probability of replacing the engine by mileage, without shocks (black, dashed: a threshold at 16 bins) and with logit shocks of scale .blue[0.25], .teal[0.5], .orange[1] and .pink[2]; the grey area shows where buses spend their time at scale 1. Right: soft Q-learning from the experience of one bus, acting on its own logit policy, at scale 1: the error in the replacement probability, averaged with the stationary distribution of mileage (blue) and at the worst state visited at least 0.1 percent of the time (orange), means of three runs.
+:::
+
+## Soft Q-learning reproduces the manager {layer=A}
+
+Since the manager's choice rule is a soft-optimal policy, the soft Q-learning update of Haarnoja and coauthors (2017) can learn it from experience, without the transition probabilities: after each period, $Q(x, a) \leftarrow Q(x, a) + \alpha_n\big[u(x, a) + \beta\sigma\ln\sum_{a'}\exp(Q(x', a')/\sigma) - Q(x, a)\big]$, with step $\alpha_n = n^{-0.6}$ in the $n$-th visit to the pair. We let one bus act on the logit of its current $Q$, as a manager with shocks would, and compare its replacement probabilities with the exact ones. The right panel of @fig:logit shows the convergence. After 10,000 periods the probabilities are off by 0.022 on average and by 0.27 at the worst visited mileage, and the value of a new engine is overstated by 46 percent; after a million periods the average error is 0.0010, the worst 0.020, and the value is within 0.14 percent; after a hundred million periods, a few seconds in C, the average error is 0.0002.
+
+The comparison shows both the promise and the price of the model-free route. A structural economist who knows the transition probabilities solves this model in milliseconds by iterating the soft Bellman equation; soft Q-learning needs about a million periods, roughly 50,000 engine lifetimes, because every state must be visited often and the rarely reached high mileages learn slowly. When transitions are known or easy to estimate, as here, the model-based route wins. When the state includes many continuous variables whose dynamics are hard to specify, the trade reverses, which is the case for deep soft actor–critic methods in economic models [[IX.3.1]], and the soft Bellman equation guarantees that what they learn is a logit choice rule with a clear economic interpretation.
+
+## Inverse reinforcement learning is structural estimation {layer=A}
+
+Reinforcement learning computes behaviour from rewards; inverse reinforcement learning (Ng and Russell 2000) infers rewards from behaviour. In the maximum-entropy version of Ziebart and coauthors (2008), observed choices are modelled as soft-optimal, so their likelihood is the product of logit probabilities, and the reward parameters are chosen to maximize it. This is exactly the maximum-likelihood problem that Rust (1987) solved for Zurcher's decisions, and the estimators econometricians have developed for it apply without change. We compare three on panels of simulated buses, observed for 25 periods each, with the true values $\theta = 0.06$ and $RC = 8$ and the shock scale normalized to 1.
+
+The nested fixed point algorithm (NFXP) of Rust (1987) maximizes the likelihood directly: at each trial value of $(\theta, RC)$ it solves the soft Bellman equation, computes the logit probabilities and evaluates the likelihood of the observed choices. The conditional choice probability (CCP) estimator of Hotz and Miller (1993) avoids solving the model. It first estimates the choice probabilities from the data, then uses the fact that differences of choice-specific values can be read off log-odds of choices, @prop:hm. Replacement resets mileage whatever the current mileage, a renewal action in the language of Arcidiacono and Miller (2011), so the log-odds of replacing are
+$$\ln\frac{P(\text{replace} \mid x)}{P(\text{keep} \mid x)} = \theta x - RC + \beta\sum_{x'}\big[p(x' \mid x, \text{keep}) - p(x' \mid \text{new})\big]\ln P(\text{replace} \mid x'),$$
+a logit in $x$ and a constant whose last term, computed from the first-stage probabilities, enters as an offset. The two-step estimator is therefore an ordinary logit regression. Its weakness is that the first-stage probabilities are noisy where data are thin, and the noise enters the offset nonlinearly. Aguirregabiria and Mira (2002) proposed iterating, recomputing the probabilities from the estimated model and re-estimating, which in this renewal setting converges in a few rounds.
+
+@fig:est shows the sampling distributions of the replacement-cost estimates over 100 samples at each size. NFXP is nearly unbiased at every sample size, with medians between 8.00 and 8.02 and a standard deviation of 0.69 at 2,500 bus-periods, 0.36 at 10,000 and 0.17 at 40,000. The two-step CCP estimator is biased upwards, with a mean of 8.61 at 2,500 bus-periods and still 8.11 at 40,000, and its standard deviation is 1.7 to 1.9 times NFXP's at every size, because the first-stage probabilities are noisy at the high mileages that few buses reach. Iterating removes almost all of the bias and most of the extra variance: the iterated estimator has means of 8.13, 8.04 and 8.01 and standard deviations of 0.77, 0.37 and 0.19, close to NFXP. The maintenance cost $\theta$ is estimated about equally well by all three. The pattern is the classic one: CCP methods trade statistical efficiency for computational speed, a trade that becomes attractive when solving the model is expensive, as in dynamic games of entry and exit or in models with many state variables.
+
+:::figure{src="V-2-2-est" #fig:est}
+Estimating the bus-engine model from simulated panels. Left: estimates of the replacement cost (true value 8, dotted) by .blue[nested fixed point maximum likelihood], .orange[two-step conditional choice probabilities] and .teal[iterated CCP], over 100 samples at each size; boxes show the quartiles and whiskers 1.5 times the interquartile range. Right: the log-likelihood of one sample of 400,000 bus-periods, maximized over $\theta$ and $RC$ with the discount factor fixed at each value (blue), and the estimated replacement cost (orange, dashed); values within 1.92 of the maximum (dotted) are not rejected at the 5 percent level.
+:::
+
+## What choices cannot reveal {layer=A}
+
+Inverse reinforcement learning and structural estimation share an identification problem: different rewards produce the same behaviour. Three ambiguities matter. The first is scale: multiplying $\theta$, $RC$ and $\sigma$ by the same factor leaves every choice probability unchanged, to within $10^{-15}$ in our code, so only ratios of costs to the shock scale are identified, and economists normalize $\sigma = 1$. The second is the discount factor. With 400,000 simulated bus-periods, the right panel of @fig:est shows that the likelihood rejects discount factors of 0.90 and below, and 0.99, but a discount factor of 0.97 fits within 0.72 log points of the true 0.95, and the estimated replacement cost moves from 6.9 to 8.5 as the imposed discount factor rises from 0.80 to 0.99, since a more patient manager must find replacement costlier to replace at the same rate. Magnac and Thesmar (2002) showed that, in general, the discount factor is not identified from choices without further restrictions, and here it is pinned down only by the functional form of the costs.
+
+The third ambiguity is the deepest. For any function $\Phi$ of the state, the reshaped utilities $\tilde u(x, a) = u(x, a) + \beta E[\Phi(x') \mid x, a] - \Phi(x)$ produce exactly the same choice probabilities, because the reshaping changes every choice-specific value in a state by the same amount, $-\Phi(x)$, @prop:shaping. With $\Phi(x) = 6\sqrt x$, the reshaped maintenance cost at 40 bins is 3.98 instead of 2.40, and the replacement cost ranges from 4.18 for a new engine to 42.12 at 40 bins instead of a constant 8, yet the largest change in any choice probability is $3 \times 10^{-15}$. In reinforcement learning, this is the reward-shaping invariance of Ng, Harada and Russell (1999), used to speed up learning without changing what is learned; in econometrics, it is why Magnac and Thesmar require one utility per state, here the replacement cost, to be normalized. The ambiguity is harmless for predicting behaviour in the same environment, and harmful for counterfactuals that change the environment: if engines wore out faster, the true and reshaped utilities would predict different replacement rates, since the reshaping depends on the transition probabilities. Kalouptsidi, Scott and Souza-Rodrigues (2021) characterize which counterfactuals are identified, and Fu, Luo and Levine (2018) design inverse reinforcement learning to recover rewards free of shaping terms for the same reason.
+
+## Environment {layer=B}
+
+The decision maker faces a finite set of states $\mathcal X$ and actions $\mathcal A$, a known transition kernel $p(x' \mid x, a)$, utilities $u(x, a; \boldsymbol\theta) + \varepsilon(a)$ and a discount factor $\beta < 1$.
+
+:::assumptions
+- **DC1 (Additive separability).** The shocks enter utility additively, $u(x, a) + \varepsilon(a)$.
+- **DC2 (Conditional independence).** The shocks are independent of past states and shocks given the current state, and the next state depends on the current state and action but not on the shocks, as in Rust (1987).
+- **DC3 (Extreme value shocks).** The shocks are independent across actions, with a type-I extreme value distribution with location 0 and scale $\sigma$.
+- **DC4 (Observation).** The econometrician observes states and actions, not shocks, for a panel of decision makers who share the same parameters.
+:::
+
+DC1 and DC2 make the expected value function $V(x)$ a sufficient summary of the future, so that the problem reduces to a Bellman equation in the observed state; without DC2, past choices would carry information about persistent unobservables and the likelihood would require integrating over their history. DC3 delivers the closed forms; other shock distributions, such as normal shocks, give the same structure without closed forms, and the generalized extreme value family gives nested logit. DC4 is the econometric setting; with the transition kernel unknown, it is estimated from observed transitions in a first step.
+
+## Derivations and results {layer=B}
+
+The first result is the extreme value calculus behind the logit.
+
+:::proposition{#prop:gumbel title="the expected maximum and the logit (McFadden 1974)"}
+Under DC3, for any values $v(a)$, $E[\max_a(v(a) + \varepsilon(a))] = \sigma\ln\sum_a\exp(v(a)/\sigma) + \sigma\gamma_E$, and the probability that $a$ attains the maximum is $\exp(v(a)/\sigma)/\sum_{a'}\exp(v(a')/\sigma)$.
+:::
+
+The type-I extreme value distribution has cumulative distribution function $F(\varepsilon) = \exp(-e^{-\varepsilon/\sigma})$, and the maximum of independent draws $v(a) + \varepsilon(a)$ has distribution $\prod_a\exp(-e^{-(z - v(a))/\sigma}) = \exp\big(-e^{-(z - \bar v)/\sigma}\big)$ with $\bar v = \sigma\ln\sum_a\exp(v(a)/\sigma)$, which is again extreme value, shifted by $\bar v$, with mean $\bar v + \sigma\gamma_E$. For the choice probability, condition on $\varepsilon(a) = e$: option $a$ wins if $\varepsilon(a') < v(a) - v(a') + e$ for every $a' \ne a$, and integrating the product of these probabilities against the density of $e$ gives the logit, a calculation that McFadden (1974) made the foundation of discrete choice econometrics.
+
+The second result identifies the entropy bonus as the value of private information.
+
+:::proposition{#prop:entropy title="the entropy bonus is the expected chosen shock"}
+Under DC3, if the decision maker chooses $a^* = \arg\max_a(v(a) + \varepsilon(a))$ and $P$ are the logit probabilities, then $E[\varepsilon(a^*)] = \sigma(\gamma_E + H(P))$. Consequently, the expected value $V(x)$ satisfies $V(x) = \sum_aP(a \mid x)v(x, a) + \sigma H(P(\cdot \mid x)) + \sigma\gamma_E$, the soft Bellman equation of [[V.2.1]] with temperature $\sigma$ up to a constant.
+:::
+
+By @prop:gumbel, $E[\max_a(v(a) + \varepsilon(a))] = \sigma\ln Z + \sigma\gamma_E$ with $Z = \sum_a\exp(v(a)/\sigma)$, and by the Gibbs identity of [[V.2.1]], $\sigma\ln Z = \sum_aP(a)v(a) + \sigma H(P)$. Since $E[\max_a(v(a) + \varepsilon(a))] = \sum_aP(a)v(a) + E[\varepsilon(a^*)]$, the expected chosen shock is $\sigma H(P) + \sigma\gamma_E$. The term $\sigma\gamma_E$ is the mean of any single shock and does not depend on the choice; the entropy term is the additional value of being able to choose after seeing the shocks, which is largest when the options' values are equal and vanishes when one option dominates.
+
+The third result is the inversion that CCP estimators use.
+
+:::proposition{#prop:hm title="the Hotz–Miller inversion and renewal"}
+Under DC1–DC3, $v(x, a) - v(x, a') = \sigma\ln\big(P(a \mid x)/P(a' \mid x)\big)$ and $V(x) = v(x, a) - \sigma\ln P(a \mid x) + \sigma\gamma_E$ for every action $a$. If an action $r$ is a renewal action, with $p(\cdot \mid x, r)$ the same for all $x$, then $v(x, a) - v(x, r) = u(x, a) - u(x, r) - \beta\sigma\sum_{x'}\big[p(x' \mid x, a) - p(x' \mid x, r)\big]\ln P(r \mid x')$.
+:::
+
+The first identity is the log of the ratio of logit probabilities, and the second follows from $V(x) = \sigma\ln Z(x) + \sigma\gamma_E$ and $\ln P(a \mid x) = v(x, a)/\sigma - \ln Z(x)$. For the renewal result, write $v(x, a) - v(x, r) = u(x, a) - u(x, r) + \beta\sum_{x'}[p(x' \mid x, a) - p(x' \mid x, r)]V(x')$ and substitute $V(x') = v(x', r) - \sigma\ln P(r \mid x') + \sigma\gamma_E$. Since $v(x', r) = u(x', r) + \beta E[V \mid \text{renewal}]$ and in the bus problem $u(x', r) = -RC$ does not depend on $x'$, the terms $v(x', r) + \sigma\gamma_E$ are constant in $x'$ and cancel, because both transition rows sum to one, leaving only the log choice probabilities of renewal. Hotz and Miller (1993) introduced the inversion, and Arcidiacono and Miller (2011) showed that renewal and, more generally, finite dependence make such representations short.
+
+The fourth result states the shaping ambiguity.
+
+:::proposition{#prop:shaping title="potential-based reshaping is unidentified (Ng, Harada and Russell 1999)"}
+For any bounded $\Phi: \mathcal X \to \mathbb R$, the utilities $\tilde u(x, a) = u(x, a) + \beta E[\Phi(x') \mid x, a] - \Phi(x)$ have soft values $\tilde v(x, a) = v(x, a) - \Phi(x)$ and $\tilde V(x) = V(x) - \Phi(x)$, and therefore the same choice probabilities as $u$, for every $\sigma \ge 0$.
+:::
+
+Substitute the guess $\tilde V = V - \Phi$ into the soft Bellman equation for $\tilde u$: $\tilde u(x, a) + \beta E[\tilde V(x') \mid x, a] = u(x, a) + \beta E[V(x') \mid x, a] - \Phi(x) = v(x, a) - \Phi(x)$, whose log-sum-exp is $V(x) - \Phi(x) = \tilde V(x)$, so the guess solves the equation, which has a unique solution. Since all choice-specific values in a state shift by the same $\Phi(x)$, the logit probabilities, and with $\sigma = 0$ the optimal actions, are unchanged. Ng, Harada and Russell also showed the converse: transformations of rewards that preserve optimal policies in every environment must be of this form. Fixing the utility of one action in every state, as the normalization $u(x, \text{replace}) = -RC$ does, removes the freedom, since a non-constant $\Phi$ would make that utility depend on the state.
+
+:::keyresult
+With additive type-I extreme value shocks of scale $\sigma$, a dynamic discrete choice model is a maximum-entropy reinforcement learning problem with temperature $\sigma$: choices are logit in choice-specific values, the expected value satisfies the soft Bellman equation, and the entropy bonus is the expected value of the chosen shock. Inverse reinforcement learning is therefore structural estimation, solved by nested fixed point maximum likelihood or, without solving the model, by conditional choice probabilities, whose small-sample bias iteration removes. Choices identify utilities only after normalizing the shock scale, fixing the discount factor or one utility per state, because scaled and potential-reshaped utilities produce identical behaviour but different counterfactuals.
+:::
+
+## Computation {layer=B}
+
+The code computes the logit replacement probabilities at five shock scales, runs soft Q-learning in C for three runs of 100 million periods, estimates $(\theta, RC)$ by NFXP, two-step CCP and iterated CCP on 100 simulated panels at each of three sizes, profiles the likelihood over the discount factor on a sample of 400,000 bus-periods, and checks the invariance to reshaping. It runs in about fourteen minutes, most of it in the Monte Carlo.
+
+```python
+import numpy as np, os, subprocess
+from scipy.special import logsumexp, expit
+from scipy.optimize import minimize
+here = os.path.dirname(os.path.abspath('code/V-2-2.py'))
+
+# ---------- 1. The bus-engine problem of I.1.1 with logit shocks ----------
+# Mileage in 90 bins of 5,000 miles, rising by 0, 1 or 2 bins; keep (maintenance theta per bin) or replace (cost RC).
+# Each period the manager also draws a type-I extreme value shock with scale sigma for each action (Rust 1987).
+N, beta0 = 90, 0.95; step_p = np.array([0.35, 0.60, 0.05]); x = np.arange(N)
+P = np.zeros((2, N, N))
+for s in x:
+    for k, p in enumerate(step_p): P[0, s, min(s + k, N - 1)] += p; P[1, s, min(k, N - 1)] += p
+def solve(theta, RC, sig=1.0, beta=beta0, V=None):
+    """Soft Bellman equation: v(x,a) = u(x,a) + beta E[V(x')], V = sig log sum_a exp(v/sig). Returns P(replace | x), v, V."""
+    u = np.stack([-theta * x, -RC + 0 * x]); V = np.zeros(N) if V is None else V
+    for _ in range(20000):
+        v = u + beta * P @ V
+        Vn = v.max(0) if sig == 0 else sig * logsumexp(v / sig, axis=0)
+        if np.abs(Vn - V).max() < 1e-11: V = Vn; break
+        V = Vn
+    v = u + beta * P @ V
+    pr = (v[1] > v[0]).astype(float) if sig == 0 else expit((v[1] - v[0]) / sig)
+    return pr, v, V
+def stationary(pr):
+    Pp = pr[:, None] * P[1] + (1 - pr)[:, None] * P[0]; w = np.ones(N) / N
+    for _ in range(5000): w = w @ Pp
+    return w
+theta0, RC0 = 0.06, 8.0
+curves = {sg: solve(theta0, RC0, sg)[0] for sg in (0, 0.25, 0.5, 1.0, 2.0)}
+for sg, pr in curves.items():
+    w = stationary(pr); half = np.argmax(pr >= 0.5)
+    print(f'shock scale {sg}: P(replace) at 10/20/30 bins {pr[10]:.3f}/{pr[20]:.3f}/{pr[30]:.3f}; 50% at bin {half}; '
+          f'replacement rate {w @ pr:.4f}; mean mileage {w @ x:.1f} bins')
+pr2 = solve(2 * theta0, 2 * RC0, 2.0)[0]
+print(f'doubling theta, RC and sigma together changes the choice probabilities by at most {np.abs(pr2 - curves[1.0]).max():.1e}')
+
+# Soft Q-learning from experience (C program): a model-free learner that acts like the manager
+exe = '/tmp/V-2-2-softq'; subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'V-2-2-softq.c'), '-lm'], check=True)
+softq = np.array([[list(map(float, l.split())) for l in subprocess.run([exe, str(theta0), str(RC0), '1', str(sd)], capture_output=True, text=True).stdout.split('\n') if l]
+                  for sd in range(3)])
+for i, t in enumerate(softq[0, :, 0]):
+    print(f'soft Q-learning after {int(t):>11,} periods: mean error in P(replace) {softq[:, i, 1].mean():.4f}, worst visited state {softq[:, i, 2].mean():.4f}, '
+          f'value of a new engine {100 * softq[:, i, 3].mean():+.2f}%')
+
+# ---------- 2. Estimating theta and RC from a panel of buses ----------
+pr_true, _, _ = solve(theta0, RC0); w_true = stationary(pr_true)
+def simulate(n, rng, T=25):                                  # n bus-periods: n/T buses observed for T periods from the stationary distribution
+    B = n // T; s = rng.choice(N, size=B, p=w_true); cnt = np.zeros((2, N))
+    for _ in range(T):
+        a = (rng.random(B) < pr_true[s]).astype(int); np.add.at(cnt, (a, s), 1)
+        k = rng.choice(3, size=B, p=step_p); s = np.minimum(np.where(a == 1, 0, s) + k, N - 1)
+    return cnt
+def nfxp(cnt, beta=beta0, start=(0.05, 7.0)):              # Rust's nested fixed point: maximum likelihood with the model solved at each trial value
+    cache = {'V': None}
+    def nll(par):
+        pr, _, V = solve(par[0], par[1], 1.0, beta, cache['V']); cache['V'] = V; pr = np.clip(pr, 1e-300, 1 - 1e-16)
+        return -(cnt[1] @ np.log(pr) + cnt[0] @ np.log1p(-pr))
+    r = minimize(nll, np.array(start), method='Nelder-Mead', options=dict(xatol=1e-6, fatol=1e-8, maxiter=2000))
+    return r.x, -r.fun
+d_of = lambda prob: (P[0] - P[1]) @ np.log(prob)            # continuation term of the CCP representation (renewal action)
+def weighted_logit(X, y1, y0, offset, b=None, iters=100):   # logit of 'replace' with counts y1 (replace) and y0 (keep), by damped Newton
+    b = np.zeros(X.shape[1]) if b is None else b
+    ll = lambda b: y1 @ np.log(np.clip(expit(X @ b + offset), 1e-300, 1)) + y0 @ np.log(np.clip(expit(-(X @ b + offset)), 1e-300, 1))
+    for _ in range(iters):
+        p = expit(X @ b + offset); g = X.T @ (y1 - (y1 + y0) * p); H = (X * ((y1 + y0) * p * (1 - p))[:, None]).T @ X
+        step = np.linalg.solve(H + 1e-10 * np.eye(len(b)), g); t, l0 = 1.0, ll(b)
+        while ll(b + t * step) < l0 - 1e-12 and t > 1e-8: t /= 2
+        b = b + t * step
+        if np.abs(t * step).max() < 1e-10: break
+    return b
+Xf = np.column_stack([np.ones(N), x / 20, (x / 20) ** 2, (x / 20) ** 3])
+def ccp(cnt, iterate=False, beta=beta0):                    # Hotz-Miller: log-odds of replacing = theta x - RC + beta d(x), d from estimated CCPs
+    prob = np.clip(expit(Xf @ weighted_logit(Xf, cnt[1], cnt[0], 0)), 1e-6, 1 - 1e-6)
+    X2 = np.column_stack([x, -np.ones(N)])
+    for k in range(200 if iterate else 1):
+        par = weighted_logit(X2, cnt[1], cnt[0], beta * d_of(prob))
+        new = np.clip(expit(X2 @ par + beta * d_of(prob)), 1e-12, 1 - 1e-12)
+        if np.abs(new - prob).max() < 1e-10: break
+        prob = new
+    return par
+sizes, R = (2500, 10000, 40000), 100
+est = {n: {'NFXP': [], 'CCP': [], 'iterated CCP': []} for n in sizes}
+rng = np.random.default_rng(11)
+for n in sizes:
+    for r in range(R):
+        cnt = simulate(n, rng)
+        est[n]['NFXP'].append(nfxp(cnt)[0]); est[n]['CCP'].append(ccp(cnt)); est[n]['iterated CCP'].append(ccp(cnt, iterate=True))
+    for m, e in est[n].items():
+        e = np.array(e); est[n][m] = e
+        print(f'n = {n:>6,} {m:>13}: theta mean {e[:, 0].mean():.4f} (sd {e[:, 0].std():.4f}), RC mean {e[:, 1].mean():.3f} (sd {e[:, 1].std():.3f}); '
+              f'RMSE theta {np.sqrt(((e[:, 0] - theta0) ** 2).mean()):.4f}, RC {np.sqrt(((e[:, 1] - RC0) ** 2).mean()):.3f}')
+
+# ---------- 3. What the choices cannot reveal ----------
+cnt_big = simulate(400_000, np.random.default_rng(5))
+betas = [0.80, 0.85, 0.90, 0.95, 0.97, 0.99]
+prof = {b: nfxp(cnt_big, beta=b, start=(0.06, 8.0)) for b in betas}
+for b in betas:
+    print(f'discount factor fixed at {b}: theta {prof[b][0][0]:.4f}, RC {prof[b][0][1]:.3f}, log-likelihood {prof[b][1] - prof[0.95][1]:+.2f} relative to the true 0.95')
+Phi = 6 * np.sqrt(x)                                        # any function of the state: potential-based reshaping of the utilities
+u0 = np.stack([-theta0 * x, -RC0 + 0 * x]); u_sh = u0 + beta0 * P @ Phi - Phi[None, :]
+V = np.zeros(N)
+for _ in range(20000):
+    Vn = logsumexp(u_sh + beta0 * P @ V, axis=0)
+    if np.abs(Vn - V).max() < 1e-12: V = Vn; break
+    V = Vn
+v_sh = u_sh + beta0 * P @ V; pr_sh = expit(v_sh[1] - v_sh[0])
+print(f'reshaped utilities: maintenance cost at 10/40 bins {-u_sh[0, 10]:.2f}/{-u_sh[0, 40]:.2f} (originally {-u0[0, 10]:.2f}/{-u0[0, 40]:.2f}), '
+      f'replacement cost at 0/40 bins {-u_sh[1, 0]:.2f}/{-u_sh[1, 40]:.2f}; largest change in a choice probability {np.abs(pr_sh - pr_true).max():.1e}')
+```
+
+```c
+/* Soft Q-learning for the bus-engine problem with logit shocks: a model-free learner that acts like Rust's manager.
+   Usage: V-2-2-softq theta RC sigma seed   -> prints, at checkpoints, the stationary-weighted error in replacement probabilities */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <stdint.h>
+#define N 90
+static uint64_t s[2];
+static inline uint64_t rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+static inline double unif(void) { uint64_t s0 = s[0], s1 = s[1], r = s0 + s1; s1 ^= s0; s[0] = rotl(s0, 55) ^ s1 ^ (s1 << 14); s[1] = rotl(s1, 36); return (r >> 11) * 0x1.0p-53; }
+int main(int argc, char **argv) {
+    double theta = atof(argv[1]), RC = atof(argv[2]), sig = atof(argv[3]), beta = 0.95, pst[3] = {0.35, 0.60, 0.05};
+    s[0] = 0x9E3779B97F4A7C15ULL * (atoi(argv[4]) + 1); s[1] = 0xD1B54A32D192ED03ULL ^ s[0]; for (int i = 0; i < 20; i++) unif();
+    double u[2][N], V[N], v[2][N], Pex[N], Q[2][N] = {{0}}, n[2][N] = {{0}}, w[N];
+    for (int x = 0; x < N; x++) { u[0][x] = -theta * x; u[1][x] = -RC; V[x] = 0; }
+    for (int it = 0; it < 5000; it++) {                      /* exact soft values by successive approximation */
+        double d = 0;
+        for (int x = 0; x < N; x++) for (int a = 0; a < 2; a++) { double e = 0; int b0 = a ? 0 : x;
+            for (int k = 0; k < 3; k++) e += pst[k] * V[b0 + k < N ? b0 + k : N - 1]; v[a][x] = u[a][x] + beta * e; }
+        for (int x = 0; x < N; x++) { double m = fmax(v[0][x], v[1][x]), Vn = m + sig * log(exp((v[0][x] - m) / sig) + exp((v[1][x] - m) / sig)); d = fmax(d, fabs(Vn - V[x])); V[x] = Vn; }
+        if (d < 1e-12) break;
+    }
+    for (int x = 0; x < N; x++) Pex[x] = 1 / (1 + exp((v[0][x] - v[1][x]) / sig));
+    for (int x = 0; x < N; x++) w[x] = 1.0 / N;               /* stationary distribution under the exact policy */
+    for (int it = 0; it < 20000; it++) { double wn[N] = {0};
+        for (int x = 0; x < N; x++) for (int a = 0; a < 2; a++) { double pa = a ? Pex[x] : 1 - Pex[x]; int b0 = a ? 0 : x;
+            for (int k = 0; k < 3; k++) wn[b0 + k < N ? b0 + k : N - 1] += w[x] * pa * pst[k]; }
+        for (int x = 0; x < N; x++) w[x] = wn[x]; }
+    long long T = 100000000LL, next = 1000; int x = 0;
+    for (long long t = 1; t <= T; t++) {
+        double pr = 1 / (1 + exp((Q[0][x] - Q[1][x]) / sig)); int a = unif() < pr;     /* act like a manager with logit shocks */
+        double r = unif(); int k = r < pst[0] ? 0 : (r < pst[0] + pst[1] ? 1 : 2); int b0 = a ? 0 : x; int x2 = b0 + k < N ? b0 + k : N - 1;
+        double m = fmax(Q[0][x2], Q[1][x2]), soft = m + sig * log(exp((Q[0][x2] - m) / sig) + exp((Q[1][x2] - m) / sig));
+        n[a][x] += 1; Q[a][x] += (u[a][x] + beta * soft - Q[a][x]) / pow(n[a][x], 0.6);
+        x = x2;
+        if (t == next) {
+            double err = 0, mx = 0;
+            for (int y = 0; y < N; y++) { double pl = 1 / (1 + exp((Q[0][y] - Q[1][y]) / sig)), e = fabs(pl - Pex[y]); err += w[y] * e; if (w[y] > 1e-3) mx = fmax(mx, e); }
+            printf("%lld %.6f %.6f %.6f\n", t, err, mx, (Q[0][0] - v[0][0]) / fabs(v[0][0]));
+            next *= 10;
+        }
+    }
+    return 0;
+}
+```
+
+The replacement probability reaches one half at 16, 18, 21, 25 and 34 bins for shock scales 0, 0.25, 0.5, 1 and 2, and buses are replaced in 4.4, 4.4, 4.7, 5.3 and 7.6 percent of periods. Soft Q-learning's mean error in the replacement probability is 0.022, 0.0083, 0.0010, 0.0005 and 0.0002 after $10^4$ to $10^8$ periods. In the Monte Carlo, the root mean squared errors of the replacement-cost estimates at 2,500, 10,000 and 40,000 bus-periods are 0.70, 0.36 and 0.17 for NFXP, 1.38, 0.69 and 0.30 for two-step CCP and 0.78, 0.37 and 0.19 for iterated CCP, while those of $\theta$ are between 0.0017 and 0.0077 for all three. With the discount factor fixed at 0.80, 0.85, 0.90, 0.97 and 0.99, the log-likelihood is lower than at the true 0.95 by 107.8, 57.6, 18.7, 0.7 and 7.5.
+
+## Evidence and applications {layer=B}
+
+Rust (1987) estimated his model on the replacement records of the Madison Metropolitan Bus Company with the discount factor fixed, found that the data favoured a forward-looking manager over a myopic one, and used the estimated model to predict how the demand for replacement engines would respond to their price, a counterfactual of the kind discussed above. The same framework underlies estimates of career choices (Keane and Wolpin 1997), entry and exit of firms, durable-goods purchases and retirement, surveyed by Arcidiacono and Ellickson (2011), and its estimators include the MPEC approach of Su and Judd (2012), which imposes the soft Bellman equation as a constraint instead of solving it at each trial value.
+
+On the reinforcement learning side, Ziebart and coauthors (2008) used maximum-entropy inverse reinforcement learning to learn the route preferences of Pittsburgh taxi drivers from GPS traces, a dynamic logit on a road network that transportation economists estimate as the recursive logit model of Fosgerau, Frejinger and Karlström (2013). Inverse reinforcement learning with deep networks, such as the adversarial method of Fu, Luo and Levine (2018), extends structural estimation to high-dimensional states, and preference learning for language models [[X.1.1]] fits a reward to human choices with the same logit likelihood. These connections, and imitation learning as an alternative to recovering rewards, are the subject of [[IX.2.1]] and [[IX.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Binary logit and the value of a choice"}
+A decision maker chooses between two options with values $v_1 = 1$ and $v_2 = 0$ and logit shocks of scale $\sigma = 1$. Compute the choice probabilities, the expected maximum, and the expected chosen shock, and check @prop:entropy.
+
+:::solution
+$P_1 = e/(e + 1) = 0.731$ and $P_2 = 0.269$. The expected maximum is $\ln(e + 1) + \gamma_E = 1.313 + 0.577 = 1.890$. The entropy is $-0.731\ln 0.731 - 0.269\ln 0.269 = 0.229 + 0.353 = 0.582$, so the expected chosen shock is $0.577 + 0.582 = 1.159$, and indeed $P_1v_1 + P_2v_2 + 1.159 = 0.731 + 1.159 = 1.890$.
+:::
+::::
+
+::::exercise{level=2 title="Reading values off choices"}
+In a large sample of buses, managers replace engines at 20 bins with frequency 0.356 and at 21 bins with frequency 0.388 (the true model's values). With $\sigma = 1$, how much more does keeping an engine lose relative to replacing at 21 bins than at 20 bins? What does this difference identify?
+
+:::solution
+By @prop:hm, $v(x, \text{keep}) - v(x, \text{replace}) = \ln(P(\text{keep} \mid x)/P(\text{replace} \mid x))$, which is $\ln(0.644/0.356) = 0.593$ at 20 bins and $\ln(0.612/0.388) = 0.456$ at 21 bins. Keeping therefore loses 0.137 more, in units of the shock scale, at 21 bins. This difference combines one more bin of maintenance, $\theta = 0.06$, with the change in the continuation term of the renewal representation, which captures how much closer the engine is to the mileages where replacement is likely; it identifies $\theta/\sigma$ once the continuation term is computed from the choice probabilities at the next mileages.
+:::
+::::
+
+::::exercise{level=3 title="Same behaviour, different counterfactuals"}
+Using @prop:shaping, explain why the original utilities and the utilities reshaped with $\Phi(x) = 6\sqrt x$ predict the same replacement probabilities today but different ones if engines wore out faster, with mileage rising by 1 or 2 bins with probabilities 0.5 each. Which normalization rules out the reshaped utilities?
+
+:::solution
+The reshaped utilities are $\tilde u(x, a) = u(x, a) + \beta E[\Phi(x') \mid x, a] - \Phi(x)$, computed with the current transitions. In the counterfactual, the true utilities $u$ are combined with the new transitions, giving new values and choices; the reshaped utilities, held fixed, are no longer of the potential-based form with respect to the new transitions, since $E[\Phi(x') \mid x, a]$ has changed, so they imply different values and different choices. The difference is what Kalouptsidi, Scott and Souza-Rodrigues (2021) formalize: counterfactuals that change transitions are not identified without restrictions on utilities. Requiring the replacement utility to be the same at every mileage rules out non-constant $\Phi$, because $\tilde u(x, \text{replace}) = -RC + \beta E[\Phi \mid \text{new}] - \Phi(x)$ varies with $x$ unless $\Phi$ is constant.
+:::
+::::
+
+## History {layer=A}
+
+McFadden (1974) derived the conditional logit from random utility with extreme value shocks, Rust (1987) built the dynamic version and the nested fixed point estimator, and Hotz and Miller (1993) showed how to estimate it without solving the model, with refinements by Aguirregabiria and Mira (2002) and Arcidiacono and Miller (2011). Magnac and Thesmar (2002) settled what such models identify. In computer science, Ng and Russell (2000) posed inverse reinforcement learning, Ng, Harada and Russell (1999) characterized policy-invariant reward shaping, and Ziebart and coauthors (2008) and Ziebart (2010) developed maximum-entropy inverse reinforcement learning and the soft Bellman equation, largely independently of the econometric literature, with which the connection has since been made explicit in both fields.

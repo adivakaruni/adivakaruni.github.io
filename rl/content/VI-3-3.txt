@@ -1,0 +1,223 @@
+:::summary
+When the decision maker cannot observe the state, the problem is a partially observable Markov decision process (POMDP), and its solution is to act on beliefs: the posterior distribution over the hidden state, updated by Bayes' rule, is a sufficient statistic, and the problem becomes an ordinary MDP on beliefs. Exploration is the same problem seen from another side, since uncertainty about the environment's parameters is a hidden state, and the optimal way to learn is to plan in the space of beliefs about them; because that is rarely feasible, practical methods add exploration bonuses or sample from the posterior. A firm that sees only its sales, not the demand regime behind them, earns 9 percent less than one that knows the regime when it acts on a Bayesian belief, but 17 percent less when it reacts to its last sales, which does worse than ignoring demand altogether; because selling out hides demand, a forward-looking firm produces slightly more than a myopic one to learn more. In a river where progress requires many costly steps before any reward, ε-greedy exploration never reaches the reward once the river is six states long, while count-based bonuses and posterior sampling reach it within a few hundred to a few thousand steps.
+:::
+
+## Motivation {layer=A}
+
+Most of this book has assumed that the decision maker sees the state: the stock on the shelf, the mileage of the engine, the position on the board. Economic decision makers rarely see everything that matters. A firm sees its sales but not the demand that generated them, a central bank sees noisy data about a state of the economy it cannot observe, a lender sees an applicant's history but not her type, and an investor sees prices but not the regime that drives returns, the hidden Markov state of Hamilton's (1989) model of the business cycle. In each case the right decision depends on what the decision maker believes about the hidden state, and learning from observations is part of acting well.
+
+Exploration raises the same issue one level up. When the parameters of the environment are unknown, they are a hidden state that never changes, and every observation is informative about them; the bandits of [[I.2.2]] and [[I.2.3]], and the Gittins index of [[I.2.5]], solved this problem when there is one state. In Markov decision processes, exploration must often be deep, carrying the agent through a sequence of unrewarding states to reach the region where the payoff is, and the local dithering of ε-greedy exploration is hopeless for that. This entry develops the theory of POMDPs, applies it to a firm learning about demand from censored sales, and compares exploration strategies on a problem that requires persistence.
+
+## Beliefs as states {layer=A}
+
+A POMDP adds to a Markov decision process an observation $o_{t+1}$, drawn with probability $O(o \mid s_{t+1}, a_t)$, which is all the decision maker sees of the state. Åström (1965) showed that the belief $b_t(s) = P(S_t = s \mid o_1, a_1, \ldots, o_t)$ is a sufficient statistic for the history, updated after action $a$ and observation $o$ by Bayes' rule,
+$$b'(s') \propto O(o \mid s', a)\sum_sp(s' \mid s, a)b(s),$$
+so that the POMDP is equivalent to an MDP whose state is the belief, with expected reward $\sum_sb(s)r(s, a)$ and transitions given by the distribution of the next observation. Smallwood and Sondik (1973) showed that the optimal value is piecewise linear and convex in the belief, @prop:pwlc, which reflects the value of information: a belief that is more spread out is worth less than the average of the more concentrated beliefs that information would produce. The belief MDP has a continuous state even when the hidden states are finite, which makes exact solution hard beyond small problems, and Kaelbling, Littman and Cassandra (1998) brought the framework and its algorithms into artificial intelligence.
+
+Two features of beliefs matter for economic applications. First, the belief update is a filter, the Kalman filter when the hidden state and observations are linear and Gaussian and the Hamilton filter when the hidden state is a Markov chain, so the econometrics of state-space models is the inference half of a POMDP. Second, actions can affect what is observed, so the decision maker may choose actions partly to learn, active learning or experimentation, a theme in economics since Rothschild's (1974) monopolist learning its demand curve and Easley and Kiefer's (1988) analysis of when such learning stops short of the truth. Deep reinforcement learning rarely computes beliefs explicitly; recurrent networks, as in deep recurrent Q-learning (Hausknecht and Stone 2015), learn a memory of the history that plays the belief's role.
+
+## A firm that sees only its sales {layer=A}
+
+Each period a firm produces $a$ units at a cost of 1 each and sells $\min(D, a)$ at a price of 3; unsold units perish. Demand $D$ is Poisson with mean 2 in a low regime and 5 in a high regime, the regime persists from one period to the next with probability 0.9, and the firm observes only its sales. When it sells out, it learns only that demand was at least $a$, so its observations are censored, as in the inventory problems of Lariviere and Porteus (1999). A firm that knew the regime would produce 2 units in the low regime and 6 in the high one. We solve the belief MDP on a grid of 401 beliefs with discount factor 0.95 and compare five policies over 200,000 simulated periods: knowing the regime, acting on the Bayesian belief with and without valuing information, reacting to last period's sales by producing 5 after selling at least 4 or selling out and 2 otherwise, and ignoring demand by producing what is best on average.
+
+@fig:pomdp shows the policies and an example of the belief tracking the hidden regime. The firm that knows the regime earns 4.95 per period. Acting on the belief costs 9 percent of that, 4.51 for the forward-looking firm and 4.50 for the myopic one, the price of not seeing the regime. Reacting to last period's sales costs 17 percent, more than ignoring demand altogether, which costs 14 percent: a single period's sales are a noisy signal of the regime, especially when censored, and a rule that reacts to them without weighting them against the persistence of the regime overreacts, producing too little after a slow day in a high regime and too much after a busy day in a low one. A belief does the weighting correctly, which is why it is the right state for the decision.
+
+:::figure{src="VI-3-3-pomdp" #fig:pomdp}
+A firm that learns its demand regime from censored sales. Left: units produced by belief that demand is high, for the .orange[myopic] firm, which maximizes the current period's expected profit, and the .blue[forward-looking] firm, which also values what sales reveal; the dotted lines show the best production if the regime were known. Right: the forward-looking firm's belief over 120 periods, with the periods of high demand shaded.
+:::
+
+The left panel shows a small but systematic experimentation effect. The forward-looking firm raises production from 3 to 4 units when its belief reaches 0.29, while the myopic firm waits until 0.32, and similarly from 4 to 5 units at 0.55 instead of 0.56: near the beliefs where the myopic firm is indifferent, producing an extra unit costs almost nothing today and makes sales less likely to be censored, so they reveal more about the regime. The widget shows how the informativeness of sales rises with production. The value of this experimentation is small here, 0.1 percent of profit, because the regime reveals itself quickly through sales either way; the general lesson, which Easley and Kiefer derived and which recurs in dynamic pricing [[IX.3.7]], is that the incentive to experiment is strongest when the decision maker is uncertain and the cost of a small deviation is low.
+
+:::widget{type=rl-censor}
+:::
+
+## Exploration as a hidden state {layer=A}
+
+If the transition probabilities and rewards of an MDP are unknown, a Bayesian agent can treat them as a hidden state with a prior, and the optimal way to explore is to solve the resulting POMDP, the Bayes-adaptive MDP of Duff (2002), whose belief is the posterior over models. This generalizes the Gittins index of [[I.2.5]] and is just as hard to compute beyond small problems, so practical methods approximate its two effects: they explore where the posterior is uncertain, and they explore in a directed way, planning to reach uncertain states rather than stumbling on them.
+
+Two approximations dominate. Optimism in the face of uncertainty adds to the estimated reward a bonus that shrinks with the number of visits, $\beta/\sqrt{n(s, a)}$ in the model-based interval estimation with exploration bonus (MBIE-EB) of Strehl and Littman (2008), and plans with the optimistic model, so that the agent travels to poorly known states because they look attractive; in large state spaces, counts are replaced by pseudo-counts from density models (Bellemare et al. 2016) or by the prediction errors of random network distillation (Burda et al. 2019) and curiosity (Pathak et al. 2017). Posterior sampling for reinforcement learning (PSRL; Osband, Russo and Van Roy 2013) generalizes Thompson sampling [[I.2.3]]: it draws a model from the posterior, follows that model's optimal policy for a while, updates and draws again, so that it explores deeply when a sampled model makes a distant region look good. Both contrast with ε-greedy exploration, which takes random actions independently at each step and must therefore string together many unlikely random choices to cross a stretch of unrewarding states.
+
+We compare the three on RiverSwim (Strehl and Littman 2008), a river of $N$ states. Swimming left is easy and pays a small reward of 0.005 at the near bank; swimming right is progress against a current, moving right with probability 0.35, staying with probability 0.6 and slipping back with 0.05, and pays 1 at the far bank. The optimal policy swims right, earning far more on average, but a learner who does not know the transition probabilities sees an immediate small reward on the left and nothing on the right for many steps. In economic terms it is an R&D project, or a career investment, whose payoff comes only after a long sequence of costly steps with uncertain progress. Each learner knows the rewards, estimates the transition probabilities from counts, and re-plans every 50 steps: with ε-greedy actions ($\varepsilon = 0.3$), with a count bonus ($\beta = 0.3$), or with posterior sampling from Dirichlet posteriors.
+
+@fig:explore shows the results. With $N = 4$, ε-greedy reaches the far bank after a median of 5,218 steps and earns 37 percent of the optimal average reward over 30,000 steps; for $N \ge 6$ it never reaches it, because it would need several consecutive random choices of the right action, each succeeding with probability 0.35, against a greedy policy that swims left, and the probability of such a run falls geometrically with the length of the river. The count bonus reaches the far bank after 154 steps for $N = 4$ and 555 for $N = 12$, growing roughly linearly, and earns 98 to 99 percent of the optimum; posterior sampling reaches it after 158 to 2,209 steps and earns 92 to 99 percent, more variable because its exploration depends on how optimistic its draws happen to be. Directed exploration turns an exponential problem into a polynomial one, the central result of the theory of efficient exploration, @prop:explore.
+
+:::figure{src="VI-3-3-explore" #fig:explore}
+Exploration on RiverSwim with $N$ states, where swimming right against a current eventually pays 1 and swimming left pays 0.005 at once. Left: steps until the learner first reaches the far bank, median of five runs, for .orange[ε-greedy] (ε = 0.3), a .blue[count-based exploration bonus] and .teal[posterior sampling]. Right: average reward over 30,000 steps as a share of the optimal average reward.
+:::
+
+## Environment {layer=B}
+
+The decision maker faces a finite MDP whose state is hidden, observing $o_{t+1} \sim O(\cdot \mid s_{t+1}, a_t)$, or an MDP with unknown parameters $\phi$ and a prior over them.
+
+:::assumptions
+- **PO1 (Known observation model).** The transition and observation probabilities, and the prior over the initial state, are known, so beliefs can be computed by Bayes' rule.
+- **PO2 (Finite hidden states).** The hidden state takes finitely many values, so beliefs live in a simplex.
+- **PO3 (Bayesian exploration).** For exploration, the unknown parameters have a prior, and the agent's uncertainty about them is described by the posterior.
+:::
+
+PO1 is strong: in practice the observation model is itself estimated, as in the econometrics of hidden Markov and state-space models, and errors in it bias the belief. PO2 makes the value function piecewise linear and convex; with continuous hidden states, the same convexity holds but finite representations do not. PO3 is the Bayesian framing that makes optimal exploration a well-defined POMDP; frequentist methods such as count bonuses replace the posterior by confidence intervals with similar effect.
+
+## Derivations and results {layer=B}
+
+The first result makes beliefs the state.
+
+:::proposition{#prop:belief title="the belief is a sufficient statistic (Åström 1965)"}
+Under PO1, for any history $h_t$ of actions and observations, the conditional distribution of future observations and rewards given $h_t$ and future actions depends on $h_t$ only through the belief $b_t$. Hence the optimal value depends on the history only through $b_t$, and it satisfies the Bellman equation of the belief MDP, $V(b) = \max_a\{\sum_sb(s)r(s, a) + \gamma\sum_oP(o \mid b, a)V(\tau(b, a, o))\}$, where $\tau$ is the Bayes update.
+:::
+
+By the Markov property of the hidden process, the joint distribution of $(S_{t+1}, O_{t+1}, R_t, \ldots)$ given the history and future actions is obtained by integrating the hidden state $S_t$ against its conditional distribution given the history, which is $b_t$; nothing else in the history enters. Expected rewards and the distribution of the next observation are therefore functions of $(b_t, a_t)$, and the next belief is a function of $(b_t, a_t, o_{t+1})$, so the belief process is a controlled Markov process with known transition law, and the dynamic programming results of [[II.1.2]] apply to it.
+
+The second result characterizes the value function.
+
+:::proposition{#prop:pwlc title="piecewise linearity and convexity (Smallwood and Sondik 1973)"}
+Under PO1 and PO2, for a finite horizon the optimal value is the maximum of finitely many linear functions of the belief, $V_T(b) = \max_{\alpha\in\Gamma_T}\alpha^\top b$, and for an infinite horizon it is convex in $b$ and the limit of such functions.
+:::
+
+At the last stage, $V_1(b) = \max_a\sum_sb(s)r(s, a)$ is a maximum of linear functions. If $V_{k}(b) = \max_{\alpha\in\Gamma_k}\alpha^\top b$, then the unnormalized updated belief after action $a$ and observation $o$ is linear in $b$, and $P(o \mid b, a)V_k(\tau(b, a, o)) = \max_\alpha\alpha^\top(\text{unnormalized update})$, a maximum of linear functions of $b$; summing over observations and maximizing over actions preserves this form, with the vectors $\alpha$ indexed by conditional plans. Convexity is the value of information: since the belief is a martingale under the decision maker's own model, information that splits a belief into more concentrated ones cannot lower the expected value, by Jensen's inequality, and the decision maker would never pay to avoid it.
+
+The third result explains the gap between dithering and directed exploration.
+
+:::proposition{#prop:explore title="dithering is exponential, optimism is polynomial"}
+In a chain of $N$ states where reaching the far end requires $N - 1$ consecutive moves to the right and a greedy policy based on the estimates prefers moving left, ε-greedy exploration reaches the far end with probability at most $(\varepsilon p/2)^{N-1}$ per attempt from the near end, where $p$ is the probability that a move right succeeds. An optimistic learner that adds a bonus making every insufficiently tried state–action pair look at least as valuable as the best possible return explores each such pair within a number of steps polynomial in $N$, and finds the optimal policy with sample complexity polynomial in the numbers of states and actions, the horizon and the desired accuracy (Strehl and Littman 2008).
+:::
+
+Under ε-greedy, a move right happens only when the random action is taken and chooses right, with probability $\varepsilon/2$, and succeeds with probability $p$; reaching the end from the near bank requires $N - 1$ such successes before the greedy policy swims back, so the probability per attempt is at most $(\varepsilon p/2)^{N-1}$, and the expected time is at least its inverse. With optimism, an untried action at the frontier looks at least as good as any known alternative, so the planner deliberately travels to it; each visit reduces its bonus, so after a bounded number of visits every pair is either well estimated or no longer attractive, and the number of steps spent on poorly known pairs is polynomial, which is the essence of the PAC analyses of MBIE and R-max. Posterior sampling obtains similar guarantees in expectation: Osband, Russo and Van Roy (2013) bound its regret by a polynomial in the size of the problem times the square root of time.
+
+:::keyresult
+When the state is hidden, the Bayesian belief is a sufficient statistic, the problem becomes an MDP on beliefs whose value is convex, reflecting the value of information, and decision makers who can influence what they observe have an incentive to experiment. Uncertainty about the environment's parameters is a hidden state too, and directed exploration, by optimistic bonuses or posterior sampling, approximates the Bayes-optimal response: it reaches rewards behind long unrewarding stretches in polynomial time, where random dithering needs exponential time.
+:::
+
+## Computation {layer=B}
+
+The code solves the firm's belief MDP by value iteration on a grid of 401 beliefs, simulates five policies for 200,000 periods each, and runs ε-greedy, count-bonus and posterior-sampling learners on RiverSwim for five lengths, five runs each, of 30,000 steps. It runs in about a minute and a half.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+
+# ---------- 1. A firm that cannot see its demand regime, and sees only censored sales ----------
+# Each period the firm produces a in 0..8 units at cost 1 each and sells min(D, a) at price 3; unsold units perish.
+# Demand D is Poisson with mean 2 in the low regime and 5 in the high regime; the regime persists with probability 0.9.
+# The firm observes only its sales, so when it sells out it learns only that demand was at least a.
+lam = np.array([2.0, 5.0]); stay = 0.9; price, cost, gam = 3.0, 1.0, 0.95; A = np.arange(9); D = np.arange(40)
+pdz = np.array([poisson.pmf(D, l) for l in lam]); pdz[:, -1] += 1 - pdz.sum(1)
+def sales_probs(a):                                          # P(sales = s | regime) for s = 0..a, with censoring at a
+    P = np.zeros((2, a + 1)); P[:, :a] = pdz[:, :a]; P[:, a] = pdz[:, a:].sum(1); return P
+exp_profit = np.array([[price * (pdz[z] @ np.minimum(D, a)) - cost * a for a in A] for z in range(2)])   # [regime, a]
+B = np.linspace(0, 1, 401)                                   # belief that demand is high
+def update(b, a, s):                                         # posterior after sales s, then one step of regime switching
+    P = sales_probs(a); post = b * P[1, s] / (b * P[1, s] + (1 - b) * P[0, s]); return stay * post + (1 - stay) * (1 - post)
+def solve_belief_mdp():
+    trans = {}                                               # for each action: probabilities of each sales outcome and next beliefs, on the grid
+    for a in A:
+        P = sales_probs(a); ps = B[:, None] * P[1][None, :] + (1 - B)[:, None] * P[0][None, :]
+        post = B[:, None] * P[1][None, :] / np.maximum(ps, 1e-300); trans[a] = (ps, stay * post + (1 - stay) * (1 - post))
+    R = B[:, None] * exp_profit[1][None, :] + (1 - B)[:, None] * exp_profit[0][None, :]; V = np.zeros(len(B))
+    for _ in range(2000):
+        Q = np.stack([R[:, a] + gam * (trans[a][0] * np.interp(trans[a][1], B, V)).sum(1) for a in A], 1); Vn = Q.max(1)
+        if np.abs(Vn - V).max() < 1e-10: V = Vn; break
+        V = Vn
+    return Q.argmax(1), V, R.argmax(1)
+pol_b, V_b, pol_myopic = solve_belief_mdp()
+def run(policy, T=200_000, seed=0):                          # simulate; policy(kind) maps (belief, last sales, last a, regime) to production
+    rng = np.random.default_rng(seed); z = 0; b = 0.5; prof = np.zeros(T); last = (0, 0); prodn = np.zeros(T, int); beliefs = np.zeros(T); zs = np.zeros(T, int)
+    for t in range(T):
+        a = policy(b, last, z); d = min(rng.poisson(lam[z]), 39); s = min(d, a)
+        prof[t] = price * s - cost * a; prodn[t] = a; beliefs[t] = b; zs[t] = z
+        b = update(b, a, s); last = (s, a); z = z if rng.random() < stay else 1 - z
+    return prof, prodn, beliefs, zs
+pols = {'knows the regime': lambda b, last, z: int(exp_profit[z].argmax()),
+        'belief, forward-looking': lambda b, last, z: int(pol_b[int(round(b * 400))]),
+        'belief, myopic': lambda b, last, z: int(pol_myopic[int(round(b * 400))]),
+        'reacts to last sales': lambda b, last, z: 5 if last[0] >= 4 or (last[0] == last[1] and last[1] > 0) else 2,
+        'ignores demand': lambda b, last, z: int(((0.5 * exp_profit[0] + 0.5 * exp_profit[1])).argmax())}
+res = {k: run(f) for k, f in pols.items()}
+full = res['knows the regime'][0].mean()
+for k, (p, a, bl, zs) in res.items():
+    print(f'{k:>24}: average profit per period {p.mean():.3f} ({p.mean() / full - 1:+.1%} vs knowing the regime); average production {a.mean():.2f}')
+gap = [(b, pol_b[i], pol_myopic[i]) for i, b in enumerate(B) if pol_b[i] != pol_myopic[i]]
+print(f'the forward-looking firm produces more than the myopic one for beliefs between {gap[0][0]:.2f} and {gap[-1][0]:.2f}' if gap else 'no difference')
+print('production by belief (myopic / forward-looking): ' + ', '.join(f'{b:.1f}: {pol_myopic[int(b * 400)]}/{pol_b[int(b * 400)]}' for b in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8)))
+
+# ---------- 2. Deep exploration: a river that rewards persistence (RiverSwim, Strehl and Littman 2008) ----------
+# States 0..N-1. "Left" moves one state left for sure and pays 0.005 at state 0, a small safe return. "Right" is costly
+# progress against a current: from an interior state it moves right with probability 0.35, stays with 0.6 and slips back
+# with 0.05; at the right end, taking it pays 1. The learner knows the rewards but not the transition probabilities.
+def river(N):
+    P = np.zeros((N, 2, N)); R = np.zeros((N, 2))
+    for x in range(N):
+        P[x, 0, max(x - 1, 0)] = 1
+        if x == 0: P[x, 1, 1] = 0.4; P[x, 1, 0] = 0.6
+        elif x == N - 1: P[x, 1, x] = 0.6; P[x, 1, x - 1] = 0.4
+        else: P[x, 1, x + 1] = 0.35; P[x, 1, x] = 0.6; P[x, 1, x - 1] = 0.05
+    R[0, 0] = 0.005; R[N - 1, 1] = 1.0; return P, R
+def vi(P, R, g=0.95, iters=3000):
+    V = np.zeros(P.shape[0])
+    for _ in range(iters):
+        Q = R + g * P @ V; Vn = Q.max(1)
+        if np.abs(Vn - V).max() < 1e-8: break
+        V = Vn
+    return Q
+def avg_reward(P, R, pol):
+    Pp = P[np.arange(len(pol)), pol]; w = np.ones(len(pol)) / len(pol)
+    for _ in range(20000): w = w @ Pp
+    return w @ R[np.arange(len(pol)), pol]
+def river_run(N, method, seed, T=30_000, K=50, eps=0.3, beta=0.3):
+    rng = np.random.default_rng(seed); P, R = river(N); C = np.zeros((N, 2, N)); s = 0; tot = 0.0; first = np.nan
+    for t in range(T):
+        if t % K == 0:
+            n = C.sum(2, keepdims=True)
+            if method == 'posterior sampling': Ph = np.array([[rng.dirichlet(1 + C[x, a]) for a in range(2)] for x in range(N)])
+            else: Ph = np.where(n > 0, C / np.maximum(n, 1), np.eye(N)[:, None, :].repeat(2, 1))
+            Rh = R + (beta / np.sqrt(n[..., 0] + 1) if method == 'count bonus' else 0.0)
+            pol = vi(Ph, Rh).argmax(1)
+        a = int(rng.integers(2)) if (method == 'epsilon-greedy' and rng.random() < eps) else int(pol[s])
+        s2 = int(np.searchsorted(np.cumsum(P[s, a]), rng.random())); s2 = min(s2, N - 1)
+        tot += R[s, a]; C[s, a, s2] += 1; s = s2
+        if s == N - 1 and np.isnan(first): first = t + 1
+    opt = avg_reward(P, R, vi(P, R).argmax(1))
+    return first, tot / T / opt
+Ns = [4, 6, 8, 10, 12]; methods = ['epsilon-greedy', 'count bonus', 'posterior sampling']; chain = {}
+for m in methods:
+    chain[m] = np.array([[river_run(N, m, sd_) for sd_ in range(5)] for N in Ns])        # [N, seed, (first visit, share of optimal reward)]
+    print(f'{m:>18}: steps to first reach the far bank (median of 5) / share of the optimal average reward over 30,000 steps, by N: ' +
+          ', '.join(f'{N}: ' + (f'{np.nanmedian(r[:, 0]):,.0f}' if np.isfinite(r[:, 0]).any() else 'never') + (f' [{np.isnan(r[:, 0]).sum()} never]' if np.isnan(r[:, 0]).any() and np.isfinite(r[:, 0]).any() else '') + f' / {r[:, 1].mean():.0%}' for N, r in zip(Ns, chain[m])))
+```
+
+Average profits per period are 4.947 for the firm that knows the regime, 4.506 and 4.502 for the forward-looking and myopic Bayesian firms, 4.119 for the firm that reacts to last period's sales and 4.233 for the firm that ignores demand, with average production of 4.00, 4.34, 4.26, 3.78 and 4.00 units. On RiverSwim of length 4, 6, 8, 10 and 12, the count bonus first reaches the far bank after 154, 258, 352, 455 and 555 steps and posterior sampling after 158, 208, 1,013, 975 and 2,209 steps, while ε-greedy reaches it only for length 4, after 5,218 steps.
+
+## Evidence and applications {layer=B}
+
+Partially observed decision problems run through economics. Hamilton's (1989) regime-switching model, the Kalman filter in macroeconomic state-space models and the learning literature in finance, where investors infer the drift of returns or the state of the economy from prices, all solve the inference half of a POMDP, and models of rational inattention [[V.1.3]] [[V.2.1]] make the choice of what to observe part of the problem. Experimentation by firms setting prices with unknown demand (Rothschild 1974; Easley and Kiefer 1988) and censored-demand inventory problems (Lariviere and Porteus 1999) are POMDPs whose solutions show the small, systematic experimentation of @fig:pomdp, and the dynamic pricing algorithms used by online sellers build such experimentation in [[IX.3.7]].
+
+In reinforcement learning, hard-exploration problems such as the Atari game Montezuma's Revenge, where rewards require long sequences of precise actions, resisted ε-greedy methods for years; pseudo-counts (Bellemare et al. 2016), random network distillation (Burda et al. 2019) and Go-Explore (Ecoffet et al. 2021), which remembers promising states and returns to them before exploring further, made progress by directing exploration as in @fig:explore. In economics, the analogous problems are innovation and search: an organization that rewards only immediate results under-explores long projects, much as ε-greedy does, which is one reading of the evidence on the design of incentives for innovation discussed in [[I.2.5]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Updating a belief from censored sales"}
+The firm believes demand is high with probability 0.4, produces 3 units and sells out. With Poisson demand of mean 2 (low) or 5 (high), compute the posterior belief that the regime is high and the belief for the next period, when the regime persists with probability 0.9.
+
+:::solution
+The probability of selling out is $P(D \ge 3)$: $1 - e^{-2}(1 + 2 + 2) = 1 - 5e^{-2} = 0.323$ in the low regime and $1 - e^{-5}(1 + 5 + 12.5) = 1 - 18.5e^{-5} = 0.875$ in the high regime. The posterior is $0.4 \times 0.875/(0.4 \times 0.875 + 0.6 \times 0.323) = 0.350/0.544 = 0.644$, and after one period of switching the belief is $0.9 \times 0.644 + 0.1 \times 0.356 = 0.615$.
+:::
+::::
+
+::::exercise{level=2 title="Why reacting to last period's sales is worse than ignoring demand"}
+The rule that produces 5 units after selling at least 4 (or selling out) and 2 otherwise earns 4.12 per period, less than the 4.23 earned by producing the best fixed amount. Explain why, with reference to the persistence of the regime and the noise in a period's sales, and describe how the Bayesian belief avoids the problem.
+
+:::solution
+A single period's sales are a noisy signal of the regime: in the high regime demand is below 4 about 27 percent of the time, and in the low regime it reaches 4 about 14 percent of the time, so the rule switches production often for no reason, and it is also slow to detect a switch when sales are censored at 2. Each wrong switch costs a lot, since producing 2 in the high regime or 5 in the low regime is far from the best response, while producing the fixed best amount is never far from either. The Bayesian belief combines the latest sales with the prior implied by the regime's persistence, so one unusual period moves it only part of the way, and production changes only when the evidence accumulates, which is what the filter in @fig:pomdp shows.
+:::
+::::
+
+::::exercise{level=3 title="The probability of a long random swim"}
+In RiverSwim of length $N$, suppose the greedy policy always swims left and ε-greedy takes a random action with probability $\varepsilon = 0.3$. Ignoring slips and the possibility of staying in place, bound the probability that the learner, starting at the near bank, reaches the far bank before swimming left again, and compute it for $N = 4$ and $N = 8$. How does a count bonus change this calculation?
+
+:::solution
+To advance one state, the learner must take a random action (probability 0.3), choose right (0.5) and succeed (0.35 from interior states), a probability of $0.0525$ per step, and any greedy step swims left; ignoring staying in place, which only adds further chances to be pushed back, the probability of $N - 1$ advances in a row is about $0.0525^{N-1}$, which is $1.4 \times 10^{-4}$ for $N = 4$, consistent with the thousands of steps in @fig:explore, and $1.1 \times 10^{-9}$ for $N = 8$, beyond any practical horizon. A count bonus makes the untried move right at the frontier look better than swimming left, so the greedy policy itself swims right until the bonus has been used up, and progress no longer depends on a run of random choices: the expected time becomes proportional to the number of states times the number of tries needed to estimate each transition.
+:::
+::::
+
+## History {layer=A}
+
+Åström (1965) showed that beliefs are sufficient statistics for partially observed control, Smallwood and Sondik (1973) established the piecewise linear convex structure and exact algorithms, and Kaelbling, Littman and Cassandra (1998) brought POMDPs into artificial intelligence. Bayes-adaptive MDPs (Duff 2002) formalized exploration as a POMDP, while Kearns and Singh (2002), Brafman and Tennenholtz's R-max and Strehl and Littman (2008) developed optimistic exploration with polynomial guarantees, and Osband, Russo and Van Roy (2013) analysed posterior sampling. In economics, the filtering of hidden states from Kalman to Hamilton (1989) and the theory of experimentation from Rothschild (1974) to Easley and Kiefer (1988) developed the same ideas for markets.

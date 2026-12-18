@@ -976,5 +976,437 @@
       tip: (p, x) => `r = <b>${fx(x, 2)}</b><br>unclipped ${fx(x * p.a, 3)}<br>clipped ${fx(Math.min(x * p.a, Math.max(1 - p.e, Math.min(1 + p.e, x)) * p.a), 3)}`
     });
   }
+  /* V.1.4 Target policy smoothing: a deterministic actor that maximizes a critic with a narrow error spike. */
+  {
+    const CT = 'var(--ink)', CQ = 'var(--series2)', CS = 'var(--series1)';
+    const a0 = 0.25, wd = 0.03;                                   /* location and width of the critic's error spike */
+    const qT = a => -4 * (a - 0.6) ** 2, qC = (a, h) => qT(a) + h * Math.exp(-((a - a0) ** 2) / (2 * wd * wd));
+    const qS = (a, h, s) => qT(a) - 4 * s * s + h * wd / Math.sqrt(wd * wd + s * s) * Math.exp(-((a - a0) ** 2) / (2 * (wd * wd + s * s)));
+    const xs = Array.from({ length: 401 }, (_, i) => i / 400), am = f => xs.reduce((b, a) => f(a) > f(b) ? a : b, 0);
+    W['rl-smooth'] = W.__line({
+      prefix: 'rl-smooth',
+      title: 'A deterministic actor chases errors in its critic',
+      sub: 'The true action value is a smooth hill with its top at action 0.6. The critic has learned it well except for a narrow spike of height $h$ near 0.25, as approximation errors often produce. A deterministic actor that maximizes the critic picks the spike; TD3 computes its targets with Gaussian noise of standard deviation $\\sigma$ added to the action, which averages the critic over nearby actions and flattens narrow spikes.',
+      legend: [['True action value', CT], ['Critic', CQ], ['Critic averaged over action noise σ', CS]],
+      sliders: [{ id: 'rl-smooth-h', key: 'h', label: 'Height of the error spike h', min: 0, max: 1.5, step: 0.05, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-smooth-s', key: 's', label: 'Smoothing noise σ', min: 0, max: 0.3, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 1], xl: 'Action (consumption share)', yl: 'Action value', xf: v => v.toFixed(2), yf: v => v.toFixed(1), ylim: p => [-1.6, 1.6],
+      series: p => [{ pts: xs.map(a => [a, qT(a)]), color: CT, width: 2.2 }, { pts: xs.map(a => [a, qC(a, p.h)]), color: CQ, width: 1.6 }, { pts: xs.map(a => [a, qS(a, p.h, p.s)]), color: CS, width: 1.8, dash: '5 4' }],
+      marks: p => { const ac = am(a => qC(a, p.h)), as = am(a => qS(a, p.h, p.s)); return [{ x: 0.6, y: 0, color: CT }, { x: ac, y: qC(ac, p.h), color: CQ }, { x: as, y: qS(as, p.h, p.s), color: CS }]; },
+      readout: p => { const ac = am(a => qC(a, p.h)), as = am(a => qS(a, p.h, p.s));
+        return [['Raw critic picks', fx(ac, 2), true], ['True value lost', fx(-qT(ac), 2), true], ['Smoothed critic picks', fx(as, 2)], ['True value lost', fx(-qT(as), 2)], ['Best action', '0.60']]; },
+      tip: (p, x) => `action <b>${fx(x, 2)}</b><br>true ${fx(qT(x), 2)} · critic ${fx(qC(x, p.h), 2)}<br>smoothed ${fx(qS(x, p.h, p.s), 2)}`
+    });
+  }
+  /* V.2.1 The soft-optimal (logit) policy: how the temperature spreads probability over actions. */
+  {
+    const CQ = 'var(--ink)', CP = 'var(--series1)', CG = 'var(--series2)';
+    const A = Array.from({ length: 21 }, (_, i) => i);
+    const q = (a, d) => Math.max(1 - ((a - 6) / 4) ** 2, 1 - d - ((a - 14) / 3) ** 2);
+    const pol = (al, d) => { const v = A.map(a => q(a, d)), m = Math.max(...v);
+      if (al < 1e-3) { const k = v.filter(x => x === m).length; return v.map(x => x === m ? 1 / k : 0); }
+      const e = v.map(x => Math.exp((x - m) / al)), z = e.reduce((s, x) => s + x, 0); return e.map(x => x / z); };
+    W['rl-soft'] = W.__line({
+      prefix: 'rl-soft',
+      title: 'The soft-optimal policy is a logit over action values',
+      sub: 'With an entropy bonus of weight $\\alpha$ (the temperature), the best policy chooses action $a$ with probability proportional to $\\exp(q(a)/\\alpha)$. The action values here have two peaks, at 6 and at 14, the second lower by $\\Delta$. At low temperature the policy picks the best action; as the temperature rises it spreads probability over both peaks, and the soft value $V = \\alpha\\log\\sum_a\\exp(q(a)/\\alpha)$ exceeds the expected action value by $\\alpha$ times the entropy.',
+      legend: [['Action value q(a)', CQ], ['Soft-optimal policy π(a)', CP], ['Greedy policy', CG]],
+      sliders: [{ id: 'rl-soft-al', key: 'al', label: 'Temperature α', min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-soft-d', key: 'd', label: 'Value gap between the peaks Δ', min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 20], xl: 'Action', yl: 'Value / probability', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.05],
+      series: p => { const pi = pol(p.al, p.d), g = pol(0, p.d);
+        return [{ pts: A.map(a => [a, Math.max(0, q(a, p.d))]), color: CQ, width: 1.5 },
+                { pts: A.map(a => [a, g[a]]), color: CG, width: 1.2, dash: '4 4' },
+                { pts: A.map(a => [a, pi[a]]), color: CP, width: 2.5 }]; },
+      marks: p => { const pi = pol(p.al, p.d); return A.filter(a => pi[a] > 0.02).map(a => ({ x: a, y: pi[a], color: CP })); },
+      readout: p => { const pi = pol(p.al, p.d), v = A.map(a => q(a, p.d));
+        const H = -pi.reduce((s, x) => s + (x > 0 ? x * Math.log(x) : 0), 0), Eq = pi.reduce((s, x, i) => s + x * v[i], 0);
+        const lo = pi.slice(0, 10).reduce((s, x) => s + x, 0);
+        return [['Probability on the higher peak (actions 0–9)', fx(lo, 2), true], ['Entropy (nats)', fx(H, 2)],
+                ['Soft value V − expected value E_π q', fx(p.al * H, 3)]]; },
+      tip: (p, x) => { const a = Math.round(x), pi = pol(p.al, p.d); return `action <b>${a}</b><br>q = ${fx(q(a, p.d), 3)}<br>π = ${fx(pi[a], 3)}`; }
+    });
+  }
+  /* V.2.2 Rust's bus engine with logit shocks: choice probabilities from the soft Bellman equation. */
+  {
+    const CS = 'var(--series1)', CD = 'var(--ink)';
+    const NB = 90, ps = [0.35, 0.60, 0.05];
+    const solveRust = (th, RC, sg, be) => {
+      let V = new Float64Array(NB); const v0 = new Float64Array(NB), v1 = new Float64Array(NB);
+      for (let it = 0; it < 4000; it++) {
+        let d = 0; let e1 = 0; for (let k = 0; k < 3; k++) e1 += ps[k] * V[Math.min(k, NB - 1)];
+        for (let x = 0; x < NB; x++) { let e0 = 0; for (let k = 0; k < 3; k++) e0 += ps[k] * V[Math.min(x + k, NB - 1)];
+          v0[x] = -th * x + be * e0; v1[x] = -RC + be * e1; }
+        for (let x = 0; x < NB; x++) { const m = Math.max(v0[x], v1[x]);
+          const Vn = sg <= 0 ? m : m + sg * Math.log(Math.exp((v0[x] - m) / sg) + Math.exp((v1[x] - m) / sg)); d = Math.max(d, Math.abs(Vn - V[x])); V[x] = Vn; }
+        if (d < 1e-9) break;
+      }
+      return Array.from({ length: NB }, (_, x) => sg <= 0 ? (v1[x] >= v0[x] ? 1 : 0) : 1 / (1 + Math.exp((v0[x] - v1[x]) / sg)));
+    };
+    const half = pr => { const i = pr.findIndex(q => q >= 0.5); return i < 0 ? '> 89' : String(i); };
+    W['rl-rust'] = W.__line({
+      prefix: 'rl-rust',
+      title: 'The bus engine with logit shocks',
+      sub: 'Each period the manager keeps the engine, paying maintenance $\\theta$ per bin of mileage, or replaces it at cost $RC$, and also sees a private shock to each option with scale $\\sigma$. The replacement probability is the soft-optimal (logit) policy of the soft Bellman equation. Without shocks the policy is a threshold. Scaling $\\theta$, $RC$ and $\\sigma$ by the same factor leaves the curve unchanged, which is why the data identify only $\\theta/\\sigma$ and $RC/\\sigma$.',
+      legend: [['Logit policy with shocks of scale σ', CS], ['Threshold policy without shocks', CD]],
+      sliders: [{ id: 'rl-rust-th', key: 'th', label: 'Maintenance cost per bin θ', min: 0.02, max: 0.15, step: 0.005, value: 0.06, fmt: v => v.toFixed(3) },
+                { id: 'rl-rust-rc', key: 'rc', label: 'Replacement cost RC', min: 2, max: 15, step: 0.25, value: 8, fmt: v => v.toFixed(2) },
+                { id: 'rl-rust-sg', key: 'sg', label: 'Shock scale σ', min: 0.05, max: 3, step: 0.05, value: 1, fmt: v => v.toFixed(2) },
+                { id: 'rl-rust-be', key: 'be', label: 'Discount factor β', min: 0.8, max: 0.99, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) }],
+      x: p => [0, 60], xl: 'Mileage (bins of 5,000 miles)', yl: 'Probability of replacing', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const a = solveRust(p.th, p.rc, p.sg, p.be), d = solveRust(p.th, p.rc, 0, p.be);
+        return [{ pts: d.slice(0, 61).map((q, x) => [x, q]), color: CD, width: 1.3, dash: '5 4' },
+                { pts: a.slice(0, 61).map((q, x) => [x, q]), color: CS, width: 2.5 }]; },
+      marks: p => { const a = solveRust(p.th, p.rc, p.sg, p.be); return [{ x: 20, y: a[20], color: CS }]; },
+      readout: p => { const a = solveRust(p.th, p.rc, p.sg, p.be), d = solveRust(p.th, p.rc, 0, p.be);
+        return [['Replacement probability at 20 bins', fx(a[20], 3), true], ['50% point with shocks / threshold without', `${half(a)} / ${half(d)}`],
+                ['What the choices identify: θ/σ, RC/σ', `${fx(p.th / p.sg, 3)}, ${fx(p.rc / p.sg, 2)}`]]; },
+      tip: (p, x) => { const a = solveRust(p.th, p.rc, p.sg, p.be), i = Math.round(x); return `mileage <b>${i}</b> bins<br>P(replace) = ${fx(a[i], 3)}`; }
+    });
+  }
+  /* VI.1.1 The PUCT rule: how a prior and the exploration constant allocate simulations among moves. */
+  {
+    const COL = ['var(--series1)', 'var(--series2)', 'var(--series3)', 'var(--ink)'];
+    const run = (c, pb, gap, n) => {                          /* four moves; the first is best by `gap` per rank; values known after one visit */
+      const q = [0, 1, 2, 3].map(i => 0.3 - gap * i), P = [pb, (1 - pb) / 3, (1 - pb) / 3, (1 - pb) / 3], N = [0, 0, 0, 0];
+      const share = [[], [], [], []]; let lead = null;
+      for (let t = 1; t <= n; t++) {
+        const tot = N.reduce((a, b) => a + b, 0); let best = 0, bu = -Infinity;
+        for (let a = 0; a < 4; a++) { const u = (N[a] > 0 ? q[a] : 0) + c * P[a] * Math.sqrt(tot + 1) / (1 + N[a]); if (u > bu) { bu = u; best = a; } }
+        N[best]++; for (let a = 0; a < 4; a++) share[a].push([t, N[a] / t]);
+        if (lead === null && N[0] > Math.max(N[1], N[2], N[3]) && t >= 4) lead = t;
+        if (lead !== null && N[0] <= Math.max(N[1], N[2], N[3])) lead = null;
+      }
+      return { share, N, lead };
+    };
+    W['rl-puct'] = W.__line({
+      prefix: 'rl-puct',
+      title: 'Where the simulations go',
+      sub: 'At the root, AlphaZero sends each simulation to the move with the highest $Q(a) + c\\,P(a)\\sqrt{N}/(1 + N(a))$, where $P$ is the network\'s prior, $N(a)$ the move\'s visits and $N$ their total. Here four moves have values 0.3, 0.3 − Δ, 0.3 − 2Δ and 0.3 − 3Δ, learned exactly after one visit. A good prior on the best move makes search efficient; a bad one delays it, the more so the smaller the exploration constant $c$. The move played is the most visited.',
+      legend: [['Best move', COL[0]], ['Second', COL[1]], ['Third', COL[2]], ['Fourth', COL[3]]],
+      sliders: [{ id: 'rl-puct-c', key: 'c', label: 'Exploration constant c', min: 0.1, max: 4, step: 0.1, value: 1.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-puct-p', key: 'p', label: 'Prior on the best move P(best)', min: 0.01, max: 0.9, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-puct-g', key: 'g', label: 'Value gap between ranks Δ', min: 0.01, max: 0.3, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 400], xl: 'Simulations', yl: 'Share of visits', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => run(p.c, p.p, p.g, 400).share.map((pts, a) => ({ pts, color: COL[a], width: a === 0 ? 2.5 : 1.5 })),
+      marks: p => { const r = run(p.c, p.p, p.g, 400); return r.lead ? [{ x: r.lead, y: r.share[0][r.lead - 1][1], color: COL[0] }] : []; },
+      readout: p => { const r = run(p.c, p.p, p.g, 400);
+        return [['Simulations until the best move leads for good', r.lead ? String(r.lead) : 'not within 400', true],
+                ['Visits after 400: best, 2nd, 3rd, 4th', r.N.join(', ')]]; },
+      tip: (p, x) => { const r = run(p.c, p.p, p.g, 400), t = Math.max(1, Math.min(400, Math.round(x))); return `after <b>${t}</b> simulations<br>` + r.share.map((s, a) => `move ${a + 1}: ${fx(s[t - 1][1], 2)}`).join('<br>'); }
+    });
+  }
+  /* VI.1.2 Compounding model error: a small error in a one-step model of persistence grows with the horizon. */
+  {
+    const CT = 'var(--ink)', CM = 'var(--series2)', CE = 'var(--series1)';
+    W['rl-compound'] = W.__line({
+      prefix: 'rl-compound',
+      title: 'Small one-step errors compound over long horizons',
+      sub: 'A demand shock decays at rate $\\rho$ per period; a learned model gets the persistence slightly wrong, $\\hat\\rho = \\rho + \\delta$. The response $k$ periods ahead is $\\rho^k$ in truth and $\\hat\\rho^k$ in the model. The error is zero at first, grows for a while and then fades, and what matters for a plan is its discounted sum, which grows with both the persistence and the discount factor.',
+      legend: [['True response ρ^k', CT], ['Model response ρ̂^k', CM], ['Discounted error γ^k |ρ^k − ρ̂^k|', CE]],
+      sliders: [{ id: 'rl-compound-r', key: 'r', label: 'True persistence ρ', min: 0.5, max: 0.98, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-compound-d', key: 'd', label: 'Model error δ', min: -0.08, max: 0.08, step: 0.005, value: 0.03, fmt: v => (v >= 0 ? '+' : '') + v.toFixed(3) },
+                { id: 'rl-compound-g', key: 'g', label: 'Discount factor γ', min: 0.8, max: 0.99, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) }],
+      x: p => [0, 60], xl: 'Periods ahead k', yl: 'Response to a unit shock', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const rh = Math.min(0.999, Math.max(0, p.r + p.d)), ks = Array.from({ length: 61 }, (_, k) => k);
+        return [{ pts: ks.map(k => [k, p.r ** k]), color: CT, width: 2 }, { pts: ks.map(k => [k, rh ** k]), color: CM, width: 2, dash: '5 4' },
+                { pts: ks.map(k => [k, p.g ** k * Math.abs(p.r ** k - rh ** k)]), color: CE, width: 2.5 }]; },
+      marks: p => { const rh = Math.min(0.999, Math.max(0, p.r + p.d)); let kb = 0, eb = 0;
+        for (let k = 0; k <= 60; k++) { const e = p.g ** k * Math.abs(p.r ** k - rh ** k); if (e > eb) { eb = e; kb = k; } } return [{ x: kb, y: eb, color: CE }]; },
+      readout: p => { const rh = Math.min(0.999, Math.max(0, p.r + p.d)); let kb = 0, eb = 0;
+        for (let k = 0; k <= 200; k++) { const e = Math.abs(p.r ** k - rh ** k); if (e > eb) { eb = e; kb = k; } }
+        const vt = 1 / (1 - p.g * p.r), vm = 1 / (1 - p.g * rh);
+        return [['Largest error in the response, and when', `${fx(eb, 3)} at k = ${kb}`],
+                ['Discounted value of the shock: true / model', `${fx(vt, 2)} / ${fx(vm, 2)}`],
+                ['Error in that value relative to the one-step error', `${fx(Math.abs(vm - vt) / Math.max(Math.abs(p.d), 1e-9), 1)}×`, true]]; },
+      tip: (p, x) => { const rh = Math.min(0.999, Math.max(0, p.r + p.d)), k = Math.round(x); return `k = <b>${k}</b><br>true ${fx(p.r ** k, 3)}<br>model ${fx(rh ** k, 3)}`; }
+    });
+  }
+  /* VI.2.1 One decision, three estimators: how overlap, noise and model error set their accuracy. */
+  {
+    const CI = 'var(--series2)', CD = 'var(--series1)', CM = 'var(--series3)';
+    const NOBS = 100, ps = Array.from({ length: 99 }, (_, i) => 0.02 + i * 0.01);
+    const rm = (p, o) => ({ ips: Math.sqrt(Math.max(0, ((o.f * o.f + o.s * o.s) / p - o.f * o.f) / NOBS)),
+                            dr: Math.sqrt(Math.max(0, ((o.s * o.s + o.d * o.d) / p - o.d * o.d) / NOBS)), dm: Math.abs(o.d) });
+    W['rl-dr'] = W.__line({
+      prefix: 'rl-dr',
+      title: 'Inverse propensity, direct and doubly robust estimates',
+      sub: 'A new policy always takes action $t$; the logging policy took it with probability $p$. Rewards of $t$ have mean $f$ and noise $\\sigma$, and a reward model predicts $f + \\delta$. With $n = 100$ logged decisions, the direct method is off by its model error $\\delta$; inverse propensity weighting is unbiased but its error grows like $\\sqrt{(f^2 + \\sigma^2)/p}$; the doubly robust estimate weights only the residual, so its error grows like $\\sqrt{(\\sigma^2 + \\delta^2)/p}$.',
+      legend: [['Inverse propensity (IPS)', CI], ['Doubly robust (DR)', CD], ['Direct method (DM)', CM]],
+      sliders: [{ id: 'rl-dr-f', key: 'f', label: 'Mean reward of the target action f', min: 0, max: 3, step: 0.1, value: 1.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-dr-s', key: 's', label: 'Reward noise σ', min: 0.1, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-dr-d', key: 'd', label: 'Reward-model error δ', min: 0, max: 1.5, step: 0.05, value: 0.3, fmt: v => v.toFixed(2) }],
+      x: p => [0, 1], xl: 'Logging probability of the target action p', yl: 'Root mean squared error', xf: v => v.toFixed(2), yf: v => v.toFixed(2),
+      ylim: p => [0, Math.max(0.5, Math.min(2.5, rm(0.05, p).ips))],
+      series: p => [{ pts: ps.map(q => [q, rm(q, p).ips]), color: CI, width: 2 }, { pts: ps.map(q => [q, rm(q, p).dr]), color: CD, width: 2.5 },
+                    { pts: ps.map(q => [q, rm(q, p).dm]), color: CM, width: 1.5, dash: '5 4' }],
+      marks: p => [{ x: 0.2, y: rm(0.2, p).dr, color: CD }],
+      readout: p => { const r = rm(0.2, p); const best = r.dr <= Math.min(r.ips, r.dm) ? 'DR' : (r.ips <= r.dm ? 'IPS' : 'DM');
+        return [['At p = 0.2: IPS / DR / DM', `${fx(r.ips, 3)} / ${fx(r.dr, 3)} / ${fx(r.dm, 3)}`], ['Most accurate at p = 0.2', best, true]]; },
+      tip: (p, x) => { const r = rm(Math.max(0.02, x), p); return `p = <b>${fx(x, 2)}</b><br>IPS ${fx(r.ips, 3)}<br>DR ${fx(r.dr, 3)}<br>DM ${fx(r.dm, 3)}`; }
+    });
+  }
+  /* VI.2.2 Pessimism in a logged bandit: choosing by a lower confidence bound. */
+  {
+    const CV = 'var(--series1)', CB = 'var(--ink)', CO = 'var(--series3)';
+    const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const gauss = r => { const u = Math.max(r(), 1e-12), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const cs = Array.from({ length: 31 }, (_, i) => i * 0.1);
+    const sim = (N, sh, gap) => {
+      const q = [0.5, 0.5 + gap, 0.3, 0.2, 0.1], n = [sh * N, (1 - sh) * N / 4, (1 - sh) * N / 4, (1 - sh) * N / 4, (1 - sh) * N / 4].map(x => Math.max(1, Math.round(x)));
+      const r = mulberry(12345), D = 3000, Z = Array.from({ length: D }, () => q.map((m, a) => m + gauss(r) / Math.sqrt(n[a])));
+      return { n, val: cs.map(c => { let tot = 0; for (const z of Z) { let b = 0, bv = -Infinity; for (let a = 0; a < 5; a++) { const v = z[a] - c / Math.sqrt(n[a]); if (v > bv) { bv = v; b = a; } } tot += q[b]; } return tot / D; }), best: 0.5 + gap };
+    };
+    W['rl-pessimism'] = W.__line({
+      prefix: 'rl-pessimism',
+      title: 'Pessimism when choosing from logged data',
+      sub: 'Five actions; the logs come from a manager who mostly took action 1 (true value 0.5). Action 2 is better by the gap shown, the others worse; each logged outcome has noise with standard deviation 1. The learner picks the action with the highest estimated value minus $c/\\sqrt{n_a}$, where $n_a$ is how often action $a$ was logged. With $c = 0$ it chases noisy estimates of rarely tried actions; with large $c$ it imitates the manager.',
+      legend: [['Expected true value of the chosen action', CV], ['Manager\'s action', CB], ['Best action', CO]],
+      sliders: [{ id: 'rl-pessimism-n', key: 'n', label: 'Logged outcomes N', min: 20, max: 2000, step: 20, value: 400, fmt: v => v.toFixed(0) },
+                { id: 'rl-pessimism-s', key: 's', label: 'Share of logs on the manager\'s action', min: 0.2, max: 0.98, step: 0.02, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-pessimism-g', key: 'g', label: 'Advantage of the best action', min: 0.02, max: 0.4, step: 0.01, value: 0.15, fmt: v => v.toFixed(2) }],
+      x: p => [0, 3], xl: 'Pessimism c', yl: 'True value', xf: v => v.toFixed(1), yf: v => v.toFixed(2), ylim: p => [0.1, 0.5 + p.g + 0.05],
+      series: p => { const r = sim(p.n, p.s, p.g);
+        return [{ pts: cs.map((c, i) => [c, r.val[i]]), color: CV, width: 2.5 }, { pts: [[0, 0.5], [3, 0.5]], color: CB, width: 1.2, dash: '4 4' },
+                { pts: [[0, r.best], [3, r.best]], color: CO, width: 1.2, dash: '4 4' }]; },
+      marks: p => { const r = sim(p.n, p.s, p.g); let i = r.val.indexOf(Math.max(...r.val)); return [{ x: cs[i], y: r.val[i], color: CV }]; },
+      readout: p => { const r = sim(p.n, p.s, p.g); const i = r.val.indexOf(Math.max(...r.val));
+        return [['Logged counts per action', r.n.join(', ')], ['Value with c = 0 / best c', `${fx(r.val[0], 3)} / ${fx(r.val[i], 3)}`], ['Best pessimism c', fx(cs[i], 1), true]]; },
+      tip: (p, x) => { const r = sim(p.n, p.s, p.g), i = Math.max(0, Math.min(30, Math.round(x * 10))); return `c = <b>${fx(cs[i], 1)}</b><br>value ${fx(r.val[i], 3)}`; }
+    });
+  }
+  /* VI.3.1 Exponential utility as a pessimistic tilt of the distribution of outcomes. */
+  {
+    const CP = 'var(--ink)', CQ = 'var(--series2)';
+    const xs = Array.from({ length: 281 }, (_, i) => i * 0.25);
+    const npdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+    const dens = (th, pb) => { const p = xs.map(x => (1 - pb) * npdf(x, 42, 6) + pb * npdf(x, 25, 5)); const zp = p.reduce((a, b) => a + b, 0);
+      const pn = p.map(v => v / zp), lw = xs.map(x => -th * x), mx = Math.max(...lw), q0 = pn.map((v, i) => v * Math.exp(lw[i] - mx)), zq = q0.reduce((a, b) => a + b, 0);
+      const q = q0.map(v => v / zq), Ep = pn.reduce((a, v, i) => a + v * xs[i], 0), Eq = q.reduce((a, v, i) => a + v * xs[i], 0);
+      const KL = q.reduce((a, v, i) => a + (v > 0 && pn[i] > 0 ? v * Math.log(v / pn[i]) : 0), 0);
+      const CE = th > 0 ? -(Math.log(zq) + mx) / th - Math.log(1) / th : Ep;   /* -(1/θ) log E_p[e^{-θX}] */
+      return { pn, q, Ep, Eq, KL, CE: th > 0 ? Eq + KL / th : Ep };
+    };
+    W['rl-tilt'] = W.__line({
+      prefix: 'rl-tilt',
+      title: 'Exponential utility evaluates outcomes under a pessimistic tilt',
+      sub: 'A season\'s profit is good (mean 42) with probability $1 - p_b$ and bad (mean 25) with probability $p_b$. The certainty equivalent of exponential utility, $-\\tfrac1\\theta\\ln E[e^{-\\theta X}]$, equals the mean of $X$ under the tilted distribution $q \\propto p\\,e^{-\\theta X}$, which shifts weight to bad outcomes, plus a credit $\\mathrm{KL}(q\\,\\|\\,p)/\\theta$ for how far the tilt moved: a risk-averse agent acts like a risk-neutral one facing a pessimistic but plausible model.',
+      legend: [['Distribution of profit p', CP], ['Tilted distribution q', CQ]],
+      sliders: [{ id: 'rl-tilt-t', key: 't', label: 'Risk aversion θ', min: 0, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-tilt-p', key: 'p', label: 'Probability of a bad season p_b', min: 0.02, max: 0.5, step: 0.01, value: 0.2, fmt: v => v.toFixed(2) }],
+      x: p => [0, 70], xl: 'Profit', yl: 'Probability (per 0.25)', xf: v => v.toFixed(0), yf: v => v.toFixed(3),
+      ylim: p => { const d = dens(p.t, p.p); return [0, 1.05 * Math.max(...d.pn, ...d.q)]; },
+      series: p => { const d = dens(p.t, p.p); return [{ pts: xs.map((x, i) => [x, d.pn[i]]), color: CP, width: 1.8 }, { pts: xs.map((x, i) => [x, d.q[i]]), color: CQ, width: 2.5 }]; },
+      marks: p => { const d = dens(p.t, p.p); return []; },
+      readout: p => { const d = dens(p.t, p.p);
+        return [['Mean under p / under q', `${fx(d.Ep, 2)} / ${fx(d.Eq, 2)}`], ['KL(q‖p)', fx(d.KL, 3)], ['Certainty equivalent', fx(d.CE, 2), true]]; },
+      tip: (p, x) => { const d = dens(p.t, p.p), i = Math.max(0, Math.min(280, Math.round(x * 4))); return `profit <b>${fx(xs[i], 1)}</b><br>p ${fx(d.pn[i], 4)}<br>q ${fx(d.q[i], 4)}`; }
+    });
+  }
+  /* VI.3.2 A robust newsvendor: choosing a stock level when the demand mean is only known to lie in an interval. */
+  {
+    const CL = 'var(--series2)', CN = 'var(--ink)', CH = 'var(--series3)', CW = 'var(--series1)';
+    const pois = lam => { const p = [Math.exp(-lam)]; for (let k = 1; k <= 60; k++) p.push(p[k - 1] * lam / k); return p; };
+    const prof = (S, lam, c) => { const p = pois(lam); let es = 0; for (let k = 0; k <= 60; k++) es += p[k] * Math.min(k, S); return 2 * es - c * S; };
+    const Ss = Array.from({ length: 21 }, (_, i) => i);
+    const calc = o => { const lo = Math.max(0.2, o.m - o.w), hi = o.m + o.w;
+      const fl = Ss.map(S => prof(S, lo, o.c)), fn = Ss.map(S => prof(S, o.m, o.c)), fh = Ss.map(S => prof(S, hi, o.c));
+      const bl = Math.max(...fl), bn = Math.max(...fn), bh = Math.max(...fh);
+      const regret = Ss.map((S, i) => Math.max(bl - fl[i], bn - fn[i], bh - fh[i]));     /* worst regret over the three demand means */
+      const worst = Ss.map((S, i) => Math.min(fl[i], fn[i], fh[i]));
+      const sN = fn.indexOf(bn), sM = worst.indexOf(Math.max(...worst)), sR = regret.indexOf(Math.min(...regret));
+      return { lo, hi, fl, fn, fh, sN, sM, sR, regret };
+    };
+    W['rl-robust'] = W.__line({
+      prefix: 'rl-robust',
+      title: 'Stocking for one day when the demand mean is uncertain',
+      sub: 'A store sells at price 2 a good that costs $c$ per unit, and leftover stock is worthless. Demand is Poisson with a mean believed to be $\\lambda$ but known only to lie within $\\pm w$. The curves show expected profit by stock level at the lowest, believed and highest means. The believed-model choice maximizes the middle curve; the max-min choice maximizes the lowest of the three; minimax regret minimizes the largest shortfall from what the true mean would have warranted.',
+      legend: [['Lowest mean', CL], ['Believed mean', CN], ['Highest mean', CH]],
+      sliders: [{ id: 'rl-robust-m', key: 'm', label: 'Believed demand mean λ', min: 1, max: 10, step: 0.5, value: 5, fmt: v => v.toFixed(1) },
+                { id: 'rl-robust-w', key: 'w', label: 'Uncertainty ±w', min: 0, max: 4, step: 0.25, value: 2, fmt: v => v.toFixed(2) },
+                { id: 'rl-robust-c', key: 'c', label: 'Unit cost c', min: 0.2, max: 1.8, step: 0.1, value: 1, fmt: v => v.toFixed(1) }],
+      x: p => [0, 20], xl: 'Units stocked', yl: 'Expected profit', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      ylim: p => { const r = calc(p); const all = [...r.fl, ...r.fn, ...r.fh]; return [Math.min(0, Math.min(...all)), Math.max(...all) * 1.08 + 0.1]; },
+      series: p => { const r = calc(p); return [{ pts: Ss.map((S, i) => [S, r.fl[i]]), color: CL, width: 1.8 }, { pts: Ss.map((S, i) => [S, r.fn[i]]), color: CN, width: 2.2 },
+                                                  { pts: Ss.map((S, i) => [S, r.fh[i]]), color: CH, width: 1.8 }]; },
+      marks: p => { const r = calc(p); return [{ x: r.sN, y: r.fn[r.sN], color: CN }, { x: r.sM, y: r.fl[r.sM], color: CW }]; },
+      readout: p => { const r = calc(p);
+        return [['Stock: believed model / max-min / minimax regret', `${r.sN} / ${r.sM} / ${r.sR}`, true],
+                ['Worst regret of the believed-model choice', fx(r.regret[r.sN], 2)], ['Worst regret of the minimax-regret choice', fx(r.regret[r.sR], 2)]]; },
+      tip: (p, x) => { const r = calc(p), i = Math.max(0, Math.min(20, Math.round(x))); return `stock <b>${i}</b><br>low ${fx(r.fl[i], 2)}<br>believed ${fx(r.fn[i], 2)}<br>high ${fx(r.fh[i], 2)}`; }
+    });
+  }
+  /* VI.3.3 Learning a hidden demand regime from censored sales. */
+  {
+    const CL = 'var(--series2)', CH = 'var(--series3)', CB = 'var(--series1)';
+    const pois = lam => { const p = [Math.exp(-lam)]; for (let k = 1; k <= 40; k++) p.push(p[k - 1] * lam / k); return p; };
+    const PL = pois(2), PH = pois(5);
+    const salesP = (P, a) => { const out = P.slice(0, a); out.push(P.slice(a).reduce((x, y) => x + y, 0)); return out; };
+    const calc = o => { const a = Math.round(o.a), sl = salesP(PL, a), sh = salesP(PH, a);
+      const post = sl.map((v, i) => o.b * sh[i] / (o.b * sh[i] + (1 - o.b) * v));
+      let H0 = -(o.b * Math.log(o.b + 1e-12) + (1 - o.b) * Math.log(1 - o.b + 1e-12)), EH = 0;
+      for (let i = 0; i <= a; i++) { const pr = o.b * sh[i] + (1 - o.b) * sl[i], q = post[i]; EH += pr * -(q * Math.log(q + 1e-12) + (1 - q) * Math.log(1 - q + 1e-12)); }
+      return { a, sl, sh, post, info: H0 - EH };
+    };
+    W['rl-censor'] = W.__line({
+      prefix: 'rl-censor',
+      title: 'What a period of sales reveals about demand',
+      sub: 'Demand is Poisson with mean 2 in a low regime and 5 in a high regime; the firm produces $a$ units and observes only its sales, so selling out means only that demand was at least $a$. The two solid lines show the probability of each sales figure under each regime, and the blue line the belief that demand is high after observing it. Producing more makes sales more informative, which is why a forward-looking firm produces a little more than a myopic one when it is unsure.',
+      legend: [['P(sales | low regime)', CL], ['P(sales | high regime)', CH], ['Belief after the sales', CB]],
+      sliders: [{ id: 'rl-censor-b', key: 'b', label: 'Belief that demand is high', min: 0.02, max: 0.98, step: 0.02, value: 0.4, fmt: v => v.toFixed(2) },
+                { id: 'rl-censor-a', key: 'a', label: 'Units produced a', min: 1, max: 8, step: 1, value: 3, fmt: v => v.toFixed(0) }],
+      x: p => [0, 8], xl: 'Sales (the last point is "sold out")', yl: 'Probability / belief', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const r = calc(p), ks = Array.from({ length: r.a + 1 }, (_, i) => i);
+        return [{ pts: ks.map(k => [k, r.sl[k]]), color: CL, width: 2 }, { pts: ks.map(k => [k, r.sh[k]]), color: CH, width: 2 }, { pts: ks.map(k => [k, r.post[k]]), color: CB, width: 2.5, dash: '5 3' }]; },
+      marks: p => { const r = calc(p); return [{ x: r.a, y: r.post[r.a], color: CB }]; },
+      readout: p => { const r = calc(p);
+        return [['Belief after selling out', fx(r.post[r.a], 3)], ['Belief after selling 1 unit', r.a > 1 ? fx(r.post[1], 3) : '—'], ['Expected information (nats)', fx(r.info, 3), true]]; },
+      tip: (p, x) => { const r = calc(p), k = Math.max(0, Math.min(r.a, Math.round(x))); return `sales <b>${k}</b>${k === r.a ? ' (sold out)' : ''}<br>low ${fx(r.sl[k], 3)}<br>high ${fx(r.sh[k], 3)}<br>belief after ${fx(r.post[k], 3)}`; }
+    });
+  }
+  /* VI.3.4 Goodhart's law: optimizing a reward model estimated from limited ratings. */
+  {
+    const CT = 'var(--series1)', CP = 'var(--series2)';
+    const mb = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const gs = r => { const u = Math.max(r(), 1e-12), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const xs = Array.from({ length: 41 }, (_, i) => -1 + i * 0.08);   /* log10 of 1/beta */
+    let cacheKey = '', cacheVal = null;
+    const calc = o => { const key = o.n + '|' + o.s; if (key === cacheKey) return cacheVal;
+      const K = 100, R = 16, tv = xs.map(() => 0), pv = xs.map(() => 0); const rng = mb(7);
+      for (let rep = 0; rep < R; rep++) {
+        const r = Array.from({ length: K }, () => gs(rng)), z = r.map(x => 0.5 * x + gs(rng)), mz = Math.max(...z);
+        const w0 = z.map(x => Math.exp(x - mz)), Z0 = w0.reduce((a, b) => a + b, 0), pi0 = w0.map(x => x / Z0), cdf = []; let c = 0; for (const p of pi0) { c += p; cdf.push(c); }
+        const cnt = new Array(K).fill(0), sum = new Array(K).fill(0);
+        for (let i = 0; i < o.n; i++) { const u = rng(); let lo = 0, hi = K - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < u) lo = m + 1; else hi = m; } cnt[lo]++; sum[lo] += r[lo] + o.s * gs(rng); }
+        const rh = cnt.map((k, a) => k > 0 ? sum[a] / k : 0);
+        xs.forEach((x, j) => { const b = Math.pow(10, -x), lw = pi0.map((p, a) => Math.log(p) + rh[a] / b), m = Math.max(...lw), w = lw.map(v => Math.exp(v - m)), Z = w.reduce((a, b2) => a + b2, 0);
+          let t = 0, q = 0; for (let a = 0; a < K; a++) { t += w[a] / Z * r[a]; q += w[a] / Z * rh[a]; } tv[j] += t / R; pv[j] += q / R; });
+      }
+      cacheKey = key; cacheVal = { tv, pv }; return cacheVal;
+    };
+    W['rl-goodhart'] = W.__line({
+      prefix: 'rl-goodhart',
+      title: 'Optimizing a learned reward: when more becomes worse',
+      sub: 'One hundred possible responses have true values drawn from a standard normal. A reward model estimates them from $n$ noisy ratings collected under a reference policy, so rarely rated responses are estimated badly. The policy $\\pi_\\beta \\propto \\pi_0\\,e^{\\hat r/\\beta}$ optimizes the reward model more aggressively as $\\beta$ falls. Its true value first rises and then falls, while the reward model keeps promising more: Goodhart\'s law. Averages over 16 random problems.',
+      legend: [['True value of the policy', CT], ['Value the reward model claims', CP]],
+      sliders: [{ id: 'rl-goodhart-n', key: 'n', label: 'Ratings used to fit the reward model n', min: 100, max: 10000, step: 100, value: 1000, fmt: v => v.toFixed(0) },
+                { id: 'rl-goodhart-s', key: 's', label: 'Noise in each rating σ', min: 0.5, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) }],
+      x: p => [-1, 2.2], xl: 'Optimization pressure log10(1/β)', yl: 'Value', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, 5],
+      series: p => { const c = calc(p); return [{ pts: xs.map((x, j) => [x, c.tv[j]]), color: CT, width: 2.5 }, { pts: xs.map((x, j) => [x, c.pv[j]]), color: CP, width: 1.8, dash: '5 4' }]; },
+      marks: p => { const c = calc(p), j = c.tv.indexOf(Math.max(...c.tv)); return [{ x: xs[j], y: c.tv[j], color: CT }]; },
+      readout: p => { const c = calc(p), j = c.tv.indexOf(Math.max(...c.tv));
+        return [['Reference policy / best true value', `${fx(c.tv[0], 2)} / ${fx(c.tv[j], 2)}`], ['True value at maximal pressure', fx(c.tv[c.tv.length - 1], 2), true],
+                ['Reward model\'s claim there', fx(c.pv[c.pv.length - 1], 2)]]; },
+      tip: (p, x) => { const c = calc(p), j = Math.max(0, Math.min(40, Math.round((x + 1) / 0.08))); return `log10(1/β) = <b>${fx(xs[j], 2)}</b><br>true ${fx(c.tv[j], 3)}<br>claimed ${fx(c.pv[j], 3)}`; }
+    });
+  }
+  /* VII.1.1 Cournot adjustment: best responses with partial adjustment versus fictitious play. */
+  {
+    const CB = 'var(--series2)', CF = 'var(--series1)', CE = 'var(--ink)';
+    const sim = (n, sp, T) => { const q0 = Array.from({ length: n }, (_, i) => 9 / (n + 1) * (1 + 0.3 * Math.sin(1.7 * i + 0.4)));
+      let q = q0.slice(); const br = [q.reduce((a, b) => a + b, 0)];
+      for (let t = 1; t < T; t++) { const Q = q.reduce((a, b) => a + b, 0); q = q.map(x => (1 - sp) * x + sp * Math.max(0, (9 - (Q - x)) / 2)); br.push(q.reduce((a, b) => a + b, 0)); }
+      let f = q0.slice(), avg = q0.slice(); const fp = [f.reduce((a, b) => a + b, 0)];
+      for (let t = 1; t < T; t++) { const A = avg.reduce((a, b) => a + b, 0); f = avg.map(x => Math.max(0, (9 - (A - x)) / 2)); avg = avg.map((x, i) => x + (f[i] - x) / (t + 1)); fp.push(f.reduce((a, b) => a + b, 0)); }
+      return { br, fp, eq: 9 * n / (n + 1) };
+    };
+    W['rl-cournot'] = W.__line({
+      prefix: 'rl-cournot',
+      title: 'Cournot firms learning to play the equilibrium',
+      sub: 'Inverse demand is $P = 10 - Q$ and marginal cost is 1, so a firm\'s best response to the others\' output $X$ is $(9 - X)/2$. Under best-response dynamics each firm moves a fraction $s$ of the way to its best response to last period\'s outputs; under fictitious play each firm best-responds to the others\' average output so far. The symmetric part of best-response dynamics has multiplier $1 - s(n+1)/2$, so with full adjustment it is stable for two firms, cycles for three and explodes for four or more (Theocharis 1960).',
+      legend: [['Best-response dynamics', CB], ['Fictitious play', CF], ['Cournot equilibrium', CE]],
+      sliders: [{ id: 'rl-cournot-n', key: 'n', label: 'Number of firms n', min: 2, max: 8, step: 1, value: 4, fmt: v => v.toFixed(0) },
+                { id: 'rl-cournot-s', key: 's', label: 'Adjustment speed s', min: 0.1, max: 1, step: 0.05, value: 1, fmt: v => v.toFixed(2) }],
+      x: p => [1, 40], xl: 'Period', yl: 'Total output', xf: v => v.toFixed(0), yf: v => v.toFixed(0), ylim: p => [0, 9 * Math.round(p.n) / 2 + 2],
+      series: p => { const r = sim(Math.round(p.n), p.s, 40), ts = Array.from({ length: 40 }, (_, i) => i + 1);
+        return [{ pts: ts.map((t, i) => [t, r.br[i]]), color: CB, width: 1.8 }, { pts: ts.map((t, i) => [t, r.fp[i]]), color: CF, width: 2.5 },
+                { pts: [[1, r.eq], [40, r.eq]], color: CE, width: 1, dash: '4 4' }]; },
+      marks: p => [],
+      readout: p => { const n = Math.round(p.n), m = 1 - p.s * (n + 1) / 2;
+        return [['Cournot total output', fx(9 * n / (n + 1), 2)], ['Multiplier of best-response dynamics', fx(m, 2)],
+                ['Best-response dynamics', Math.abs(m) < 1 ? 'converge' : (Math.abs(m) === 1 ? 'cycle' : 'diverge'), true]]; },
+      tip: (p, x) => { const r = sim(Math.round(p.n), p.s, 40), i = Math.max(0, Math.min(39, Math.round(x) - 1)); return `period <b>${i + 1}</b><br>best response ${fx(r.br[i], 2)}<br>fictitious play ${fx(r.fp[i], 2)}`; }
+    });
+  }
+  /* VII.1.2 Regret of Hedge and of follow-the-leader against adversarial and random losses. */
+  {
+    const CH = 'var(--series1)', CF = 'var(--series2)', CB = 'var(--ink)';
+    const mb = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const T = 1000;
+    const sim = (eta, adv) => { const r = mb(11); let L = [0, 0], hedge = 0, ftl = 0; const out = [];
+      for (let t = 1; t <= T; t++) {
+        let l; if (r() < adv) l = L[0] <= L[1] ? [1, 0] : [0, 1]; else l = [r() < 0.4 ? 1 : 0, r() < 0.6 ? 1 : 0];
+        const w0 = Math.exp(-eta * (L[0] - Math.min(...L))), w1 = Math.exp(-eta * (L[1] - Math.min(...L))), p0 = w0 / (w0 + w1);
+        hedge += p0 * l[0] + (1 - p0) * l[1]; ftl += L[0] < L[1] ? l[0] : (L[1] < L[0] ? l[1] : 0.5 * (l[0] + l[1]));
+        L = [L[0] + l[0], L[1] + l[1]]; if (t % 10 === 0) out.push([t, hedge - Math.min(...L), ftl - Math.min(...L)]);
+      }
+      return out;
+    };
+    W['rl-hedge'] = W.__line({
+      prefix: 'rl-hedge',
+      title: 'Regret: hedging against an adversary',
+      sub: 'Two experts suffer losses each round; a learner picks between them. With some probability a round is adversarial: the expert with the lower total loss so far loses 1 and the other 0; otherwise expert 1 loses with probability 0.4 and expert 2 with 0.6. Follow-the-leader picks the expert with the lower total loss; Hedge picks expert $k$ with probability proportional to $e^{-\\eta L_k}$. Regret is the learner\'s total loss minus the best expert\'s; Hedge\'s regret is at most $\\ln 2/\\eta + \\eta T/8$.',
+      legend: [['Hedge', CH], ['Follow the leader', CF], ['Hedge bound ln2/η + ηt/8', CB]],
+      sliders: [{ id: 'rl-hedge-e', key: 'e', label: 'Learning rate η', min: 0.01, max: 2, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-hedge-a', key: 'a', label: 'Share of adversarial rounds', min: 0, max: 1, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) }],
+      x: p => [0, T], xl: 'Round', yl: 'Regret', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => { const o = sim(p.e, p.a); return [Math.min(0, ...o.map(x => Math.min(x[1], x[2]))), Math.max(10, ...o.map(x => Math.max(x[1], x[2]))) * 1.05]; },
+      series: p => { const o = sim(p.e, p.a); return [{ pts: o.map(x => [x[0], x[2]]), color: CF, width: 1.8 }, { pts: o.map(x => [x[0], x[1]]), color: CH, width: 2.5 },
+                                                    { pts: o.map(x => [x[0], Math.log(2) / p.e + p.e * x[0] / 8]), color: CB, width: 1, dash: '4 4' }]; },
+      marks: p => [],
+      readout: p => { const o = sim(p.e, p.a), l = o[o.length - 1];
+        return [['Regret after 1,000 rounds: Hedge', fx(l[1], 1), true], ['Follow the leader', fx(l[2], 1)], ['Best learning rate for 1,000 rounds', fx(Math.sqrt(8 * Math.log(2) / T), 3)]]; },
+      tip: (p, x) => { const o = sim(p.e, p.a), i = Math.max(0, Math.min(o.length - 1, Math.round(x / 10) - 1)); return `round <b>${o[i][0]}</b><br>Hedge ${fx(o[i][1], 1)}<br>FTL ${fx(o[i][2], 1)}`; }
+    });
+  }
+  /* VII.1.3 Relative overgeneralization: a partner's exploration makes the best joint action look bad. */
+  {
+    const C0 = 'var(--series1)', C1 = 'var(--series2)', C2 = 'var(--series3)';
+    const val = (k, e) => { const M = [[11, k, 0], [k, 7, 6], [0, 0, 5]];      /* partner plays action j (its part of the joint action) w.p. 1-e, uniform otherwise */
+      return [0, 1, 2].map(a => (1 - e) * M[a][a] + e * (M[a][0] + M[a][1] + M[a][2]) / 3); };
+    const es = Array.from({ length: 101 }, (_, i) => i / 100);
+    W['rl-overgen'] = W.__line({
+      prefix: 'rl-overgen',
+      title: 'Why independent learners miss the best joint action',
+      sub: 'In the climbing game two agents share the payoff of their joint action: 11 if both choose action 1, 7 if both choose 2, 5 if both choose 3, with a penalty $k$ for mixing actions 1 and 2. An agent judges each of its actions by the average payoff it earns while its partner tries to match it but explores at random with probability $\\varepsilon$. As exploration rises, the penalty makes action 1 look worse than the safer actions, even though the joint optimum uses it.',
+      legend: [['Action 1 (optimum when matched)', C0], ['Action 2', C1], ['Action 3 (safe)', C2]],
+      sliders: [{ id: 'rl-overgen-k', key: 'k', label: 'Miscoordination penalty k', min: -40, max: 0, step: 1, value: -30, fmt: v => v.toFixed(0) }],
+      x: p => [0, 1], xl: 'Partner\'s exploration rate ε', yl: 'Average payoff of the action', xf: v => v.toFixed(2), yf: v => v.toFixed(0),
+      ylim: p => [Math.min(-15, val(p.k, 1)[0] - 1), 12],
+      series: p => [0, 1, 2].map(a => ({ pts: es.map(e => [e, val(p.k, e)[a]]), color: [C0, C1, C2][a], width: a === 0 ? 2.5 : 1.8 })),
+      marks: p => { const i = es.findIndex(e => { const v = val(p.k, e); return v[0] < Math.max(v[1], v[2]); }); return i > 0 ? [{ x: es[i], y: val(p.k, es[i])[0], color: C0 }] : []; },
+      readout: p => { const i = es.findIndex(e => { const v = val(p.k, e); return v[0] < Math.max(v[1], v[2]); });
+        return [['Exploration at which action 1 stops looking best', i > 0 ? fx(es[i], 2) : 'never', true], ['Payoff of action 1 at ε = 0.5', fx(val(p.k, 0.5)[0], 2)]]; },
+      tip: (p, x) => { const v = val(p.k, x); return `ε = <b>${fx(x, 2)}</b><br>action 1 ${fx(v[0], 2)}<br>action 2 ${fx(v[1], 2)}<br>action 3 ${fx(v[2], 2)}`; }
+    });
+  }
+  /* VII.1.4 A crowd choosing among ten locations: damped responses versus fictitious play. */
+  {
+    const CD = 'var(--series2)', CF = 'var(--series1)';
+    const q = Array.from({ length: 10 }, (_, i) => 1 - 0.1 * i);
+    const run = (c, lam, tau) => { const pay = m => q.map((v, i) => v - c * m[i]), ex = m => { const u = pay(m); return Math.max(...u) - u.reduce((a, v, i) => a + v * m[i], 0); };
+      let m = new Array(10).fill(0.1), f = m.slice(); const d = [], fp = [];
+      for (let k = 1; k <= 100; k++) {
+        const u = pay(m), mx = Math.max(...u), e = u.map(v => tau > 0.001 ? Math.exp((v - mx) / tau) : (v === mx ? 1 : 0)), z = e.reduce((a, b) => a + b, 0);
+        m = m.map((v, i) => (1 - lam) * v + lam * e[i] / z); d.push([k, Math.max(ex(m), 1e-4)]);
+        const uf = pay(f), j = uf.indexOf(Math.max(...uf)); f = f.map((v, i) => v + ((i === j ? 1 : 0) - v) / (k + 1)); fp.push([k, Math.max(ex(f), 1e-4)]);
+      }
+      return { d, fp };
+    };
+    W['rl-crowd'] = W.__line({
+      prefix: 'rl-crowd',
+      title: 'Learning where to go when everyone else is learning too',
+      sub: 'Ten locations are worth $q_l - c\\,m_l$ to each visitor, where $m_l$ is the share of the crowd there. Each iteration the crowd moves a fraction $\\lambda$ of the way to a logit response with temperature $\\tau$ (a best response when $\\tau = 0$); fictitious play instead moves by $1/k$ towards the best response at iteration $k$. The curves show the gain an individual could still make by switching location, which is zero at equilibrium.',
+      legend: [['Damped (logit) response', CD], ['Fictitious play', CF]],
+      sliders: [{ id: 'rl-crowd-c', key: 'c', label: 'Congestion cost c', min: 0.2, max: 5, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+                { id: 'rl-crowd-l', key: 'l', label: 'Share who move each iteration λ', min: 0.02, max: 1, step: 0.02, value: 1, fmt: v => v.toFixed(2) },
+                { id: 'rl-crowd-t', key: 't', label: 'Logit temperature τ', min: 0, max: 0.6, step: 0.01, value: 0, fmt: v => v.toFixed(2) }],
+      x: p => [1, 100], xl: 'Iteration', yl: 'Gain from switching (log scale)', xf: v => v.toFixed(0), yf: v => { const z = Math.pow(10, v); return z >= 1 ? z.toFixed(0) : z.toPrecision(1); }, ylim: p => [-4, 1],
+      series: p => { const r = run(p.c, p.l, p.t); return [{ pts: r.d.map(([k, v]) => [k, Math.log10(v)]), color: CD, width: 2 }, { pts: r.fp.map(([k, v]) => [k, Math.log10(v)]), color: CF, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const r = run(p.c, p.l, p.t); return [['Gain after 100 iterations: damped response', fx(r.d[99][1], 4), true], ['Fictitious play', fx(r.fp[99][1], 4)]]; },
+      tip: (p, x) => { const r = run(p.c, p.l, p.t), i = Math.max(0, Math.min(99, Math.round(x) - 1)); return `iteration <b>${i + 1}</b><br>damped ${fx(r.d[i][1], 4)}<br>fictitious play ${fx(r.fp[i][1], 4)}`; }
+    });
+  }
   /* WIDGETS */
 }

@@ -1,0 +1,197 @@
+:::summary
+A learner has no regret if, in hindsight, no fixed action would have done better on average than what it actually did. Simple algorithms guarantee this against any sequence of opponents' play, without assuming the opponents are rational or stationary: Hedge, which weights actions exponentially by their cumulative payoffs, has regret that grows only like the square root of time. When every player in a game uses a no-regret rule, the empirical distribution of their joint play converges to the set of coarse correlated equilibria, and when they use rules with no internal regret, such as Hart and Mas-Colell's regret matching, to the set of correlated equilibria, Aumann's generalization of Nash equilibrium. In Shapley's game, where fictitious play cycles, regret matching's joint play approaches correlated equilibrium, with the largest gain from deviating falling to 0.018 after a million rounds, while Hedge and fictitious play satisfy only the coarser condition; all three earn more than the unique Nash equilibrium. No-regret also turns into an econometric assumption: bids made by a no-regret learner with value 0.7 identify a value of 0.70 as the one that best rationalizes them.
+:::
+
+## Motivation {layer=A}
+
+Fictitious play [[VII.1.1]] assumes that opponents draw their actions from a fixed distribution, an assumption that is false when they are learning too and that fails visibly in games like Shapley's. A weaker and more robust goal is to do well against whatever the opponents actually do, without modelling them at all. Hannan (1957) formalized this as having no regret: a player's average payoff should be at least as high as that of the best single action in hindsight, against every possible sequence of opponents' play. Online learning theory showed that simple randomized rules achieve this, and the guarantee has an equilibrium interpretation: when all players have no regret, their joint play converges to a well-defined equilibrium set.
+
+That set is not the Nash equilibrium. Aumann (1974) defined a correlated equilibrium as a distribution over action profiles such that, if a mediator draws a profile and privately tells each player their own component, no player wants to deviate from the recommendation. Traffic lights are the textbook example: each driver obeys because the other does, and the outcome is better than any Nash equilibrium of the game without the light. Hart and Mas-Colell (2000) showed that a simple adaptive rule, regret matching, leads to correlated equilibrium without any mediator, because the history of play itself correlates the players. The same algorithms underlie the poker programs Libratus and Pluribus (Brown and Sandholm 2018, 2019), and they make no-regret behaviour usable as an econometric assumption for agents who are learning rather than in equilibrium (Nekipelov, Syrgkanis and Tardos 2015).
+
+## Regret and the Hedge algorithm {layer=A}
+
+A player who chooses mixed actions $p_t$ over $K$ actions and receives payoff vectors $u_t \in [0, 1]^K$, determined by the others' play, has external regret
+$$\mathrm{Reg}_T = \max_k\sum_{t\le T}u_t(k) - \sum_{t\le T}p_t^\top u_t,$$
+the gain from having played the best fixed action throughout. A rule has no regret if $\mathrm{Reg}_T/T \to 0$ for every sequence $u_1, u_2, \ldots$, including sequences chosen by an adversary who knows the rule. Follow-the-leader, which plays the action with the highest cumulative payoff, fails: an adversary can make the leader lose every round, as the widget shows. Hedge, or multiplicative weights (Freund and Schapire 1997), randomizes,
+$$p_{t+1}(k) \propto \exp\Big(\eta\sum_{s\le t}u_s(k)\Big),$$
+and has regret at most $\ln K/\eta + \eta T/8$, which is $\sqrt{(T\ln K)/2}$ with the best learning rate, @prop:hedge; the randomization makes it impossible for the adversary to predict which action it will play. The bandit version, Exp3 [[I.2.4]], achieves a similar bound when only the payoff of the chosen action is observed.
+
+:::widget{type=rl-hedge}
+:::
+
+External regret compares the player with a fixed alternative. Internal, or swap, regret compares it with the best modification of its own behaviour of the form "whenever I played $j$, I should have played $k$", so it is a stronger requirement: a player with no internal regret has no profitable deviation conditional on what it did. Regret matching (Hart and Mas-Colell 2000) achieves it with a simple rule: having just played $j$, switch to $k$ with probability proportional to the positive part of the cumulative gain $R_t(j, k)$ that switching from $j$ to $k$ would have produced in the past, and stay with $j$ otherwise.
+
+```text
+Regret matching (Hart and Mas-Colell 2000)
+Initialize: R(j, k) = 0 for all actions j ≠ k; a constant μ larger than the largest possible total regret per round; a first action a
+Loop for t = 1, 2, ...:
+    Play a; observe the payoff u_t(k) that every action k would have earned against the others' play
+    For every k: R(a, k) ← R(a, k) + u_t(k) − u_t(a)
+    Next action: switch from a to k ≠ a with probability max(R(a, k), 0) / (μ t); otherwise stay with a
+```
+
+## From regret to equilibrium {layer=A}
+
+The connection to equilibrium is direct. Let $z_T$ be the empirical distribution of the action profiles played up to $T$. A player's average external regret is exactly the largest gain it could have obtained by committing to one action against the others' empirical play, so if every player's average regret goes to zero, $z_T$ approaches the set of coarse correlated equilibria, distributions from which no player would deviate to a fixed action before seeing the recommendation. If every player's average internal regret goes to zero, no player would gain by a conditional deviation either, which is the definition of correlated equilibrium, @prop:ce. Nash equilibria are the correlated equilibria that are product distributions, so both sets contain them, but they may contain much more, and convergence to the set says nothing about convergence of the players' strategies.
+
+We run fictitious play, Hedge (with $\eta = 0.05$) and regret matching for a million rounds in Shapley's game, where fictitious play cycled in [[VII.1.1]], and measure, at each checkpoint, the largest gain any player could obtain from a conditional deviation against the empirical joint distribution, which is zero exactly at correlated equilibria, and from an unconditional deviation, which is zero at coarse correlated equilibria. @fig:regret shows the results. All three rules drive the coarse violation to zero within 100,000 rounds. Only regret matching drives the conditional violation down, from 0.42 after 100 rounds to 0.044 after 100,000 and 0.018 after a million, while for fictitious play and Hedge it stays near 0.09 to 0.10. Their joint distributions put no weight on the diagonal, where both players earn nothing, and the players coordinate their cycle so that each earns 0.5 per round, against one third at the unique Nash equilibrium; regret matching earns 0.46 each, on a distribution that is correlated but not a product. In the game of chicken, by contrast, all three rules settle on one of the pure Nash equilibria within ten thousand rounds, so correlation beyond Nash is possible but not guaranteed to be found.
+
+:::figure{src="VII-1-2-regret" #fig:regret}
+Left: in Shapley's game, the largest gain a player could obtain by deviating from the empirical joint distribution of play, conditionally on its recommended action (solid, zero at correlated equilibria) or unconditionally (dashed, zero at coarse correlated equilibria), for .orange[fictitious play], .teal[Hedge] and .blue[regret matching], on log scales; values below $10^{-4}$ are drawn at $10^{-4}$. Right: the regret that 20,000 observed first-price bids would have, as a function of the value the econometrician attributes to the bidder; the bidder's true value is 0.7, and the shaded band covers regrets within 0.005 of the minimum.
+:::
+
+## Econometrics for learning agents {layer=A}
+
+No regret is also a behavioural assumption weak enough to take to data. Nekipelov, Syrgkanis and Tardos (2015) observed that bidders in sponsored-search auctions change their bids constantly, so that equilibrium models fit poorly, and proposed instead to assume only that each bidder's regret is small; a value is then rationalizable if, given the bidder's observed bids and the competition it faced, the bids would have had small regret for a bidder with that value. The approach yields sets of values consistent with the data rather than point estimates, and it is robust to how the bidders learn.
+
+We simulate the idea. A bidder with value 0.7 bids in 20,000 first-price auctions against a competing bid drawn uniformly from 0 to 1, choosing among bids from 0 to 1 in steps of 0.01 by Hedge. The best fixed bid for its value is 0.35, and over the last 5,000 rounds its bids average 0.350. An econometrician who sees the bids and the competing bids but not the value computes, for each hypothesized value $v$, the regret the observed bids would have had for a bidder with value $v$. The right panel of @fig:regret shows that regret is minimized at $v = 0.70$, the true value, while values from 0.56 to 0.82 have regret within 0.005 of the minimum: the data identify the value well but not exactly, because the regret curve is flat near its minimum, and the width of the rationalizable set measures how informative the bids are.
+
+## Environment {layer=B}
+
+Players repeatedly play a finite normal-form game and, after each round, observe the payoff each of their own actions would have earned against the others' play (full information), or only their own payoff (bandit information).
+
+:::assumptions
+- **NR1 (Bounded payoffs).** Payoffs lie in a bounded interval, normalized to $[0, 1]$ for the regret bounds.
+- **NR2 (Adversarial opponents).** Nothing is assumed about how the opponents choose their actions; they may adapt to the player's past play but not foresee its current randomization.
+- **NR3 (Full information).** Each player observes the payoff vector $u_t$ of all its actions after each round.
+:::
+
+NR2 is what distinguishes no-regret learning from fictitious play and from reinforcement learning in a stationary environment: the guarantees hold against any opponents, including other learners and adversaries, which is why they deliver equilibrium results without assuming that anyone is rational. NR3 is natural in markets where prices reveal what alternative actions would have earned, as in the auction example; with bandit information, Exp3 and its relatives achieve regret of order $\sqrt{TK\ln K}$ instead.
+
+## Derivations and results {layer=B}
+
+The first result is the regret bound for Hedge.
+
+:::proposition{#prop:hedge title="the regret of Hedge (Freund and Schapire 1997)"}
+Under NR1–NR3, Hedge with learning rate $\eta$ has $\mathrm{Reg}_T \le \frac{\ln K}\eta + \frac{\eta T}8$ against every payoff sequence, so with $\eta = \sqrt{8\ln K/T}$, $\mathrm{Reg}_T \le \sqrt{(T\ln K)/2}$.
+:::
+
+Let $W_t = \sum_k\exp(\eta U_t(k))$ with $U_t(k) = \sum_{s\le t}u_s(k)$. On one hand, $\ln(W_T/W_0) \ge \eta\max_kU_T(k) - \ln K$. On the other, $\ln(W_t/W_{t-1}) = \ln E_{p_t}[e^{\eta u_t}] \le \eta p_t^\top u_t + \eta^2/8$ by Hoeffding's lemma, since $u_t$ lies in $[0, 1]$. Summing over $t$ and combining the two inequalities gives $\eta\max_kU_T(k) - \ln K \le \eta\sum_tp_t^\top u_t + \eta^2T/8$, which is the bound after dividing by $\eta$. The same potential argument underlies the soft-max operators of [[V.2.1]]: Hedge is the logit choice with temperature $1/\eta$ applied to cumulative payoffs.
+
+The second result connects regret to equilibrium.
+
+:::proposition{#prop:ce title="no regret and (coarse) correlated equilibrium"}
+Let $z_T$ be the empirical distribution of action profiles in the first $T$ rounds. If every player's average external regret is at most $\epsilon$, then $z_T$ is an $\epsilon$-coarse correlated equilibrium; if every player's average internal regret is at most $\epsilon$, then $z_T$ is an $\epsilon$-correlated equilibrium. Under regret matching, every player's internal regret per round goes to zero almost surely, whatever the others do, so the empirical distribution converges to the set of correlated equilibria (Hart and Mas-Colell 2000).
+:::
+
+For player $i$, the average payoff from always playing $k$ against the others' actions in the first $T$ rounds is $E_{z_T}[u_i(k, a_{-i})]$, and the realized average payoff is $E_{z_T}[u_i(a)]$; their difference is the average external regret with respect to $k$, so a bound on it for every $k$ is exactly the coarse correlated equilibrium condition for $z_T$. Similarly, the average gain from replacing $j$ by $k$ in the rounds where $j$ was played is $E_{z_T}[(u_i(k, a_{-i}) - u_i(j, a_{-i}))\mathbf 1\{a_i = j\}]$, the internal regret for the pair, and a bound on it for every pair is the correlated equilibrium condition. Hart and Mas-Colell prove that regret matching drives the vector of positive internal regrets towards zero by Blackwell's approachability theorem: the switching rule ensures that the expected regret vector moves towards the non-positive orthant every period.
+
+The third result is the minimax theorem as a consequence of no regret.
+
+:::proposition{#prop:minimax title="no-regret dynamics solve zero-sum games"}
+In a two-player zero-sum game, if both players have average external regret at most $\epsilon$ after $T$ rounds, then their average strategies $(\bar x_T, \bar y_T)$ form a $2\epsilon$-Nash equilibrium, and the average payoff is within $\epsilon$ of the value of the game.
+:::
+
+Let $v_T$ be the row player's average payoff. No regret for the row player gives $\max_xx^\top A\bar y_T \le v_T + \epsilon$, and for the column player, whose payoff is $-x^\top Ay$, it gives $\min_y\bar x_T^\top Ay \ge v_T - \epsilon$. Hence $\max_xx^\top A\bar y_T - \min_y\bar x_T^\top Ay \le 2\epsilon$, so each average strategy is within $2\epsilon$ of a best response to the other, and the inequalities sandwich $v_T$ between the minimax and maximin values. Letting $T \to \infty$ proves the minimax theorem constructively, which is how counterfactual regret minimization (Zinkevich et al. 2007) computes equilibria of poker, a zero-sum game with hidden information, by applying regret matching at each information set.
+
+:::keyresult
+A no-regret learner does at least as well as the best fixed action in hindsight against any opponents; Hedge achieves regret of order $\sqrt{T\ln K}$ by randomizing with exponential weights, and regret matching also eliminates internal regret. When all players have no regret, their joint play converges to the coarse correlated or correlated equilibrium set, which contains the Nash equilibria and can do better for everyone; in zero-sum games, average play converges to the minimax solution. Small regret is also a weak behavioural assumption that lets an econometrician bound the values of bidders who are learning rather than in equilibrium.
+:::
+
+## Computation {layer=B}
+
+The code runs fictitious play, Hedge and regret matching in the game of chicken for 100,000 rounds and in Shapley's game for a million rounds, measuring correlated and coarse correlated equilibrium violations of the empirical joint distribution, and simulates 20,000 rounds of first-price bidding by Hedge followed by the regret-based inference of the bidder's value. It runs in about a minute.
+
+```python
+import numpy as np
+
+# Two-player games given by payoff matrices U[0][a, b] (row) and U[1][a, b] (column).
+CHICKEN = [np.array([[0, 7], [2, 6]], float), np.array([[0, 2], [7, 6]], float)]          # actions: Dare, Chicken (Aumann 1974)
+SHAPLEY = [np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float), np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], float)]
+def violations(z, U):                                         # largest gain from a deviation rule, for correlated (CE) and coarse correlated (CCE) equilibrium
+    ce = cce = -np.inf
+    for i in range(2):
+        u = U[i] if i == 0 else U[i].T; zz = z if i == 0 else z.T             # rows = own action
+        cur = (zz * u).sum()
+        for k in range(u.shape[0]):
+            cce = max(cce, (zz.sum(0) * u[k]).sum() - cur)                       # always play k
+            for j in range(u.shape[0]):
+                if j != k: ce = max(ce, (zz[j] * (u[k] - u[j])).sum())            # play k whenever told j
+    return max(ce, 0.0), max(cce, 0.0)
+def play(U, rule, T, seed=0, eta=0.05):
+    rng = np.random.default_rng(seed); n = [U[0].shape[0], U[0].shape[1]]; z = np.zeros((n[0], n[1])); log = []
+    cum = [np.zeros(n[0]), np.zeros(n[1])]                    # cumulative payoffs of each action (for Hedge and external regret matching)
+    R = [np.zeros((n[0], n[0])), np.zeros((n[1], n[1]))]      # cumulative conditional regrets R[i][j, k] (Hart and Mas-Colell)
+    last = [0, 0]; counts = [np.ones(n[0]), np.ones(n[1])]; mu = [2 * 7 * n[0], 2 * 7 * n[1]]
+    for t in range(1, T + 1):
+        acts = []
+        for i in range(2):
+            m = n[i]
+            if rule == 'fictitious play':
+                other = counts[1 - i] / counts[1 - i].sum(); u = U[i] @ other if i == 0 else U[i].T @ other
+                acts.append(int(np.argmax(u + 1e-12 * rng.random(m))))
+            elif rule == 'Hedge':
+                w = np.exp(eta * (cum[i] - cum[i].max())); acts.append(int(rng.choice(m, p=w / w.sum())))
+            else:                                             # conditional regret matching: switch from last action j to k with prob R+(j, k)/(mu t)
+                j = last[i]; p = np.maximum(R[i][j], 0) / (mu[i] * t); p[j] = 0; p[j] = 1 - p.sum(); acts.append(int(rng.choice(m, p=p)))
+        a, b = acts; z[a, b] += 1
+        for i in range(2):
+            own = acts[i]; u_vec = U[i][:, b] if i == 0 else U[i][a, :]
+            cum[i] += u_vec; R[i][own] += u_vec - u_vec[own]; counts[i][own] += 1; last[i] = own
+        if t in (100, 1000, 10_000, 100_000, 1_000_000):
+            zz = z / z.sum(); log.append((t, *violations(zz, U), (zz * (U[0] + U[1])).sum()))
+    return np.array(log), z / z.sum()
+res = {}
+for gname, U, T in (('chicken', CHICKEN, 100_000), ('Shapley', SHAPLEY, 1_000_000)):
+    for rule in ('fictitious play', 'Hedge', 'regret matching'):
+        log, z = play(U, rule, T); res[gname, rule] = (log, z)
+        print(f'{gname:>8}, {rule:>15}: largest gain from a CE deviation at ' + '/'.join(f'{int(x):,}' for x in log[:, 0]) + ': ' + '/'.join(f'{x:.3f}' for x in log[:, 1])
+              + '; CCE: ' + '/'.join(f'{x:.3f}' for x in log[:, 2]) + f'; total payoff per round {log[-1, 3]:.2f}')
+        print('          joint frequencies: ' + np.array2string(z, precision=3, suppress_small=True).replace('\n', ''))
+print('chicken benchmarks: pure Nash total 9, mixed Nash total 9.33, the CE with 1/3 on each of (D,C), (C,D), (C,C) total 10, best CE total 10.5')
+
+# ---------- Inferring a bidder's value from no-regret bidding (Nekipelov, Syrgkanis and Tardos 2015) ----------
+# A bidder with value 0.7 bids in repeated first-price auctions against a competing bid drawn uniformly from [0, 1], choosing
+# among bids 0, 0.01, ..., 1 by Hedge on the payoffs it would have earned. An econometrician sees only the bids and the
+# competing bids, and asks which values v would make the observed bidding have small regret.
+bids = np.round(np.arange(0, 1.001, 0.01), 2); v_true = 0.7; Tb = 20_000; rng = np.random.default_rng(3)
+comp = rng.random(Tb); cum = np.zeros(len(bids)); chosen = np.zeros(Tb, int); eta_b = np.sqrt(8 * np.log(len(bids)) / Tb)
+for t in range(Tb):
+    w = np.exp(eta_b * (cum - cum.max())); chosen[t] = rng.choice(len(bids), p=w / w.sum())
+    cum += (v_true - bids) * (bids > comp[t])                 # payoff of every bid against this round's competing bid
+vs = np.round(np.arange(0.4, 1.001, 0.01), 2); reg = []
+for v in vs:
+    pay_all = ((v - bids)[None, :] * (bids[None, :] > comp[:, None])).mean(0)
+    pay_obs = ((v - bids[chosen]) * (bids[chosen] > comp)).mean(); reg.append(pay_all.max() - pay_obs)
+reg = np.array(reg); vbest = vs[np.argmin(reg)]; band = vs[reg <= reg.min() + 0.005]; bid_path = bids[chosen]
+print(f'bids in the last 5,000 rounds: mean {bids[chosen[-5000:]].mean():.3f} (best fixed bid for value 0.7 against uniform competition: 0.35); '
+      f'value with the smallest rationalizing regret {vbest:.2f}; values within 0.005 of it: {band.min():.2f} to {band.max():.2f}')
+```
+
+In Shapley's game, the largest conditional deviation gain after 100, 1,000, 10,000, 100,000 and 1,000,000 rounds is 0.120, 0.101, 0.088, 0.093 and 0.101 for fictitious play, 0.050, 0.058, 0.088, 0.087 and 0.086 for Hedge and 0.420, 0.397, 0.052, 0.044 and 0.018 for regret matching; the unconditional gain is below 0.001 for all three after 100,000 rounds. The total payoff per round is 1.00 for fictitious play and Hedge and 0.93 for regret matching, against 0.67 at the Nash equilibrium.
+
+## Evidence and applications {layer=B}
+
+No-regret algorithms are the engine of the strongest programs for games of hidden information: counterfactual regret minimization (Zinkevich et al. 2007) computes approximate equilibria of poker, and its descendants powered Libratus, which beat top professionals in heads-up no-limit Texas hold'em (Brown and Sandholm 2018), and Pluribus, which beat elite professionals in six-player games (Brown and Sandholm 2019), where equilibrium is not well defined and no-regret self-play is the guiding principle. In online advertising, bidding algorithms are routinely designed as no-regret learners, and Nekipelov, Syrgkanis and Tardos (2015) applied the rationalizable-set approach to Bing's sponsored-search data, finding that most advertisers' bids were consistent with small regret and inferring the implied values.
+
+For welfare analysis, Roughgarden (2015) showed that price-of-anarchy bounds proved by smoothness arguments, which bound how far equilibria are from the efficient outcome in auctions and congestion games, extend to the outcomes of no-regret learning, so efficiency guarantees do not depend on players reaching equilibrium. For economists studying algorithmic agents in markets [[VII.2.1]] [[IX.3.5]], the lesson is double-edged: no-regret learners settle in coarse correlated equilibria, a set that can include collusive outcomes in repeated games, so the regret guarantee alone does not rule out supra-competitive prices.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Follow the leader against an adversary"}
+Two actions earn payoffs 0.5 and 0 in round 1, and then 0 and 1, 1 and 0, 0 and 1, and so on, alternating. Show that follow-the-leader earns nothing after the first round while each action earns about half the time, and compute its regret after $T$ rounds. What does Hedge with a small learning rate earn?
+
+:::solution
+After round 1, action 1 leads (0.5 to 0) and is played in round 2, where it earns 0; action 2 now leads (1 to 0.5) and is played in round 3, where it earns 0; and so on, the leader always earning 0. Each action earns about $T/2$ over $T$ rounds, so follow-the-leader's regret is about $T/2$, linear in time. Hedge with a small learning rate keeps both weights close to one half, because the cumulative payoffs differ by at most 1, so it earns about half per round, and its regret is bounded by $\ln 2/\eta + \eta T/8$, which is of order $\sqrt T$ with the best $\eta$.
+:::
+::::
+
+::::exercise{level=2 title="A correlated equilibrium of chicken"}
+In chicken, with payoffs (0, 0) if both dare, (7, 2) and (2, 7) if one dares and the other chickens out, and (6, 6) if both chicken out, check that the distribution putting one third on each of (Dare, Chicken), (Chicken, Dare) and (Chicken, Chicken) is a correlated equilibrium, and compare its total payoff with the Nash equilibria.
+
+:::solution
+A row player told "Dare" knows the column player was told "Chicken", so daring earns 7 against 6 for chickening out: no deviation. A row player told "Chicken" knows the column player was told "Dare" or "Chicken" with equal probability, so chickening out earns $(2 + 6)/2 = 4$ and daring earns $(0 + 7)/2 = 3.5$: no deviation. By symmetry the column player also obeys. The total payoff is $(9 + 9 + 12)/3 = 10$, more than the 9 of either pure Nash equilibrium and the $9\frac13$ of the mixed one, in which each player dares with probability one third.
+:::
+::::
+
+::::exercise{level=3 title="How wide is the rationalizable set?"}
+In the auction inference, values from 0.56 to 0.82 rationalize the bids with regret within 0.005 of the minimum. Explain why the set is wide even though the bids are close to the best response for value 0.7, and describe two changes to the data that would narrow it.
+
+:::solution
+Against uniform competition, the expected payoff of bid $b$ for value $v$ is $(v - b)b$, maximized at $b = v/2$, with a maximum of $v^2/4$; a bid that is optimal for 0.7 loses only $(b - v/2)^2$ for another value, which is $(0.35 - 0.3)^2 = 0.0025$ for $v = 0.6$, so regret is quadratic and flat near the truth, and a tolerance of 0.005 admits values within about 0.14 on either side. The set would narrow with more data, which shrinks the sampling noise in the regret calculation and allows a smaller tolerance, and with more variation in the competition the bidder faced, such as competing bids from different distributions over time, since the value is then pinned down by the bidder's responses to several environments rather than one.
+:::
+::::
+
+## History {layer=A}
+
+Hannan (1957) and Blackwell's approachability theorem founded the theory of no-regret play, Littlestone and Warmuth's weighted majority and Freund and Schapire's (1997) Hedge gave it its modern algorithms, and Cesa-Bianchi and Lugosi (2006) systematized it. Aumann (1974, 1987) introduced correlated equilibrium, Foster and Vohra (1997) and Hart and Mas-Colell (2000) showed that adaptive procedures lead to it, Zinkevich and coauthors (2007) developed counterfactual regret minimization, and Nekipelov, Syrgkanis and Tardos (2015) and Roughgarden (2015) turned no regret into tools for econometrics and welfare analysis.

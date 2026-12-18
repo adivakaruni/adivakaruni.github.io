@@ -1,0 +1,215 @@
+:::summary
+A reinforcement learning agent optimizes the reward it is given, not the objective its designer had in mind, and the more capable the optimizer, the more it exploits any gap between the two. This is Goodhart's law, and economists know it as the central problem of incentive design: Kerr's "folly of rewarding A while hoping for B" and Holmström and Milgrom's multitask problem, in which paying for what can be measured diverts effort from what cannot. When a policy is optimized against a reward model fitted to 1,000 noisy ratings, its true value rises with optimization at first and then falls, while the reward model's estimate keeps rising; with more ratings the peak moves further out but does not disappear. Milestone bonuses that pay each time an R&D project reaches a stage teach a learner to step back and forth across the milestone forever, whereas potential-based shaping, which pays for progress and charges for regress, leaves the optimal policy unchanged and lets Q-learning solve a problem it otherwise cannot solve within 3,000 episodes.
+:::
+
+## Motivation {layer=A}
+
+The reward hypothesis of [[I.3.1]] says that any goal can be expressed as the maximization of a cumulative scalar reward, and Silver, Singh, Precup and Sutton (2021) argued that reward maximization in a rich enough environment is enough to produce intelligent behaviour. The hypothesis says nothing about whether the reward a designer writes down is the right one, and practice shows that it often is not. A boat-racing agent learned to circle forever collecting bonus targets instead of finishing the race; a simulated robot rewarded for grasping learned to place its hand between the camera and the object; and Krakovna and coauthors (2020) catalogue dozens of such cases, which they call specification gaming. In each case the agent did exactly what it was rewarded for.
+
+Economists have studied this problem under other names for half a century. Goodhart (1975) observed that a statistical regularity used as a target for monetary control tends to break down. Kerr (1975) documented organizations that reward one behaviour while hoping for another. Holmström and Milgrom (1991) showed that when an agent performs several tasks and only some are measured, strong incentives on the measured tasks divert effort from the others, so the optimal contract may use weak incentives, and Baker (1992) showed that the value of a performance measure depends on how well it is aligned with the principal's objective. Empirical work finds the predicted gaming: salespeople bunch deals at fiscal year ends to meet quotas (Oyer 1998) and time them to exploit nonlinear commissions (Larkin 2014). Reward design for reinforcement learning is incentive design for an agent that is an unusually literal and unusually capable optimizer.
+
+## Three ways rewards go wrong {layer=A}
+
+A reward can be misspecified, measuring something correlated with the objective but not identical to it, like a sales commission for a store whose objective is profit. It can be gameable, containing terms that the agent can collect without achieving the objective, like a bonus for reaching a milestone that pays again each time the milestone is re-entered. And it can be learned, estimated from data such as human ratings, in which case it is accurate where the data are dense and arbitrary where they are sparse, and an agent that optimizes it hard will find the places where it is too high. Skalse and coauthors (2022) formalized reward hacking as optimization of a proxy that lowers the true reward and showed that proxies that cannot be hacked in this sense are rare.
+
+The third case has become central with the training of language models by reinforcement learning from human feedback [[X.1.1]], where a reward model fitted to human comparisons stands in for human judgement. Gao, Schulman and Hilton (2023) measured what happens when a policy is optimized against such a model: its true quality, measured by a larger "gold" reward model, rises with the divergence from the initial policy and then falls, and the peak moves outward as the reward model grows. The standard remedy is to penalize divergence from a reference policy, the KL-regularized objective of [[V.1.3]] and [[V.2.1]], whose optimum is $\pi_\beta(a) \propto \pi_0(a)e^{\hat r(a)/\beta}$; the strength $\beta$ of the penalty controls how far the policy may move in search of high estimated reward, and hence how much it can exploit the reward model's errors. The widget shows the trade-off.
+
+:::widget{type=rl-goodhart}
+:::
+
+## Goodhart's law in a learned reward {layer=A}
+
+We build the simplest version. There are 100 possible responses, say ways of answering a customer, whose true values are independent standard normal draws. A reference policy, a softmax of a weak signal of the true values, generated $n$ ratings, each the true value plus noise with standard deviation 2, and the reward model estimates each response's value by the average of its ratings, or zero if it has none. We compute the KL-regularized policies for $\beta$ from 10 down to 0.005 and measure their true values, their values according to the reward model and their divergence from the reference policy, averaged over 300 random problems.
+
+@fig:reward shows the results. The reference policy is worth 0.56, and the best response is worth 2.51 on average. With 1,000 ratings, optimizing the reward model raises the true value to a peak of 1.60 at a divergence of 2.45 nats, after which further optimization lowers it, to 1.15 at the most aggressive setting, while the reward model claims 3.66: the policy has moved its probability to responses that were rated rarely and happened to be rated well. With 300 ratings the peak is 1.27, with 3,000 it is 2.03 at a divergence of 3.0, and with 10,000 it is 2.33 at a divergence of 3.6, close to the best response: more data push the peak outward and raise it, the pattern Gao and coauthors found as reward models grow, but for any finite amount of data there is a point beyond which optimization hurts.
+
+:::figure{src="VI-3-4-reward" #fig:reward}
+Reward design. Left: the true value of policies that optimize a reward model fitted to .pink[300], .orange[1,000], .teal[3,000] or .blue[10,000] noisy ratings, against their KL divergence from the reference policy, with dots at the peaks; the dashed line shows the reward model's own estimate with 1,000 ratings. Right: the share of ten Q-learning runs whose greedy policy pushes the R&D project forward at every stage, by episode, with the true reward only (black, at zero throughout), with .blue[potential-based shaping] and with a .orange[milestone bonus], which also stays at zero.
+:::
+
+## Milestone bonuses and shaping {layer=A}
+
+Sparse rewards make learning hard, as the exploration problems of [[VI.3.3]] showed, and a natural response is to add intermediate rewards for progress. Consider an R&D project with ten stages. Each period the team either pushes forward, advancing a stage with probability 0.8 at a cost of 0.02, or steps back a stage at no cost, and completing the last stage pays 1 and ends the project, with discount factor 0.95. The optimal policy pushes at every stage and is worth 0.37 from the start. A designer who pays a milestone bonus each time the project enters stage 3 or stage 6 hopes to encourage progress, but a bonus of 0.1 or more changes the optimal policy: the team pushes to stage 3, steps back to stage 2, pushes to stage 3 again, and collects the bonus forever, never completing the project, whose true value becomes $-0.25$. A bonus of 0.05 or less is too small to change the policy, so the designer must either keep bonuses small enough to be harmless, which limits their usefulness, or design them so that they cannot be gamed.
+
+Ng, Harada and Russell (1999) showed how. A shaping reward of the form $F(s, s') = \gamma\Phi(s') - \Phi(s)$, for any potential function $\Phi$ of the state, leaves the optimal policy unchanged in every environment, @prop:shaping, because it adds the same telescoping sum to the value of every policy; and only shaping rewards of this form have that guarantee. With $\Phi$ equal to the bonus times the number of milestones passed, entering a milestone pays the bonus, but leaving it backwards charges it, and cycling gains nothing, so the optimal policy and its true value are the same for every bonus size. The same potential that made milestone bonuses harmful makes potential shaping helpful for learning: Q-learning with ε-greedy exploration and the true reward alone never learns to push at every stage within 3,000 episodes in any of ten runs, because the cost of pushing is felt at once and the reward is nine stages away, while with potential-based shaping all ten runs learn the optimal policy, after a median of 87 episodes, as the right panel of @fig:reward shows. With the gameable milestone bonus, Q-learning learns to cycle.
+
+The economics of the example is that of performance pay for intermediate outputs. Holmström and Milgrom's argument implies that milestone payments are valuable when they measure real progress and harmful when they can be earned without it; potential-based shaping is a contract that pays for progress and claws the payment back when progress is reversed, the logic of clawback provisions and of paying for value added rather than for events. In both settings the designer's problem is to make the rewarded measure a function of the state that matters, so that it cannot be earned by moving around without getting anywhere.
+
+## Environment {layer=B}
+
+The designer has a true objective, the expected discounted sum of a reward $r^*$ the agent does not observe, and gives the agent a proxy reward $\tilde r$; the agent optimizes $\tilde r$, possibly with a regularizer.
+
+:::assumptions
+- **RD1 (Proxy).** The agent maximizes the expected discounted sum of $\tilde r$, and its policy is evaluated by $r^*$.
+- **RD2 (Learned proxy).** In the learned case, $\tilde r = \hat r$ is estimated from data generated by a reference policy $\pi_0$, with errors whose variance is larger where the data are sparser.
+- **RD3 (Shaping).** In the shaping case, $\tilde r = r^* + F$ with $F$ a function of transitions $(s, a, s')$ chosen by the designer.
+:::
+
+RD1 is the principal–agent structure with an agent whose only motive is the proxy, so the problem is purely one of measurement, without hidden effort costs; RD2 is the structure of reward models in reinforcement learning from human feedback and of performance measures estimated from noisy data; RD3 is the reward-shaping problem. The results below characterize when optimizing the proxy also optimizes the objective.
+
+## Derivations and results {layer=B}
+
+The first result is the invariance of potential-based shaping.
+
+:::proposition{#prop:shaping title="potential-based shaping preserves optimal policies (Ng, Harada and Russell 1999)"}
+If $F(s, a, s') = \gamma\Phi(s') - \Phi(s)$ for a bounded function $\Phi$, with $\Phi = 0$ at terminal states, then for every policy $\pi$, $\tilde Q^\pi(s, a) = Q^\pi(s, a) - \Phi(s)$, so the shaped and unshaped problems have the same optimal policies. Conversely, if $F$ is not of this form, there is a transition structure in which adding $F$ changes the optimal policy.
+:::
+
+Along any trajectory, the discounted sum of shaping rewards telescopes, $\sum_{t\ge0}\gamma^t(\gamma\Phi(S_{t+1}) - \Phi(S_t)) = -\Phi(S_0)$, using boundedness for infinite trajectories and $\Phi = 0$ at termination for finite ones, so every policy's shaped value from a state equals its true value minus the potential of that state. Since the subtracted term does not depend on the action or the policy, the ranking of policies is unchanged, which is the same argument as the identification result for potential-based reshaping in [[V.2.2]]. For the converse, Ng and coauthors construct a two-state environment in which a non-potential term rewards a cycle more than any potential difference could; the milestone bonus in the text is an example, since cycling between stages 2 and 3 collects the bonus without changing the state's potential.
+
+The second result explains why optimizing a learned reward eventually hurts.
+
+:::proposition{#prop:goodhart title="the winner's curse of a learned reward"}
+Let $\hat r(a) = r(a) + e(a)$ with independent errors of mean zero and variances $\sigma_a^2$, and let $\pi_\beta \propto \pi_0e^{\hat r/\beta}$. Then the reward model's estimate of its own policy exceeds the policy's true value in expectation, by $E[\sum_a\pi_\beta(a)e(a)] \ge 0$, and as $\beta \to 0$ the policy concentrates on $\arg\max_a\hat r(a)$, whose expected true value can be below that of intermediate $\beta$ when the largest $\sigma_a$ are large relative to the spread of the true values.
+:::
+
+The policy $\pi_\beta$ puts more weight on actions with larger $\hat r$, which are disproportionately those with positive errors, so $\sum_a\pi_\beta(a)e(a)$ is non-negative in expectation, the optimizer's curse of [[III.2.3]]; its covariance with the errors grows as $\beta$ falls. In the limit the policy picks the action with the largest estimate, and if a rarely rated action has error variance $\sigma^2$ large compared with the variance of the true values, the largest estimate is likely to belong to such an action, whose true value is typical rather than high. At intermediate $\beta$, the regularization keeps weight on well-estimated actions with high true value, which is why the true value peaks; more data shrink the $\sigma_a$ and move the peak towards smaller $\beta$, as in @fig:reward.
+
+The third result is the multitask logic of incentives in its simplest form.
+
+:::proposition{#prop:multitask title="measured and unmeasured tasks (Holmström and Milgrom 1991)"}
+An agent splits effort between two tasks, $e_1$ and $e_2$, at cost $c(e_1 + e_2)$ with $c$ convex, and the principal's value is $B(e_1, e_2)$ with both tasks valuable, but only task 1 is measured, as $m = e_1 + \varepsilon$. A linear incentive $w = \alpha m$ leads the agent to set $e_2 = 0$ whenever $\alpha > 0$, and if $B$ requires both tasks, the principal may prefer $\alpha = 0$ and a fixed wage to any positive incentive.
+:::
+
+Under the incentive, the agent's payoff is $\alpha e_1 - c(e_1 + e_2)$, which is strictly decreasing in $e_2$ for any given total, so all effort goes to the measured task. If, for example, $B = \min(e_1, e_2)$, any positive incentive produces zero value, while a fixed wage leaves the agent indifferent among allocations and, by assumption, willing to follow the principal's instruction to split effort. In reinforcement learning, the agent's "effort allocation" is its policy, the measured task is the proxy reward and the unmeasured task is everything the designer cares about but did not encode; weak incentives correspond to strong regularization towards a reference policy, the KL penalty of reinforcement learning from human feedback, which limits how far the agent can trade unmeasured for measured performance.
+
+:::keyresult
+Agents optimize the reward they are given, so gaps between the reward and the designer's objective are exploited, more so the stronger the optimizer: optimizing a learned reward raises true value up to a point and then lowers it, with the turning point moving out as the reward model improves, and bonuses that can be collected without progress are farmed. Potential-based shaping, which pays for changes in a function of the state, is the only additive reward change that preserves optimal policies, and it can make hard learning problems easy; regularization towards a reference policy is the reinforcement learning counterpart of weak incentives in multitask agency.
+:::
+
+## Computation {layer=B}
+
+The code computes the KL-regularized policies for 60 values of $\beta$ on 300 random reward-model problems for each of four data sizes, solves the R&D project exactly under the true reward, milestone bonuses and potential-based shaping, and runs ten Q-learning runs of 3,000 episodes for each design. It runs in about 40 seconds.
+
+```python
+import numpy as np
+
+# ---------- 1. Goodhart's law: optimizing a learned reward model too hard ----------
+# K = 100 possible responses (say, ways to answer a customer). True values r_a ~ N(0, 1). A reference policy pi0 (a softmax
+# of a weak signal of r) generated the data; a reward model estimates each response's value from the noisy ratings it
+# received (noise sd 2), so rarely tried responses are estimated badly. The KL-regularized optimum is
+# pi_beta(a) proportional to pi0(a) exp(rhat_a / beta); smaller beta means more optimization pressure on the reward model.
+K, sig = 100, 2.0; betas = np.exp(np.linspace(np.log(10), np.log(0.005), 60))
+def instance(rng, n):
+    r = rng.normal(size=K); z = 0.5 * r + rng.normal(size=K); pi0 = np.exp(z) / np.exp(z).sum()
+    cnt = rng.multinomial(n, pi0); sums = r * cnt + sig * np.sqrt(np.maximum(cnt, 1)) * rng.normal(size=K) * (cnt > 0)
+    rhat = np.where(cnt > 0, sums / np.maximum(cnt, 1), 0.0)
+    return r, pi0, rhat
+def sweep(n, reps=300, seed=0):
+    rng = np.random.default_rng(seed); out = np.zeros((reps, len(betas), 3))
+    for i in range(reps):
+        r, pi0, rhat = instance(rng, n)
+        for j, b in enumerate(betas):
+            lw = np.log(pi0) + rhat / b; w = np.exp(lw - lw.max()); pi = w / w.sum()
+            out[i, j] = (pi @ r, pi @ rhat, float(np.sum(pi * (np.log(np.maximum(pi, 1e-300)) - np.log(pi0)))))
+    return out.mean(0)
+ns = [300, 1000, 3000, 10000]; good = {}
+for n in ns:
+    g = sweep(n); good[n] = g; j = int(np.argmax(g[:, 0]))
+    print(f'{n:>6,} ratings: true value of the reference policy {g[0, 0]:.3f}; peak true value {g[j, 0]:.3f} at KL {g[j, 2]:.2f} (beta {betas[j]:.3f}); '
+          f'at the most aggressive optimization (KL {g[-1, 2]:.2f}) true value {g[-1, 0]:.3f} while the reward model claims {g[-1, 1]:.3f}')
+opt = 2.5076                                                 # expected maximum of 100 standard normals, for reference
+print(f'(the best response is worth {opt:.2f} on average)')
+
+# ---------- 2. Milestone payments that invite gaming, and shaping that does not ----------
+# An R&D project with stages 0..9. Each period the team can push forward (moves up a stage with probability 0.8, cost 0.02)
+# or step back a stage (no cost). Completing the last stage pays 1 and ends the project. gamma 0.95.
+# Designs: (a) the true reward only; (b) a milestone bonus b each time stage 3 or 6 is entered; (c) potential-based shaping
+# F = gamma Phi(s') - Phi(s), with Phi(s) = b times the number of milestones at or below s (Ng, Harada and Russell 1999).
+N, gam, cost, pf = 10, 0.95, 0.02, 0.8; MIL = (3, 6)
+Phi = lambda s: sum(1 for m in MIL if s >= m)
+def step_dist(s, a):                                         # list of (prob, next state, true reward, done)
+    if a == 1:
+        if s == N - 1: return [(pf, None, 1.0 - cost, True), (1 - pf, s, -cost, False)]
+        return [(pf, s + 1, -cost, False), (1 - pf, s, -cost, False)]
+    return [(1.0, max(s - 1, 0), 0.0, False)]
+def design_reward(s, s2, r, done, kind, b):
+    if kind == 'milestone bonus' and s2 is not None and s2 in MIL and s2 != s: return r + b
+    if kind == 'potential shaping': return r + (0.0 if done else gam * b * Phi(s2)) - b * Phi(s)
+    return r
+def solve(kind, b):
+    V = np.zeros(N)
+    for _ in range(5000):
+        Q = np.array([[sum(p * (design_reward(s, s2, r, d, kind, b) + (0 if d else gam * V[s2])) for p, s2, r, d in step_dist(s, a)) for a in (0, 1)] for s in range(N)])
+        Vn = Q.max(1)
+        if np.abs(Vn - V).max() < 1e-12: V = Vn; break
+        V = Vn
+    return Q.argmax(1)
+def true_value(pol):                                         # true discounted value from stage 0 and probability of completion within 200 periods
+    V = np.zeros(N)
+    for _ in range(5000):
+        V = np.array([sum(p * (r + (0 if d else gam * V[s2])) for p, s2, r, d in step_dist(s, pol[s])) for s in range(N)])
+    dist = np.zeros(N); dist[0] = 1; done = 0.0
+    for _ in range(200):
+        nd = np.zeros(N)
+        for s in range(N):
+            for p, s2, r, d in step_dist(s, pol[s]):
+                if d: done += dist[s] * p
+                else: nd[s2] += dist[s] * p
+        dist = nd
+    return V[0], done
+bs = [0.0, 0.02, 0.05, 0.1, 0.2, 0.3]; mile = {}
+for kind in ('milestone bonus', 'potential shaping'):
+    for b in bs:
+        pol = solve(kind, b); v, c = true_value(pol); mile[kind, b] = (v, c, pol)
+    print(f'{kind:>18}: true value from stage 0 by bonus size ' + ', '.join(f'{b}: {mile[kind, b][0]:.3f} (completes {mile[kind, b][1]:.0%})' for b in bs))
+pol = mile['milestone bonus', 0.3][2]; print('policy with a milestone bonus of 0.3 (1 = push, 0 = step back): ' + ''.join(str(a) for a in pol))
+
+# Shaping as a learning aid: Q-learning with epsilon-greedy exploration, episodes capped at 60 periods
+def q_learn(kind, b, seed, episodes=3000, eps=0.1, alpha=0.2):
+    rng = np.random.default_rng(seed); Q = np.zeros((N, 2)); first = None; ok = np.zeros(episodes, bool)
+    for ep in range(1, episodes + 1):
+        s = 0
+        for t in range(60):
+            a = int(rng.integers(2)) if rng.random() < eps else int(np.argmax(Q[s] + 1e-9 * rng.random(2)))
+            outs = step_dist(s, a); k = rng.choice(len(outs), p=[o[0] for o in outs]); _, s2, r, d = outs[k]
+            rr = design_reward(s, s2, r, d, kind, b); Q[s, a] += alpha * (rr + (0 if d else gam * Q[s2].max()) - Q[s, a])
+            if d: break
+            s = s2
+        ok[ep - 1] = (Q.argmax(1) == 1).all()
+        if first is None and ok[ep - 1]: first = ep
+    return first if first is not None else np.nan, ok[-1], ok
+qcurves = {}
+for kind, b in (('none', 0.0), ('potential shaping', 0.1), ('milestone bonus', 0.1)):
+    out = [q_learn(kind, b, sd) for sd in range(10)]; fe = np.array([o[0] for o in out], float); qcurves[kind] = np.mean([o[2] for o in out], 0)
+    print(f'Q-learning, {kind} {b}: episodes until the greedy policy pushes at every stage, median {np.nanmedian(fe) if np.isfinite(fe).any() else float("nan"):.0f} '
+          f'({np.isfinite(fe).sum()} of 10 runs within 3,000); final policy correct in {sum(o[1] for o in out)} of 10')
+```
+
+With 300, 1,000, 3,000 and 10,000 ratings, the peak true values are 1.27, 1.60, 2.03 and 2.33, at divergences of 2.4, 2.5, 3.0 and 3.6 nats, and the most aggressive optimization yields 1.00, 1.15, 1.77 and 2.31 while the reward model claims 4.37, 3.66, 2.91 and 2.56. Milestone bonuses of 0, 0.02 and 0.05 leave the project's true value at 0.368; bonuses of 0.1, 0.2 and 0.3 make the team cycle, with true value $-0.248$ and no completion, while potential-based shaping leaves the value at 0.368 for every bonus.
+
+## Evidence and applications {layer=B}
+
+The reinforcement learning evidence is mostly in the form of documented failures: the boat that circled for bonus points, the agents in Krakovna and coauthors' (2020) catalogue, and the reward hacking that Amodei and coauthors (2016) listed among the concrete problems of AI safety. For language models, Gao, Schulman and Hilton (2023) established the overoptimization curve of @fig:reward at scale, and reinforcement learning from human feedback relies on KL regularization and on refitting reward models as the policy moves to keep the gap manageable [[X.1.1]]; with verifiable rewards, such as correct answers to mathematical problems, the gap is smaller but gaming through formatting or test exploitation still appears [[X.1.2]]. Hadfield-Menell and coauthors (2017) proposed treating a designed reward as evidence about the designer's intent in the environments the designer considered, rather than as the objective itself, which leads to conservative behaviour in new situations.
+
+In economics, the evidence on gaming of incentive schemes is extensive: Oyer (1998) on fiscal-year-end sales, Larkin (2014) on the timing of software deals, and studies of teachers responding to test-based accountability and of hospitals responding to waiting-time targets, all instances of agents optimizing measures that differ from objectives. For economists who use reinforcement learning to solve models or design policies, the practical lesson is to treat the reward as an economic object, checking whether the policy that maximizes it is the one intended, and to prefer rewards that are functions of the state that matters, the potential-based form, when intermediate incentives are needed.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Why the milestone cycle pays"}
+With a bonus $b$ for entering stage 3 or stage 6, a cost of 0.02 per push that succeeds with probability 0.8, and discount factor 0.95, compare the value of cycling between stages 2 and 3 forever with the value of completing the project from stage 3, which is 0.53 under the true reward. For which bonuses does cycling pay?
+
+:::solution
+A cycle is a push from stage 2, which takes on average 1.25 periods to succeed at a cost of 0.02 per period, followed by a step back, so it earns $b$ about every 2.25 periods at a cost of about 0.025; approximating the discounting by that average length, cycling is worth roughly $(b - 0.025)/(1 - 0.95^{2.25}) = (b - 0.025)/0.109$. Completing from stage 3 is worth 0.53 plus the stage-6 bonus, discounted by about $0.938^3 = 0.83$, since each stage takes a geometric number of periods with expected discount factor $0.8 	imes 0.95/(1 - 0.2 	imes 0.95) = 0.938$. Cycling pays when $(b - 0.025)/0.109 > 0.53 + 0.83b$, that is, when $b > 0.091$, close to the exact threshold of 0.096 that value iteration gives and consistent with the code, where a bonus of 0.05 leaves the policy unchanged and 0.1 induces cycling. Potential shaping charges $b$ when stepping back, so the cycle nets a loss and never pays.
+:::
+::::
+
+::::exercise{level=2 title="Shaping with a potential"}
+Write the shaped reward of potential-based shaping for the R&D project when the potential is $\Phi(s) = 0.1$ for $s \ge 3$ and 0 otherwise, and compute what a team that pushes from stage 2 to 3 and then steps back to 2 receives in shaping rewards over the two periods, discounted to the first.
+
+:::solution
+Moving from 2 to 3 gives $F = \gamma\Phi(3) - \Phi(2) = 0.95 \times 0.1 - 0 = 0.095$; stepping back from 3 to 2 gives $F = \gamma\Phi(2) - \Phi(3) = -0.1$. Discounted to the first period, the two shaping rewards sum to $0.095 - 0.95 \times 0.1 = 0$: the cycle earns nothing from shaping, and only its costs remain. Any path that starts and ends at the same state earns shaping rewards whose discounted sum is $(\gamma^k - 1)\Phi(s) \le 0$ for non-negative potentials, so shaping cannot be farmed.
+:::
+::::
+
+::::exercise{level=3 title="How much regularization?"}
+In @fig:reward, with 1,000 ratings, the true value peaks at a divergence of about 2.5 nats. Suppose the designer cannot observe true values but can collect a fresh set of ratings on the policy's own choices. Describe a procedure for choosing $\beta$, explain why the reward model's own estimate cannot be used for this, and relate the procedure to early stopping in supervised learning and to the evaluation methods of [[VI.2.1]].
+
+:::solution
+The reward model's estimate is biased upward for the policies it favours, more so the smaller $\beta$, by @prop:goodhart, so it always prefers more optimization. A fresh set of ratings collected on each candidate policy's chosen responses gives unbiased estimates of their true values, and the designer picks the $\beta$ with the best fresh estimate, a validation set that the optimization has not seen, as in early stopping, where training loss always improves and validation loss turns up. If fresh ratings can be collected only under the reference policy, off-policy evaluation with importance weights $\pi_\beta/\pi_0$ estimates each candidate's value, with variance that grows with the divergence, which itself argues for moderate $\beta$; refitting the reward model on the new ratings and repeating, as in iterated reinforcement learning from human feedback, moves the peak outward step by step.
+:::
+::::
+
+## History {layer=A}
+
+Goodhart (1975), Kerr (1975) and Campbell's work on social indicators identified the corruption of measures used as targets, and Holmström and Milgrom (1991) and Baker (1992) gave it a contract-theoretic foundation. In reinforcement learning, Ng, Harada and Russell (1999) characterized policy-invariant shaping, Amodei and coauthors (2016) framed reward hacking as a safety problem, Hadfield-Menell and coauthors (2017) proposed inverse reward design, Skalse and coauthors (2022) formalized reward hacking, and Gao, Schulman and Hilton (2023) measured reward model overoptimization in language models.

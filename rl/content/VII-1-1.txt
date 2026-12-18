@@ -1,0 +1,183 @@
+:::summary
+When several agents learn at once, each one's environment includes the others, whose behaviour changes as they learn, and the question becomes whether learning leads to equilibrium. Fictitious play, the oldest learning rule in game theory, has each player best-respond to the empirical frequencies of the opponents' past actions; it converges in zero-sum games, in potential games and in Cournot oligopoly, but in Shapley's game the frequencies cycle forever, with each phase about twice as long as the last. Smoothing the best responses with logit noise, the soft-optimal policies of [[V.2.1]], restores convergence when the noise is large enough. The economic content is old: Cournot proposed that firms respond to their rivals' last outputs, and Theocharis showed that this adjustment explodes with four or more firms, while firms that respond to the average of their rivals' past outputs, as in fictitious play, converge to the Cournot equilibrium whatever their number.
+:::
+
+## Motivation {layer=A}
+
+Every method in the previous parts of this book learns in a stationary environment: the store's demand, the engine's wear and the river's current do not respond to the learner. In markets and games, other agents are learning too, so what one agent faces depends on how the others have learned so far, and the environment is non-stationary from each agent's point of view. Part VII studies this problem, first in game theory's own learning models and then in multi-agent reinforcement learning, mean-field games and the algorithmic pricing agents that raise the question of tacit collusion [[VII.2.1]].
+
+Game theory asked the question before reinforcement learning did. An equilibrium describes behaviour from which no player wants to deviate, but it does not explain how players would arrive at it, and one justification, going back to Cournot (1838), is that it is where a process of adjustment comes to rest. Brown (1951) proposed fictitious play as an algorithm for computing equilibria of zero-sum games, and it was soon read as a model of learning: each player keeps track of how often each opponent has played each action and best-responds to those frequencies, as if the opponent were drawing from a fixed distribution. The theory of learning in games, surveyed by Fudenberg and Levine (1998), asks when such processes converge, to what, and how fast.
+
+## Fictitious play {layer=A}
+
+In a two-player game with payoff matrices $A$ for the row player and $B$ for the column player, fictitious play maintains the empirical frequencies $\bar x_t$ and $\bar y_t$ of each player's past actions and chooses, at each date, $a_t \in \arg\max_aA_{a\cdot}\bar y_t$ and $b_t \in \arg\max_bB_{\cdot b}^\top\bar x_t$. If the frequencies converge, their limit is a Nash equilibrium, since each player is eventually best-responding to the other's long-run mix; and pure equilibria are absorbing, so once both players play one, they keep playing it. Convergence of the frequencies, however, is a weaker property than convergence of play: in rock–paper–scissors, the frequencies converge to one third each, as Robinson (1951) proved for every two-player zero-sum game, but the actions themselves cycle deterministically, each player switching only when the opponent's frequencies cross a threshold.
+
+```text
+Fictitious play (Brown 1951) and smooth fictitious play (Fudenberg and Kreps 1993)
+Initialize: counts c_i(a) ≥ 0 of each player's past actions
+Loop for t = 1, 2, ...:
+    For each player i:
+        Belief about the opponents: the empirical frequencies f_{-i} = c_{-i} / Σ c_{-i}
+        Expected payoffs: U_i(a) = payoff of action a against f_{-i}
+        Fictitious play: a_i ∈ argmax_a U_i(a)
+        Smooth fictitious play: draw a_i with probability ∝ exp(U_i(a) / temperature)
+    All players act; update c_i(a_i) ← c_i(a_i) + 1
+```
+
+Shapley (1964) found the first game in which fictitious play does not converge: a 3 by 3 game, not zero-sum, with a unique mixed equilibrium in which each action is played with probability one third, where play cycles through the six cells of the matrix that are not equilibria and the empirical frequencies follow a triangle that never shrinks. @fig:fp shows both cases over 100,000 periods. In rock–paper–scissors the distance of the empirical frequencies from equilibrium falls from 0.11 after 100 periods to 0.0034 after 100,000, roughly as one over the square root of time; in Shapley's game it stays near 0.35, and the runs of identical actions grow geometrically, from 8 and 24 periods at the start to 12,763 and 27,418 at the end, each about 2.15 times the previous one. Because each phase lasts a fixed multiple of all the time before it, the frequencies never settle.
+
+:::figure{src="VII-1-1-fp" #fig:fp}
+Fictitious play over 100,000 periods. Left: the distance of the empirical frequencies of play from the mixed equilibrium, on log scales, for rock–paper–scissors (black), for Shapley's game (orange), and for smooth fictitious play in Shapley's game with logit temperatures .pink[0.05], .gold[0.2] and .teal[0.5]. Right: the row player's empirical frequencies in Shapley's game, drawn in the simplex: fictitious play (orange) circles the equilibrium on a triangle that does not shrink, while smooth fictitious play with temperature 0.5 (teal) converges to it.
+:::
+
+Smooth fictitious play replaces the best response by a logit response, choosing each action with probability proportional to the exponential of its expected payoff divided by a temperature, which is the soft-optimal policy of [[V.2.1]] in a one-shot decision and corresponds to payoff shocks of the kind in [[V.2.2]] (Fudenberg and Kreps 1993). Its rest points are logit quantal response equilibria rather than Nash equilibria, which in Shapley's game, by symmetry, coincide with the uniform equilibrium. @fig:fp shows that a small temperature, 0.05, leaves the cycle almost unchanged; a temperature of 0.2 makes the frequencies spiral inwards slowly, to a distance of 0.10 after 100,000 periods; and a temperature of 0.5 makes them converge, to a distance of 0.004. Benaïm and Hirsch (1999) showed that smooth fictitious play tracks a deterministic differential equation whose stable limit cycles, if any, attract the frequencies, and Hofbauer and Sandholm (2002) proved global convergence in zero-sum, potential and supermodular games; in games like Shapley's, whether learning settles depends on how noisy the players are.
+
+## Cournot's adjustment process {layer=A}
+
+Cournot (1838) introduced both the equilibrium that bears his name and a learning process for reaching it: each firm chooses the output that maximizes its profit given its rivals' outputs in the previous period. With inverse demand $P = 10 - Q$ and marginal cost 1, a firm's best response to the others' total output $X$ is $(9 - X)/2$, and the symmetric Cournot equilibrium has total output $9n/(n + 1)$ with $n$ firms. When all firms adjust simultaneously, a deviation of total output from equilibrium is multiplied each period by $-(n - 1)/2$, so the process converges with two firms, oscillates without damping with three and explodes with four or more, the instability result of Theocharis (1960); with non-negative outputs, the explosion turns into a cycle in which all firms produce 4.5 units one period and nothing the next.
+
+Fictitious play changes the result entirely. Each firm best-responds to the average of its rivals' past outputs rather than their last outputs, so the beliefs move by $1/t$ of the gap each period and the oscillation is damped, @prop:cournot. @fig:cournot shows the two processes from the same slightly asymmetric start. Under best-response dynamics, two firms reach the Cournot output of 6 at once, three firms alternate between total outputs around 6 and 7.5 forever, and four firms alternate between 18 and 0; under fictitious play, two to five firms all settle on the Cournot output within a few periods. Partial adjustment, in which firms move a fraction $s$ of the way to their best response, also restores stability when $s < 4/(n + 1)$, as the widget shows; fictitious play achieves it without any tuning, because its step size shrinks over time.
+
+:::figure{src="VII-1-1-cournot" #fig:cournot}
+Learning the Cournot equilibrium with inverse demand $P = 10 - Q$ and marginal cost 1, from the same perturbed start, with the Cournot totals dotted. Left: best-response dynamics, in which firms respond to their rivals' outputs in the previous period, with .blue[two], .teal[three] and .orange[four] firms. Right: fictitious play, in which firms respond to their rivals' average past outputs, with two to five firms.
+:::
+
+:::widget{type=rl-cournot}
+:::
+
+## Environment {layer=B}
+
+A finite normal-form game is played repeatedly by the same players, or by players drawn from populations, each of whom observes the actions played by the others in each round.
+
+:::assumptions
+- **FP1 (Stationary beliefs).** Each player models the opponents as drawing from a fixed distribution and estimates it by empirical frequencies.
+- **FP2 (Myopia).** Each player maximizes the expected payoff of the current round given its belief, ignoring the effect of its action on others' future play.
+- **FP3 (Observation).** Players observe the actions of all opponents after each round.
+:::
+
+FP1 is false whenever the opponents are themselves learning, which is the point of the theory: fictitious play is a model of players who act as if the environment were stationary, and the question is whether that misperception disappears in the long run. FP2 is reasonable for players matched with different partners each round or with many opponents, where influencing the future is hard; when it fails, strategic teaching and reputation matter, and the outcome of learning can differ, as the collusion results of [[VII.2.2]] show. FP3 distinguishes belief-based learning from the payoff-based reinforcement learning of [[VII.1.5]], which needs only one's own payoffs.
+
+## Derivations and results {layer=B}
+
+The first result states what convergence means for fictitious play.
+
+:::proposition{#prop:fpnash title="limits of fictitious play are Nash equilibria"}
+Under FP1–FP3, if the empirical frequencies $(\bar x_t, \bar y_t)$ converge to $(x^*, y^*)$, then $(x^*, y^*)$ is a Nash equilibrium. A pure strategy profile that is a strict Nash equilibrium is absorbing: once played, it is played forever.
+:::
+
+If an action $a$ in the support of $x^*$ were not a best response to $y^*$, then, since the expected payoffs depend continuously on the frequencies, $a$ would not be a best response to $\bar y_t$ for all large $t$, so it would never be played again and its frequency would tend to zero, contradicting $x^*(a) > 0$. For absorption, if $(a, b)$ is a strict equilibrium played at date $t$, then adding one observation of $b$ to the column frequencies moves them towards $b$, against which $a$ is a strict best response; by induction, both players continue. The converse fails: frequencies can converge to an equilibrium while play cycles, as in rock–paper–scissors, so convergence in fictitious play is a statement about long-run averages.
+
+The second result explains the instability of Cournot adjustment and the stability of fictitious play.
+
+:::proposition{#prop:cournot title="Cournot adjustment and fictitious play in linear oligopoly"}
+With linear inverse demand $P = a - Q$, constant marginal cost $c < a$ and $n$ firms, simultaneous best-response dynamics $q_{i,t+1} = (a - c - \sum_{j\ne i}q_{j,t})/2$ (ignoring the constraint $q \ge 0$) have a Jacobian with eigenvalue $-(n-1)/2$ in the symmetric direction and $1/2$ in the others, so they converge from every start for $n = 2$, cycle for $n = 3$ and diverge for $n \ge 4$. Partial adjustment with speed $s$ converges if and only if $s < 4/(n+1)$, and fictitious play converges to the Cournot equilibrium for every $n$.
+:::
+
+The best-response map is $q_{t+1} = \frac{a-c}2\mathbf 1 - \frac12(\mathbf 1\mathbf 1^\top - I)q_t$, whose matrix has eigenvalue $-\frac{n-1}2$ on the vector $\mathbf 1$ and $\frac12$ on vectors summing to zero; deviations from equilibrium are multiplied by these factors each period, which gives the three cases. Partial adjustment replaces the matrix by $(1-s)I$ plus $s$ times it, with symmetric eigenvalue $1 - s(n+1)/2$, inside the unit circle if and only if $s < 4/(n+1)$. Fictitious play responds to averages $\bar q_t$, which evolve by $\bar q_{t+1} = \bar q_t + \frac1{t+1}(BR(\bar q_t) - \bar q_t)$, a partial adjustment with step $1/(t+1)$; once the step is below $4/(n+1)$ the averages contract towards the equilibrium, and since the steps sum to infinity they reach it, so the outputs, being best responses to the averages, converge too. The game is a potential game, in which Monderer and Shapley (1996) showed that fictitious play converges in general.
+
+The third result is the convergence of smooth fictitious play in zero-sum games.
+
+:::proposition{#prop:smooth title="smooth fictitious play in zero-sum games (Hofbauer and Sandholm 2002)"}
+In a two-player zero-sum game, smooth fictitious play with logit responses at temperature $\tau > 0$ converges almost surely to the unique logit quantal response equilibrium, which tends to the set of Nash equilibria as $\tau \to 0$.
+:::
+
+Smooth fictitious play is a stochastic approximation [[III.2.4]] whose mean dynamics are $\dot{\bar x} = \mathrm{BR}_\tau(\bar y) - \bar x$ and $\dot{\bar y} = \mathrm{BR}_\tau(\bar x) - \bar y$, with $\mathrm{BR}_\tau$ the logit response. For zero-sum games, Hofbauer and Sandholm construct a Lyapunov function, the sum of each player's maximal perturbed payoff against the other's current frequencies, which decreases along these dynamics and is minimized at the logit equilibrium; the stochastic approximation theory of Benaïm and Hirsch (1999) then transfers the convergence of the mean dynamics to the random process. In games without such a Lyapunov function, like Shapley's, the mean dynamics may have a stable limit cycle for small $\tau$, which the frequencies follow, as in @fig:fp.
+
+:::keyresult
+Fictitious play, in which each player best-responds to the empirical frequencies of others' past play, converges to Nash equilibrium in zero-sum games, potential games and linear Cournot oligopoly, but can cycle forever, as in Shapley's game. Smoothing the responses with logit noise turns the limits into quantal response equilibria and, with enough noise, restores convergence. Responding to averages rather than to the latest play damps the oscillations that make Cournot's own adjustment process unstable with four or more firms.
+:::
+
+## Computation {layer=B}
+
+The code runs fictitious play for 100,000 periods in rock–paper–scissors and Shapley's game and smooth fictitious play at three temperatures, and simulates Cournot oligopolies with two to five firms under best-response dynamics, partial adjustment and fictitious play. It runs in about ten seconds.
+
+```python
+import numpy as np
+
+# ---------- 1. Fictitious play in matrix games ----------
+# Each player best-responds to the empirical frequency of the opponent's past actions (Brown 1951).
+RPS = np.array([[0, -1, 1], [1, 0, -1], [-1, 1, 0]], float)            # zero-sum: row payoff; column gets the negative
+SH_A = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)              # Shapley's (1964) game: row payoffs
+SH_B = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], float)              # column payoffs; unique Nash equilibrium (1/3, 1/3, 1/3)
+def fp(A, Bm, T, temp=0.0, seed=0):
+    rng = np.random.default_rng(seed); c1 = np.ones(3); c2 = np.ones(3); c1[0] += 1; dist = np.zeros(T); acts = np.zeros(T, int); freq = np.zeros((T, 3))
+    for t in range(T):
+        f1, f2 = c1 / c1.sum(), c2 / c2.sum()
+        u1, u2 = A @ f2, Bm.T @ f1
+        if temp == 0: a1, a2 = int(np.argmax(u1 + 1e-12 * rng.random(3))), int(np.argmax(u2 + 1e-12 * rng.random(3)))
+        else:                                               # smooth fictitious play: logit responses (Fudenberg and Kreps 1993)
+            p1 = np.exp((u1 - u1.max()) / temp); p2 = np.exp((u2 - u2.max()) / temp)
+            a1, a2 = rng.choice(3, p=p1 / p1.sum()), rng.choice(3, p=p2 / p2.sum())
+        c1[a1] += 1; c2[a2] += 1; acts[t] = a1; freq[t] = c1 / c1.sum()
+        dist[t] = 0.5 * (np.abs(c1 / c1.sum() - 1 / 3).sum() + np.abs(c2 / c2.sum() - 1 / 3).sum())
+    return dist, acts, freq
+T = 100_000; chk = [100, 1000, 10_000, 100_000]
+d_rps, a_rps, f_rps = fp(RPS, -RPS, T); d_sh, a_sh, f_sh = fp(SH_A, SH_B, T)
+runs = lambda a: np.diff(np.flatnonzero(np.diff(a) != 0))
+print('rock-paper-scissors: distance of empirical frequencies from equilibrium at ' + ', '.join(f'{t:,}: {d_rps[t - 1]:.4f}' for t in chk))
+print("Shapley's game:      distance at " + ', '.join(f'{t:,}: {d_sh[t - 1]:.4f}' for t in chk))
+r = runs(a_sh); print(f"Shapley's game: length of runs of the same action grows: first runs {r[:6].tolist()}, last runs {r[-4:].tolist()}")
+smooth = {tmp: fp(SH_A, SH_B, T, temp=tmp, seed=1)[0] for tmp in (0.05, 0.2, 0.5)}; f_smooth = fp(SH_A, SH_B, T, temp=0.5, seed=1)[2]
+for tmp, d in smooth.items():
+    print(f"Shapley's game, smooth fictitious play with temperature {tmp}: distance at " + ', '.join(f'{t:,}: {d[t - 1]:.4f}' for t in chk)
+          + f'; max over the last 50,000 periods {d[50_000:].max():.4f}')
+
+# ---------- 2. Cournot oligopoly: best-response dynamics versus fictitious play ----------
+# Inverse demand P = 10 - Q, marginal cost 1. Best response to the others' total output X: q = (9 - X)/2. Cournot output 9/(n+1).
+def cournot(n, T=60, rule='best response', s=1.0, seed=0):
+    rng = np.random.default_rng(seed); q = 9 / (n + 1) * (1 + 0.3 * rng.uniform(-1, 1, n)); avg = q.copy(); path = [q.sum()]
+    for t in range(1, T):
+        if rule == 'best response': X = q.sum() - q              # respond to the others' output last period (Cournot 1838)
+        else: X = avg.sum() - avg                                # respond to the others' average output so far (fictitious play)
+        br = np.maximum(0, (9 - X) / 2); q = (1 - s) * q + s * br if rule == 'best response' else br
+        avg = avg + (q - avg) / (t + 1); path.append(q.sum())
+    return np.array(path)
+cour = {}
+for n in (2, 3, 4, 5):
+    eq = 9 * n / (n + 1)
+    for rule in ('best response', 'fictitious play'):
+        p = cournot(n, rule=rule); cour[n, rule] = p
+        print(f'{n} firms, {rule}: total output after 10/30/60 periods {p[9]:.2f}/{p[29]:.2f}/{p[59]:.2f} (Cournot {eq:.2f}); '
+              f'largest deviation in the last 10 periods {np.abs(p[-10:] - eq).max():.3f}')
+for n in (4, 5):
+    s_max = 4 / (n + 1); p = cournot(n, rule='best response', s=0.9 * s_max)
+    print(f'{n} firms, partial adjustment with speed {0.9 * s_max:.2f} (stable below {s_max:.2f}): deviation after 60 periods {abs(p[-1] - 9 * n / (n + 1)):.4f}')
+```
+
+The distances of the empirical frequencies from equilibrium after 100, 1,000, 10,000 and 100,000 periods are 0.113, 0.036, 0.011 and 0.003 in rock–paper–scissors, 0.42, 0.37, 0.34 and 0.35 in Shapley's game, and in Shapley's game with smooth fictitious play 0.41, 0.39, 0.39 and 0.35 at temperature 0.05, 0.29, 0.20, 0.13 and 0.10 at 0.2, and 0.039, 0.046, 0.012 and 0.004 at 0.5. With partial adjustment at 90 percent of the stability bound, four and five firms converge to the Cournot output within 60 periods.
+
+## Evidence and applications {layer=B}
+
+Laboratory evidence supports belief-based learning as one ingredient of how people play. Cheung and Friedman (1997) estimated models that nest Cournot's best response to the last observation and fictitious play's response to all past observations, and found that subjects weight the past with intermediate memory, between the two. Huck, Normann and Oechssler (1999) ran Cournot oligopoly experiments with four firms and varied the information subjects received, finding that the information available changed how subjects learned and how close their markets came to the Cournot outcome. Models that combine belief learning with reinforcement, such as the experience-weighted attraction model of Camerer and Ho (1999), are the subject of [[VII.1.5]].
+
+In reinforcement learning, fictitious play is the ancestor of fictitious self-play methods for large games, in which a policy is trained to best-respond to a mixture of its own past policies, and of the population-based training used for poker and real-time strategy games [[VII.1.3]]. In economics, fictitious play is used as an equilibrium-selection and stability criterion, as a computational method for solving games, and as a benchmark against which reinforcement learning agents in markets are compared [[VII.2.1]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Fictitious play in a coordination game"}
+Two players each choose A or B and receive 2 if both choose A, 1 if both choose B, and 0 otherwise. If the row player's initial belief puts weight 0.4 on the column player choosing A, and the column player's belief puts weight 0.2 on the row player choosing A, what does each play in the first round, and where does fictitious play go?
+
+:::solution
+The row player expects $2 \times 0.4 = 0.8$ from A and $1 \times 0.6 = 0.6$ from B, so plays A; the column player expects $2 \times 0.2 = 0.4$ from A and $0.8$ from B, so plays B. The miscoordination updates beliefs: the row player now attaches more weight to B and the column player more to A, and depending on the weights of the initial beliefs, play may miscoordinate for a few rounds before both settle on one of the two pure equilibria, which are absorbing by @prop:fpnash. Which equilibrium is reached depends on the initial beliefs, so fictitious play converges here but does not select a unique outcome.
+:::
+::::
+
+::::exercise{level=2 title="Theocharis' cycle with three firms"}
+With $P = 10 - Q$, marginal cost 1 and three firms, start best-response dynamics from outputs (2, 2, 2.75), with total 6.75, the Cournot output, but not the Cournot allocation of 2.25 each. Compute the next two periods' outputs and explain why the total output oscillates while the allocation converges.
+
+:::solution
+Each firm's best response is $(9 - X_i)/2$: firm 1 faces $X = 4.75$ and chooses 2.125, firm 2 likewise 2.125, firm 3 faces 4 and chooses 2.5, a total of 6.75. Next, firms 1 and 2 face 4.625 and choose 2.1875, firm 3 faces 4.25 and chooses 2.375, total 6.75. The total stays at its equilibrium value because the symmetric component starts at zero, and the differences between firms shrink by the factor $1/2$ each period, the eigenvalue on vectors summing to zero. A deviation in the total, by contrast, is multiplied by $-(3-1)/2 = -1$, so it alternates in sign without decaying, which is the cycle of @fig:cournot.
+:::
+::::
+
+::::exercise{level=3 title="Why the phases in Shapley's game lengthen"}
+In Shapley's game, fictitious play cycles through six cells, and each phase lasts about 2.15 times as long as the previous one in the simulation. Explain qualitatively why the phases must lengthen geometrically under fictitious play, and why smoothing the best responses can stop the growth.
+
+:::solution
+A phase ends when the frequencies of the action being played by one player reach the threshold at which the other player's best response changes. Since the frequencies are averages over the whole history, a phase must last a fixed fraction of all the periods before it to move them across the threshold, so phase lengths grow in proportion to elapsed time, that is, geometrically, and the frequencies keep circling the equilibrium without approaching it. With logit responses, players keep playing all actions with positive probability and switch gradually as expected payoffs change, so the frequencies are pulled towards the logit response of the other player's frequencies, a smooth vector field; when the temperature is large enough, this field has the equilibrium as a stable rest point and no limit cycle, and the spiral contracts, as in @fig:fp.
+:::
+::::
+
+## History {layer=A}
+
+Cournot (1838) proposed the adjustment process that bears his name, Brown (1951) fictitious play, and Robinson (1951) proved its convergence in zero-sum games, while Shapley (1964) found its failure in a 3 by 3 game and Theocharis (1960) the instability of Cournot adjustment in oligopoly. Fudenberg and Kreps (1993) introduced stochastic fictitious play, Monderer and Shapley (1996) proved convergence in potential games, Benaïm and Hirsch (1999) and Hofbauer and Sandholm (2002) developed the stochastic approximation theory, and Fudenberg and Levine (1998) systematized the theory of learning in games.

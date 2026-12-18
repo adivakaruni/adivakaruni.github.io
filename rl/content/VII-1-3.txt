@@ -1,0 +1,178 @@
+:::summary
+Multi-agent reinforcement learning studies several agents learning at once in a shared environment, a Markov game. Each agent's environment includes the others, who are changing, so the convergence guarantees of single-agent learning no longer apply, and three problems appear: non-stationarity, coordination and exploitation. In a team game where the best joint action is surrounded by heavy penalties for miscoordination, independent Q-learners find it in only 14 percent of runs, because their partners' exploration makes the best action look bad, while learners that update slowly on bad news, or a centrally trained learner over joint actions, find it every time. In matching pennies, policy hill-climbing learners circle the equilibrium forever, while the WoLF variant, which learns fast when losing and slowly when winning, settles close to it. Modern methods for large games, from centralized critics to the population-based training behind AlphaStar, are elaborations of these remedies, and the coordination failures they address have exact counterparts in the economics of teams and organizations.
+:::
+
+## Motivation {layer=A}
+
+The learning rules of [[VII.1.1]] and [[VII.1.2]] are defined for repeated play of a single stage game. Most economic and engineering problems with several learning agents are dynamic: firms set prices that affect future demand, traders' orders move the prices others face, and robots in a warehouse change the positions from which others must act. Shapley (1953) formalized such interactions as stochastic games, now usually called Markov games, in which the state evolves according to all agents' actions and each agent receives its own reward. Multi-agent reinforcement learning applies the methods of Parts III to V to these games, and Littman (1994) and Claus and Boutilier (1998) established its first algorithms and its first difficulties.
+
+The central difficulty is that the environment of each agent is no longer stationary. A Q-learner treats the other agents as part of the environment, but their policies change as they learn, so the transition probabilities and rewards it estimates drift, and the guarantees of [[III.2.4]] no longer hold. Three consequences follow. In cooperative settings, agents can fail to coordinate on the best joint action even when they share a payoff. In competitive settings, learning may cycle rather than converge, and a learner that is not robust can be exploited by an opponent that learns faster. And in mixed settings, the outcome depends on what each agent learns about the others, which is the source of the algorithmic collusion results of [[VII.2.1]].
+
+## Markov games and learning in them {layer=A}
+
+A Markov game has states $s$, an action set for each agent, a transition kernel $p(s' \mid s, a_1, \ldots, a_n)$ and rewards $r_i(s, a_1, \ldots, a_n)$ for each agent $i$. If all agents share the reward, it is a team game, and if there are two agents with opposed rewards, a zero-sum game, for which Shapley proved that a value exists and satisfies a Bellman equation in which the maximum of the single-agent case is replaced by the value of the matrix game at each state. Littman's (1994) minimax-Q learns this value by Q-learning over joint actions, solving a small linear program at each update; Hu and Wellman's (2003) Nash-Q replaces the minimax by a Nash equilibrium of each stage game for general-sum games, with convergence only under restrictive conditions, since stage games may have many equilibria and the agents must select the same one.
+
+Most practical methods take one of three simpler routes. Independent learners run single-agent algorithms and ignore the others, which is simple and often surprisingly effective but has no guarantees. Centralized training with decentralized execution lets agents use information about each other during training, such as a critic that sees all agents' actions in MADDPG (Lowe et al. 2017) or a team Q-function factorized into per-agent parts in QMIX (Rashid et al. 2018), while each agent acts on its own observations at deployment. And population-based methods train each agent against a pool of past and present opponents, as in policy-space response oracles (Lanctot et al. 2017) and the league training of AlphaStar (Vinyals et al. 2019), which approximate the fictitious play of [[VII.1.1]] at the level of whole policies, to avoid the cycling that training against the latest opponent produces.
+
+## Coordinating on a risky optimum {layer=A}
+
+In the climbing game of Claus and Boutilier (1998), two agents each choose one of three actions and share the payoff of their joint action: 11 if both choose the first, 7 if both choose the second, 5 if both choose the third, with heavy penalties of $-30$ for mixing the first two and smaller ones elsewhere. The best joint action is to both choose the first, but an agent that judges its own actions by their average payoff, while its partner sometimes explores, sees the first action punished whenever the partner strays, and comes to prefer safer actions. This is relative overgeneralization: the agent's value for an action averages over the partner's whole range of behaviour rather than its best response, and the widget shows how the partner's exploration rate turns the best action into an apparently bad one.
+
+:::widget{type=rl-overgen}
+:::
+
+We train 200 pairs of agents for 5,000 rounds with Boltzmann exploration whose temperature falls from 20 to 0.05, and noisy payoffs. Independent Q-learners end at the optimum in 14 percent of runs, at the second equilibrium, with payoff 7, in 74 percent and at a miscoordinated outcome worth 6 in 12 percent. Hysteretic Q-learners (Matignon et al. 2007), which update their values at a tenth of the usual rate when the payoff is worse than expected, discount the penalties caused by the partner's exploration and reach the optimum in all 200 runs. Joint-action learners, which learn a Q-value for each joint action, as a centralized trainer would, also reach it in every run, because they never confuse the value of the joint optimum with the cost of the partner's mistakes. @fig:marl shows the outcomes.
+
+:::figure{src="VII-1-3-marl" #fig:marl}
+Left: in the climbing game, the payoff of the joint action learned by .orange[independent Q-learners], .blue[hysteretic Q-learners] and .teal[joint-action learners], over 200 runs of 5,000 rounds. Right: in matching pennies, the two players' probabilities of heads over 200,000 rounds of policy hill-climbing (orange), which circles the equilibrium at full amplitude, and of WoLF policy hill-climbing (blue), which spirals in and stays near it.
+:::
+
+The economic counterpart is the coordination failure documented by Van Huyck, Battalio and Beil (1990) in minimum-effort games, where each player's payoff depends on the lowest effort in the group: groups of subjects quickly settle on low-effort equilibria, the more so the larger the group, because high effort is punished by anyone else's low effort. A firm whose divisions are rewarded on their own results faces the same problem, and the remedies have the same structure as in reinforcement learning: centralized evaluation of joint outcomes, or a culture of optimism that tolerates the partner's occasional failures.
+
+## Learning against a learning opponent {layer=A}
+
+In zero-sum games, the danger is cycling. Policy hill-climbing (PHC) lets each player keep Q-values for its actions and move its mixed strategy a small step towards the action with the higher Q-value. In matching pennies, against an opponent doing the same, this is a discrete version of gradient play, which circles the mixed equilibrium rather than converging to it: as the right panel of @fig:marl shows, both players' probabilities of heads sweep from 0 to 1 and back throughout the last 50,000 of 200,000 rounds. Bowling and Veloso's (2002) WoLF principle, "win or learn fast", changes one thing: a player moves its strategy slowly when its current strategy earns more than its long-run average strategy would, and four times faster when it earns less. The asymmetry damps the cycle, and the probabilities spiral in and stay within about 0.08 of one half, with a mean distance from the equilibrium of 0.028 over the last 50,000 rounds, @prop:wolf.
+
+The lesson extends to the large-scale successes of multi-agent learning. Self-play against the current version of oneself, as in AlphaGo Zero [[VI.1.1]], works well in symmetric zero-sum games of perfect information, but in games with cyclic strategic structure, such as rock–paper–scissors at the level of whole strategies in StarCraft, training against the latest opponent cycles in the same way as PHC. AlphaStar's league kept past agents and dedicated "exploiter" agents in the pool of opponents, so that the main agents had to be robust to everything the league had discovered, and OpenAI Five (Berner et al. 2019) mixed past selves into its opponents for the same reason.
+
+## Environment {layer=B}
+
+Agents $i = 1, \ldots, n$ interact in a Markov game with discount factor $\gamma$; each observes the state, its own action and reward, and possibly the others' actions.
+
+:::assumptions
+- **MA1 (Markov game).** Transitions and rewards depend only on the current state and the joint action.
+- **MA2 (Information).** Independent learners observe only their own actions and rewards; joint-action and centralized learners also observe the others' actions during training.
+- **MA3 (Learning agents).** The other agents' policies change over time according to their own learning rules, so no agent faces a stationary environment.
+:::
+
+MA3 is what separates this entry from Part III: a single-agent algorithm run by each agent is a stochastic approximation whose target moves, and convergence requires either special game structure, such as zero-sum or identical interests, or coordination of learning speeds, such as the two timescales in WoLF. MA2 determines which equilibrium concepts the agents can even represent: independent learners cannot condition on the others' actions, so they cannot learn the punishment strategies of repeated games unless the state includes past actions, which is the design of the pricing agents in [[VII.2.1]].
+
+## Derivations and results {layer=B}
+
+The first result is the Bellman equation of zero-sum Markov games.
+
+:::proposition{#prop:shapley title="zero-sum Markov games have values (Shapley 1953)"}
+In a two-player zero-sum Markov game with finite states and actions and $\gamma < 1$, the operator $(TV)(s) = \mathrm{val}\big[r(s, a, b) + \gamma\sum_{s'}p(s' \mid s, a, b)V(s')\big]_{a, b}$, where $\mathrm{val}$ is the minimax value of the matrix game with entries indexed by $(a, b)$, is a $\gamma$-contraction; its fixed point is the value of the game, and stationary strategies that play a minimax strategy of each state's matrix game are optimal for both players.
+:::
+
+The value of a matrix game is monotone in its entries and shifts one for one with a constant added to all of them, so it is non-expansive in the supremum norm, and discounting makes $T$ a contraction, as for the robust Bellman operator of [[VI.3.2]], which is the special case where the second player is nature. At the fixed point, a player who plays a minimax strategy in every state guarantees the value from every state against any opponent strategy, by the one-shot deviation argument of dynamic programming applied state by state, and so does the other player, which establishes the value. Minimax-Q learns the fixed point by the stochastic approximation of [[III.2.4]], replacing the maximum in Q-learning by the matrix-game value.
+
+The second result explains relative overgeneralization.
+
+:::proposition{#prop:overgen title="independent learners value actions against the partner's average behaviour"}
+In a team game with payoff matrix $M$, an independent learner whose partner plays the joint-optimal action $j^*$ with probability $1 - \varepsilon$ and explores uniformly otherwise estimates the value of action $a$ as $(1-\varepsilon)M(a, j^*) + \varepsilon\bar M(a)$, where $\bar M(a)$ is the average of row $a$. If the optimal joint action's row contains large penalties, there is an $\bar\varepsilon < 1$ such that for $\varepsilon > \bar\varepsilon$ some other action has a higher estimated value, and the learner's greedy choice moves away from the optimum.
+:::
+
+The independent learner's Q-value converges to the expected payoff of its action under the partner's current mixed strategy, which is the stated expression. For the climbing game with the partner matching each of the learner's candidate actions, the first action's value is $11 - 17.3\varepsilon$ and the third's is $5 - 3.3\varepsilon$, so the first stops looking best once $\varepsilon > 0.43$, which early exploration easily exceeds. As exploration decays, the learner's preference has already shifted, and the partner, facing a learner that rarely plays the first action, learns the same, so both settle on a worse equilibrium. Hysteresis counters this by weighting good news more than bad, which approximates the value of an action against the partner's best behaviour rather than its average.
+
+The third result explains why WoLF damps the cycle.
+
+:::proposition{#prop:wolf title="win or learn fast (Bowling and Veloso 2002)"}
+In two-player, two-action games, infinitesimal gradient ascent on mixed strategies either converges to a Nash equilibrium or, in games whose only equilibrium is mixed, follows closed orbits around it; with the WoLF variable learning rate, a step size $\ell_{\min}$ when winning and $\ell_{\max} > \ell_{\min}$ when losing, the strategies converge to the Nash equilibrium in every two-player, two-action game.
+:::
+
+In matching pennies, with $x$ and $y$ the probabilities of heads, the gradient dynamics are $\dot x = 2(2y - 1)$ and $\dot y = -2(2x - 1)$, a rotation around $(\frac12, \frac12)$ that conserves the distance from the equilibrium, which is why PHC circles. Under WoLF, each quarter of the orbit has one player winning and the other losing, and the losing player moves faster; Bowling and Veloso show that the trajectory in each quadrant is an ellipse segment whose axes depend on the ratio $\ell_{\max}/\ell_{\min}$, and that the radius shrinks by the factor $\sqrt{\ell_{\min}/\ell_{\max}}$ over each half orbit, so the spiral converges. In @fig:marl the ratio is 4, the discrete steps and the exploration keep the strategies in a small neighbourhood rather than at the point, and the residual distance of 0.03 reflects the noise of the Q-value estimates.
+
+:::keyresult
+In a Markov game each agent's environment includes the other learners, so single-agent guarantees fail, and three problems appear. Independent learners can miss the best joint action because they value their actions against their partners' exploration; optimistic updates or centralized training over joint actions fix this. Gradient-like learners can cycle around mixed equilibria; learning faster when losing than when winning damps the cycle. Zero-sum Markov games have values given by a Bellman equation with matrix-game values in place of maxima, and large-scale multi-agent successes rely on populations of opponents to avoid the cycles of training against the latest one.
+:::
+
+## Computation {layer=B}
+
+The code trains 200 pairs of independent, hysteretic and joint-action learners on the climbing game and runs policy hill-climbing with and without the WoLF learning rate for 200,000 rounds of matching pennies. It runs in about a minute.
+
+```python
+import numpy as np
+
+# ---------- 1. A team game with a risky optimum: the climbing game (Claus and Boutilier 1998) ----------
+# Two agents choose among three actions and share the payoff below plus noise; (0, 0) is best but miscoordination
+# around it is punished, so an agent that averages over its partner's exploration finds action 0 unattractive.
+CLIMB = np.array([[11, -30, 0], [-30, 7, 6], [0, 0, 5]], float)
+def climb_run(method, seed, T=5000, alpha=0.1, beta=0.01, temp0=20.0, decay=0.997, noise=1.0):
+    rng = np.random.default_rng(seed); Q = [np.zeros(3), np.zeros(3)]; J = np.zeros((3, 3)); temp = temp0
+    for t in range(T):
+        temp = max(0.05, temp * decay)
+        if method == 'joint-action learners':                 # a centrally trained Q over joint actions, executed by both agents
+            p = np.exp((J - J.max()) / temp).ravel(); k = rng.choice(9, p=p / p.sum()); a, b = divmod(k, 3)
+        else:
+            acts = []
+            for i in range(2):
+                p = np.exp((Q[i] - Q[i].max()) / temp); acts.append(rng.choice(3, p=p / p.sum()))
+            a, b = acts
+        r = CLIMB[a, b] + noise * rng.normal()
+        if method == 'joint-action learners': J[a, b] += alpha * (r - J[a, b])
+        else:
+            for i, own in enumerate((a, b)):
+                d = r - Q[i][own]
+                Q[i][own] += (alpha if (d >= 0 or method == 'independent Q-learners') else beta) * d     # hysteretic: learn slowly from bad news
+    if method == 'joint-action learners': a, b = divmod(int(J.argmax()), 3)
+    else: a, b = int(Q[0].argmax()), int(Q[1].argmax())
+    return CLIMB[a, b]
+methods = ['independent Q-learners', 'hysteretic Q-learners', 'joint-action learners']; climb = {}
+for m in methods:
+    out = np.array([climb_run(m, s) for s in range(200)]); climb[m] = out
+    vals, cnt = np.unique(out, return_counts=True)
+    print(f'{m:>22}: final joint action payoff over 200 runs: ' + ', '.join(f'{v:g}: {c / 2:.0f}%' for v, c in zip(vals, cnt)))
+
+# ---------- 2. A zero-sum game: matching pennies with policy hill-climbing (Bowling and Veloso 2002) ----------
+# Each player keeps Q-values for heads and tails and moves its probability of heads by a small step towards its
+# greedy action (PHC). WoLF-PHC uses a small step when winning (doing better than its average policy would) and a large one when losing.
+MP = np.array([[1, -1], [-1, 1]], float)                      # row wins on a match
+def phc(wolf, T=200_000, seed=0, alpha=0.1, d_win=0.0005, d_lose=0.002):
+    rng = np.random.default_rng(seed); Q = [np.zeros(2), np.zeros(2)]; pi = [np.array([0.8, 0.2]), np.array([0.3, 0.7])]
+    avg = [p.copy() for p in pi]; cnt = 0; hist = np.zeros((T // 500, 2))
+    for t in range(T):
+        a = rng.choice(2, p=0.95 * pi[0] + 0.025); b = rng.choice(2, p=0.95 * pi[1] + 0.025); r = [MP[a, b], -MP[a, b]]   # 5% exploration
+        for i, own in enumerate((a, b)):
+            Q[i][own] += alpha * (r[i] - Q[i][own])
+            avg[i] += (pi[i] - avg[i]) / (t + 1)
+            winning = pi[i] @ Q[i] > avg[i] @ Q[i]
+            d = (d_win if winning else d_lose) if wolf else d_win
+            g = int(np.argmax(Q[i])); step = np.full(2, -d); step[g] = d
+            pi[i] = np.clip(pi[i] + step, 0.0, 1.0); pi[i] /= pi[i].sum()
+        if t % 500 == 0: hist[t // 500] = (pi[0][0], pi[1][0])
+    return hist
+ph = {'PHC': phc(False), 'WoLF-PHC': phc(True)}
+for k, h in ph.items():
+    late = h[-100:]
+    print(f'{k:>8}: probability of heads, last 50,000 periods: row {late[:, 0].min():.2f} to {late[:, 0].max():.2f}, column {late[:, 1].min():.2f} to {late[:, 1].max():.2f} '
+          f'(Nash 0.5); mean distance from Nash {np.abs(late - 0.5).mean():.3f}')
+```
+
+Independent Q-learners end at the joint actions worth 11, 7 and 6 in 14, 74 and 12 percent of runs; hysteretic and joint-action learners end at 11 in all runs. In the last 50,000 rounds of matching pennies, PHC's probabilities of heads range over the whole interval from 0 to 1, with a mean distance of 0.30 from the equilibrium, while WoLF-PHC's stay between 0.45 and 0.59, with a mean distance of 0.03.
+
+## Evidence and applications {layer=B}
+
+Multi-agent reinforcement learning reached human expert level in several large games: OpenAI Five defeated the world champion team at Dota 2 with self-play at enormous scale (Berner et al. 2019), AlphaStar reached grandmaster level in StarCraft II with league training (Vinyals et al. 2019), and the poker programs of [[VII.1.2]] relied on regret minimization in self-play. Cooperative methods with centralized training, such as QMIX, became standard on benchmarks of coordinated control, and Leibo and coauthors (2017) showed that deep learners in sequential social dilemmas learn more or less cooperation depending on the scarcity of resources, a finding that parallels the economics of common-pool resources. Zhang, Yang and Başar (2021) survey the theory.
+
+In economics, multi-agent learning is the natural model of markets populated by algorithms. Pricing algorithms that learn simultaneously [[VII.2.1]], trading agents in simulated markets [[VIII.1.5]] and bidding agents in auctions [[IX.3.5]] all face the non-stationarity of this entry, and whether their learning converges to competitive, collusive or cyclical outcomes depends on the features studied here: what each agent observes about the others, how fast each learns, and whether it is trained against one opponent or many. Mean-field methods [[VII.1.4]] handle the case of many small agents, where each one's influence on the others vanishes.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A zero-sum Markov game with one state"}
+A single-state zero-sum Markov game repeats matching pennies forever, with discount factor 0.9 and payoff 1 to the row player on a match and $-1$ otherwise. Use @prop:shapley to find its value and optimal strategies.
+
+:::solution
+The value of the stage game is 0, attained by both players mixing equally, so the Bellman equation is $V = \mathrm{val}[M + 0.9V] = 0 + 0.9V$, since adding the constant $0.9V$ to every entry shifts the value by it. Hence $V = 0$, and the optimal stationary strategies mix equally in every period; the dynamics add nothing because the state never changes, so the Markov game reduces to repeated play of its stage game.
+:::
+::::
+
+::::exercise{level=2 title="When does the climbing game's optimum look best?"}
+In the climbing game, suppose the partner explores uniformly with probability $\varepsilon$ and otherwise plays the first action. Compute the learner's expected payoffs from each of its three actions as functions of $\varepsilon$, and find the range of $\varepsilon$ for which the first action is best. Compare with the case where the partner otherwise plays the second action.
+
+:::solution
+With the partner on the first action otherwise, the learner's payoffs are $11(1-\varepsilon) + \varepsilon(11 - 30 + 0)/3 = 11 - 17.3\varepsilon$ for the first action, $-30(1-\varepsilon) + \varepsilon(-30 + 7 + 6)/3 = -30 + 24.3\varepsilon$ for the second and $0(1-\varepsilon) + \varepsilon(0 + 0 + 5)/3 = 1.67\varepsilon$ for the third; the first is best for $\varepsilon < 0.58$. If the partner otherwise plays the second action, the first action earns $-30(1-\varepsilon) - 6.3\varepsilon$, which is never best, the second earns $7 - 12.7\varepsilon$ and the third $1.7\varepsilon$, so the learner stays with the second for $\varepsilon < 0.49$ and switches to the third beyond; once the partner has drifted away from the first action, the learner has no reason to return to it, which is how the pair gets stuck at 7.
+:::
+::::
+
+::::exercise{level=3 title="Optimism and its risks"}
+Hysteretic Q-learning found the optimum of the climbing game in every run. Construct a team game with a stochastic payoff in which hysteretic learners are misled, by making one joint action yield a high payoff with small probability and a large loss otherwise, and explain why centralized joint-action learners are not misled.
+
+:::solution
+Let the first joint action pay 20 with probability 0.1 and $-10$ otherwise, an expected payoff of $-7$, while the second pays 5 for sure. A hysteretic learner updates quickly on the occasional 20 and slowly on the frequent $-10$, so its estimate for the first action is biased upwards and can exceed 5, leading both agents to the bad joint action; optimism about the partner's behaviour cannot be distinguished from optimism about nature's randomness. A joint-action learner averages the payoffs of each joint action with symmetric updates, so its estimates converge to the true expectations, $-7$ and 5, and it chooses correctly; it can separate the two sources of variation because it conditions on the partner's action, which the independent learner cannot observe.
+:::
+::::
+
+## History {layer=A}
+
+Shapley (1953) introduced stochastic games, Littman (1994) brought them into reinforcement learning with minimax-Q, Claus and Boutilier (1998) compared independent and joint-action learners in team games, Hu and Wellman (2003) proposed Nash-Q, and Bowling and Veloso (2002) introduced WoLF. Deep multi-agent methods followed with centralized critics (Lowe et al. 2017), value factorization (Rashid et al. 2018), policy-space response oracles (Lanctot et al. 2017) and the large-scale self-play of OpenAI Five and AlphaStar (Berner et al. 2019; Vinyals et al. 2019).

@@ -1,0 +1,214 @@
+:::summary
+A model of the environment is never exactly right, and a policy optimized for one model can perform badly when the truth is slightly different. Robust Markov decision processes choose the policy that does best against the worst model in a set, and when the set allows the adversary to choose a different distortion in every state and period, the problem keeps a Bellman equation. Hansen and Sargent's multiplier preferences replace the set by an entropy penalty on distortions, which yields exactly the risk-sensitive operator of exponential utility: concern about misspecification and risk aversion are observationally the same. In the store, a manager who believes mean demand is 3 but fears it may be lower orders up to 6 instead of 7, which costs 0.8 percent of profit if the belief is right and halves the worst loss over demand means between 2 and 4, from 12 to 6 percent; at that degree of fear, the feared model would be mistaken for the believed one 17 percent of the time with 50 days of data. Robustness is insurance against a specific kind of error: against pure estimation noise around the right model, it only costs.
+:::
+
+## Motivation {layer=A}
+
+Every decision rule in this book was derived from a model, given or learned, and treated the model as true once it was in hand. Economists have long worried about this: Knight distinguished risk, with known probabilities, from uncertainty, without them; Ellsberg (1961) showed that people prefer bets on urns of known composition to bets on urns of unknown composition with the same apparent odds; and the Lucas critique [[VI.1.2]] warned that models estimated under one regime may fail under another. Reinforcement learning practitioners meet the same problem when a policy trained in a simulator meets the real world, the "sim-to-real gap", and when a model learned from limited data is exploited by the planner [[VI.1.2]] [[VI.2.2]].
+
+Robust decision making responds by choosing policies that perform acceptably under every model in a set of plausible alternatives, rather than optimally under one. Gilboa and Schmeidler (1989) axiomatized such max-min preferences, Hansen and Sargent (2001, 2008) developed robust control for dynamic economic models, with applications from monetary policy to asset pricing, and Iyengar (2005) and Nilim and El Ghaoui (2005) developed robust dynamic programming for Markov decision processes. This entry shows how these frameworks fit together, how they connect to the risk-sensitive objectives of [[VI.3.1]], and what robustness costs and buys in a simple economic problem.
+
+## Robust Markov decision processes {layer=A}
+
+A robust Markov decision process specifies, for each state and action, a set $\mathcal P(s, a)$ of possible next-state distributions, and evaluates a policy by its value under the worst distributions in the sets. If the adversary may choose a different distribution from $\mathcal P(s, a)$ every time the pair is visited, the sets are rectangular, and the robust value satisfies the robust Bellman equation
+$$V(s) = \max_a\Big\{r(s, a) + \gamma\min_{q\in\mathcal P(s, a)}\sum_{s'}q(s')V(s')\Big\},$$
+whose operator is a contraction, so that robust value iteration converges and the optimal robust policy is deterministic and Markov, @prop:robust. The inner minimization is a small optimization over distributions: for sets defined by an $L_1$ ball around a nominal distribution, it moves probability from the best next states to the worst; for sets defined by a relative-entropy ball, it tilts the nominal distribution exponentially towards bad states. Rectangularity is what makes the problem tractable: if the model uncertainty is a single parameter shared across all states and periods, such as an unknown mean of demand, the adversary is constrained to be consistent, the problem loses its Bellman structure, and Wiesemann, Kuhn and Rustem (2013) show that it is computationally hard in general.
+
+Hansen and Sargent's multiplier preferences replace the hard constraint by a penalty. The decision maker maximizes while an adversary minimizes expected value plus $\theta$ times the relative entropy of its distortion from the nominal model, so that larger distortions are possible but costly, with $\theta$ measuring how much the decision maker trusts the model. The inner minimization has the closed form of [[VI.3.1]], giving the robust Bellman equation
+$$V(s) = \max_a\Big\{-\theta\ln E_p\big[e^{-(r(s, a, \varepsilon) + \gamma V(s'))/\theta}\big]\Big\},$$
+in which $\varepsilon$ is the shock the model is uncertain about, here the day's demand. This is the risk-sensitive operator with risk aversion $1/\theta$ applied period by period, @prop:mult: a decision maker who fears misspecification behaves exactly like one who is more risk averse, which is why Hansen and Sargent argue that part of what looks like risk aversion in asset prices may be concern about model uncertainty. The worst-case distortion is $q \propto p\,e^{-(r + \gamma V(s'))/\theta}$, which puts more weight on outcomes that are bad for the decision maker and can be inspected to see what the robust policy fears.
+
+How large should the fear be? Anderson, Hansen and Sargent (2003) proposed calibrating $\theta$ by detection-error probabilities: the probability that a statistician with a given amount of data, testing the nominal model against the worst-case model by a likelihood ratio, would choose the wrong one. A fear is reasonable if the feared model is hard to reject, with detection-error probabilities of 10 to 20 percent often used, and unreasonable if any data set would expose it.
+
+## A store manager who fears low demand {layer=A}
+
+A manager runs the store of [[I.3.1]] believing that demand is Poisson with mean 3, and solves the multiplier Bellman equation for penalties $\theta$ from 20 down to 2. We evaluate each policy when the true mean demand lies anywhere between 2 and 4, measuring its loss against the best policy for the true mean. @fig:robust shows the results. The nominal policy, which orders up to 7 when 2 or fewer units remain, is optimal at mean 3 and 3.5 but loses 3.4 percent if demand is 2.5 and 11.9 percent if it is 2, because it keeps stock that low demand cannot sell. With $\theta$ between 3 and 10 the robust policy orders up to 6 when 1 or fewer remain: it loses 0.8 percent if the manager's belief is right, but its worst loss over the interval halves to 5.8 percent, now at high demand. With $\theta = 2$, the fear of low demand is so strong that the policy is optimal at mean 2 and loses 10.1 percent at mean 4.
+
+:::figure{src="VI-3-2-robust" #fig:robust}
+Robust ordering in the store of [[I.3.1]] when the manager believes mean demand is 3 (dotted). Left: loss relative to the best policy for the true mean demand, for the nominal policy (black), robust policies with multiplier .blue[θ = 5] and .orange[θ = 2], and the .teal[(s, S) rule that maximizes the worst-case value over means from 2 to 4]. Right: the probability of mistaking the worst-case model for the nominal one, and vice versa, with 50 days of data (blue), and the mean of the worst-case demand distribution at an empty shelf (orange), by multiplier θ.
+:::
+
+The right panel calibrates the fear. With $\theta = 10$ the worst-case model at an empty shelf has a demand mean of 2.73, and a statistician with 50 days of data would confuse it with the nominal model 31 percent of the time; with $\theta = 5$ the worst case has mean 2.48 and the detection-error probability is 17 percent, inside the range Hansen and Sargent consider reasonable; with $\theta = 2$ the worst case has mean 1.89 and would be exposed by 50 days of data 98 percent of the time, an implausible fear. The robust policy at $\theta = 5$ therefore guards against models that the manager's data could not rule out, at a cost of 0.8 percent if the nominal model is right.
+
+The multiplier formulation lets the adversary distort demand differently on every day and at every stock level, which is more pessimistic than uncertainty about a single unknown mean. The non-rectangular alternative, choosing among the 55 order-up-to rules the one with the best worst case over means from 2 to 4, gives a different answer, ordering up to 7 when 1 or fewer remain: it has the same worst loss, 5.8 percent, but loses only 0.4 percent at the believed mean, because it hedges against one consistent alternative rather than a shifting adversary. Here the restricted policy class made the max-min problem easy to solve by enumeration; in general it is not, which is the computational argument for rectangular sets.
+
+Robustness is not a cure for every model error. If the manager estimates mean demand from 10 days of data and the true mean is 3, the nominal policy built on the estimate loses 0.9 percent on average from estimation error, while robust policies with $\theta = 10$ and 5 lose 1.1 and 1.6 percent, and with 30 days the losses are 0.4, 0.6 and 1.0 percent. Estimation error is symmetric around the truth, and the robust policy's systematic pessimism adds a bias without removing the noise; robustness pays when the feared direction of misspecification is the relevant one, as the left panel shows, not as a general response to sampling uncertainty, for which Bayesian averaging over the posterior is the natural tool.
+
+## Robust reinforcement learning {layer=A}
+
+In deep reinforcement learning, robustness is usually sought without an explicit uncertainty set. Robust adversarial reinforcement learning (Pinto et al. 2017) trains the agent against a second agent that applies disturbances, a learned version of the robust Bellman equation's adversary; domain randomization (Tobin et al. 2017) trains across many simulators with randomly varied parameters, which approximates maximizing the average over a set of models rather than the minimum; and the pessimism of offline reinforcement learning [[VI.2.2]] is robustness to the errors of a model estimated from data. The trade-offs of @fig:robust carry over: the more an agent fears, the less well it does in the environment it was designed for, and the amount of fear should be calibrated to what the data cannot rule out.
+
+## Environment {layer=B}
+
+The decision maker has a nominal model, transition probabilities $p(s' \mid s, a)$ or a distribution $p$ of shocks, and considers alternative models that are absolutely continuous with respect to it.
+
+:::assumptions
+- **RB1 (Rectangularity).** Model uncertainty is $(s, a)$-rectangular: the set of possible models is a product over state–action pairs of sets $\mathcal P(s, a)$, so the adversary may choose its distortion separately at each pair and date.
+- **RB2 (Entropy penalty).** Under multiplier preferences, a distortion $q$ of the one-period distribution at $(s, a)$ costs $\theta\,\mathrm{KL}(q\,\|\,p(\cdot \mid s, a))$, discounted with the rewards.
+- **RB3 (Bounded rewards).** Rewards are bounded, so values and exponential moments are finite.
+:::
+
+RB1 is a modelling choice with economic content: it describes a decision maker who fears that the world may treat her differently in every situation, not one who is uncertain about a fixed parameter. Hansen and Sargent defend the rectangular, recursive formulation because it is time consistent: the decision maker does not want to revise her plan as time passes, which a max-min over a non-rectangular set does not guarantee. RB2 ties the size of the feared distortions to their statistical detectability, since relative entropy governs the rate at which likelihood-ratio tests separate two models.
+
+## Derivations and results {layer=B}
+
+The first result is the robust Bellman equation.
+
+:::proposition{#prop:robust title="robust dynamic programming (Iyengar 2005; Nilim and El Ghaoui 2005)"}
+Under RB1 and RB3, with compact sets $\mathcal P(s, a)$, the robust Bellman operator $(TV)(s) = \max_a\{r(s, a) + \gamma\min_{q\in\mathcal P(s, a)}q^\top V\}$ is a $\gamma$-contraction in the supremum norm; its fixed point is the optimal robust value, and a deterministic Markov policy attains it against every rectangular adversary.
+:::
+
+The inner minimum of linear functions $q^\top V$ over a set is concave and monotone in $V$, and shifting $V$ by a constant shifts it by the same constant, since each $q$ is a probability distribution; hence $|\min_qq^\top V - \min_qq^\top W| \le \|V - W\|_\infty$, and the outer maximum preserves this, so $T$ is a $\gamma$-contraction. Under rectangularity, the adversary's choice at each pair does not constrain its choices elsewhere, so the game between the decision maker and the adversary decomposes state by state, and the fixed point is the value of the game; the decision maker's maximizing action in each state does not depend on history because the adversary's best response does not. Without rectangularity, the adversary's choices are linked across states, the decomposition fails, and the max-min policy may need to depend on history.
+
+The second result identifies multiplier preferences with risk sensitivity.
+
+:::proposition{#prop:mult title="multiplier preferences are risk-sensitive preferences (Hansen and Sargent)"}
+Under RB2, the value of the robust problem $V(s) = \max_a\min_q\{E_q[r + \gamma V(s')] + \theta\,\mathrm{KL}(q\,\|\,p)\}$ satisfies $V(s) = \max_a\{-\theta\ln E_p[e^{-(r + \gamma V(s'))/\theta}]\}$, the minimizing distortion is $q^* \propto p\,e^{-(r + \gamma V(s'))/\theta}$, and the robust policy coincides with the policy of a decision maker with recursive exponential utility of risk aversion $1/\theta$ under the nominal model.
+:::
+
+The inner problem is the variational formula of exponential utility in [[VI.3.1]] applied to the random variable $r + \gamma V(s')$ with risk aversion $1/\theta$: $\min_q\{E_q[X] + \theta\,\mathrm{KL}(q\,\|\,p)\} = -\theta\ln E_p[e^{-X/\theta}]$, attained at the exponential tilt. Substituting into the Bellman equation gives the risk-sensitive recursion, so the two decision makers solve the same equation and choose the same policy. The interpretations differ, which matters for counterfactuals: a risk-averse agent's behaviour should not change if the model becomes better known, while a robust agent's should, since $\theta$ reflects how much she trusts the model, and calibrating $\theta$ by detection errors makes it depend on the amount of data.
+
+The third result explains the detection-error calibration.
+
+:::proposition{#prop:detect title="detection-error probabilities and relative entropy"}
+If data are $T$ independent draws from either $p$ or $q$, with equal prior probability, the probability that the likelihood-ratio test chooses the wrong model is at most $\frac12e^{-TC(p, q)}$, where $C(p, q) = -\min_{0\le u\le1}\ln\sum_xp(x)^{1-u}q(x)^u$ is the Chernoff information, which is at most $\min\{\mathrm{KL}(p\,\|\,q), \mathrm{KL}(q\,\|\,p)\}$.
+:::
+
+With equal prior probabilities, the test chooses the model under which the data are more likely, so its error probability is $\frac12\sum\min\{p^T(x_{1:T}), q^T(x_{1:T})\}$, summing over all data sets. Since $\min\{a, b\} \le a^{1-u}b^u$ for any $u \in [0, 1]$ and the draws are independent, this is at most $\frac12(\sum_xp(x)^{1-u}q(x)^u)^T$, and optimizing over $u$ gives the bound; Jensen's inequality shows that $-\ln\sum_xp^{1-u}q^u$ is at most $u\,\mathrm{KL}(p\,\|\,q)$ and at most $(1-u)\mathrm{KL}(q\,\|\,p)$, which gives the comparison with relative entropy. Since the Chernoff information is small when the two distributions are close in relative entropy, distortions with small entropy are hard to detect, and the multiplier $\theta$, which prices entropy, controls the detection-error probability: larger $\theta$ means smaller distortions and higher error probabilities, as in @fig:robust.
+
+:::keyresult
+Robust Markov decision processes optimize against the worst model in a set; with rectangular sets the problem keeps a contracting Bellman equation and deterministic Markov policies, while non-rectangular sets, such as a single unknown parameter, are generally hard. Multiplier preferences, which penalize model distortions by relative entropy, are equivalent to recursive exponential utility, so fear of misspecification and risk aversion produce the same behaviour, and the penalty can be calibrated by how hard the feared model is to detect. Robustness buys protection in the feared direction at a cost when the nominal model is right, and does not help against unbiased estimation error.
+:::
+
+## Computation {layer=B}
+
+The code solves the multiplier Bellman equation for six penalties, evaluates each policy for true demand means from 2 to 4, finds the max-min order-up-to rule by enumeration, estimates detection-error probabilities from 20,000 simulated 50-day histories under each model, and studies estimation error with 400 replications. It runs in about 40 seconds.
+
+```python
+import numpy as np
+from scipy.stats import poisson
+from scipy.special import logsumexp
+
+# The store of I.3.1 (shelf 0..10, price 2, unit cost 1, fixed cost 1, holding 0.1, gamma 0.9), whose manager believes
+# demand is Poisson with mean 3 but fears that the true distribution differs.
+S, gam = 10, 0.9; dd = np.arange(41)
+def pdem(lam):
+    p = poisson.pmf(dd, lam); p[-1] += 1 - p.sum(); return p
+feas = [np.arange(S + 1 - s) for s in range(S + 1)]
+OUT = {}
+for s in range(S + 1):
+    for a in feas[s]:
+        y = s + a; sales = np.minimum(dd, y); left = y - sales; OUT[s, a] = (2 * sales - 0.1 * left - a - (a > 0), left)
+
+# ---------- 1. Multiplier preferences (Hansen and Sargent): a robust Bellman equation ----------
+# V(s) = max_a -theta log E_p[exp(-(r(s, a, D) + gamma V(s'))/theta)]: an adversary distorts the demand distribution
+# each period, paying theta times the relative entropy of the distortion. theta = inf is the ordinary Bellman equation.
+PAIRS = [(s, a) for s in range(S + 1) for a in feas[s]]; STARTS = np.array([PAIRS.index((s, 0)) for s in range(S + 1)])
+RP = np.array([OUT[pa][0] for pa in PAIRS]); SP = np.array([OUT[pa][1] for pa in PAIRS]); AP = np.array([a for _, a in PAIRS])
+def robust_solve(p, theta):
+    V = np.zeros(S + 1); lp = np.log(np.maximum(p, 1e-300))
+    for _ in range(3000):
+        X = RP + gam * V[SP]
+        v = X @ p if np.isinf(theta) else -theta * logsumexp(-X / theta + lp, axis=1)
+        Vn = np.maximum.reduceat(v, STARTS)
+        if np.abs(Vn - V).max() < 1e-10: V = Vn; break
+        V = Vn
+    pol = np.array([AP[STARTS[s] + int(np.argmax(v[STARTS[s]:(STARTS[s + 1] if s < S else len(v))]))] for s in range(S + 1)])
+    return pol, V
+def value(pol, p):                                           # value of a policy when demand has distribution p
+    Pm = np.zeros((S + 1, S + 1)); rv = np.zeros(S + 1)
+    for s in range(S + 1):
+        r, s2 = OUT[s, pol[s]]; rv[s] = p @ r; np.add.at(Pm[s], s2, p)
+    return np.linalg.solve(np.eye(S + 1) - gam * Pm, rv)
+p3 = pdem(3.0); thetas = [np.inf, 20.0, 10.0, 5.0, 3.0, 2.0]; lams = np.round(np.arange(2.0, 4.01, 0.25), 2)
+best = {lam: value(robust_solve(pdem(lam), np.inf)[0], pdem(lam))[0] for lam in lams}
+rob = {}
+for th in thetas:
+    pol, V = robust_solve(p3, th)
+    reg = np.array([value(pol, pdem(lam))[0] / best[lam] - 1 for lam in lams])
+    s0 = 0; a0 = pol[s0]; r, s2 = OUT[s0, a0]; X = r + gam * V[s2]                    # worst-case demand at an empty shelf
+    q = p3 * np.exp(-(X - X.max()) / th) if np.isfinite(th) else p3.copy(); q /= q.sum()
+    rob[th] = dict(pol=pol, reg=reg, worst_mean=q @ dd, kl=float(np.sum(q * np.log(np.maximum(q, 1e-300) / p3))))
+    rule = ', '.join(f'{s}:{pol[s]}' for s in range(S + 1) if pol[s] > 0)
+    print(f'theta {th}: orders (stock:units) {rule}; worst-case demand mean at an empty shelf {q @ dd:.2f}; '
+          f'loss vs best policy for mean 2 / 2.5 / 3 / 3.5 / 4: ' + ' / '.join(f'{100 * reg[list(lams).index(l)]:+.1f}%' for l in (2.0, 2.5, 3.0, 3.5, 4.0))
+          + f'; worst over [2, 4] {100 * reg.min():+.1f}%')
+
+# ---------- 2. Max-min over a set of demand means (Gilboa and Schmeidler), within the (s, S) rules ----------
+rules = [(lo, up) for up in range(1, S + 1) for lo in range(0, up)]
+def ss_policy(lo, up): return np.array([up - s if s <= lo else 0 for s in range(S + 1)])
+tab = np.array([[value(ss_policy(*ru), pdem(lam))[0] / best[lam] - 1 for lam in lams] for ru in rules])
+i_nom = int(np.argmax(tab[:, list(lams).index(3.0)])); i_mm = int(np.argmax(tab.min(1)))
+print(f'(s, S) rules: best at mean 3 is order up to {rules[i_nom][1]} at {rules[i_nom][0]} or fewer (worst loss over [2, 4] {100 * tab[i_nom].min():+.1f}%); '
+      f'max-min rule is up to {rules[i_mm][1]} at {rules[i_mm][0]} or fewer (loss at mean 3 {100 * tab[i_mm, list(lams).index(3.0)]:+.1f}%, worst {100 * tab[i_mm].min():+.1f}%)')
+
+# ---------- 3. How detectable is the adversary's model? (detection-error probabilities) ----------
+def detection(theta, T=50, n=20_000, seed=0):
+    pol, V = robust_solve(p3, theta); rng = np.random.default_rng(seed); err = []
+    Q = {}
+    for s in range(S + 1):                                  # worst-case demand distribution in each state under the robust policy
+        r, s2 = OUT[s, pol[s]]; X = r + gam * V[s2]; q = p3 * np.exp(-(X - X.max()) / theta); Q[s] = q / q.sum()
+    for model in ('nominal', 'worst'):
+        s = np.zeros(n, int); llr = np.zeros(n)
+        for t in range(T):
+            P_ = np.array([p3 if model == 'nominal' else Q[x] for x in range(S + 1)])
+            cdf = np.cumsum(P_[s], 1); d = np.minimum((cdf < rng.random((n, 1))).sum(1), 40)
+            qd = np.array([Q[x] for x in range(S + 1)])[s, d]; llr += np.log(qd / p3[d])
+            y = s + pol[s]; s = y - np.minimum(d, y)
+        err.append(np.mean(llr > 0) if model == 'nominal' else np.mean(llr < 0))
+    return 0.5 * (err[0] + err[1])
+det = {th: detection(th) for th in thetas[1:]}
+print('detection-error probability with 50 days of data: ' + ', '.join(f'theta {th:g}: {v:.2f}' for th, v in det.items()))
+
+# ---------- 4. Robustness against estimation error: the manager estimates mean demand from n days ----------
+def estimation_study(n, theta, reps=400, seed=1):
+    rng = np.random.default_rng(seed); out = []
+    for _ in range(reps):
+        lam_hat = max(rng.poisson(3.0, n).mean(), 0.2); pol, _ = robust_solve(pdem(lam_hat), theta)
+        out.append(value(pol, p3)[0] / best[3.0] - 1)
+    out = np.array(out); return out.mean(), np.quantile(out, 0.05)
+est = {(n, th): estimation_study(n, th) for n in (10, 30) for th in (np.inf, 10.0, 5.0)}
+for (n, th), (m, q5) in est.items():
+    print(f'{n} days of data, theta {th}: average loss {100 * m:+.2f}%, 5% worst {100 * q5:+.2f}%')
+```
+
+With $\theta$ = ∞ (nominal), 10 and 2, losses at true mean demand 2, 2.5, 3, 3.5 and 4 are 11.9, 3.4, 0.0, 0.0 and 0.5 percent; 1.4, 0.0, 0.8, 3.5 and 5.8 percent; and 0.0, 1.2, 3.5, 7.1 and 10.1 percent. The worst-case demand means at an empty shelf are 2.85, 2.73, 2.48, 2.16 and 1.89 for $\theta$ = 20, 10, 5, 3 and 2, with detection-error probabilities of 0.39, 0.31, 0.17, 0.06 and 0.02. With 10 days of data, the average losses from estimation error are 0.92, 1.14 and 1.60 percent for $\theta$ = ∞, 10 and 5, and with 30 days 0.38, 0.58 and 0.96 percent.
+
+## Evidence and applications {layer=B}
+
+In macroeconomics, Hansen and Sargent (2008) and many others have studied robust monetary policy, often finding that a central bank that fears misspecification of the economy's dynamics responds more aggressively, not more cautiously, to inflation shocks, a counterexample to Brainard's principle that uncertainty calls for caution, which holds for uncertainty about parameters rather than about worst-case dynamics. In asset pricing, Anderson, Hansen and Sargent (2003) showed that concern about misspecification adds a market price of model uncertainty to the market price of risk, which can help explain the equity premium with moderate risk aversion. Ellsberg's (1961) experiments and their many replications document ambiguity aversion in individual choice.
+
+In operations, Scarf (1958) solved the max-min newsvendor problem when only the mean and variance of demand are known, the ancestor of distributionally robust optimization, and the widget below shows how a believed-model choice, a max-min choice and a minimax-regret choice in the sense of Savage (1951) differ for a single day's stocking. In reinforcement learning, domain randomization and adversarial training are standard for transferring policies from simulators to robots, and robust formulations are increasingly used for financial agents trained on market simulators whose fidelity is doubtful [[VIII.1.5]] [[VIII.2.3]].
+
+:::widget{type=rl-robust}
+:::
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The worst-case distortion of a coin"}
+A shock takes value 10 or 0 with nominal probability one half each, and the decision maker's payoff equals the shock. Under multiplier preferences with $\theta = 5$, find the worst-case probability of 10, the robust value $-\theta\ln E[e^{-X/\theta}]$, and the relative entropy of the distortion.
+
+:::solution
+The worst case tilts by $e^{-X/5}$: the weight on 10 is $0.5e^{-2} = 0.0677$ and on 0 is 0.5, so $q(10) = 0.0677/0.5677 = 0.119$. The robust value is $-5\ln(0.5e^{-2} + 0.5) = -5\ln(0.5677) = 2.83$, against a nominal mean of 5. The relative entropy is $0.119\ln(0.119/0.5) + 0.881\ln(0.881/0.5) = -0.171 + 0.499 = 0.329$, and indeed $E_q[X] + \theta\,\mathrm{KL} = 1.19 + 1.64 = 2.83$.
+:::
+::::
+
+::::exercise{level=2 title="Rectangular and non-rectangular fears"}
+In @fig:robust, the multiplier policy at $\theta = 5$ and the max-min (s, S) rule over demand means from 2 to 4 have the same worst loss, 5.8 percent, but the max-min rule loses only 0.4 percent at mean 3 against 0.8 percent. Explain why the rectangular formulation is more pessimistic, and give an economic situation in which each formulation is the more appropriate description of what the manager fears.
+
+:::solution
+Under the multiplier formulation, the adversary may lower demand when stock is high and raise it when stock is low, or vary the distortion from day to day, choosing at each state the distortion most harmful there; no single demand mean does all these things at once, so the rectangular adversary is stronger and the robust policy gives up more at the nominal model to guard against it. A single unknown mean describes a manager who is unsure about a stable feature of the market, such as the size of the local customer base; rectangular fear describes one who worries that demand may respond to her own situation, for example that a competitor undercuts her when she is overstocked, or that the model is wrong in ways that vary over time, which a fixed-parameter set cannot capture.
+:::
+::::
+
+::::exercise{level=3 title="Robustness against estimation error"}
+With 10 days of data, robust policies lost more on average than the nominal policy built on the estimated mean. Explain why, and describe how a Bayesian manager would use the same 10 days of data instead. When would a robust approach to estimation uncertainty be justified?
+
+:::solution
+The estimated mean is as likely to be too high as too low, so the nominal policy's errors are symmetric; the robust policy shifts orders down in every sample, helping when the estimate is too high and hurting when it is too low or right, and with losses that are not strongly asymmetric this adds a bias without reducing variance. A Bayesian manager would form a posterior over the mean, for example a gamma posterior with the 10 days' total demand, and choose the policy that maximizes expected value under the posterior predictive distribution of demand, which accounts for the uncertainty by widening the predictive distribution rather than shifting it. Robustness to estimation error is justified when the decision maker cannot commit to a prior, when losses are much larger on one side so that a cautious bias is cheap insurance, or when the model may be misspecified in a way the posterior cannot represent, such as a regime change that past data do not reflect.
+:::
+::::
+
+## History {layer=A}
+
+Wald's statistical decision theory and Savage's (1951) minimax regret framed decisions under uncertainty without priors, Ellsberg (1961) documented ambiguity aversion, and Gilboa and Schmeidler (1989) axiomatized max-min expected utility. Whittle's (1981) risk-sensitive control and the H-infinity control of engineering showed the link between risk sensitivity and robustness that Hansen and Sargent (2001, 2008) developed into multiplier preferences for economics, calibrated by detection-error probabilities (Anderson, Hansen and Sargent 2003). Iyengar (2005) and Nilim and El Ghaoui (2005) established robust dynamic programming for Markov decision processes, Wiesemann, Kuhn and Rustem (2013) analysed non-rectangular sets, and robust adversarial reinforcement learning and domain randomization (Pinto et al. 2017; Tobin et al. 2017) brought robustness to deep reinforcement learning.
