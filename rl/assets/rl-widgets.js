@@ -912,5 +912,29 @@
       tip: (p, x) => { const q = solve(p); let i = Math.round(x / q.vmax * 800); i = Math.max(0, Math.min(800, i)); return `return ≤ <b>${fx(x, 2)}</b><br>probability ${fx(q.exact[i][1], 3)}`; }
     });
   }
+  /* V.1.1 The short corridor: why a stochastic policy can beat every deterministic and epsilon-greedy one. */
+  {
+    const CJ = 'var(--ink)', CE = 'var(--series2)';
+    const val = p => { const A = [[p, -p, 0], [-p, 1, -(1 - p)], [0, -(1 - p), 1]], b = [-1, -1, -1], M = A.map((r, i) => [...r, b[i]]);
+      for (let c = 0; c < 3; c++) { let q = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[q][c])) q = r; [M[c], M[q]] = [M[q], M[c]];
+        for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let j = c; j <= 3; j++) M[r][j] -= f * M[c][j]; } }
+      return M[0][3] / M[0][0]; };
+    const ps = Array.from({ length: 197 }, (_, i) => 0.01 + 0.98 * i / 196), Js = ps.map(val);
+    let best = 0; for (let i = 1; i < Js.length; i++) if (Js[i] > Js[best]) best = i;
+    W['rl-corridor'] = W.__line({
+      prefix: 'rl-corridor',
+      title: 'When randomizing is optimal',
+      sub: 'Three states look the same to the agent, and in the second the actions are reversed; each step costs 1. A deterministic policy never reaches the goal, an ε-greedy policy is stuck near $p = \\varepsilon/2$ or $1 - \\varepsilon/2$, and the best policy chooses right with probability about 0.59.',
+      legend: [['Value of the start state', CJ], ['ε-greedy policies', CE]],
+      sliders: [{ id: 'rl-corridor-p', key: 'p', label: 'Probability of right, p', min: 0.01, max: 0.99, step: 0.01, value: 0.59, fmt: v => v.toFixed(2) },
+                { id: 'rl-corridor-e', key: 'e', label: 'ε for ε-greedy', min: 0.02, max: 0.5, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 1], xl: 'Probability of choosing right, p', yl: 'Value', xf: v => v.toFixed(1), yf: v => v.toFixed(0), ylim: p => [-100, 0],
+      series: p => [{ pts: ps.map((q, i) => [q, Math.max(-100, Js[i])]), color: CJ, width: 2.2 }],
+      marks: p => [{ x: p.p, y: Math.max(-100, val(p.p)), color: 'var(--series1)' }, { x: p.e / 2, y: Math.max(-100, val(p.e / 2)), color: CE }, { x: 1 - p.e / 2, y: Math.max(-100, val(1 - p.e / 2)), color: CE }],
+      readout: p => [['Value at p', fx(val(p.p), 2), true], ['Best value (p ≈ ' + fx(ps[best], 2) + ')', fx(Js[best], 2)],
+        ['Best ε-greedy', fx(Math.max(val(p.e / 2), val(1 - p.e / 2)), 2)], ['If the states could be told apart', '−3']],
+      tip: (p, x) => `p = <b>${fx(x, 2)}</b><br>value ${fx(val(Math.min(0.99, Math.max(0.01, x))), 2)}`
+    });
+  }
   /* WIDGETS */
 }

@@ -1,0 +1,260 @@
+:::summary
+Policy gradient methods skip the value function as an intermediate step: they parametrize the policy directly and adjust its parameters along the gradient of expected return. The policy gradient theorem says that this gradient equals the expected product of an action's value and the gradient of the log-probability of choosing it. Remarkably, it requires no derivative of how the policy changes the distribution of states, so it can be estimated from sampled episodes alone, as REINFORCE does. Parametrized policies can be stochastic, which matters when states cannot be told apart. In a corridor where the agent cannot see which state it is in, the best policy randomizes and earns −11.7 per episode, while ε-greedy policies earn −44 or worse, and REINFORCE finds the randomized policy in about a thousand episodes. Economists know the same approach as optimizing a parametric decision rule. Learning a household's consumption rule, REINFORCE's per-path gradient is so noisy (standard deviation 435 against 0.34 for the pathwise gradient through the simulated paths) that after 1,500 updates its rule still loses 3.5 percent of consumption. Subtracting a baseline brings the loss to 0.46 percent, and the pathwise gradient, which needs a differentiable model, brings it to 0.24 percent.
+:::
+
+## Motivation {layer=A}
+
+The methods of Parts III and IV learn action values and derive a policy from them, by acting greedily or ε-greedily. Policy gradient methods instead represent the policy itself by a parametric function $\pi(a \mid s, \boldsymbol\theta)$ and improve it by stochastic gradient ascent on its expected return $J(\boldsymbol\theta)$. This has four advantages. A parametrized policy can be stochastic, which is optimal when the agent cannot distinguish states and in games, where mixed strategies are the rule. It handles continuous actions naturally, since a Gaussian policy over prices, quantities or portfolio weights is as easy to write down as a softmax over a few choices. It changes smoothly with its parameters, whereas the greedy policy of a value-based method can jump when two action values cross. And it allows structure to be built in, which is what economists do when they search over a family of decision rules, such as a consumption rule or an inventory band, rather than over arbitrary policies.
+
+The obstacle is that the return depends on the parameters both through the actions chosen and through the states those actions lead to, and the effect on the distribution of states is unknown when the dynamics are unknown. The policy gradient theorem (Sutton, McAllester, Singh and Mansour 2000) removes the obstacle: the gradient can be written so that the derivative of the state distribution never appears, and it can therefore be estimated from experience. Williams's (1992) REINFORCE algorithm is the simplest estimator, and every modern policy-gradient method, from actor–critic [[V.1.2]] to the proximal policy optimization used to train language models [[V.1.3]] [[X.1.1]], refines it.
+
+## Policy parametrizations {layer=A}
+
+For discrete actions, the standard choice is a softmax over action preferences $h(s, a, \boldsymbol\theta)$,
+$$\pi(a \mid s, \boldsymbol\theta) = \frac{e^{h(s, a, \boldsymbol\theta)}}{\sum_be^{h(s, b, \boldsymbol\theta)}},$$
+which with linear preferences $h = \boldsymbol\theta^\top\mathbf x(s, a)$ has the score function $\nabla\ln\pi(a \mid s, \boldsymbol\theta) = \mathbf x(s, a) - \sum_b\pi(b \mid s, \boldsymbol\theta)\mathbf x(s, b)$, the feature of the chosen action minus its average under the policy. This is the multinomial logit of discrete choice, with the preferences in the role of utilities, a connection that [[V.2.2]] develops. For continuous actions, a Gaussian policy with mean $\mu(s, \boldsymbol\theta)$ and standard deviation $\sigma$ has the score $\nabla\ln\pi(a \mid s, \boldsymbol\theta) = \frac{a - \mu(s, \boldsymbol\theta)}{\sigma^2}\nabla\mu(s, \boldsymbol\theta)$, which pushes the mean towards actions that turned out well. Unlike ε-greedy action selection, both parametrizations can approach a deterministic policy as the preferences or the mean sharpen, and can stay stochastic where randomness pays.
+
+## The policy gradient theorem {layer=A}
+
+For an episodic task with start state $s_0$, the objective is $J(\boldsymbol\theta) = v_{\pi_{\boldsymbol\theta}}(s_0)$, and the policy gradient theorem states that
+$$\nabla J(\boldsymbol\theta) \ \propto\ \sum_s\mu(s)\sum_aq_\pi(s, a)\nabla\pi(a \mid s, \boldsymbol\theta) = E_\pi\big[q_\pi(S_t, A_t)\nabla\ln\pi(A_t \mid S_t, \boldsymbol\theta)\big],$$
+where $\mu$ is the on-policy distribution of states and the constant of proportionality is the average episode length. The first form says that the gradient weights the change in each action's probability by that action's value. The second, obtained by multiplying and dividing by $\pi(a \mid s)$, writes it as an expectation over states and actions encountered while following the policy, which can be estimated by sampling. The derivative of $\mu$ with respect to $\boldsymbol\theta$ is absent: changing the policy does change which states are visited, but that effect is captured by the action values, as @prop:pgt shows, so no model of the dynamics is needed.
+
+## REINFORCE {layer=A}
+
+Replacing $q_\pi(S_t, A_t)$ by the return $G_t$, which is its unbiased sample, gives the REINFORCE update of Williams (1992),
+$$\boldsymbol\theta \leftarrow \boldsymbol\theta + \alpha\,\gamma^tG_t\,\nabla\ln\pi(A_t \mid S_t, \boldsymbol\theta),$$
+applied at every step of an episode after the episode ends. The update raises the probability of each action in proportion to the return that followed it, so actions followed by high returns become more likely, and the score function's division by $\pi(A_t \mid S_t)$ keeps frequently chosen actions from being favoured merely because they are chosen often. REINFORCE is a Monte Carlo method: its gradient estimate is unbiased but has high variance, because a single return reflects the luck of an entire episode. Subtracting a baseline $b(S_t)$ from the return, typically a learned estimate of the state value, leaves the expectation unchanged and can reduce the variance greatly, as @prop:lr shows; [[V.1.2]] develops baselines into actor–critic methods.
+
+```text
+REINFORCE: Monte Carlo policy gradient (Williams 1992)
+Input: a differentiable policy π(a|s, θ)
+Parameters: step size α > 0; optionally a baseline b(s) with step size α_w
+Initialize: policy parameters θ
+Loop for each episode:
+    Generate S_0, A_0, R_1, …, S_{T−1}, A_{T−1}, R_T following π(·|·, θ)
+    For t = 0, 1, …, T − 1:
+        G ← Σ_{k=t+1}^{T} γ^(k−t−1) R_k
+        δ ← G − b(S_t)                      (δ ← G without a baseline; update b towards G if learned)
+        θ ← θ + α γ^t δ ∇ ln π(A_t|S_t, θ)
+```
+
+## When randomizing is optimal {layer=A}
+
+The short corridor of Sutton and Barto (2018) shows why stochastic policies matter. The agent moves along three states and a goal, paying 1 per step, and in the second state the effects of the actions are reversed, so that "right" moves left. All three states have the same features, so the agent cannot tell where it is, and any deterministic policy loops forever: always right gets stuck in the second state, and always left never leaves the first. The value of choosing right with probability $p$ is maximized at $p = 0.59$, with a value of −11.7, while ε-greedy policies with $\varepsilon = 0.1$, which choose one action with probability 0.95, earn −44.2 or −82.1. If the agent could observe the state, the best policy would be deterministic and take 3 steps, so the randomization is the agent's best response to its own ignorance of the state, as Singh, Jaakkola and Jordan (1994) showed for partially observable problems in general and as mixed strategies are in games [[VII.1.1]].
+
+The left panel of @fig:corridor shows the value as a function of $p$, and the right panel REINFORCE with the two-dimensional softmax policy, starting from $p = 0.05$, averaged over 100 runs. With step size $2^{-12}$, the average return rises from −40 over the first 100 episodes to −11.8 over the last 100, essentially the optimum. Smaller steps are slower, reaching −12.4 and −15.1 after 1,000 episodes with $2^{-13}$ and $2^{-14}$. With a learned baseline the step can be 8 times larger without becoming unstable, and the agent averages −20.7 over its first 100 episodes and reaches the optimum within about 100 episodes.
+
+:::figure{src="V-1-1-corridor" #fig:corridor}
+The short corridor with switched actions. Left: the value of the start state when right is chosen with probability $p$; the .blue[best stochastic policy] chooses right with probability 0.59, while .orange[ε-greedy policies] with $\varepsilon = 0.1$ are stuck near $p = 0.05$ or $0.95$. Right: REINFORCE with step sizes .blue[$2^{-12}$], .teal[$2^{-13}$] and .gold[$2^{-14}$], and .pink[with a learned baseline] and step $2^{-9}$; returns are averaged over 100 runs and over windows of 20 episodes, and the dashed line is the optimum.
+:::
+
+:::widget{type=rl-corridor}
+:::
+
+## Score-function and pathwise gradients: learning a consumption rule {layer=A}
+
+Economists often solve dynamic models by restricting attention to a parametric family of decision rules and searching over its parameters, and the policy gradient is the tool for that search. Consider the income fluctuation problem of [[II.2.2]]: a household with constant relative risk aversion of 2, discount factor 0.96, gross interest rate 1.03 and lognormal income with mean 1 and standard deviation 0.2 chooses consumption $c \le m$ out of cash on hand $m$, which evolves as $m' = 1.03(m - c) + y'$. The rule consumes the share $\kappa(m) = 0.02 + 0.98\,\mathrm{logit}^{-1}(\theta_0 + \theta_1\ln m + \theta_2(\ln m)^2)$ of cash on hand, and the objective is expected discounted utility over 150 years starting from $m = 1$. The endogenous grid method of Carroll (2006) gives the optimal rule, so every learned rule can be scored by its welfare loss, the percentage increase in consumption in every period that would make the household as well off as under the optimal rule.
+
+Two estimators of the gradient are available. The score-function estimator of REINFORCE makes the rule stochastic, adding noise with standard deviation 0.2 to the logit of the share, and weights each period's score by the discounted utility that followed; it needs only simulated outcomes, not their derivatives. The pathwise estimator keeps the rule deterministic and differentiates the simulated utility with respect to the parameters along each path, holding the income draws fixed, which requires the derivative of the law of motion and is available here because the model is known. Economists who solve models by maximizing simulated lifetime utility over network-parametrized rules use the pathwise estimator (Maliar, Maliar and Winant 2021), and in finance the same two estimators compute option sensitivities by simulation (Broadie and Glasserman 1996).
+
+The left panel of @fig:consume shows learning with Adam and 100 simulated households per update. Plain REINFORCE improves slowly and erratically: after 1,500 updates its rule still loses 3.5 percent of consumption, more than the 2.8 percent lost by a household that consumes all its cash on hand every period. With a time-dependent baseline equal to the running average of the reward-to-go, REINFORCE reaches a loss of 0.46 percent, and the pathwise gradient reaches 0.24 percent, with 0.11 percent on a larger test sample, so the family of rules is nearly as good as the optimum. The difference lies in variance: at the starting rule, the per-path standard deviation of the score-function estimate of the first coefficient is 435, against 0.34 for the pathwise estimate, so matching the pathwise estimator's precision would take about 1.6 million times as many paths. The right panel shows the rules: the pathwise rule tracks the optimal consumption function, which consumes everything below cash on hand of about 0.9 and saves a growing share above it, while the plain REINFORCE rule consumes too much.
+
+:::figure{src="V-1-1-consume" #fig:consume}
+Learning a consumption rule for the income fluctuation problem by policy gradient. Left: the welfare loss of the learned rule, in percent of consumption, after each block of 50 updates with 100 simulated households each, for .orange[REINFORCE], .pink[REINFORCE with a baseline] and the .blue[pathwise gradient]; the dotted line is the rule that consumes all cash on hand. Right: consumption against cash on hand for the optimal rule from the endogenous grid method (black) and the rules learned by the .blue[pathwise gradient] and by .orange[REINFORCE].
+:::
+
+The comparison clarifies when each estimator is appropriate. The pathwise gradient is far more precise, but it requires a model whose transitions and rewards are differentiable in the actions, which economists usually have and reinforcement learners usually do not. The score-function gradient works with discrete actions, with unknown or non-differentiable dynamics, and with any reward that can be observed, which is why it underlies model-free policy optimization, and baselines and critics exist to tame its variance.
+
+## Environment {layer=B}
+
+The agent follows a differentiable stochastic policy $\pi(a \mid s, \boldsymbol\theta)$ in a Markov decision process with bounded rewards, and its objective is the expected return from the start state, or the average reward in continuing problems.
+
+:::assumptions
+- **P1 (Differentiable policy).** $\pi(a \mid s, \boldsymbol\theta)$ is differentiable in $\boldsymbol\theta$ for every state and action, and $\pi(a \mid s, \boldsymbol\theta) > 0$ wherever its gradient is needed.
+- **P2 (Proper episodes).** In the episodic case, every policy reaches a terminal state with probability one, with bounded expected episode length; in the continuing case, every policy induces an ergodic chain.
+- **P3 (Step sizes).** The step sizes satisfy the Robbins–Monro conditions, so that stochastic gradient ascent converges to a stationary point of $J$.
+:::
+
+P1 holds for the softmax and Gaussian policies above. P2 makes $J$ finite and differentiable, and P3 gives convergence of REINFORCE to a local maximum of $J$, since its update is an unbiased stochastic gradient (Williams 1992). The objective is generally not concave in $\boldsymbol\theta$, so a local maximum need not be global.
+
+## Derivations and results {layer=B}
+
+The first result is the policy gradient theorem.
+
+:::proposition{#prop:pgt title="the policy gradient theorem (Sutton et al. 2000)"}
+Under P1 and P2, for the episodic objective $J(\boldsymbol\theta) = v_\pi(s_0)$ without discounting,
+$$\nabla J(\boldsymbol\theta) = \sum_s\eta(s)\sum_aq_\pi(s, a)\nabla\pi(a \mid s, \boldsymbol\theta),$$
+where $\eta(s)$ is the expected number of visits to $s$ in an episode; dividing by the expected episode length gives the form with the normalized distribution $\mu$.
+:::
+
+Differentiating $v_\pi(s) = \sum_a\pi(a \mid s)q_\pi(s, a)$ gives $\nabla v_\pi(s) = \sum_a[\nabla\pi(a \mid s)q_\pi(s, a) + \pi(a \mid s)\nabla q_\pi(s, a)]$, and since $q_\pi(s, a) = \sum_{s',r}p(s', r \mid s, a)(r + v_\pi(s'))$ and the dynamics do not depend on $\boldsymbol\theta$, $\nabla q_\pi(s, a) = \sum_{s'}p(s' \mid s, a)\nabla v_\pi(s')$. Substituting gives $\nabla v_\pi(s) = \phi(s) + \sum_{s'}P_\pi(s, s')\nabla v_\pi(s')$ with $\phi(s) = \sum_a\nabla\pi(a \mid s)q_\pi(s, a)$, and unrolling this recursion gives $\nabla v_\pi(s_0) = \sum_s\sum_{k\ge0}P_\pi^k(s_0, s)\phi(s) = \sum_s\eta(s)\phi(s)$. The effect of the policy on the state distribution enters only through the recursion, and is summed into the visit counts, so no derivative of the dynamics appears. In the discounted continuing case the same argument gives the discounted visit distribution, and in the average-reward case the stationary distribution (Sutton et al. 2000; Marbach and Tsitsiklis 2001).
+
+The second result justifies REINFORCE and its baseline.
+
+:::proposition{#prop:lr title="the likelihood-ratio identity and baselines"}
+For any function $f$ and parametric density $p_{\boldsymbol\theta}$ with P1, $\nabla E_{p_{\boldsymbol\theta}}[f(X)] = E_{p_{\boldsymbol\theta}}[f(X)\nabla\ln p_{\boldsymbol\theta}(X)]$. In particular, $E[G_t\nabla\ln\pi(A_t \mid S_t)]$ is the policy gradient contribution of time $t$, and for any baseline $b(s)$ that does not depend on the action, $E[b(S_t)\nabla\ln\pi(A_t \mid S_t) \mid S_t] = 0$, so subtracting it leaves the gradient unbiased.
+:::
+
+The identity follows from $\nabla p_{\boldsymbol\theta} = p_{\boldsymbol\theta}\nabla\ln p_{\boldsymbol\theta}$ and exchanging differentiation and integration (Glynn 1990). For the baseline, $E[\nabla\ln\pi(A \mid s)] = \sum_a\pi(a \mid s)\nabla\ln\pi(a \mid s) = \nabla\sum_a\pi(a \mid s) = \nabla1 = 0$. Although the baseline does not change the mean, it changes the variance, which is approximately minimized by a baseline close to the expected return, since the update then reflects how much better an action did than expected rather than the overall level of returns. In the consumption problem, utilities are all negative, so without a baseline every action is pushed down and only differences in how far it is pushed carry information, which explains the poor performance of plain REINFORCE there.
+
+The third result compares the two gradient estimators in the simplest case.
+
+:::proposition{#prop:pathwise title="pathwise and score-function gradients"}
+Let $X = g(\boldsymbol\theta, \varepsilon)$ with $\varepsilon$ independent of $\boldsymbol\theta$, $g$ differentiable, and $f$ differentiable. Then $\nabla E[f(X)] = E[\nabla_{\boldsymbol\theta}f(g(\boldsymbol\theta, \varepsilon))]$, the pathwise estimator. For $X \sim N(\theta, \sigma^2)$ and $f(x) = x$, the pathwise estimator equals 1 with zero variance, while the score-function estimator $X(X - \theta)/\sigma^2$ has variance $\theta^2/\sigma^2 + 2$.
+:::
+
+The pathwise identity is differentiation under the expectation with the randomness held fixed. For the normal example, writing $X = \theta + \sigma Z$, the pathwise derivative is $\partial X/\partial\theta = 1$, and the score-function estimate is $(\theta + \sigma Z)Z/\sigma = \theta Z/\sigma + Z^2$, whose variance is $\theta^2/\sigma^2 + 2$ since $Z$ and $Z^2$ are uncorrelated and $\mathrm{Var}(Z^2) = 2$. The score-function variance grows with the level of the function, $\theta^2$, which a baseline removes, and with $1/\sigma^2$, which is why policies with little exploration noise have very noisy score-function gradients. Over long horizons the score-function estimator also accumulates noise from every period's action, while the pathwise estimator accumulates only the sensitivity of the state to the parameters (Mohamed et al. 2020).
+
+:::keyresult
+The policy gradient theorem expresses the gradient of expected return as $E_\pi[q_\pi(S, A)\nabla\ln\pi(A \mid S, \boldsymbol\theta)]$, with no derivative of the state distribution, so it can be estimated from experience alone; REINFORCE uses the return in place of $q_\pi$ and is unbiased but noisy, and subtracting a baseline reduces the noise without bias. Parametrized policies can be stochastic, which is optimal when states are aliased, and they let economists search over families of decision rules, where the pathwise gradient through a known model is far more precise than the score-function gradient, which in turn works without a model.
+:::
+
+## Computation {layer=B}
+
+The code computes the corridor's value function exactly, runs REINFORCE with and without a baseline for 100 runs of 1,000 episodes, solves the income fluctuation problem by the endogenous grid method, and learns the consumption rule with the three gradient estimators; it runs in about 40 seconds.
+
+```python
+import numpy as np
+
+# ---------- 1. The short corridor with switched actions (Sutton and Barto, Example 13.1) ----------
+# Three non-terminal states look identical to the agent; in the second, the actions are reversed. Reward -1 per step.
+def corridor_value(p):                                      # value of the start state when 'right' is chosen with probability p
+    A = np.array([[p, -p, 0], [-p, 1, -(1 - p)], [0, -(1 - p), 1]]); b = -np.ones(3)
+    return np.linalg.solve(A, b)[0]
+ps = np.linspace(0.01, 0.99, 981); J = np.array([corridor_value(p) for p in ps])
+p_star = ps[np.argmax(J)]
+print(f'short corridor: best probability of right {p_star:.3f}, value {J.max():.3f}; '
+      f'epsilon-greedy with epsilon 0.1 gives {corridor_value(0.95):.2f} (mostly right) or {corridor_value(0.05):.2f} (mostly left)')
+def reinforce_corridor(alpha, episodes=1000, runs=100, seed=0, baseline=False, alpha_w=None):
+    rng = np.random.default_rng(seed); out = np.zeros((runs, episodes))
+    for r in range(runs):
+        th = np.array([-1.47, 1.47]); w = 0.0                # start near p(right) = 0.05, as in Sutton and Barto
+        for e in range(episodes):
+            s, acts, rews = 0, [], []
+            while s < 3 and len(acts) < 10_000:
+                pr = 1 / (1 + np.exp(th[1] - th[0])); a = int(rng.random() < pr)        # a = 1 means right
+                acts.append((a, pr)); rews.append(-1.0)
+                move = (1 if a else -1) * (-1 if s == 1 else 1); s = max(0, s + move)
+            G = np.cumsum(rews[::-1])[::-1]; out[r, e] = G[0]
+            for (a, pr), g in zip(acts, G):
+                grad = np.array([1 - pr, -(1 - pr)]) if a else np.array([-pr, pr])   # gradient of log pi for a softmax over two actions
+                adv = g - w if baseline else g
+                if baseline: w += alpha_w * (g - w)
+                th = th + alpha * adv * grad
+    return out
+curves = {a: reinforce_corridor(a) for a in (2 ** -12, 2 ** -13, 2 ** -14)}
+for a, c in curves.items():
+    print(f'REINFORCE, step 2^{int(np.log2(a))}: average return over episodes 1-100 {c[:, :100].mean():.1f}, 901-1000 {c[:, -100:].mean():.1f}')
+cb = reinforce_corridor(2 ** -9, baseline=True, alpha_w=2 ** -6)
+print(f'REINFORCE with a learned baseline, step 2^-9: episodes 1-100 {cb[:, :100].mean():.1f}, 901-1000 {cb[:, -100:].mean():.1f}')
+
+# ---------- 2. Learning a consumption rule by policy gradient ----------
+# Income fluctuation problem: CRRA utility with curvature 2, beta 0.96, R 1.03, lognormal income with sd 0.2 and mean 1,
+# no borrowing. Cash on hand m' = R (m - c) + y'. The rule consumes the share kappa(m) = 0.02 + 0.98 sigmoid(th0 + th1 log m + th2 (log m)^2),
+# which keeps consumption from collapsing to zero while the rule is being learned.
+beta, Rf, sig_y, T = 0.96, 1.03, 0.2, 150
+u = lambda c: -1 / c; up = lambda c: 1 / c ** 2
+def egm(n=200):                                              # the optimal rule by the endogenous grid method (Carroll 2006)
+    a = np.exp(np.linspace(np.log(1e-6), np.log(40), n)); gh, wh = np.polynomial.hermite_e.hermegauss(11); wh = wh / wh.sum()
+    y = np.exp(sig_y * gh - sig_y ** 2 / 2); m_g, c_g = np.r_[0, a + 1], np.r_[0, a + 1]   # initial guess: consume everything
+    for _ in range(2000):
+        mn = Rf * a[:, None] + y[None, :]; cn = np.interp(mn, m_g, c_g)
+        c = (beta * Rf * (up(cn) @ wh)) ** -0.5; mnew, cnew = np.r_[0, a + c], np.r_[0, c]
+        if np.max(np.abs(np.interp(m_g, mnew, cnew) - c_g)) < 1e-10: m_g, c_g = mnew, cnew; break
+        m_g, c_g = mnew, cnew
+    return lambda m: np.interp(m, m_g, c_g, right=None)
+c_opt = egm()
+feat = lambda m: np.stack([np.ones_like(m), np.log(m), np.log(m) ** 2], -1)
+sigm = lambda z: 1 / (1 + np.exp(-z)); KMIN = 0.02
+share = lambda z: KMIN + (1 - KMIN) * sigm(z)
+def lifetime(rule, Y, m0=1.0):                              # average discounted utility of a deterministic rule on income draws Y (paths x T)
+    m = np.full(Y.shape[0], m0); J = np.zeros(Y.shape[0])
+    for t in range(T):
+        c = np.clip(rule(m), 1e-8, m); J += beta ** t * u(c); m = Rf * (m - c) + Y[:, t]
+    return J.mean()
+rng = np.random.default_rng(7); Ytest = np.exp(sig_y * rng.normal(size=(20_000, T)) - sig_y ** 2 / 2)
+J_opt = lifetime(c_opt, Ytest)
+ce_loss = lambda J: J / J_opt - 1                            # with curvature 2, consuming (1 + x) times as much multiplies utility by 1/(1 + x)
+rule_of = lambda th: (lambda m: share(feat(m) @ th) * m)
+def pathwise_grad(th, Y):                                    # exact derivative of the sample objective, by forward sensitivities
+    P, Tn = Y.shape; m = np.ones(P); dm = np.zeros((P, 3)); g = np.zeros(3); J = 0
+    for t in range(Tn):
+        x = feat(m); sg = sigm(x @ th); k = KMIN + (1 - KMIN) * sg; c = k * m
+        ds = (1 - KMIN) * sg * (1 - sg)
+        dk_dth = ds[:, None] * x
+        dk_dm = ds * (th[1] + 2 * th[2] * np.log(m)) / m
+        dc = dk_dth * m[:, None] + (dk_dm * m + k)[:, None] * dm
+        g += beta ** t * (up(c)[:, None] * dc).mean(0); J += beta ** t * u(c).mean()
+        dm = Rf * (dm - dc); m = Rf * (m - c) + Y[:, t]
+    return g, J
+def score_grad(th, Y, sd=0.2, baseline=None, rng=None):     # REINFORCE: a Gaussian perturbation of the logit of the share
+    P, Tn = Y.shape; m = np.ones(P); logp_grad = np.zeros((P, 3)); rewards = np.zeros((P, Tn)); scores = np.zeros((P, Tn, 3))
+    for t in range(Tn):
+        x = feat(m); mu = x @ th; nu = mu + sd * rng.normal(size=P); c = share(nu) * m
+        scores[:, t] = ((nu - mu) / sd ** 2)[:, None] * x; rewards[:, t] = beta ** t * u(c); m = Rf * (m - c) + Y[:, t]
+    G = np.cumsum(rewards[:, ::-1], 1)[:, ::-1]               # discounted reward-to-go, discounting from time 0
+    if baseline is not None: G = G - baseline[None, :]
+    return (scores * G[:, :, None]).sum(1).mean(0), rewards.sum(1).mean(), rewards
+def adam_run(method, steps=1500, batch=100, lr=0.03, seed=0):
+    rng = np.random.default_rng(seed); th = np.array([-1.0, 0.0, 0.0]); m_, v_ = np.zeros(3), np.zeros(3); hist = []; base = None
+    for k in range(1, steps + 1):
+        Y = np.exp(sig_y * rng.normal(size=(batch, T)) - sig_y ** 2 / 2)
+        if method == 'pathwise': g, _ = pathwise_grad(th, Y)
+        else:
+            g, _, rw = score_grad(th, Y, baseline=base if method == 'baseline' else None, rng=rng)
+            G = np.cumsum(rw[:, ::-1], 1)[:, ::-1].mean(0); base = G if base is None else 0.9 * base + 0.1 * G
+        gn = np.linalg.norm(g); g = g * min(1.0, 10.0 / gn) if gn > 0 else g     # clip the gradient norm at 10: rare paths with tiny consumption have huge marginal utility
+        m_ = 0.9 * m_ + 0.1 * g; v_ = 0.999 * v_ + 0.001 * g * g
+        th = th + lr * (m_ / (1 - 0.9 ** k)) / (np.sqrt(v_ / (1 - 0.999 ** k)) + 1e-8)   # gradient ascent
+        if k % 50 == 0: hist.append((k, ce_loss(lifetime(rule_of(th), Ytest[:2000]))))
+    return th, np.array(hist)
+runs = {mth: adam_run(mth) for mth in ('pathwise', 'baseline', 'plain')}
+for mth, (th, h) in runs.items():
+    print(f'{mth:9}: consumption-equivalent loss against the optimum after 100 / 500 / 1,500 updates '
+          + ' / '.join(f'{h[h[:, 0] == k][0, 1]:.4%}' for k in (100, 500, 1500)) + f'; final theta {np.round(th, 3)}')
+th_pw = runs['pathwise'][0]
+print(f'best rule in the family (pathwise): loss {ce_loss(lifetime(rule_of(th_pw), Ytest)):.4%} on 20,000 test paths; consume-everything rule: {ce_loss(lifetime(lambda m: m, Ytest)):.2%}')
+# variance of the two gradient estimators at the starting rule, per simulated path
+th0 = np.array([-1.0, 0.0, 0.0]); Yv = np.exp(sig_y * np.random.default_rng(11).normal(size=(4000, T)) - sig_y ** 2 / 2)
+gp = np.array([pathwise_grad(th0, Yv[i:i + 1])[0] for i in range(400)])
+gs = np.array([score_grad(th0, Yv[i:i + 1], rng=np.random.default_rng(i))[0] for i in range(4000)])
+print('per-path gradient, first coefficient: pathwise mean %.4f sd %.4f; score-function mean %.4f sd %.4f'
+      % (gp[:, 0].mean(), gp[:, 0].std(), gs[:, 0].mean(), gs[:, 0].std()))
+```
+
+The learned consumption rules after 1,500 updates have coefficients $(2.01, -3.48, 1.05)$ for the pathwise gradient, $(1.71, -2.33, 0.36)$ for REINFORCE with a baseline and $(1.60, 1.29, 0.95)$ for plain REINFORCE, whose positive coefficient on $\ln m$ makes the consumption share rise rather than fall with cash on hand. Their welfare losses after 100 and 500 updates are 8.3 and 4.4 percent for plain REINFORCE, 1.9 and 1.0 percent with a baseline, and 1.5 and 0.63 percent for the pathwise gradient.
+
+## Evidence and applications {layer=B}
+
+Williams (1992) introduced REINFORCE, and Sutton, McAllester, Singh and Mansour (2000) proved the policy gradient theorem with function approximation; Marbach and Tsitsiklis (2001) and Baxter and Bartlett (2001) developed policy gradients for average-reward problems. The policy network of AlphaGo was refined by REINFORCE in self-play [[VI.1.1]], and the methods that train language models from human feedback are policy gradient methods with baselines and trust regions [[V.1.3]] [[X.1.1]]. In economics, Maliar, Maliar and Winant (2021) maximize simulated lifetime utility over decision rules represented by networks with the pathwise gradient, and in finance Broadie and Glasserman (1996) compared likelihood-ratio and pathwise estimators of option sensitivities, finding the pathwise estimator more precise wherever the payoff is differentiable.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The softmax score"}
+Show that for a softmax policy with linear preferences $h(s, a, \boldsymbol\theta) = \boldsymbol\theta^\top\mathbf x(s, a)$, $\nabla\ln\pi(a \mid s, \boldsymbol\theta) = \mathbf x(s, a) - \sum_b\pi(b \mid s, \boldsymbol\theta)\mathbf x(s, b)$, and check that its expectation under the policy is zero.
+
+:::solution
+$\ln\pi(a \mid s) = \boldsymbol\theta^\top\mathbf x(s, a) - \ln\sum_be^{\boldsymbol\theta^\top\mathbf x(s, b)}$, whose gradient is $\mathbf x(s, a) - \sum_be^{\boldsymbol\theta^\top\mathbf x(s, b)}\mathbf x(s, b)/\sum_ce^{\boldsymbol\theta^\top\mathbf x(s, c)} = \mathbf x(s, a) - \sum_b\pi(b \mid s)\mathbf x(s, b)$. Averaging over $a$ with weights $\pi(a \mid s)$ gives $\sum_a\pi(a \mid s)\mathbf x(s, a) - \sum_b\pi(b \mid s)\mathbf x(s, b) = 0$, the property that makes baselines unbiased.
+:::
+::::
+
+::::exercise{level=2 title="A pricing bandit with a Gaussian policy"}
+A seller sets a price $a \sim N(\theta, \sigma^2)$ each period and earns profit $\pi(a) = a(10 - a)$. Write the REINFORCE update, show that its expected value is $\alpha\nabla_\theta E[\pi(a)]$, and find the price to which it converges.
+
+:::solution
+The score is $(a - \theta)/\sigma^2$, so the update is $\theta \leftarrow \theta + \alpha\,a(10 - a)(a - \theta)/\sigma^2$. Its expectation, by the likelihood-ratio identity, is $\alpha\,\partial E[a(10 - a)]/\partial\theta$, and $E[a(10 - a)] = 10\theta - \theta^2 - \sigma^2$, whose derivative is $10 - 2\theta$. The update therefore converges to $\theta = 5$, the monopoly price, while the variance $\sigma^2$ of experimentation costs $\sigma^2$ in expected profit per period, the price of learning; subtracting a baseline such as the average profit reduces the noise of the update without changing its limit.
+:::
+::::
+
+::::exercise{level=3 title="Variance of the two estimators"}
+For $X \sim N(\theta, \sigma^2)$ and $f(x) = x^2$, compute the pathwise and score-function estimators of $\partial E[f(X)]/\partial\theta = 2\theta$ and their variances, and explain how a constant baseline changes the score-function variance.
+
+:::solution
+With $X = \theta + \sigma Z$, the pathwise estimator is $2X = 2\theta + 2\sigma Z$, with mean $2\theta$ and variance $4\sigma^2$. The score-function estimator is $X^2(X - \theta)/\sigma^2 = (\theta + \sigma Z)^2Z/\sigma$, which expands to $\theta^2Z/\sigma + 2\theta Z^2 + \sigma Z^3$, with mean $2\theta$; using $E[Z^2] = 1$, $E[Z^4] = 3$, $E[Z^6] = 15$ and the vanishing odd moments, its second moment is $\theta^4/\sigma^2 + 18\theta^2 + 15\sigma^2$ and its variance $\theta^4/\sigma^2 + 14\theta^2 + 15\sigma^2$. A constant baseline $b$ replaces $X^2$ by $X^2 - b$; with $b = \theta^2$ the estimator becomes $2\theta Z^2 + \sigma Z^3$, whose variance is $8\theta^2 + 15\sigma^2$, so the term $\theta^4/\sigma^2$, which dominates when exploration noise is small, disappears. Even then the score-function variance exceeds the pathwise variance $4\sigma^2$.
+:::
+::::
+
+## History {layer=A}
+
+Williams (1992) introduced REINFORCE as part of a family of likelihood-ratio algorithms, building on the likelihood-ratio gradient estimators of simulation (Glynn 1990). Sutton, McAllester, Singh and Mansour (2000) proved the policy gradient theorem, Marbach and Tsitsiklis (2001) and Baxter and Bartlett (2001) extended policy gradients to average-reward problems, and Mohamed and coauthors (2020) surveyed gradient estimators across machine learning. In economics, searching over parametric decision rules by simulation has a long history in the solution of dynamic models, and Maliar, Maliar and Winant (2021) brought it together with deep learning.
