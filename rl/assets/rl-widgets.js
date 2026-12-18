@@ -688,5 +688,152 @@
       tip: (p, x) => { const i = Math.round(x), f = fac(p); return `iteration <b>${i}</b><br>least squares w = ${Math.pow(f, i).toExponential(1)}<br>averager w = ${Math.pow(p.g, i).toExponential(1)}`; }
     });
   }
+  /* IV.1.4 Mountain car: why the car must first back away from the goal. */
+  {
+    const CF = 'var(--series2)', CP = 'var(--series1)';
+    const sim = (x0, pw, rule, T) => { let x = x0, v = 0; const pts = [[0, x]]; let hit = null;
+      for (let t = 1; t <= T; t++) { const a = rule === 0 ? 1 : (v >= 0 ? 1 : -1);
+        v = Math.max(-0.07, Math.min(0.07, v + pw * a - 0.0025 * Math.cos(3 * x))); x += v; if (x < -1.2) { x = -1.2; v = 0; }
+        if (x >= 0.5) { x = 0.5; pts.push([t, x]); hit = t; break; } pts.push([t, x]); }
+      return { pts, hit }; };
+    const minpow = x0 => { let lo = 0.0005, hi = 0.004; if (sim(x0, hi, 0, 3000).hit === null) return null;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (sim(x0, m, 0, 3000).hit === null) lo = m; else hi = m; } return hi; };
+    W['rl-mcar'] = W.__line({
+      prefix: 'rl-mcar',
+      title: 'Why the car must first drive away from the goal',
+      sub: 'The mountain car: velocity changes by $0.001\\,a - 0.0025\\cos(3x)$ with throttle $a \\in \\{-1, 0, 1\\}$, and the goal is the hilltop at $x = 0.5$. Full throttle towards the goal stalls on the slope; pushing in the direction of motion pumps energy into the swing, as the learned policy does.',
+      legend: [['Full throttle towards the goal', CF], ['Push in the direction of motion', CP]],
+      sliders: [{ id: 'rl-mcar-p', key: 'p', label: 'Engine power (× 0.001)', min: 0.5, max: 2.5, step: 0.05, value: 1, fmt: v => v.toFixed(2) },
+                { id: 'rl-mcar-x', key: 'x', label: 'Starting position', min: -1.1, max: 0.3, step: 0.05, value: -0.5, fmt: v => v.toFixed(2) }],
+      x: p => [0, 300], xl: 'Time step', yl: 'Position', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      ylim: p => [-1.25, 0.6],
+      series: p => [{ pts: [[0, 0.5], [300, 0.5]], color: 'var(--ink2)', width: 1, dash: '3 3' },
+        { pts: sim(p.x, p.p / 1000, 0, 300).pts, color: CF, width: 2.2 }, { pts: sim(p.x, p.p / 1000, 1, 300).pts, color: CP, width: 2.2 }],
+      marks: p => [],
+      readout: p => { const f = sim(p.x, p.p / 1000, 0, 3000).hit, q = sim(p.x, p.p / 1000, 1, 3000).hit, m = minpow(p.x);
+        return [['Steps to the goal, pumping', q === null ? 'never' : String(q), true], ['Steps to the goal, full throttle', f === null ? 'never (stalls)' : String(f)],
+                ['Power needed for full throttle', m === null ? 'above 4.0' : fx(m * 1000, 2) + ' × 0.001']]; },
+      tip: (p, x) => { const t = Math.round(x), a = sim(p.x, p.p / 1000, 0, t).pts, b = sim(p.x, p.p / 1000, 1, t).pts;
+        return `step <b>${t}</b><br>full throttle x = ${fx(a[a.length - 1][1], 3)}<br>pumping x = ${fx(b[b.length - 1][1], 3)}`; }
+    });
+  }
+  /* IV.1.5 Off-policy evaluation of a restocking rule: when does semi-gradient TD diverge? (expected updates) */
+  {
+    const CO = 'var(--series2)', CE = 'var(--series1)', CN = 'var(--series3)';
+    const S = 10, pd = []; { let p = Math.exp(-3), c = 0; for (let k = 0; k <= 40; k++) { pd.push(p); c += p; p *= 3 / (k + 1); } pd[40] += 1 - c; }
+    const P = [], R = [];
+    for (let s = 0; s <= S; s++) { P.push([]); R.push([]);
+      for (let a = 0; a <= S - s; a++) { const row = new Array(S + 1).fill(0); let r = 0; const y = s + a;
+        for (let d = 0; d <= 40; d++) { const sales = Math.min(d, y); row[y - sales] += pd[d]; r += pd[d] * (2 * sales - 0.1 * (y - sales)); }
+        P[s].push(row); R[s].push(r - a - (a > 0 ? 1 : 0)); } }
+    const pi = s => s < 3 ? 7 - s : 0, X = [...Array(S + 1).keys()].map(s => [0, 5, 10].map(c => Math.exp(-(s - c) * (s - c) / 50)));
+    const Ppi = [...Array(S + 1).keys()].map(s => P[s][pi(s)]), Rpi = [...Array(S + 1).keys()].map(s => R[s][pi(s)]);
+    const gaussS = (A, b) => { const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+      for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; [M[c], M[p]] = [M[p], M[c]];
+        for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let j = c; j <= n; j++) M[r][j] -= f * M[c][j]; } }
+      return M.map((r, i) => r[n] / r[i]); };
+    const statd = T => { let m = new Array(S + 1).fill(1 / (S + 1)); for (let it = 0; it < 3000; it++) { const m2 = new Array(S + 1).fill(0); for (let i = 0; i <= S; i++) for (let j = 0; j <= S; j++) m2[j] += m[i] * T[i][j]; m = m2; } return m; };
+    const mu = statd(Ppi);
+    let memo = {};
+    const solve = p => { const key = p.e + '|' + p.g; if (memo.key === key) return memo.v;
+      const v = gaussS(Ppi.map((r, i) => r.map((q, j) => (i === j ? 1 : 0) - p.g * q)), Rpi);
+      const Pb = [...Array(S + 1).keys()].map(s => { const row = new Array(S + 1).fill(0); const a0 = pi(s);
+        for (let j = 0; j <= S; j++) row[j] = a0 === 0 ? P[s][0][j] : (1 - p.e) * P[s][0][j] + p.e * P[s][a0][j]; return row; });
+      const db = statd(Pb), f = gaussS(Ppi.map((r, i) => r.map((q, j) => 0)).map((r, i) => r.map((_, j) => (i === j ? 1 : 0) - p.g * Ppi[j][i])), db);
+      const mv = mu.reduce((a, m, i) => a + m * v[i], 0), ve = w => Math.sqrt(mu.reduce((a, m, i) => a + m * (X[i][0] * w[0] + X[i][1] * w[1] + X[i][2] * w[2] - v[i]) ** 2, 0)) / mv;
+      const run = (wt, al) => { let w = [0, 0, 0]; const out = [];
+        for (let k = 0; k <= 4000; k++) { if (k % 40 === 0) out.push([k, Math.max(-4, Math.min(4, Math.log10(Math.max(1e-6, ve(w)))))]);
+          const vh = X.map(x => x[0] * w[0] + x[1] * w[1] + x[2] * w[2]); const g = [0, 0, 0];
+          for (let s = 0; s <= S; s++) { let e = Rpi[s] - vh[s]; for (let j = 0; j <= S; j++) e += p.g * Ppi[s][j] * vh[j]; for (let i = 0; i < 3; i++) g[i] += wt[s] * e * X[s][i]; }
+          for (let i = 0; i < 3; i++) w[i] += al * g[i]; if (!isFinite(w[0]) || Math.abs(w[0]) > 1e12) { out.push([k, 4]); break; } }
+        return { out, w }; };
+      const fsum = f.reduce((a, b) => a + b, 0);
+      const off = run(db, 2), on = run(mu, 2), em = run(f.map(x => x / fsum), 2 * (1 - p.g) > 0 ? 2 : 2);
+      memo = { key, v: { off, on, em, db } }; return memo.v; };
+    W['rl-offstore'] = W.__line({
+      prefix: 'rl-offstore',
+      title: 'Valuing a restocking rule from a forgetful manager\'s history',
+      sub: 'The store of I.3.1 and its (3, 7) restocking rule, valued from data in which the manager follows the rule only on a share of days and otherwise orders nothing. Three smooth features, expected updates (no sampling noise). Off-policy semi-gradient TD weights states by how often the history visits them; the emphatic version reweights them towards the rule\'s own distribution.',
+      legend: [['Off-policy semi-gradient TD', CO], ['Emphatic TD (normalized weights)', CE], ['On-policy TD (data from the rule)', CN]],
+      sliders: [{ id: 'rl-offstore-e', key: 'e', label: 'Share of days the rule is followed', min: 0.02, max: 1, step: 0.02, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-offstore-g', key: 'g', label: 'Discount factor γ', min: 0.8, max: 0.995, step: 0.005, value: 0.99, fmt: v => v.toFixed(3) }],
+      x: p => [0, 4000], xl: 'Expected updates', yl: 'Relative error (log₁₀)', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => [-3, 4],
+      series: p => { const q = solve(p); return [{ pts: q.on.out, color: CN, width: 1.5, dash: '5 4' }, { pts: q.em.out, color: CE, width: 2 }, { pts: q.off.out, color: CO, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const q = solve(p), last = a => a.out[a.out.length - 1][1];
+        return [['Off-policy TD', last(q.off) >= 3.9 ? 'diverges' : pct(Math.pow(10, last(q.off)), 1) + ' error', true], ['Emphatic TD', pct(Math.pow(10, last(q.em)), 1) + ' error'],
+                ['On-policy TD', pct(Math.pow(10, last(q.on)), 1) + ' error'], ['Days with an empty shelf in the data', pct(q.db[0], 0)]]; },
+      tip: (p, x) => { const q = solve(p), k = Math.round(x / 40), g = a => a.out[Math.min(k, a.out.length - 1)][1];
+        return `update <b>${k * 40}</b><br>off-policy 10^${fx(g(q.off), 1)}<br>emphatic 10^${fx(g(q.em), 1)}`; }
+    });
+  }
+  /* IV.2.1 A one-layer ReLU network as a sum of hinges whose breakpoints are chosen to fit, against a polynomial. */
+  {
+    const CT = 'var(--ink2)', CR = 'var(--series1)', CP = 'var(--series2)';
+    const targets = ['job seeker', 'shutdown option', 'smooth curve'];
+    const tf = [w => Math.max(w, 33.45) / 0.05, w => 20 * Math.max(Math.exp(0.05 * (w - 30)) - 1, 0) + 0.5 * w, w => 100 * Math.exp(0.04 * (w - 35))];
+    const xs = Array.from({ length: 201 }, (_, i) => 10 + 50 * i / 200);
+    const lsq = (cols, y) => { const k = cols.length, A = Array.from({ length: k }, () => new Array(k + 1).fill(0));
+      for (let i = 0; i < k; i++) { for (let j = 0; j < k; j++) { let s = 0; for (let t = 0; t < y.length; t++) s += cols[i][t] * cols[j][t]; A[i][j] = s + (i === j ? 1e-9 : 0); }
+        let s = 0; for (let t = 0; t < y.length; t++) s += cols[i][t] * y[t]; A[i][k] = s; }
+      for (let c = 0; c < k; c++) { let p = c; for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]];
+        for (let r = 0; r < k; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let j = c; j <= k; j++) A[r][j] -= f * A[c][j]; } }
+      const b = A.map((r, i) => r[k] / r[i]); return xs.map((_, t) => cols.reduce((s, col, i) => s + b[i] * col[t], 0)); };
+    const rmse = (f, y) => Math.sqrt(f.reduce((s, v, t) => s + (v - y[t]) ** 2, 0) / y.length) / (y.reduce((a, b) => a + b, 0) / y.length);
+    let memo = {};
+    const solve = p => { const key = p.f + '|' + p.n; if (memo.key === key) return memo.v;
+      const y = xs.map(tf[p.f]), u = xs.map(w => (w - 35) / 25);
+      const poly = []; for (let k = 0; k <= p.n; k++) poly.push(u.map(z => Math.cos(k * Math.acos(Math.max(-1, Math.min(1, z))))));
+      const pf = lsq(poly, y);
+      const base = [xs.map(() => 1), xs.map(w => w)], knots = [], cand = Array.from({ length: 99 }, (_, i) => 10.5 + 0.5 * i);
+      let rf = lsq(base, y);
+      for (let k = 0; k < p.n - 1; k++) { let best = null;
+        for (const c of cand) { if (knots.includes(c)) continue; const cols = [...base, ...knots.map(q => xs.map(w => Math.max(w - q, 0))), xs.map(w => Math.max(w - c, 0))];
+          const f = lsq(cols, y), e = rmse(f, y); if (!best || e < best.e) best = { c, e, f }; }
+        knots.push(best.c); rf = best.f; }
+      memo = { key, v: { y, pf, rf, knots, ep: rmse(pf, y), er: rmse(rf, y) } }; return memo.v; };
+    W['rl-relu'] = W.__line({
+      prefix: 'rl-relu',
+      title: 'Networks put their breakpoints where the function bends',
+      sub: 'A one-layer ReLU network is a sum of hinges $\\max(w - c_j, 0)$. The functions are the job seeker\'s value $\\max(w, 33.45)/(1-\\beta)$, the value of a firm that shuts down when demand is low, and a smooth exponential. Here the hinge locations $c_j$ are chosen one at a time to cut the fitting error most, as training would move them, and compared with a Chebyshev polynomial with the same number of coefficients.',
+      legend: [['Target', CT], ['ReLU network (n units)', CR], ['Chebyshev polynomial (n + 1 terms)', CP]],
+      sliders: [{ id: 'rl-relu-f', key: 'f', label: 'Function', min: 0, max: 2, step: 1, value: 0, fmt: v => targets[Math.round(v)] },
+                { id: 'rl-relu-n', key: 'n', label: 'Units n', min: 1, max: 12, step: 1, value: 3, fmt: v => v.toFixed(0) }],
+      x: p => [10, 60], xl: 'Wage offer or demand state', yl: 'Value', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => { const q = solve(p); return [Math.min(...q.y) * 0.9, Math.max(...q.y) * 1.05]; },
+      series: p => { const q = solve(p); return [{ pts: xs.map((x, i) => [x, q.y[i]]), color: CT, width: 3 },
+        { pts: xs.map((x, i) => [x, q.pf[i]]), color: CP, width: 1.8, dash: '5 4' }, { pts: xs.map((x, i) => [x, q.rf[i]]), color: CR, width: 2 }]; },
+      marks: p => { const q = solve(p); return q.knots.map(k => ({ x: k, y: q.rf[Math.round((k - 10) / 50 * 200)], color: CR })); },
+      readout: p => { const q = solve(p); return [['Error, ReLU network', pct(q.er, 2), true], ['Error, polynomial', pct(q.ep, 2)],
+        ['Breakpoints', q.knots.length ? q.knots.map(k => k.toFixed(1)).join(', ') : 'none (a line)']]; },
+      tip: (p, x) => { const q = solve(p); let i = Math.round((x - 10) / 50 * 200); i = Math.max(0, Math.min(200, i));
+        return `w = <b>${fx(xs[i], 1)}</b><br>target ${fx(q.y[i], 1)}<br>network ${fx(q.rf[i], 1)} · polynomial ${fx(q.pf[i], 1)}`; }
+    });
+  }
+  /* IV.2.2 Why experience replay helps: the effective sample size of a minibatch of correlated transitions. */
+  {
+    const CS = 'var(--series2)', CB = 'var(--series1)';
+    const essSeq = (n, r) => { let s = n; for (let k = 1; k < n; k++) s += 2 * (n - k) * Math.pow(r, k); return n * n / s; };
+    const essBuf = (n, r, N) => { if (r <= 0) return n; const A = r * (1 - Math.pow(r, N - 1)) / (1 - r), Bk = r * (1 - N * Math.pow(r, N - 1) + (N - 1) * Math.pow(r, N)) / ((1 - r) * (1 - r));
+      const rbar = 2 * (N * A - Bk) / (N * (N - 1)); return n / (1 + (n - 1) * rbar); };
+    W['rl-replay'] = W.__line({
+      prefix: 'rl-replay',
+      title: 'How much information is in a minibatch?',
+      sub: 'Transitions from consecutive steps are correlated when the state is persistent, here with autocorrelation $\\rho$ between neighbouring steps. The effective sample size of a minibatch counts how many independent transitions it is worth: drawn from the last $n$ steps it carries little information, drawn at random from a replay buffer of the last $N$ steps it carries almost a full minibatch.',
+      legend: [['Last n steps (no replay)', CS], ['Random draw from the buffer', CB]],
+      sliders: [{ id: 'rl-replay-n', key: 'n', label: 'Minibatch size n', min: 8, max: 256, step: 8, value: 64, fmt: v => v.toFixed(0) },
+                { id: 'rl-replay-N', key: 'N', label: 'Buffer size N (thousands)', min: 1, max: 100, step: 1, value: 50, fmt: v => v.toFixed(0) },
+                { id: 'rl-replay-r', key: 'r', label: 'Autocorrelation ρ', min: 0, max: 0.99, step: 0.01, value: 0.8, fmt: v => v.toFixed(2) }],
+      x: p => [0, 0.99], xl: 'Autocorrelation between consecutive transitions ρ', yl: 'Effective sample size', xf: v => v.toFixed(1), yf: v => v.toFixed(0),
+      ylim: p => [0, p.n * 1.05],
+      series: p => { const xs = Array.from({ length: 100 }, (_, i) => 0.99 * i / 99);
+        return [{ pts: xs.map(r => [r, essSeq(p.n, r)]), color: CS, width: 2.5 }, { pts: xs.map(r => [r, essBuf(p.n, r, p.N * 1000)]), color: CB, width: 2.5 }]; },
+      marks: p => [{ x: p.r, y: essSeq(p.n, p.r), color: CS }, { x: p.r, y: essBuf(p.n, p.r, p.N * 1000), color: CB }],
+      readout: p => [['Effective size, replay', fx(essBuf(p.n, p.r, p.N * 1000), 1), true], ['Effective size, last n steps', fx(essSeq(p.n, p.r), 1)],
+                     ['Approximation n(1 − ρ)/(1 + ρ)', fx(p.n * (1 - p.r) / (1 + p.r), 1)]],
+      tip: (p, x) => `ρ = <b>${fx(x, 2)}</b><br>last n steps ${fx(essSeq(p.n, x), 1)}<br>replay ${fx(essBuf(p.n, x, p.N * 1000), 1)}`
+    });
+  }
   /* WIDGETS */
 }

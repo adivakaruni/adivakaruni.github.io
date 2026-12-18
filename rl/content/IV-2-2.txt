@@ -1,0 +1,270 @@
+:::summary
+Deep Q-networks (DQN) combined Q-learning with a deep neural network and two devices that keep the combination stable: experience replay, which trains on minibatches drawn at random from a memory of past transitions, and a target network, a periodically refreshed copy of the network that supplies the bootstrapped targets. With them, Mnih and coauthors (2015) trained one architecture to play 49 Atari games from raw pixels, at or above the level of a professional human tester in more than half of them. Between refreshes of the target network, DQN solves a regression problem, so it is an online, stochastic-gradient version of fitted Q iteration. On a store whose demand follows a persistent random process, DQN learns ordering decisions that earn 97 percent of the optimal value within 100,000 days, against 84 percent for a rule that ignores demand. Without replay, the learned policies swing between 50 and 95 percent of the optimum, because a minibatch of consecutive days carries the information of only about eight independent ones.
+:::
+
+## Motivation {layer=A}
+
+[[IV.2.1]] showed that a neural network can represent value functions that defeat linear features, but also that training it by bootstrapping is fragile: the targets move with the parameters, consecutive transitions are strongly correlated, and with Q-learning the data come from a policy different from the greedy one being learned, which completes the deadly triad of [[IV.1.5]]. For two decades these problems confined networks in reinforcement learning to a few successes such as TD-Gammon. Mnih and coauthors (2013, 2015) showed that two simple devices make Q-learning with a deep network work reliably across many tasks, and their deep Q-network learned to play 49 Atari 2600 games from the screen's pixels and the score alone, with the same architecture and hyperparameters in every game.
+
+The ideas matter beyond games. Experience replay is the reinforcement-learning version of training on a pooled dataset rather than on the most recent observations, and the target network turns an unstable fixed-point iteration into a sequence of ordinary regressions, which connects DQN to the fitted Q iteration of [[IV.1.3]] and to the value function iteration that economists run with parametric approximations. This entry presents the algorithm, explains why each device helps, and tests both on an inventory problem with an exact solution.
+
+## The algorithm {layer=A}
+
+DQN represents the action-value function by a network $Q(s, a; \boldsymbol\theta)$ with one output per action, so that a single forward pass gives the values of all actions in a state. It acts ε-greedily, with ε falling from 1 to a small value over the first part of training, and stores each transition $(s, a, r, s')$ in a replay buffer that holds the most recent transitions, a million in the Atari experiments. At every step it draws a minibatch at random from the buffer and takes a gradient step on the loss
+$$L(\boldsymbol\theta) = \frac1B\sum_{i=1}^B\ell\Big(r_i + \gamma\max_{a'}Q(s_i', a'; \boldsymbol\theta^-) - Q(s_i, a_i; \boldsymbol\theta)\Big),$$
+where $\boldsymbol\theta^-$ are the parameters of the target network, which are copied from $\boldsymbol\theta$ every $C$ steps and held fixed in between, and $\ell$ is the Huber loss (Huber 1964), quadratic for errors below one in absolute value and linear above, which limits the influence of the occasional very large TD error.
+
+```text
+Deep Q-network (Mnih et al. 2015)
+Parameters: buffer size N; minibatch size B; target update period C; learning rate α; ε schedule
+Initialize: network Q(·, ·; θ) with random θ; target network θ⁻ ← θ; empty replay buffer
+Loop for each step t, with S the current state:
+    Choose A ε-greedily with respect to Q(S, ·; θ); take A, observe R and S'
+    Store (S, A, R, S') in the buffer, discarding the oldest transition when it holds N
+    Draw B transitions (s_i, a_i, r_i, s'_i) at random from the buffer
+    y_i ← r_i + γ max_a' Q(s'_i, a'; θ⁻)                 (y_i ← r_i if s'_i is terminal)
+    Take a gradient step on (1/B) Σ_i ℓ(y_i − Q(s_i, a_i; θ)) with respect to θ (Adam or RMSProp)
+    Every C steps: θ⁻ ← θ
+    S ← S'
+```
+
+The Atari version adds details specific to games: the input is a stack of the last four screens, so that velocities can be inferred; the network has three convolutional layers followed by a fully connected one; rewards are clipped to $-1$, 0 or 1 so that one learning rate works across games with very different scores; and each action is repeated for four frames. @fig:loop shows the flow of data in the algorithm.
+
+:::figure{src="IV-2-2-loop" #fig:loop}
+The data flow of DQN. The agent acts ε-greedily with the online network and stores each transition in a replay buffer. Every step, a minibatch drawn at random from the buffer is used to compute the loss between the online network's action values and targets formed with the target network, whose parameters are a copy of the online network's taken every 1,000 steps in our experiment.
+:::
+
+## Why the two devices help {layer=A}
+
+The target network makes each phase between copies a regression with fixed targets. While $\boldsymbol\theta^-$ is frozen, the targets $r + \gamma\max_{a'}Q(s', a'; \boldsymbol\theta^-)$ do not move when $\boldsymbol\theta$ changes, so the gradient steps are stochastic gradient descent on an ordinary least-squares problem, whose solution is the projection of the Bellman backup $TQ_{\boldsymbol\theta^-}$ onto the network class, as @prop:fqi states. If each phase were run to convergence, DQN would be the fitted Q iteration of [[IV.1.3]], $Q_{k+1} = \Pi TQ_k$, with a network as the regressor; with a finite number of steps per phase it is a noisy, incremental version of it. Without a target network, every gradient step changes the targets as well as the predictions, and since the network generalizes, raising the value at one state raises the values at the next states that serve as its targets, a feedback that can make values run away.
+
+Replay does three things. It breaks the correlation between consecutive transitions: when the state is persistent, a minibatch of the last $B$ steps contains much less information than $B$ independent transitions, and gradient steps computed from it are noisy and biased towards the most recent part of the state space. It reuses each transition many times, which matters when data are expensive. And it averages the training data over many past policies, so that a change in the greedy policy changes the distribution of the data only gradually, which damps the oscillations that arise when the policy and its training data chase each other. The widget below computes the effective sample size of a minibatch: with autocorrelation 0.8 between consecutive transitions, 64 consecutive transitions are worth 7.6 independent ones, while 64 drawn at random from a buffer of 50,000 are worth 63.4.
+
+:::widget{type=rl-replay}
+:::
+
+## A store with persistent demand {layer=A}
+
+The store of [[I.3.1]] now faces demand whose mean varies over time: demand is Poisson with mean $3e^{z_t}$, where $z_t$ follows a 21-state discretization of an AR(1) process with persistence 0.8 and stationary standard deviation 0.4, and the store observes $z_t$ before ordering. It holds up to 15 units, orders 0, 2, 4, 6 or 8 units at a time, earns 2 per unit sold, pays 1 per unit ordered plus a fixed cost of 1 per order and a holding cost of 0.1 per unit left, and discounts at 0.95. Value iteration on the 336 states gives the optimal policy, shown in the left panel of @fig:policy: when demand is high the store keeps its shelf nearly full, ordering whenever fewer than 11 units are left, and when demand is low it orders only when the shelf is empty. A rule that ignores demand and orders 4 units whenever fewer than 3 are left earns 84.3 percent of the optimal value, averaged over the states that the optimal policy visits.
+
+DQN observes the stock and $z_t$, scaled to the interval from $-1$ to 1, and uses a network with two hidden layers of 64 ReLU units and five outputs, a buffer of 50,000 transitions, minibatches of 64, a target network copied every 1,000 steps, Adam with learning rate $5\times10^{-4}$, the Huber loss on rewards divided by 5, and ε falling from 1 to 0.05 over the first 20,000 steps. Because the environment is a known finite model, every greedy policy the network implies can be evaluated exactly. @fig:ablation compares DQN with versions that drop the target network, the replay buffer or both, over three runs of 100,000 steps each.
+
+:::figure{src="IV-2-2-ablation" #fig:ablation}
+DQN on the store with persistent demand, three runs of 100,000 steps for each version. Left: the exact value of the greedy policy as a percentage of the optimum, averaged over the optimal policy's stationary distribution, for .blue[DQN], DQN with .orange[no target network], with .teal[no replay] (each minibatch is the last 64 transitions) and with .pink[neither]; thin lines are single runs, and the dotted line is the rule that ignores demand. Right: the network's estimate of the optimal value relative to the true optimal value.
+:::
+
+Full DQN earns 97.3 percent of the optimal value after 100,000 steps, with runs between 94.9 and 98.5 percent, and it is steady: over the last 40,000 steps its policies average 96.7 percent and never fall below 90.9 percent. Without replay the picture changes completely, with policies averaging 83.3 percent over the same period, no better than the rule that ignores demand, and falling as low as 50.5 percent, because the network is trained on runs of consecutive days that over-represent whatever demand state the store is currently in. Without the target network, DQN still learns good policies in this small problem, ending at 98.3 percent, but it is less steady, averaging 93.7 percent over the last 40,000 steps with a worst checkpoint of 77.4 percent, and its early value estimates overshoot the true optimal value by 22 percent. Without either device, a run fell to 36.3 percent. In this problem replay matters more than the target network; in the five Atari games on which Mnih and coauthors (2015) tested the same ablations, removing either device reduced scores substantially.
+
+:::figure{src="IV-2-2-policy" #fig:policy}
+Units ordered as a function of the stock and the demand state. Left: the optimal policy from value iteration. Right: the greedy policy of a DQN run after 100,000 steps, which earns 94.9 percent of the optimal value although its decisions coincide with the optimal ones in states covering only 73 percent of the stationary distribution; the differences are mostly in states where several orders have nearly equal values, or in states the store rarely visits.
+:::
+
+The right panel of @fig:policy shows a learned policy. It reproduces the main structure, ordering more when demand is high and the shelf is low, but differs from the optimal policy in states covering 27 percent of the stationary distribution while earning 94.9 percent of the optimal value. Near the optimum, many decisions have action values that differ by little, so the value of a policy is much less sensitive to its mistakes than the count of mistaken decisions suggests, a flatness that economists know from the small welfare costs of near-rational rules (Cochrane 1989). The right panel of @fig:ablation also shows that the value estimates of DQN end slightly above the truth, by about 2 percent, a mild form of the maximization bias of [[III.2.3]] that double DQN [[IV.2.3]] removes.
+
+## What DQN does not fix {layer=A}
+
+DQN is data-hungry. The store needed tens of thousands of days of experience to approach a policy that value iteration computes in a fraction of a second from the model, and the Atari agents were trained on 50 million frames per game, about 38 days of play. In economic applications where experience is real rather than simulated, this is a decisive limitation, and it is the reason most economic uses of deep reinforcement learning train on simulators or estimated models [[VI.1.2]]. DQN also inherits the maximization bias of Q-learning, its performance depends on hyperparameters such as the learning rate, buffer size and target period, and it handles only discrete actions, since the greedy action is found by comparing the network's outputs; continuous actions need the policy-gradient methods of [[V.1.4]]. The convergence theory of [[IV.1.1]] does not cover it, although Fan and coauthors (2020) bound its error by viewing it as fitted Q iteration with deep ReLU networks.
+
+## Environment {layer=B}
+
+The agent interacts with a Markov decision process with finitely many actions, observes a state vector $\mathbf x(s)$, and stores its transitions. The analysis treats the replay buffer as a fixed distribution $\nu$ over state-action pairs, which it approximately is when the buffer is large and the policy changes slowly.
+
+:::assumptions
+- **D1 (Finite actions).** The action set is finite, so that the network has one output per action and the maximum in the target is computed exactly.
+- **D2 (Stationary replay distribution).** Within a target period, minibatches are drawn independently from a fixed distribution $\nu$ over state-action pairs, with next states drawn from the true dynamics.
+- **D3 (Bounded rewards).** Rewards are bounded, or clipped, so that targets are bounded.
+:::
+
+D1 rules out continuous actions without discretization. D2 idealizes replay, since the buffer changes slowly as new transitions arrive, and it is the assumption under which a phase of DQN is a regression problem. D3 is what reward clipping enforces in Atari, at the cost of making the agent indifferent between rewards of different sizes.
+
+## Derivations and results {layer=B}
+
+The first result makes precise the sense in which DQN is fitted Q iteration.
+
+:::proposition{#prop:fqi title="a target-network phase is a regression"}
+Under D1 to D3, with the target parameters $\boldsymbol\theta^-$ fixed and the squared loss, the expected DQN loss is
+$$E_\nu\Big[\big(Q(s, a; \boldsymbol\theta) - (TQ_{\boldsymbol\theta^-})(s, a)\big)^2\Big] + E_\nu\big[\mathrm{Var}(r + \gamma\max_{a'}Q(s', a'; \boldsymbol\theta^-) \mid s, a)\big],$$
+where $TQ(s, a) = E[r + \gamma\max_{a'}Q(s', a') \mid s, a]$ is the Bellman optimality operator. The second term does not depend on $\boldsymbol\theta$, so minimizing the loss over the network class gives $Q_{k+1} = \Pi_\nu TQ_k$, the $L^2(\nu)$ projection of the Bellman backup onto the class.
+:::
+
+Given $(s, a)$, the target $y = r + \gamma\max_{a'}Q(s', a'; \boldsymbol\theta^-)$ has conditional mean $(TQ_{\boldsymbol\theta^-})(s, a)$, and the decomposition $E[(Q - y)^2 \mid s, a] = (Q - E[y \mid s, a])^2 + \mathrm{Var}(y \mid s, a)$ gives the result after averaging over $\nu$. The variance term is why the loss never falls to zero even when the fit is perfect. With the target network, therefore, DQN carries out approximate value iteration with a regression in each step, and the general theory of approximate value iteration applies.
+
+The second result bounds the cost of the approximation errors that each regression makes.
+
+:::proposition{#prop:avi title="error propagation in approximate value iteration"}
+Suppose the iterates satisfy $\|Q_{k+1} - TQ_k\|_\infty \le \varepsilon$ for every $k$, and let $\pi_k$ be greedy with respect to $Q_k$. Then
+$$\limsup_{k\to\infty}\|v_* - v_{\pi_k}\|_\infty \ \le\ \frac{2\varepsilon}{(1-\gamma)^2}.$$
+:::
+
+Since $T$ is a $\gamma$-contraction with fixed point $q_*$, $\|Q_{k+1} - q_*\| \le \|Q_{k+1} - TQ_k\| + \|TQ_k - Tq_*\| \le \varepsilon + \gamma\|Q_k - q_*\|$, so $\limsup_k\|Q_k - q_*\| \le \varepsilon/(1-\gamma)$. A policy that is greedy with respect to an approximation $Q$ loses at most $2\|Q - q_*\|_\infty/(1-\gamma)$ relative to the optimum (Singh and Yee 1994), and combining the two bounds gives the result; Bertsekas and Tsitsiklis (1996) give the analogous bound $2\gamma\varepsilon/(1-\gamma)^2$ for approximate value iteration on state values. The factor $2/(1-\gamma)^2$ shows why long horizons make approximate value iteration delicate: with $\gamma = 0.95$ it is 800, so regression errors must be small relative to the differences between action values for the greedy policy to be good. In practice the bound is very conservative, as the store example shows, because errors at different states partly cancel and near-optimal actions cost little.
+
+The third result quantifies the value of replay as a source of nearly independent samples.
+
+:::proposition{#prop:ess title="the effective sample size of a minibatch"}
+Let the per-transition gradient contributions $g_t$ have equal variance and autocorrelation $\rho^{|t-s|}$. The variance of the minibatch average of $B$ consecutive contributions equals that of an average of $B_{\text{eff}}$ independent ones, with
+$$B_{\text{eff}} = \frac{B^2}{B + 2\sum_{k=1}^{B-1}(B-k)\rho^k} \ \approx\ B\,\frac{1-\rho}{1+\rho}\quad\text{for large }B,$$
+while for $B$ transitions drawn uniformly from a buffer of the last $N \gg B$ steps, $B_{\text{eff}} \approx B/(1 + 2(B-1)\rho/(N(1-\rho)))$, which is close to $B$.
+:::
+
+The variance of an average of correlated terms is $\sigma^2B^{-2}\sum_{s,t}\mathrm{corr}(g_s, g_t)$, and summing $\rho^{|s-t|}$ over a block of $B$ consecutive indices gives the first formula; for large $B$ the sum is approximately $B(1+\rho)/(1-\rho)$. For draws from the buffer, the average correlation between two independently drawn positions in a window of $N$ steps is approximately $2\rho/(N(1-\rho))$, which gives the second. With $\rho = 0.8$ and $B = 64$, the first is 7.6 and the second, with $N = 50{,}000$, is 63.4; this is the persistence of the demand state in the store, which explains why training without replay learned so erratically there.
+
+:::keyresult
+DQN makes Q-learning with deep networks workable through experience replay, which decorrelates and reuses transitions, and a target network, which freezes the bootstrapped targets so that each phase is a regression: DQN is an incremental, stochastic-gradient form of fitted Q iteration. Its performance is limited by the error of each regression, amplified by up to $2/(1-\gamma)^2$, by the maximization bias of the max operator, and by its appetite for data, which makes it best suited to problems with a simulator.
+:::
+
+## Computation {layer=B}
+
+The code builds the store's model, solves it by value iteration, implements a Q-network with backpropagation and Adam in numpy, runs DQN and its three ablations for three seeds each, and evaluates every greedy policy exactly. The twelve runs take about seven minutes on a laptop processor.
+
+```python
+import numpy as np, sys
+from scipy.stats import norm, poisson
+
+# ---------- the environment: a store whose demand follows a persistent random process ----------
+# Stock 0..15; order 0, 2, 4, 6 or 8 units (delivered at once, up to capacity 15); demand Poisson(3 exp(z)) with z a
+# 21-state Tauchen discretization of an AR(1) (persistence 0.8, stationary sd 0.4). Revenue 2 per sale, unit cost 1,
+# fixed order cost 1, holding cost 0.1 per unit left. Discount factor 0.95. The agent observes (stock, z).
+CAP, ACTS, gam = 15, np.array([0, 2, 4, 6, 8]), 0.95
+def tauchen(rho, sd, n=21, m=3.0):
+    sig = sd * np.sqrt(1 - rho ** 2); x = np.linspace(-m * sd, m * sd, n); h = x[1] - x[0]
+    P = norm.cdf((x[None, :] + h / 2 - rho * x[:, None]) / sig) - norm.cdf((x[None, :] - h / 2 - rho * x[:, None]) / sig)
+    P[:, 0] = norm.cdf((x[0] + h / 2 - rho * x) / sig); P[:, -1] = 1 - norm.cdf((x[-1] - h / 2 - rho * x) / sig)
+    return x, P
+zg, Pz = tauchen(0.8, 0.4); NZ, NS, NA = len(zg), CAP + 1, len(ACTS)
+dmax = 60; dd = np.arange(dmax + 1)
+pdem = np.array([poisson.pmf(dd, 3 * np.exp(z)) for z in zg]); pdem[:, -1] += 1 - pdem.sum(1)
+# expected reward r[s, z, a] and stock transition T[s, z, a, s']
+r = np.zeros((NS, NZ, NA)); T = np.zeros((NS, NZ, NA, NS))
+for s in range(NS):
+    for a, q in enumerate(ACTS):
+        y = min(s + q, CAP); sales = np.minimum(dd, y); left = y - sales
+        for k in range(NZ):
+            r[s, k, a] = pdem[k] @ (2 * sales - 0.1 * left) - q - (q > 0)
+            np.add.at(T[s, k, a], left, pdem[k])
+def q_from(V):                                               # Q[s, z, a] = r + gamma E[V(s', z')]
+    EV = np.einsum('kj,sj->sk', Pz, V)                       # EV[s', k] = E[V(s', z') | z = k]
+    return r + gam * np.einsum('skat,tk->ska', T, EV)
+V = np.zeros((NS, NZ))
+for it in range(3000):
+    Q = q_from(V); Vn = Q.max(2)
+    if np.max(np.abs(Vn - V)) < 1e-10: break
+    V = Vn
+Qstar, pistar = q_from(V), q_from(V).argmax(2)
+def evaluate(pol):                                           # exact value of a deterministic policy pol[s, z]
+    n = NS * NZ; Pm = np.zeros((n, n)); rv = np.zeros(n)
+    for s in range(NS):
+        for k in range(NZ):
+            a = pol[s, k]; i = s * NZ + k; rv[i] = r[s, k, a]
+            Pm[i] = np.outer(T[s, k, a], Pz[k]).ravel()
+    return np.linalg.solve(np.eye(n) - gam * Pm, rv).reshape(NS, NZ)
+Pstar = np.zeros((NS * NZ, NS * NZ))
+for s in range(NS):
+    for k in range(NZ): Pstar[s * NZ + k] = np.outer(T[s, k, pistar[s, k]], Pz[k]).ravel()
+w_, v_ = np.linalg.eig(Pstar.T); mu = np.real(v_[:, np.argmin(np.abs(w_ - 1))]); mu = (mu / mu.sum()).reshape(NS, NZ)
+score = lambda pol: float((mu * evaluate(pol)).sum() / (mu * V).sum())   # value relative to the optimum, weighted by the optimal stationary distribution
+naive = np.where(np.arange(NS)[:, None] < 3, 2, 0) * np.ones((1, NZ), int)   # a rule that ignores demand: order 4 units when below 3
+print(f'optimal value, stationary average {(mu * V).sum():.2f}; order-4-when-below-3 rule achieves {score(naive):.1%} of it')
+
+# ---------- a Q-network: inputs (stock, z) scaled, two hidden layers of 64 ReLU units, one output per action ----------
+class QNet:
+    def __init__(self, seed, sizes=(2, 64, 64, NA)):
+        g = np.random.default_rng(seed)
+        self.W = [g.normal(0, np.sqrt(2 / m), (m, n)) for m, n in zip(sizes[:-1], sizes[1:])]; self.b = [np.zeros(n) for n in sizes[1:]]
+        self.m = [np.zeros_like(p) for p in self.W + self.b]; self.v = [np.zeros_like(p) for p in self.W + self.b]; self.t = 0
+    def copy_from(self, o): self.W = [w.copy() for w in o.W]; self.b = [b.copy() for b in o.b]
+    def forward(self, X):
+        A, Z = [X], []
+        for i, (W, b) in enumerate(zip(self.W, self.b)):
+            z = A[-1] @ W + b; Z.append(z); A.append(z if i == len(self.W) - 1 else np.maximum(z, 0))
+        self.cache = (A, Z); return A[-1]
+    def step(self, G, lr):                                   # G = d loss / d outputs (batch x actions); Adam
+        A, Z = self.cache; d = G / len(G); grads = []
+        for i in range(len(self.W) - 1, -1, -1):
+            grads.insert(0, (A[i].T @ d, d.sum(0)))
+            if i > 0: d = (d @ self.W[i].T) * (Z[i - 1] > 0)
+        gl = [g[0] for g in grads] + [g[1] for g in grads]; self.t += 1
+        for p, g, m, v in zip(self.W + self.b, gl, self.m, self.v):
+            m *= 0.9; m += 0.1 * g; v *= 0.999; v += 0.001 * g * g
+            p -= lr * (m / (1 - 0.9 ** self.t)) / (np.sqrt(v / (1 - 0.999 ** self.t)) + 1e-8)
+inp = lambda s, k: np.column_stack([s / CAP * 2 - 1, zg[k] / 0.4])
+S_all, K_all = np.meshgrid(np.arange(NS), np.arange(NZ), indexing='ij'); X_all = inp(S_all.ravel(), K_all.ravel())
+SCALE = 5.0                                                  # rewards are divided by 5 inside the network
+
+# ---------- DQN with and without its two stabilizers ----------
+def dqn(seed, replay=True, target=True, steps=100_000, buf=50_000, batch=64, sync=1000, lr=5e-4, double=False):
+    rng = np.random.default_rng(seed); net, tgt = QNet(seed), QNet(seed); tgt.copy_from(net)
+    cap = buf if replay else batch
+    Sb = np.zeros(cap, int); Kb = np.zeros(cap, int); Ab = np.zeros(cap, int); Rb = np.zeros(cap); S2 = np.zeros(cap, int); K2 = np.zeros(cap, int)
+    s, k, n_in, ptr = 5, NZ // 2, 0, 0; log = []
+    for t in range(1, steps + 1):
+        eps = max(0.05, 1 - 0.95 * t / 20_000)
+        a = int(rng.integers(NA)) if rng.random() < eps else int(np.argmax(net.forward(inp(np.array([s]), np.array([k])))[0]))
+        y = min(s + ACTS[a], CAP); D = rng.poisson(3 * np.exp(zg[k])); sales = min(D, y)
+        R = 2 * sales - 0.1 * (y - sales) - ACTS[a] - (ACTS[a] > 0); s2 = y - sales; k2 = int(np.searchsorted(np.cumsum(Pz[k]), rng.random()))
+        k2 = min(k2, NZ - 1)
+        Sb[ptr], Kb[ptr], Ab[ptr], Rb[ptr], S2[ptr], K2[ptr] = s, k, a, R, s2, k2; ptr = (ptr + 1) % cap; n_in = min(n_in + 1, cap)
+        s, k = s2, k2
+        if t >= 1000 and n_in >= batch:
+            idx = rng.integers(0, n_in, batch) if replay else np.arange(batch)
+            Xn = inp(S2[idx], K2[idx])
+            if double: an = np.argmax(net.forward(Xn), 1); qn = (tgt if target else net).forward(Xn)[np.arange(batch), an]
+            else: qn = (tgt if target else net).forward(Xn).max(1)
+            y_t = Rb[idx] / SCALE + gam * qn
+            Q = net.forward(inp(Sb[idx], Kb[idx])); err = Q[np.arange(batch), Ab[idx]] - y_t
+            G = np.zeros_like(Q); G[np.arange(batch), Ab[idx]] = np.clip(err, -1, 1)          # Huber loss gradient
+            net.step(G, lr)
+            if target and t % sync == 0: tgt.copy_from(net)
+        if t % 10_000 == 0:
+            Qa = net.forward(X_all).reshape(NS, NZ, NA); pol = Qa.argmax(2)
+            log.append((t, score(pol), float((mu * Qa.max(2)).sum() * SCALE / (mu * V).sum())))
+    return np.array(log), pol
+
+configs = {'DQN': dict(), 'no target network': dict(target=False), 'no replay': dict(replay=False), 'neither': dict(replay=False, target=False)}
+out = {name: [dqn(seed, **kw) for seed in range(3)] for name, kw in configs.items()}
+logs = {name: [o[0] for o in L] for name, L in out.items()}; learned_pol = out['DQN'][0][1]; naive_score = score(naive)
+for name, L in logs.items():
+    fin = np.array([l[-1, 1] for l in L]); over = np.array([l[-1, 2] for l in L])
+    print(f'{name:18}: share of the optimal value after 100,000 steps {fin.mean():.1%} (runs {fin.min():.1%}-{fin.max():.1%}); '
+          f'estimated value / true optimal value {over.mean():.3f}')
+agree = float((mu * (learned_pol == pistar)).sum())
+print(f'DQN run 0: orders match the optimal policy in states covering {agree:.1%} of the optimal stationary distribution')
+for name, L in logs.items():
+    A = np.array(L)[:, 5:, 1]                                # checkpoints from 60,000 to 100,000 steps
+    print(f'{name:18}: average share of the optimum over steps 60,000-100,000 {A.mean():.1%}, worst checkpoint {A.min():.1%}')
+```
+
+The stationary average of the optimal value is 46.27. After 100,000 steps the runs without a target network end between 97.4 and 99.2 percent of the optimum, those without replay between 70.2 and 91.2 percent, and those without either between 36.3 and 96.5 percent. The ratio of the network's estimate of the optimal value to the truth after 100,000 steps is 1.021 for DQN, 1.025 without a target network, 1.086 without replay and 1.016 without either; after 10,000 steps it is 0.49 for DQN, whose estimates rise from their initial value of zero, and 1.22 without a target network.
+
+## Evidence and applications {layer=B}
+
+Mnih and coauthors (2015) evaluated DQN on 49 games of the Arcade Learning Environment (Bellemare et al. 2013) and found that it exceeded the best earlier reinforcement-learning methods in 43 games and reached more than 75 percent of a professional human tester's score in 29; it performed worst in games such as Montezuma's Revenge, where rewards are rare and exploration by ε-greedy actions almost never finds them [[VI.3.3]]. Their ablations on five games showed that removing replay or the target network reduced scores substantially. In finance, Ning, Lin and Jaimungal (2021) used double DQN to learn order-execution strategies and found that they improved on the time-weighted benchmark in tests on several stocks [[VIII.1.4]], and deep Q-learning has been used to study pricing algorithms that may learn to collude [[VII.2.3]]. In each case the agent trains on a simulator or on historical data replayed many times, in line with the data requirements documented here.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Effective sample size"}
+Using @prop:ess, compute the effective sample size of a minibatch of 32 consecutive transitions when $\rho = 0.95$, and the minibatch size needed for consecutive transitions to be worth 32 independent ones.
+
+:::solution
+The approximation gives $32 \times 0.05/1.95 \approx 0.82$, and the exact formula gives a value close to 1.6, since for a batch this short relative to the correlation length the approximation understates the sum's finite-sample correction; either way, the minibatch is worth only one or two independent transitions. To be worth 32 independent transitions, consecutive batches would need about $32 \times 1.95/0.05 = 1{,}248$ transitions, which is why replay, which delivers nearly 32 from a batch of 32, is so much more efficient.
+:::
+::::
+
+::::exercise{level=2 title="The loss of acting greedily"}
+Let $Q$ satisfy $\|Q - q_*\|_\infty \le \eta$ and let $\pi$ be greedy with respect to $Q$. Show that $q_*(s, \pi(s)) \ge v_*(s) - 2\eta$ for every $s$ and conclude that $v_* - v_\pi \le 2\eta/(1-\gamma)$, the bound of Singh and Yee (1994) used in @prop:avi.
+
+:::solution
+For every $s$, $q_*(s, \pi(s)) \ge Q(s, \pi(s)) - \eta \ge Q(s, a_*) - \eta \ge q_*(s, a_*) - 2\eta = v_*(s) - 2\eta$, where $a_*$ is an optimal action and the middle inequality holds because $\pi$ is greedy for $Q$. Then $v_* - v_\pi = T_\pi v_* + (v_* - T_\pi v_*) - T_\pi v_\pi$, and $v_* - T_\pi v_* = v_* - q_*(\cdot, \pi(\cdot)) \le 2\eta$, so $v_* - v_\pi \le 2\eta + \gamma P_\pi(v_* - v_\pi)$, and since $P_\pi$ is a non-negative matrix with unit row sums, iterating gives $\|v_* - v_\pi\|_\infty \le 2\eta/(1-\gamma)$. The loss is twice the approximation error, because a wrong choice can come from overvaluing the chosen action and undervaluing the best one, multiplied by the horizon over which the wrong policy is followed.
+:::
+::::
+
+::::exercise{level=3 title="Between Q-learning and fitted Q iteration"}
+Explain how the target period $C$ interpolates between semi-gradient Q-learning with a network ($C = 1$) and fitted Q iteration ($C$ large with replay of a fixed dataset), and discuss the trade-off in choosing $C$ when the network is trained by stochastic gradients with a fixed learning rate.
+
+:::solution
+With $C = 1$ the targets are recomputed with the current parameters at every step, which is semi-gradient Q-learning with minibatches: fast propagation of value information but no fixed regression problem, so the feedback between predictions and targets can destabilize learning. With large $C$ and a fixed dataset, each phase runs many gradient steps on a fixed regression and approaches its solution $\Pi_\nu TQ_k$, which is fitted Q iteration; it is stable but propagates value information by only one Bellman step per phase, so with a horizon of $1/(1-\gamma)$ steps many phases are needed. With a fixed learning rate, a phase of $C$ steps solves its regression only approximately, so small $C$ wastes effort on chasing targets that change before they are fitted, while large $C$ wastes effort on fitting targets that are already one Bellman step out of date. The Atari choice of $C = 10{,}000$ steps balanced these for a network trained over 50 million frames.
+:::
+::::
+
+## History {layer=A}
+
+Lin (1992) introduced experience replay, Riedmiller (2005) fitted Q iteration with a neural network, and Bellemare and coauthors (2013) the Arcade Learning Environment. Mnih and coauthors (2013) showed that Q-learning with a convolutional network and replay could learn Atari games from pixels, and Mnih and coauthors (2015) added the target network and reported results on 49 games. Bertsekas and Tsitsiklis (1996) and Munos and Szepesvári (2008) analysed approximate value iteration, and Fan and coauthors (2020) applied that analysis to deep Q-learning. The refinements that followed, double, dueling, prioritized and distributional DQN, are the subject of [[IV.2.3]] and [[IV.2.4]].

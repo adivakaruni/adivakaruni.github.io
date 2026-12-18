@@ -1,0 +1,398 @@
+:::summary
+Control with function approximation combines the semi-gradient methods of [[IV.1.1]] with the generalized policy iteration of tabular control: SARSA updates the weights of an approximate action-value function and acts greedily, or nearly so, with respect to it. On the mountain car, in which an underpowered car must rock back and forth to climb a hill, semi-gradient SARSA with tile coding cuts the time to the goal from over 1,000 steps in the first episode to about 110 after 500 episodes, and in a parameter study 4-step SARSA learns fastest. Continuing tasks such as running a call centre or selling hotel rooms have no episodes, and there the natural objective is the long-run average reward rather than a discounted sum. Differential SARSA learns to admit customers to ten servers so as to maximize average revenue: its greedy policy earns 2.739 per step against an optimum of 2.748, and its decisions take the form of a bid price, the opportunity cost of a server, which a customer's fare must exceed. Discounting in such a task is a modelling choice with consequences, since a discount factor of 0.5 yields a myopic policy that earns 13 percent less on average.
+:::
+
+## Motivation {layer=A}
+
+Prediction, the subject of [[IV.1.1]] to [[IV.1.3]], evaluates a fixed policy. Control must also improve the policy, and with tables this was generalized policy iteration: estimate action values, act greedily with respect to them and repeat. Function approximation changes two things. Generalization means that an update at one state-action pair changes the estimates, and possibly the greedy action, at many others, so the policy improvement theorem of [[II.1.1]] no longer guarantees that each change of policy is an improvement. And in continuing problems, which never end, the discounted objective used so far loses its justification once states are approximated, because the ordering of policies by their discounted values depends on which states are weighted, while the average reward per step does not depend on where the process starts.
+
+Both issues matter in economics. Most economic decision problems are continuing: a firm sets prices every day, a hotel decides each night which bookings to accept, a central bank sets rates every six weeks. Economists usually discount such problems because agents are impatient, which is a statement about preferences, whereas in reinforcement learning the discount factor is often a computational device for keeping returns finite. When the goal is long-run performance, as for a revenue manager or a platform operator, the average-reward criterion is the right objective, and this entry shows that it leads directly to the bid-price controls of revenue management.
+
+## Episodic semi-gradient SARSA {layer=A}
+
+The approximate action-value function $\hat q(s, a, \mathbf w)$ is updated by the semi-gradient version of the SARSA update of [[III.2.2]],
+$$\mathbf w \leftarrow \mathbf w + \alpha\big[R_{t+1} + \gamma\hat q(S_{t+1}, A_{t+1}, \mathbf w) - \hat q(S_t, A_t, \mathbf w)\big]\nabla\hat q(S_t, A_t, \mathbf w),$$
+and actions are chosen ε-greedily with respect to $\hat q$. With linear features $\mathbf x(s, a)$ the gradient is simply $\mathbf x(S_t, A_t)$, and with tile coding, in which a separate set of tiles is used for each action, an update changes only the weights of the active tiles of the action taken. The $n$-step version replaces the one-step target by the $n$-step return of [[III.3.1]].
+
+```text
+Episodic semi-gradient SARSA, for estimating q̂ ≈ q*
+Input: a differentiable action-value function q̂(s, a, w)
+Parameters: step size α > 0; small ε ≥ 0
+Initialize: weights w (for example w = 0)
+Loop for each episode:
+    S, A ← initial state and ε-greedy action
+    Loop for each step of the episode:
+        Take action A; observe R and S'
+        If S' is terminal:
+            w ← w + α [R − q̂(S, A, w)] ∇q̂(S, A, w); go to next episode
+        Choose A' as a function of q̂(S', ·, w), for example ε-greedy
+        w ← w + α [R + γ q̂(S', A', w) − q̂(S, A, w)] ∇q̂(S, A, w)
+        S ← S'; A ← A'
+```
+
+The mountain car of Moore (1990) is the standard test. A car sits in a valley at position $x \in [-1.2, 0.5]$ with velocity $v \in [-0.07, 0.07]$ and must reach the hilltop at $x = 0.5$, but its engine is too weak to drive straight up the slope. The dynamics are $v_{t+1} = v_t + 0.001A_t - 0.0025\cos(3x_t)$ and $x_{t+1} = x_t + v_{t+1}$, with throttle $A_t \in \{-1, 0, 1\}$ and a reward of $-1$ per step until the goal is reached. The only way up is to drive away from the goal first, up the opposite slope, and use gravity to build momentum, so the reward for the right action arrives only many steps later. The widget below shows that full throttle towards the goal stalls on the slope, while pushing in the direction of motion reaches the goal in 124 steps from the bottom of the valley.
+
+We use 8 tilings of a $9 \times 9$ grid over position and velocity, offset asymmetrically, with separate weights for each action, which gives 1,944 weights of which 8 are active for each action. All weights start at zero and ε is zero, so exploration comes entirely from optimism, since a value of zero is above every true value when each step costs one. @fig:mcsurf shows the learned cost-to-go, $-\max_a\hat q(s, a, \mathbf w)$, during one run. After 12 episodes the estimates are low almost everywhere, because the optimistic initial values are lowered only where the car has been, which drives it to explore new regions of the state space; after 1,000 episodes the surface has the spiral shape of the true cost-to-go, and the greedy path from the bottom of the valley swings back and forth three times and reaches the goal in 106 steps, faster than the simple pumping rule.
+
+:::figure{src="IV-1-4-surface" #fig:mcsurf}
+The cost-to-go $-\max_a\hat q(s, a, \mathbf w)$ learned by semi-gradient SARSA with tile coding on the mountain car, after episodes 12, 104 and 1,000 of one run with $\alpha = 0.5/8$; darker cells need more steps to reach the goal. Optimistic initial values keep the early estimates low wherever the car has not been. The .orange[greedy path] from position $-0.5$ after 1,000 episodes rocks back three times before climbing out in 106 steps.
+:::
+
+:::widget{type=rl-mcar}
+:::
+
+The left panel of @fig:mccurves shows the learning curves over 100 runs. With $\alpha = 0.1/8$ the first episode takes 3,582 steps on average, and with $\alpha = 0.5/8$ 1,362 steps, since a larger step lowers the optimistic values faster and pushes the car into new territory; after 500 episodes the three step sizes reach 132, 120 and 111 steps. Eight-step SARSA with $\alpha = 0.3/8$ learns faster still, taking 119 steps by episode 100 against 142 for the best one-step method, because the multi-step return propagates the information that a swing has paid off back along the path more quickly. The right panel shows the parameter study over the first 50 episodes. Intermediate values of $n$ do best, with 4-step SARSA reaching an average of 222 steps per episode at $\alpha = 0.8/8$, and the best step size falls as $n$ rises, from the largest value tried, 1.4/8, for one-step SARSA to 0.3/8 for 16 steps; larger step sizes made learning unstable, with episodes that ran for hundreds of thousands of steps.
+
+:::figure{src="IV-1-4-curves" #fig:mccurves}
+Left: steps per episode on the mountain car, averaged over 100 runs, for one-step semi-gradient SARSA with step sizes .gold[0.1/8], .teal[0.2/8] and .blue[0.5/8] and for .orange[8-step SARSA] with 0.3/8. Right: average steps per episode over the first 50 episodes, averaged over 50 runs, against the step size for $n$-step SARSA with $n$ = .blue[1], .teal[2], .gold[4], .orange[8] and .pink[16].
+:::
+
+What can be said about convergence is limited. With linear features, semi-gradient SARSA with a fixed policy converges as linear TD does, but the policy changes with the weights, and the weights can then chatter, cycling in a region rather than converging to a point, although they do not diverge (Gordon 2001). In practice the greedy policy on the mountain car settles down, as the learning curves show, but there is no guarantee that the learned policy is the best one representable with the features.
+
+## The average-reward setting {layer=A}
+
+In a continuing task, the average-reward criterion ranks a policy $\pi$ by its long-run reward per step,
+$$r(\pi) = \lim_{h\to\infty}\frac1h\sum_{t=1}^{h}E[R_t \mid A_{0:t-1} \sim \pi] = \sum_s\mu_\pi(s)\sum_a\pi(a \mid s)\sum_{s', r}p(s', r \mid s, a)\,r,$$
+where $\mu_\pi$ is the stationary distribution, which exists and does not depend on the starting state when every policy makes the process ergodic. Values are then measured relative to the average, by the differential return $G_t = \sum_{k\ge0}(R_{t+k+1} - r(\pi))$, and the differential value functions satisfy Bellman equations with the average reward in place of discounting, such as
+$$q_\pi(s, a) = \sum_{s', r}p(s', r \mid s, a)\Big[r - r(\pi) + \sum_{a'}\pi(a' \mid s')q_\pi(s', a')\Big].$$
+A differential value is the extra reward a state yields, over all future periods, relative to the average; it is defined only up to a constant, since adding the same number to every value leaves the equations unchanged. Learning replaces the unknown average by an estimate $\bar R$, which is itself updated by the TD error, and the differential TD error is $\delta_t = R_{t+1} - \bar R + \hat q(S_{t+1}, A_{t+1}, \mathbf w) - \hat q(S_t, A_t, \mathbf w)$.
+
+```text
+Differential semi-gradient SARSA, for estimating q̂ ≈ q*
+Input: a differentiable action-value function q̂(s, a, w)
+Parameters: step sizes α, β > 0; small ε > 0
+Initialize: weights w (for example w = 0); average-reward estimate R̄ (for example R̄ = 0)
+S, A ← initial state and ε-greedy action
+Loop for each step:
+    Take action A; observe R and S'
+    Choose A' as a function of q̂(S', ·, w), for example ε-greedy
+    δ ← R − R̄ + q̂(S', A', w) − q̂(S, A, w)
+    R̄ ← R̄ + β δ
+    w ← w + α δ ∇q̂(S, A, w)
+    S ← S'; A ← A'
+```
+
+With a table in place of $\hat q$ and a maximum in place of $\hat q(S', A')$, this is the R-learning of Schwartz (1993); updating $\bar R$ by the TD error rather than by the reward itself, as Sutton and Barto (2018) and Wan, Naik and Sutton (2021) recommend, makes the estimate less noisy, since the TD error has mean zero once the values are right.
+
+## Admission control and bid prices {layer=A}
+
+The access-control queue of Sutton and Barto (2018) is a revenue-management problem in disguise. A firm has ten units of capacity, which can be read as servers, rooms or seats. Each period one customer arrives with a fare of 1, 2, 4 or 8, each equally likely, and the firm either admits the customer, who pays the fare and occupies a unit, or turns the customer away. Each occupied unit becomes free with probability 0.06 per period, so a unit stays occupied for about 17 periods. Accepting every customer earns 2.181 per period, because the units fill up with low fares and the high fares that arrive later are lost. Relative value iteration on the 44 states gives the optimal policy, which earns 2.748 per period: never admit a customer paying 1, admit a customer paying 2 only when at least four units are free, and always admit customers paying 4 or 8.
+
+The optimal policy has a simple economic form. Let $U(n)$ be the differential value of entering the next period with $n$ free units. Admitting a customer with fare $f$ when $n$ units are free yields $f + U(n-1)$, and rejecting yields $U(n)$, so the customer should be admitted exactly when
+$$f \ \ge\ U(n) - U(n-1),$$
+the bid price, which is the opportunity cost of giving away a unit of capacity. The left panel of @fig:access shows the exact bid price falling from 3.96 with one free unit to 1.85 with four and 1.00 with all ten, so a fare of 2 clears it only once four units are free and a fare of 1 never does. This is the logic of Littlewood (1972), whose rule protects capacity for high fares whenever the expected revenue from saving a unit exceeds the low fare, and bid-price controls of this kind are the standard method of capacity control in airlines and hotels (Talluri and van Ryzin 2004).
+
+Differential semi-gradient SARSA with one feature per state-action pair, $\alpha = \beta = 0.01$ and $\varepsilon = 0.1$, learns this policy from experience in two million steps, without knowing the arrival or departure probabilities. Over 10 runs, its decisions match the optimal policy in 94.6 percent of cases weighted by how often each state occurs, and its greedy policy earns between 2.734 and 2.747 per period against the optimum of 2.748. The estimate $\bar R$ averages 2.658 over the last 400,000 steps, close to the 2.641 actually earned by the exploring policy, which loses about 4 percent of the optimum to random decisions. The mismatches are concentrated in states with seven or more free units, which occur with probability 0.004 under the optimal policy and are therefore almost never visited, while the learned bid prices, computed from the action values as $f + \hat q(n, f, \text{reject}) - \hat q(n, f, \text{accept})$, lie a little below the exact ones. The gap arises partly because SARSA values capacity under its exploring policy, which gives some units away to low fares, so that the exact bid price of that policy with one free unit is 3.81 rather than 3.96, and partly from the noise of a constant step size.
+
+:::figure{src="IV-1-4-access" #fig:access}
+Admission control with ten units of capacity and fares of 1, 2, 4 and 8. Left: the bid price, the opportunity cost of a unit, against the number of free units, exact for the optimal policy (black) and .blue[learned by differential SARSA] over 10 runs of two million steps, shown where states are visited often; a customer is admitted when the fare, shown by the dashed lines, exceeds the bid price. Right: the long-run average reward of the policy that is optimal for each .orange[discount factor], against the average-reward optimum of 2.748 and the 2.181 earned by accepting every customer.
+:::
+
+## Discounting in continuing tasks {layer=A}
+
+The right panel of @fig:access shows what discounting does in this problem. The policy that maximizes the discounted sum of revenue with $\gamma = 0.5$ admits fares of 1 whenever two units are free, since the future value of a unit barely counts, and it earns 2.402 per period, 13 percent below the average-reward optimum. Raising the discount factor makes the policy more patient: with $\gamma = 0.9$ it earns 2.673, with $\gamma = 0.95$ 2.737, and with $\gamma = 0.99$ or higher it attains the average-reward optimum. This is Blackwell's (1962) result that for discount factors close enough to one the discounted optimal policies are also average-reward optimal, as @prop:laurent explains. The policies for $\gamma = 0.99$ and $0.999$ still differ from the average-reward policy in that they admit a fare of 1 when nine or ten units are free, but those states almost never occur, so the average reward is the same.
+
+With function approximation there is a deeper reason to prefer the average reward in continuing tasks. Discounted values are a property of individual states, and to rank policies by them one must say how states are weighted. The natural weighting, the on-policy distribution, gives an objective that is proportional to the average reward, as @prop:futile shows, so discounting adds nothing to the ranking of policies except a factor $1/(1-\gamma)$. The discount factor then survives only as a tuning parameter of the learning algorithm, for example in how far the TD target looks ahead, not as part of the problem. Economists who discount because agents are impatient have a different and legitimate reason, but they should recognize, with Ramsey (1928), who refused to discount the utility of future generations, that the choice of objective is part of the model.
+
+## Environment {layer=B}
+
+The agent interacts with a finite or continuous MDP through features $\mathbf x(s, a) \in \mathbb R^d$. In the episodic case, as for the mountain car, every policy reaches a terminal state with probability one. In the continuing case, as for admission control, the following conditions make the average reward well defined.
+
+:::assumptions
+- **C1 (Ergodicity).** Every stationary policy induces a Markov chain with a single recurrent class, so that the stationary distribution $\mu_\pi$ and the average reward $r(\pi)$ do not depend on the initial state.
+- **C2 (Bounded rewards).** Rewards are bounded, so that average rewards and differential values are finite.
+- **C3 (Step sizes).** The step sizes satisfy the Robbins–Monro conditions of [[III.2.4]], with $\bar R$ updated on the same or a faster time scale than $\mathbf w$.
+:::
+
+C1 holds in the admission-control problem, since from any state every unit eventually becomes free, and it is the condition that justifies comparing policies by a single number. Without it, the average reward can depend on the starting state, and the optimality equations involve a separate gain for each recurrent class (Puterman 1994). C3 is needed for convergence of the tabular algorithms (Abounadi, Bertsekas and Borkar 2001; Wan, Naik and Sutton 2021); with approximation, as in the episodic case, convergence of control is not guaranteed.
+
+## Derivations and results {layer=B}
+
+The first result connects discounted and average-reward values.
+
+:::proposition{#prop:laurent title="Laurent expansion and Blackwell optimality"}
+Under C1 and C2, for a finite MDP and a stationary policy $\pi$, the discounted value satisfies
+$$v_{\pi,\gamma}(s) = \frac{r(\pi)}{1-\gamma} + h_\pi(s) + O(1-\gamma)\quad\text{as }\gamma\to1,$$
+where $h_\pi$ is the differential value function normalized so that $\sum_s\mu_\pi(s)h_\pi(s) = 0$. Moreover, there is a $\bar\gamma < 1$ such that a single stationary policy is optimal for every $\gamma \in (\bar\gamma, 1)$, and that policy is average-reward optimal (Blackwell 1962).
+:::
+
+Write $v_{\pi,\gamma} = \sum_t\gamma^tP_\pi^tr_\pi$ and split $P_\pi^t = \mathbf 1\mu_\pi^\top + (P_\pi^t - \mathbf 1\mu_\pi^\top)$. The first part contributes $\sum_t\gamma^t\mathbf 1\mu_\pi^\top r_\pi = r(\pi)\mathbf 1/(1-\gamma)$, and the second converges geometrically to zero under ergodicity, so its discounted sum converges as $\gamma \to 1$ to $h_\pi = \sum_t(P_\pi^t - \mathbf 1\mu_\pi^\top)r_\pi$, which is the differential value. A policy with a higher average reward therefore has a higher discounted value at every state once $\gamma$ is close enough to one. Since there are finitely many stationary policies and the discounted values are rational functions of $\gamma$, the ranking of policies stops changing for $\gamma$ near one, which gives Blackwell's result. In the admission-control problem the threshold lies between 0.95 and 0.99.
+
+The second result shows that discounting does not change the ranking of policies when values are weighted by the on-policy distribution.
+
+:::proposition{#prop:futile title="the futility of discounting in continuing problems"}
+Under C1, for any policy $\pi$ and any $\gamma < 1$,
+$$\sum_s\mu_\pi(s)\,v_{\pi,\gamma}(s) = \frac{r(\pi)}{1-\gamma}.$$
+:::
+
+The proof uses the stationarity of $\mu_\pi$: $\mu_\pi^\top v_{\pi,\gamma} = \sum_t\gamma^t\mu_\pi^\top P_\pi^tr_\pi = \sum_t\gamma^t\mu_\pi^\top r_\pi = r(\pi)/(1-\gamma)$, since $\mu_\pi^\top P_\pi = \mu_\pi^\top$. Ranking policies by the on-policy average of their discounted values is therefore the same as ranking them by average reward, whatever the discount factor. This does not contradict the right panel of @fig:access, since tabular discounted optimization maximizes the value at every state separately, which is a different objective for $\gamma$ away from one, while with function approximation the per-state maximization is no longer available and an average over states is the natural objective.
+
+The third result states the optimal admission policy in bid-price form.
+
+:::proposition{#prop:bidprice title="bid-price form of optimal admission control"}
+In the admission-control problem, let $h_*(n, f)$ be the optimal differential value with $n$ free units and a customer with fare $f$, and let $U(n) = E[\,\bar h_*(N') \mid n\text{ free units after the decision}]$, where $\bar h_*$ averages $h_*$ over the next customer's fare and $N'$ is the number of free units in the next period. Then a policy is optimal if and only if, whenever $n \ge 1$, it admits the customer when $f > U(n) - U(n-1)$ and rejects when $f < U(n) - U(n-1)$.
+:::
+
+The average-reward optimality equation is $h_*(n, f) = \max\{f + U(n-1),\ U(n)\} - r_*$ for $n \ge 1$, and the comparison of the two terms is the condition stated. The economic content lies in the bid price $U(n) - U(n-1)$, the marginal value of a unit of capacity, which in this problem falls as more units are free, so the admission rule takes the form of nested thresholds: a fare is admitted once enough units are free, and higher fares need fewer. The same structure, with bid prices computed from the marginal value of capacity, underlies the capacity-control systems of airlines (Talluri and van Ryzin 2004).
+
+:::keyresult
+Semi-gradient SARSA combines function approximation with generalized policy iteration and learns good controllers, such as the mountain-car policy, although its convergence is not guaranteed and its weights can chatter. In continuing tasks the average reward per step is the natural objective: differential values measure rewards relative to the average, and the optimal policies of discounted problems coincide with average-reward optimal policies only for discount factors close to one. In admission control, the average-reward optimum takes the bid-price form of revenue management, and differential SARSA learns it from experience alone.
+:::
+
+## Computation {layer=B}
+
+The Python code compiles and runs the two C programs, computes the exact average-reward and discounted solutions of the admission-control problem by relative value iteration and value iteration, and evaluates every learned policy exactly through its stationary distribution.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import binom
+here = os.path.dirname(os.path.abspath('code/IV-1-4.py'))
+def build(name):
+    exe = os.path.join(tempfile.gettempdir(), 'rl_' + name.replace('.c', '').replace('-', '_'))
+    subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, name), '-lm'], check=True); return exe
+run = lambda exe, *a: subprocess.run([exe, *a], capture_output=True, text=True, check=True).stdout
+
+# ---------- 1. Mountain car: semi-gradient SARSA with tile coding (C for speed) ----------
+mcar = build('IV-1-4-mcar.c')
+curves = np.loadtxt(run(mcar, 'curves').splitlines())
+for j, lab in enumerate(['n = 1, alpha 0.1/8', 'n = 1, alpha 0.2/8', 'n = 1, alpha 0.5/8', 'n = 8, alpha 0.3/8']):
+    print(f'mountain car, {lab:18}: steps per episode at episodes 1 / 10 / 100 / 500: ' + ' / '.join(f'{curves[e - 1, j + 1]:.0f}' for e in (1, 10, 100, 500)))
+study = np.loadtxt(run(mcar, 'study').splitlines())
+for j, n in enumerate([1, 2, 4, 8, 16]):
+    col = study[:, j + 1]; k = np.nanargmin(col)
+    print(f'n = {n:2}: best alpha x 8 = {study[k, 0]:.1f}, average steps over the first 50 episodes {col[k]:.1f}')
+blocks = run(mcar, 'surface').split('#')[1:]
+surf = {int(b.split()[1]): np.loadtxt(b.splitlines()[1:]) for b in blocks[:4]}
+traj = np.loadtxt(blocks[4].splitlines()[1:])
+print('cost-to-go of the start region (x in [-0.6, -0.4], v = 0) after episodes 1 / 12 / 104 / 1000: '
+      + ' / '.join(f'{surf[e][17:24, 29:31].mean():.0f}' for e in (1, 12, 104, 1000)))
+pumps = int(np.sum(np.diff(np.sign(traj[:-1, 1])) != 0))
+print(f'greedy policy from x = -0.5 after 1,000 episodes reaches the goal in {len(traj) - 1} steps, reversing direction {pumps} times')
+
+# ---------- 2. Average reward: admission control with ten servers and four fare classes ----------
+K, p, pay = 10, 0.06, np.array([1., 2., 4., 8.])
+B = np.array([[binom.pmf(m - na, K - na, p) if m >= na else 0. for m in range(K + 1)] for na in range(K + 1)])   # free servers next step
+def bellman(h, g=None, gamma=None):
+    H = h.mean(1); U = B @ H                                # value of being left with n free servers after the decision
+    acc = np.full((K + 1, 4), -np.inf); acc[1:] = pay[None, :] + (gamma or 1) * U[:-1, None]
+    rej = np.repeat(((gamma or 1) * U)[:, None], 4, 1)
+    return np.maximum(acc, rej), acc > rej
+def avg_reward(pol, eps=0.0):                               # exact average reward of a policy, optionally epsilon-greedy
+    pa = np.where(pol, 1 - eps / 2, eps / 2); pa[0] = 0     # probability of accepting in each (free servers, class)
+    Pn = np.zeros((K + 1, K + 1)); r = 0
+    for n in range(K + 1):
+        for c in range(4): Pn[n] += 0.25 * (pa[n, c] * (B[n - 1] if n > 0 else 0) + (1 - pa[n, c]) * B[n])
+    w, v = np.linalg.eig(Pn.T); mu = np.real(v[:, np.argmin(np.abs(w - 1))]); mu /= mu.sum()
+    return float(mu @ (0.25 * (pa * pay[None, :]).sum(1)))
+h = np.zeros((K + 1, 4))                                     # relative value iteration
+for _ in range(20000):
+    hn, pol_star = bellman(h); g = hn[K, 0]; hn -= g
+    if np.max(np.abs(hn - h)) < 1e-12: break
+    h = hn
+g_star = avg_reward(pol_star)
+thresh = lambda pol: [str(int(np.argmax(pol[:, c]))) if pol[:, c].any() else 'never' for c in range(4)]
+thr = thresh(pol_star)
+print(f'optimal average reward {g_star:.4f}; accept fares 1/2/4/8 with at least {"/".join(thr)} free servers')
+print(f'accept everything: {avg_reward(np.ones((K + 1, 4), bool)):.4f}; optimal policy run epsilon-greedy (0.1): {avg_reward(pol_star, 0.1):.4f}')
+out = run(build('IV-1-4-access.c')).split('#')
+rpath = np.loadtxt(out[0].splitlines())
+Qs = [np.loadtxt(b.splitlines()[1:]).reshape(K + 1, 4, 2) for b in out[1:]]
+learned = [Q[:, :, 1] > Q[:, :, 0] for Q in Qs]
+for Q in Qs: Q[0, :, 1] = -np.inf
+g_l = np.array([avg_reward(l) for l in learned]); g_le = np.array([avg_reward(l, 0.1) for l in learned])
+pa = np.where(pol_star, 1., 0.); pa[0] = 0; Pn = np.zeros((K + 1, K + 1))
+for n in range(K + 1):
+    for c in range(4): Pn[n] += 0.25 * (pa[n, c] * (B[n - 1] if n > 0 else 0) + (1 - pa[n, c]) * B[n])
+ev, evec = np.linalg.eig(Pn.T); mu_n = np.real(evec[:, np.argmin(np.abs(ev - 1))]); mu_n /= mu_n.sum()
+agree = np.array([mu_n[1:] @ (l[1:] == pol_star[1:]).mean(1) / mu_n[1:].sum() for l in learned])
+rlate = rpath[-20:, 1:].mean(0)
+print(f'free servers under the optimal policy: probability of 0-4 free {mu_n[:5].sum():.3f}, of 7 or more {mu_n[7:].sum():.4f}')
+print(f'differential SARSA, 10 runs of 2 million steps: estimated average reward over the last 400,000 steps {rlate.mean():.3f} (runs {rlate.min():.3f}-{rlate.max():.3f})')
+print(f'  exact average reward of the learned epsilon-greedy policy {g_le.mean():.3f}; of its greedy part {g_l.mean():.3f} (runs {g_l.min():.3f}-{g_l.max():.3f}) vs optimum {g_star:.3f}')
+print(f'  learned decisions that match the optimal policy, weighted by how often each state occurs: {agree.mean():.1%} (runs {agree.min():.1%}-{agree.max():.1%})')
+# the bid price: the opportunity cost of filling a server, U(n) - U(n - 1); accept a fare when it exceeds the bid price
+U = B @ h.mean(1); bid = np.r_[np.nan, U[1:] - U[:-1]]
+bid_l = np.array([np.r_[np.nan, (Q[1:, :, 0] - Q[1:, :, 1] + pay[None, :]).mean(1)] for Q in Qs])
+print('  bid price with 1/2/4/6 free servers, exact: ' + ' / '.join(f'{bid[n]:.2f}' for n in (1, 2, 4, 6))
+      + '; learned (mean of runs): ' + ' / '.join(f'{np.mean(bid_l[:, n]):.2f}' for n in (1, 2, 4, 6)))
+
+# ---------- 3. Discounting in a continuing task: how myopic is the discounted optimum? ----------
+disc = {}
+for gam in (0.5, 0.8, 0.9, 0.95, 0.99, 0.999):
+    v = np.zeros((K + 1, 4))
+    for _ in range(200000):
+        vn, pol = bellman(v, gamma=gam)
+        if np.max(np.abs(vn - v)) < 1e-10: break
+        v = vn
+    disc[gam] = (avg_reward(pol), thresh(pol))
+    print(f'discount factor {gam}: average reward of the discounted optimum {disc[gam][0]:.4f}; accept fares 1/2/4/8 with at least {"/".join(disc[gam][1])} free servers')
+```
+
+```c
+/* Episodic semi-gradient n-step SARSA with tile coding on the mountain car (Sutton and Barto, Section 10.1-10.2).
+   Features: 8 tilings of a 9 x 9 grid over (position, velocity), offset asymmetrically by (1, 3)/8 of a tile,
+   one set of weights per action; epsilon = 0, all weights start at 0 (optimistic, since each step costs 1).
+   Modes:
+     curves   steps per episode, 500 episodes, averaged over 100 runs, for n = 1 with alpha in {0.1, 0.2, 0.5}/8
+              and for n = 8 with alpha = 0.3/8
+     study    average steps per episode over the first 50 episodes, 50 runs, for n in {1, 2, 4, 8, 16} and a range of alpha
+     surface  cost-to-go -max_a q(s, a) on a 60 x 60 grid after episodes 1, 12, 104 and 1000 of one run (n = 1, alpha 0.5/8),
+              followed by the greedy trajectory from position -0.5 after episode 1000 */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+#define NT 8
+#define G 9
+#define NW (3 * NT * G * G)
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static double w[NW];
+static void tiles(double x, double v, int a, int *idx) {
+    double p = NT * (x + 1.2) / 1.7, q = NT * (v + 0.07) / 0.14;
+    for (int t = 0; t < NT; t++) {
+        int ix = (int)floor(p + (double)((t * 1) % NT) / NT), iy = (int)floor(q + (double)((t * 3) % NT) / NT);
+        if (ix > G - 1) ix = G - 1; if (iy > G - 1) iy = G - 1;
+        idx[t] = ((a * NT + t) * G + ix) * G + iy;
+    }
+}
+static double qv(double x, double v, int a) { int idx[NT]; tiles(x, v, a, idx); double s = 0; for (int t = 0; t < NT; t++) s += w[idx[t]]; return s; }
+static int greedy(double x, double v) {
+    double b = -1e300; int ba = 0, nb = 0;
+    for (int a = 0; a < 3; a++) { double q = qv(x, v, a);
+        if (q > b + 1e-12) { b = q; ba = a; nb = 1; } else if (fabs(q - b) <= 1e-12) { nb++; if (rnd() * nb < 1) ba = a; } }
+    return ba;
+}
+static void step(double *x, double *v, int a) {
+    *v += 0.001 * (a - 1) - 0.0025 * cos(3 * *x);
+    if (*v < -0.07) *v = -0.07; if (*v > 0.07) *v = 0.07;
+    *x += *v; if (*x < -1.2) { *x = -1.2; *v = 0; }
+}
+/* one episode of n-step semi-gradient SARSA; returns the number of steps */
+static int episode(double alpha, int n) {
+    static double X[1 << 20], V[1 << 20]; static int A[1 << 20];
+    double x = -0.6 + 0.2 * rnd(), v = 0; int a = greedy(x, v), T = 1 << 30;
+    X[0] = x; V[0] = v; A[0] = a;
+    for (int t = 0;; t++) {
+        if (t < T) { step(&x, &v, a);
+            if (x >= 0.5) T = t + 1; else { a = greedy(x, v); X[t + 1] = x; V[t + 1] = v; A[t + 1] = a; }
+            if (t + 1 >= (1 << 20) - 1) T = t + 1; }
+        int tau = t - n + 1;
+        if (tau >= 0) {
+            int end = tau + n < T ? tau + n : T; double G_ = -(double)(end - tau);
+            if (tau + n < T) G_ += qv(X[tau + n], V[tau + n], A[tau + n]);
+            int idx[NT]; tiles(X[tau], V[tau], A[tau], idx); double q = 0; for (int k = 0; k < NT; k++) q += w[idx[k]];
+            double d = alpha * (G_ - q); for (int k = 0; k < NT; k++) w[idx[k]] += d;
+        }
+        if (tau == T - 1) return T;
+    }
+}
+int main(int argc, char **argv) {
+    const char *mode = argc > 1 ? argv[1] : "curves";
+    if (!strcmp(mode, "curves")) {
+        double al[4] = {0.1, 0.2, 0.5, 0.3}; int nn[4] = {1, 1, 1, 8}; static double S[4][500];
+        for (int c = 0; c < 4; c++) for (int r = 0; r < 100; r++) { st = 1000 + r; memset(w, 0, sizeof w);
+            for (int e = 0; e < 500; e++) S[c][e] += episode(al[c] / NT, nn[c]) / 100.0; }
+        for (int e = 0; e < 500; e++) printf("%d %.2f %.2f %.2f %.2f\n", e + 1, S[0][e], S[1][e], S[2][e], S[3][e]);
+    } else if (!strcmp(mode, "study")) {
+        int nn[5] = {1, 2, 4, 8, 16}; double al[10] = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.4};
+        for (int i = 0; i < 10; i++) { printf("%.1f", al[i]);
+            for (int j = 0; j < 5; j++) { double m = 0;
+                if (nn[j] * al[i] > 6.0) { printf(" nan"); continue; }
+                for (int r = 0; r < 50; r++) { st = 5000 + r; memset(w, 0, sizeof w); for (int e = 0; e < 50; e++) m += episode(al[i] / NT, nn[j]); }
+                printf(" %.1f", m / 2500.0); }
+            printf("\n"); }
+    } else {
+        st = 77; memset(w, 0, sizeof w); int snap[4] = {1, 12, 104, 1000}, k = 0;
+        for (int e = 1; e <= 1000; e++) { int T = episode(0.5 / NT, 1);
+            if (e == snap[k]) { printf("# episode %d steps %d\n", e, T);
+                for (int i = 0; i < 60; i++) { for (int j = 0; j < 60; j++) { double x = -1.2 + 1.7 * (i + 0.5) / 60, v = -0.07 + 0.14 * (j + 0.5) / 60;
+                    double b = -1e300; for (int a = 0; a < 3; a++) { double q = qv(x, v, a); if (q > b) b = q; } printf("%.2f ", -b); } printf("\n"); }
+                k++; } }
+        printf("# greedy trajectory\n"); double x = -0.5, v = 0; int t = 0;
+        while (x < 0.5 && t < 2000) { int a = greedy(x, v); printf("%.4f %.5f %d\n", x, v, a); step(&x, &v, a); t++; }
+        printf("%.4f %.5f -1\n", x, v);
+    }
+    return 0;
+}
+```
+
+```c
+/* Differential semi-gradient SARSA (tabular features) on the access-control queuing task (Sutton and Barto, Example 10.2).
+   Ten servers; a customer of priority 1, 2, 4 or 8 (equally likely) arrives each step and is accepted or rejected;
+   accepting uses a free server and pays the priority, and each busy server frees with probability 0.06 per step.
+   alpha = 0.01, beta = 0.01 (average-reward step), epsilon = 0.1, two million steps, 10 runs.
+   Prints, for each run, the estimated average reward every 20,000 steps, then the final action values of each run. */
+#include <stdio.h>
+#include <math.h>
+#define K 10
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static const double pay[4] = {1, 2, 4, 8};
+static double Q[K + 1][4][2];
+static int choose(int n, int c, double eps) {
+    if (n == 0) return 0;                               /* no free server: the customer must be rejected */
+    if (rnd() < eps) return rnd() < 0.5;
+    if (Q[n][c][0] == Q[n][c][1]) return rnd() < 0.5;
+    return Q[n][c][1] > Q[n][c][0];
+}
+int main(void) {
+    const int runs = 10, T = 2000000; static double path[10][101], fin[10][K + 1][4][2]; double rbar_end[10];
+    for (int r = 0; r < runs; r++) {
+        st = 31 + 7919ULL * r; for (int n = 0; n <= K; n++) for (int c = 0; c < 4; c++) Q[n][c][0] = Q[n][c][1] = 0;
+        double rbar = 0, alpha = 0.01, beta = 0.01; int n = K, c = (int)(4 * rnd()), a = choose(n, c, 0.1);
+        for (int t = 0; t < T; t++) {
+            double R = 0; int n2 = n;
+            if (a == 1) { R = pay[c]; n2--; }
+            int busy = K - n2; for (int b = 0; b < busy; b++) if (rnd() < 0.06) n2++;
+            int c2 = (int)(4 * rnd()), a2 = choose(n2, c2, 0.1);
+            double d = R - rbar + Q[n2][c2][a2] - Q[n][c][a];
+            rbar += beta * d; Q[n][c][a] += alpha * d;
+            n = n2; c = c2; a = a2;
+            if ((t + 1) % 20000 == 0) path[r][(t + 1) / 20000] = rbar;
+        }
+        rbar_end[r] = rbar;
+        for (int n0 = 0; n0 <= K; n0++) for (int c0 = 0; c0 < 4; c0++) for (int a0 = 0; a0 < 2; a0++) fin[r][n0][c0][a0] = Q[n0][c0][a0];
+    }
+    for (int k = 1; k <= 100; k++) { printf("%d", k * 20000); for (int r = 0; r < runs; r++) printf(" %.4f", path[r][k]); printf("\n"); }
+    for (int r = 0; r < runs; r++) { printf("# run %d rbar %.4f\n", r, rbar_end[r]);
+        for (int n0 = 0; n0 <= K; n0++) { for (int c0 = 0; c0 < 4; c0++) printf("%.4f %.4f ", fin[r][n0][c0][0], fin[r][n0][c0][1]); printf("\n"); } }
+    return 0;
+}
+```
+
+On the mountain car, the cost-to-go of the starting region after episodes 1, 12, 104 and 1,000 is 6, 31, 82 and 111 steps, so the optimistic initial values are corrected gradually towards the 106 steps that the greedy policy finally needs. In the parameter study, the best average numbers of steps over the first 50 episodes are 228.3, 227.4, 222.3, 226.3 and 237.5 for $n$ = 1, 2, 4, 8 and 16. In admission control, the optimal policy run ε-greedily with $\varepsilon = 0.1$ earns 2.647, the exact bid prices with 1 to 10 free units are 3.96, 2.83, 2.20, 1.85, 1.63, 1.45, 1.31, 1.19, 1.09 and 1.00, and the learned ones with 1 to 5 free units average 3.66, 2.63, 1.95, 1.61 and 1.57 across runs.
+
+## Evidence and applications {layer=B}
+
+Revenue management is the largest application of these ideas in practice. Airlines adopted protection levels following Littlewood (1972) and the expected marginal seat revenue heuristics, and the network bid-price controls now used by airlines and hotels are approximate dynamic programs of the kind solved here (Talluri and van Ryzin 2004). Gosavi, Bandla and Das (2002) applied average-reward reinforcement learning to seat allocation on a single flight leg with several fare classes and overbooking, and found that the learned policies compared favourably with the standard heuristic. In telecommunications, Marbach, Mihatsch and Tsitsiklis (2000) used average-reward TD learning with function approximation for call admission control and routing, a problem with the same structure. Average-reward criteria are also standard in inventory theory and queueing, where long-run costs per period are the usual objective (Puterman 1994), and the theory of average-reward reinforcement learning was surveyed by Mahadevan (1996). Tsitsiklis and Van Roy (1999) extended the convergence analysis of linear TD learning to differential values.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Differential values in a two-state cycle"}
+A process alternates deterministically between states A and B, with reward 2 on leaving A and reward 0 on leaving B. Find the average reward and the differential values, normalized so that their stationary average is zero, and check the Laurent expansion by computing the discounted values.
+
+:::solution
+The average reward is 1. The differential Bellman equations are $h(A) = 2 - 1 + h(B)$ and $h(B) = 0 - 1 + h(A)$, so $h(A) - h(B) = 1$, and with the normalization $h(A) + h(B) = 0$ we get $h(A) = 1/2$ and $h(B) = -1/2$. The discounted values are $v(A) = 2/(1-\gamma^2)$ and $v(B) = 2\gamma/(1-\gamma^2)$, and $v(A) - 1/(1-\gamma) = (2 - 1 - \gamma)/(1-\gamma^2) = 1/(1+\gamma) \to 1/2$, as the expansion predicts, and similarly $v(B) - 1/(1-\gamma) = (2\gamma - 1 - \gamma)/(1-\gamma^2) = -1/(1+\gamma) \to -1/2$.
+:::
+::::
+
+::::exercise{level=2 title="Littlewood's rule"}
+A hotel has $C$ rooms for one night. Low-fare customers paying $p_L$ book first, then high-fare customers paying $p_H > p_L$ arrive with random demand $D_H$. Show that the hotel should protect $y^*$ rooms for high fares, where $y^*$ is the largest $y$ with $p_H\,P(D_H \ge y) \ge p_L$, and relate this to the bid price.
+
+:::solution
+Suppose $y$ rooms are already protected and consider protecting one more. The extra room is sold to a high-fare customer only if high-fare demand is at least $y + 1$, so it earns $p_H P(D_H \ge y + 1)$ in expectation, while selling it to a low-fare customer now earns $p_L$. Since $P(D_H \ge y + 1)$ falls with $y$, the expected gain from protecting falls, and protecting another room pays as long as $p_H P(D_H \ge y + 1) > p_L$; the optimal protection level is where this marginal condition first fails. The bid price with $y$ rooms remaining is the expected marginal value of a room, $p_H P(D_H \ge y)$, and the rule accepts a low fare exactly when it exceeds this bid price.
+:::
+::::
+
+::::exercise{level=3 title="When does discounting change the ranking?"}
+Using @prop:futile, explain why a learning algorithm that minimizes the mean squared error of discounted values under the on-policy distribution, and improves its policy greedily, can still behave differently for different discount factors, even though the on-policy average of discounted values ranks policies exactly as the average reward does.
+
+:::solution
+The proposition concerns the objective, the on-policy average of the true discounted values, which ranks policies by average reward whatever $\gamma$ is. The algorithm, however, improves its policy greedily state by state, using approximate values in which the discount factor determines how much weight distant rewards receive and how errors propagate through bootstrapping. With $\gamma$ small, the approximate values and therefore the greedy actions reflect mainly immediate rewards, as the myopic admission policies in @fig:access do, so the algorithm settles on a different policy even though the objective would rank that policy below the average-reward optimum. The discount factor thus acts as a parameter of the approximate policy-improvement step rather than of the objective, which is the argument for using differential values directly.
+:::
+::::
+
+## History {layer=A}
+
+Rummery and Niranjan (1994) introduced SARSA with function approximation, Moore (1990) the mountain car, and Sutton (1996) showed that SARSA with tile coding solves it reliably; Gordon (2001) showed that SARSA with linear features can chatter but stays bounded. Average-reward dynamic programming goes back to Howard (1960) and Blackwell (1962), and Puterman (1994) gives the modern treatment. Schwartz (1993) introduced R-learning, Mahadevan (1996) surveyed average-reward reinforcement learning, Tsitsiklis and Van Roy (1999) analysed average-cost TD learning, Abounadi, Bertsekas and Borkar (2001) proved convergence of relative value iteration Q-learning, and Wan, Naik and Sutton (2021) gave the differential methods used here. In economics, Ramsey (1928) analysed optimal saving without discounting, and in operations research Littlewood (1972) introduced protection levels for airline seats.

@@ -1,0 +1,263 @@
+:::summary
+Linear methods need features chosen in advance, and the number of features that complete polynomial or tensor-product bases require grows explosively with the number of state variables. Neural networks learn their features from data: a network with one hidden layer of rectified linear units is a sum of hinge functions whose breakpoints move to where the value function bends, and deeper networks compose such features. With four units, a ReLU network fits a job seeker's kinked value function to within 0.004 percent, where a Chebyshev polynomial with 16 terms still errs by 0.2 percent. Valuing a firm with a shutdown option whose demand depends on up to 30 state variables, a network trained by semi-gradient TD keeps its error between 3.5 and 5.6 percent as the dimension rises, while complete cubic polynomials grow from 4 to 5,456 features. The flexibility has a price in data: with 5,000 transitions the network's error is 67 percent against 15 percent for quadratics, because a flexible approximator can satisfy the sample's TD equations without learning the value function.
+:::
+
+## Motivation {layer=A}
+
+The linear methods of chapter IV.1 represent the value function as a weighted sum of features fixed in advance, and their success depends on choosing features that match the shape of the value function [[IV.1.2]]. With a few state variables this is a manageable design problem, but the number of features in the bases economists use grows fast with the dimension: a tensor-product basis with four functions per variable has $4^d$ features, over a million at $d = 10$, and a complete cubic polynomial in 30 variables has 5,456. This is the curse of dimensionality of [[II.2.2]] in the form that matters for learning, since every feature is a parameter that the data must pin down.
+
+Neural networks replace hand-chosen features with features that are learned. The hidden units of a network compute nonlinear functions of weighted combinations of the inputs, and training adjusts both the combinations and the output weights, so the network can discover, for example, that the value of a firm depends on many state variables only through a demand index, or that a job seeker's value bends sharply at the reservation wage. Tesauro's (1995) TD-Gammon, which learned to play backgammon at the level of the best human players by TD learning with a network, showed what this makes possible, and deep reinforcement learning [[IV.2.2]] rests on the same combination. This entry introduces networks as value-function approximators, shows what they represent well, and explains what changes when they are trained by bootstrapping.
+
+## Feedforward networks {layer=A}
+
+A feedforward network with $L$ hidden layers maps the state's input vector $\mathbf x$ to a value through successive layers,
+$$\mathbf h^{(1)} = \sigma(W_1\mathbf x + \mathbf b_1),\quad \mathbf h^{(\ell)} = \sigma(W_\ell\mathbf h^{(\ell-1)} + \mathbf b_\ell),\quad \hat v(\mathbf x, \boldsymbol\theta) = \mathbf w_{\text{out}}^\top\mathbf h^{(L)} + b_{\text{out}},$$
+where $\sigma$ is a nonlinear activation applied elementwise and $\boldsymbol\theta$ collects all weights and biases. The common activations are the hyperbolic tangent and the rectified linear unit $\sigma(z) = \max(z, 0)$. The last layer is linear, so a network is a linear method whose features $\mathbf h^{(L)}$ are themselves learned: the hidden layers play the role that hand-chosen features played in [[IV.1.2]].
+
+A network with one hidden layer of $n$ ReLU units and a scalar input is a sum of hinges, $\hat v(x) = b + \sum_{j=1}^n a_j\max(w_jx + c_j, 0)$, which is a continuous piecewise-linear function with at most $n$ breakpoints at $x = -c_j/w_j$. Training moves the breakpoints, so the network can place them where the function bends, as a spline with free knots does. With more inputs, each unit is a hinge along a direction $\mathbf w_j$ in the state space, so the network builds its approximation from ridge functions of learned linear combinations of the state variables, which is efficient when the value function depends on a few such combinations. Hornik, Stinchcombe and White (1989) and Cybenko (1989) proved that one hidden layer with enough units approximates any continuous function on a bounded set, and Barron (1993) showed that for functions with a finite first moment of their Fourier transform, the squared error of the best $n$-unit network falls like $1/n$ whatever the dimension, as @prop:barron states. This rate is the formal sense in which networks can escape the curse of dimensionality.
+
+## Training: backpropagation and stochastic gradients {layer=A}
+
+Networks are trained by stochastic gradient descent on a loss. For each example, backpropagation computes the gradient of the loss with respect to every weight by applying the chain rule layer by layer from the output back to the input, at a cost proportional to one forward pass (Rumelhart, Hinton and Williams 1986). In reinforcement learning, the gradient of $\hat v$ enters the semi-gradient TD update of [[IV.1.1]] unchanged, $\boldsymbol\theta \leftarrow \boldsymbol\theta + \alpha\,\delta_t\nabla\hat v(S_t, \boldsymbol\theta)$, which is the gradient step of the squared TD error with the bootstrapped target held fixed.
+
+Practical training differs from the textbook update in four ways. Updates average over minibatches of transitions rather than using one at a time, which reduces noise and uses vectorized computation. The Adam optimizer of Kingma and Ba (2015) scales each weight's step by running estimates of the mean and variance of its gradient, which makes a single learning rate work for weights of very different scales. Initial weights are random with variances chosen so that activations and gradients neither vanish nor explode as they pass through the layers (Glorot and Bengio 2010). And inputs and targets are standardized, which in value learning means dividing rewards by a typical value so that the network's outputs are of order one.
+
+```text
+Semi-gradient TD(0) with a neural network, trained on minibatches from a dataset
+Input: transitions D = {(s_i, r_i, s'_i)}; a network v̂(s, θ)
+Parameters: minibatch size B; learning-rate schedule α_k; number of updates K
+Initialize: θ randomly (Glorot or He scales); scale rewards so that values are of order one
+For k = 1, …, K:
+    Draw a minibatch of B transitions from D
+    For each transition: y_i ← r_i + γ v̂(s'_i, θ)          (y_i ← r_i if s'_i is terminal; held fixed)
+    g ← (2/B) Σ_i [v̂(s_i, θ) − y_i] ∇v̂(s_i, θ)               (by backpropagation)
+    θ ← θ − α_k · g, or an Adam step with gradient g
+Return v̂(·, θ), possibly the parameters with the lowest error on held-out data
+```
+
+## Representing kinks {layer=A}
+
+The job seeker of [[II.2.1]] has the value $v(w) = \max(w, \bar w)/(1 - \beta)$ of an offer $w$, with reservation wage $\bar w = 33.45$ and $\beta = 0.95$. [[IV.1.2]] showed that every fixed feature family converges slowly on this kink, because global features smear it and local features must happen to place a breakpoint at the right point. @fig:kink compares least-squares Chebyshev fits with ReLU networks trained by Adam on 801 offers between 10 and 60. The Chebyshev fits have relative errors of 2.2, 0.67 and 0.22 percent with 4, 8 and 16 terms, falling slowly as the theory of [[IV.1.2]] predicts. A network with 4 units, 13 parameters, has an error of 0.004 percent, since a single hinge at the reservation wage represents the function exactly, and training finds it. With 16 units the error is 0.07 percent, worse than with 4, because training a larger network on the same problem is harder and stops at a less precise solution; the representation is easier than the optimization.
+
+:::figure{src="IV-2-1-kink" #fig:kink}
+The job seeker's value of an offer, $\max(w, 33.45)/(1 - 0.95)$. Left: near the reservation wage, the .orange[Chebyshev fit with 8 terms] rounds the kink, while the .blue[ReLU network with 4 units] places a breakpoint on it. Right: relative error against the number of parameters for .orange[Chebyshev polynomials] with 4, 8 and 16 terms and .blue[ReLU networks] with 4, 8 and 16 units.
+:::
+
+The widget below shows the mechanism. It builds a one-layer ReLU network by adding hinges one at a time at the location that most reduces the fitting error, which is what gradient training does more gradually, and compares it with a Chebyshev polynomial with the same number of coefficients. For the job seeker's value one hinge suffices; for a firm whose profit has a shutdown kink and then rises exponentially, the hinges cluster where the curvature is; and for a smooth exponential the polynomial wins, because smooth functions are what polynomials are good at.
+
+:::widget{type=rl-relu}
+:::
+
+## Many state variables: the value of a firm with a shutdown option {layer=A}
+
+Consider a firm whose demand depends on $d$ state variables, each an AR(1) process with persistence 0.9 and unit stationary variance, through an index $z = \mathbf a^\top\mathbf x$ with a unit vector $\mathbf a$ unknown to the learner. Profit is $\max(e^{0.5z} - 1, 0)$, so the firm shuts down when demand is low, and the value of the firm at discount factor 0.95 has a closed form as a sum of lognormal option prices, which gives an exact benchmark. The data are a panel of transitions: firm states drawn from the stationary distribution together with next period's states and profits. We compare LSTD with complete quadratic and cubic polynomials in the $d$ variables against a network with two hidden layers of 64 tanh units trained by semi-gradient TD with Adam for 40,000 minibatch updates.
+
+The left panel of @fig:dim shows the relative error with 500,000 transitions. The network's error stays between 3.5 and 5.6 percent as the dimension rises from 1 to 30, because it only has to discover the single direction $\mathbf a$ along which the value varies, whatever the number of variables. Complete quadratics have errors between 4.7 and 5.9 percent, and their number of features grows from 3 to 496. Complete cubics are more accurate where they can be computed, with errors of 1.6 to 2.8 percent up to $d = 10$, but at $d = 30$ they need 5,456 features, and a tensor-product cubic basis would need $10^{18}$. Fitted by regression to the true values at 50,000 states, the same network has an error of 0.4 percent, so its representation is not the limit: most of its error in the TD experiment comes from learning with noisy bootstrapped targets.
+
+:::figure{src="IV-2-1-dim" #fig:dim}
+The value of a firm with a shutdown option whose demand depends on $d$ state variables through an unknown index. Left: relative error with 500,000 transitions for LSTD with .orange[complete quadratics] (numbers of features shown) and .gold[complete cubics], and for a .blue[network trained by TD], against the number of state variables. Right: with $d = 10$, the network's error during training with .pink[5,000], .teal[50,000] and .blue[500,000] transitions (solid), against LSTD with quadratics on the same data (dashed).
+:::
+
+The right panel shows the price of flexibility. With 500,000 transitions the network's error falls steadily to 3.5 percent, below the 5.3 percent of quadratics. With 50,000 it reaches its lowest error, 9.0 percent, after 11,000 updates and then rises to 10.4 percent, against 7.0 percent for quadratics; with 5,000 it reaches 25 percent after 3,000 updates and ends at 67 percent, against 15 percent for quadratics, and complete cubics, with 286 features, fail as badly, at 89 percent. A flexible approximator trained on a small sample overfits, and in TD learning the overfitting has a specific form, as Exercise 3 shows: the network can satisfy the sample's TD equations by adjusting its values at the next states, which appear in the data only as targets, without learning the value function.
+
+## What changes when TD meets a network {layer=A}
+
+Three things change when the approximator is nonlinear. First, the convergence theory of [[IV.1.1]] no longer applies, even on-policy: Tsitsiklis and Van Roy (1997) constructed a three-state example in which semi-gradient TD with a smooth nonlinear approximator spirals away to infinity under on-policy sampling. The fixed points of nonlinear semi-gradient TD satisfy a projected Bellman equation on the tangent space of the network at the solution, as @prop:nonlinear states, but such points need not exist or be stable. Second, the target moves with the parameters in a way that it does not for linear features: an update to fit one state's value changes the network's values at many states, including the next states whose values form the targets, which is why deep Q-networks freeze a copy of the network to compute targets [[IV.2.2]]. Third, as the firm example shows, flexible approximators need much more data than the linear methods they replace, and they need regularization or early stopping when data are limited.
+
+None of this prevents networks from working well in practice, as TD-Gammon and the deep reinforcement learning of the following entries show. The conditions under which they work are worth stating plainly: plenty of data, often generated fresh by simulation or self-play, normalized inputs and targets, step sizes that shrink, and devices that slow down the movement of the targets.
+
+## Environment {layer=B}
+
+The agent learns the value of a fixed policy from transitions $(S_t, R_{t+1}, S_{t+1})$ with input vectors $\mathbf x(s) \in \mathbb R^d$ and a network $\hat v(\cdot, \boldsymbol\theta)$ with parameters $\boldsymbol\theta \in \mathbb R^p$.
+
+:::assumptions
+- **N1 (Sampling).** Transitions are drawn from the on-policy distribution, either along a trajectory or as a panel of independent draws from the stationary distribution with their next states.
+- **N2 (Smoothness).** $\hat v(\mathbf x, \boldsymbol\theta)$ is continuously differentiable in $\boldsymbol\theta$ with bounded gradients on the relevant set, as for tanh networks; ReLU networks are differentiable almost everywhere.
+- **N3 (Normalization).** Inputs have mean zero and unit variance, and rewards are scaled so that values are of order one.
+:::
+
+N1 is the on-policy condition, which is necessary but, unlike in the linear case, not sufficient for convergence. N2 makes the semi-gradient well defined. N3 is not needed for the theory but matters greatly in practice, because the gradient of a network with respect to its first-layer weights is proportional to its inputs, so badly scaled inputs make a single step size too large for some weights and too small for others.
+
+## Derivations and results {layer=B}
+
+The first result is what one hidden layer can represent exactly in one dimension.
+
+:::proposition{#prop:pwl title="one-layer ReLU networks are piecewise-linear splines with free knots"}
+A network with one hidden layer of $n$ ReLU units and one input represents exactly the continuous piecewise-linear functions with at most $n$ breakpoints, in the sense that every such network is one of these functions and, with one additional linear term, every such function is such a network.
+:::
+
+Each unit $a_j\max(w_jx + c_j, 0)$ is linear on each side of $-c_j/w_j$ and continuous, so the sum is continuous and piecewise linear with breakpoints among the $n$ points $-c_j/w_j$. Conversely, a continuous piecewise-linear function with breakpoints $k_1 < \dots < k_m$, $m \le n$, slope $s_0$ on the left and slope changes $\Delta_j$ at $k_j$ equals $f(k_1) + s_0(x - k_1) + \sum_j\Delta_j\max(x - k_j, 0)$, which is a network with $m$ units plus a linear term; the linear term can itself be written as the difference of two units with breakpoints outside the domain. The job seeker's value is therefore represented exactly by $\bar w/(1-\beta) + \max(w - \bar w, 0)/(1-\beta)$, one unit.
+
+The second result is Barron's approximation rate.
+
+:::proposition{#prop:barron title="approximation without the curse of dimensionality (Barron 1993)"}
+Let $f$ be a function on a ball of radius $r$ in $\mathbb R^d$ whose Fourier transform $\tilde f$ satisfies $C_f = \int\|\boldsymbol\omega\|\,|\tilde f(\boldsymbol\omega)|\,d\boldsymbol\omega < \infty$. For every $n$ and every probability measure $\mu$ on the ball, there is a network with one hidden layer of $n$ sigmoidal units such that
+$$\int\big(f(\mathbf x) - \hat f_n(\mathbf x)\big)^2\mu(d\mathbf x) \ \le\ \frac{(2rC_f)^2}{n}.$$
+:::
+
+The proof writes $f$ as an expectation of ridge functions $\cos(\boldsymbol\omega^\top\mathbf x + \phi)$ under a probability distribution proportional to $\|\boldsymbol\omega\||\tilde f(\boldsymbol\omega)|$, approximates each ridge function by sigmoids, and applies the fact that the average of $n$ independent draws from a distribution approximates its mean with squared error of order $1/n$, a probabilistic argument due to Maurey. The rate $1/n$ does not depend on $d$, unlike the rate $n^{-2s/d}$ of the best linear method with $n$ fixed basis functions for functions with $s$ derivatives, but the constant $C_f$ can grow with $d$, so the result says that networks escape the curse for functions that are smooth in a sense that limits their complexity in every direction. Functions that depend on a few linear combinations of the state variables, like the firm's value, have small $C_f$ relative to their dimension (Bach 2017).
+
+The third result characterizes where nonlinear semi-gradient TD can settle.
+
+:::proposition{#prop:nonlinear title="fixed points of nonlinear semi-gradient TD"}
+Under N1 and N2, the expected semi-gradient TD update $E[\delta_t\nabla\hat v(S_t, \boldsymbol\theta)]$ vanishes at $\boldsymbol\theta^*$ if and only if the Bellman residual $T_\pi\hat v_{\boldsymbol\theta^*} - \hat v_{\boldsymbol\theta^*}$ is $\mu$-orthogonal to every column of the Jacobian $\nabla_{\boldsymbol\theta}\hat v_{\boldsymbol\theta^*}$. Such points need not exist, and when they exist they need not be stable.
+:::
+
+The expected update is $\sum_s\mu(s)(T_\pi\hat v_{\boldsymbol\theta} - \hat v_{\boldsymbol\theta})(s)\nabla\hat v(s, \boldsymbol\theta) = J_{\boldsymbol\theta}^\top D(T_\pi\hat v_{\boldsymbol\theta} - \hat v_{\boldsymbol\theta})$, where $J_{\boldsymbol\theta}$ is the Jacobian of the values with respect to the parameters, and it vanishes exactly when the residual is orthogonal to the columns of $J_{\boldsymbol\theta}$, the Galerkin condition of [[IV.1.3]] applied to the linearization of the network. With linear features the Jacobian is the fixed matrix $\Phi$, and the condition is the TD fixed point. With a network the Jacobian changes with the parameters, so the linearized problem changes as learning proceeds, and the positive-definiteness argument of [[IV.1.1]] applies only locally; the counterexample of Tsitsiklis and Van Roy (1997) exploits a parametrization that rotates the tangent space as the parameters grow.
+
+:::keyresult
+A neural network is a linear method whose features are learned: one hidden layer of ReLU units is a spline with free knots, which places its breakpoints where the value function bends, and networks approximate functions that depend on a few combinations of many variables at rates that do not deteriorate with the dimension. Trained by semi-gradient TD, a network keeps its error roughly constant as the number of state variables rises, where polynomial bases explode, but it needs much more data than a small linear basis, can overfit the sample's TD equations, and has no convergence guarantee even on-policy.
+:::
+
+## Computation {layer=B}
+
+The code implements a small network with backpropagation and Adam in numpy, fits the job seeker's value function, runs the firm experiment for four dimensions and three sample sizes, and fits the same network by regression to the true values. Each network run takes about 30 seconds on a laptop processor.
+
+```python
+import numpy as np
+from math import comb
+from itertools import combinations_with_replacement
+from scipy.stats import norm
+
+# ---------- a small multilayer perceptron in numpy (tanh or ReLU hidden layers, linear output, Adam) ----------
+class MLP:
+    def __init__(self, sizes, act='tanh', seed=0):
+        rng = np.random.default_rng(seed); self.act = act
+        self.W = [rng.normal(0, np.sqrt((1.0 if act == 'tanh' else 2.0) / m), (m, n)) for m, n in zip(sizes[:-1], sizes[1:])]   # Glorot / He scale
+        self.b = [np.zeros(n) for n in sizes[1:]]
+        self.m = [np.zeros_like(p) for p in self.W + self.b]; self.v = [np.zeros_like(p) for p in self.W + self.b]; self.t = 0
+    def f(self, z): return np.tanh(z) if self.act == 'tanh' else np.maximum(z, 0)
+    def df(self, z, a): return 1 - a ** 2 if self.act == 'tanh' else (z > 0).astype(float)
+    def forward(self, X):
+        A, Z = [X], []
+        for i, (W, b) in enumerate(zip(self.W, self.b)):
+            z = A[-1] @ W + b; Z.append(z); A.append(z if i == len(self.W) - 1 else self.f(z))
+        self.cache = (A, Z); return A[-1][:, 0]
+    def backward(self, g):                                    # g = d loss / d output, one entry per example
+        A, Z = self.cache; d = g[:, None] / len(g); gW, gb = [], []
+        for i in range(len(self.W) - 1, -1, -1):
+            gW.insert(0, A[i].T @ d); gb.insert(0, d.sum(0))
+            if i > 0: d = (d @ self.W[i].T) * self.df(Z[i - 1], A[i])
+        return gW + gb
+    def adam(self, grads, lr, b1=0.9, b2=0.999, eps=1e-8):
+        self.t += 1; ps = self.W + self.b
+        for p, g, m, v in zip(ps, grads, self.m, self.v):
+            m *= b1; m += (1 - b1) * g; v *= b2; v += (1 - b2) * g * g
+            p -= lr * (m / (1 - b1 ** self.t)) / (np.sqrt(v / (1 - b2 ** self.t)) + eps)
+    def nparams(self): return sum(p.size for p in self.W + self.b)
+
+# ---------- 1. Representing a kink: the job seeker's value of an offer ----------
+beta, wbar = 0.95, 33.45
+w = np.linspace(10, 60, 801); v = np.maximum(w, wbar) / (1 - beta); u = (w - 35) / 25          # scaled input in [-1, 1]
+rel = lambda fit: np.sqrt(np.mean((fit - v) ** 2)) / np.mean(v)
+fits = {}
+for n in (4, 8, 16):
+    cheb = np.polynomial.chebyshev.chebvander(u, n - 1); c = np.linalg.lstsq(cheb, v, rcond=None)[0]; fits[('Chebyshev', n)] = cheb @ c
+    net = MLP([1, n, 1], act='relu', seed=n); scale = v.mean(); best = None
+    for restart in range(5):                                  # a few random starts, keep the best fit
+        net = MLP([1, n, 1], act='relu', seed=100 * n + restart)
+        for it in range(6000):
+            out = net.forward(u[:, None]); net.adam(net.backward(2 * (out - v / scale)), lr=3e-3 if it < 4000 else 5e-4)
+        e = rel(net.forward(u[:, None]) * scale)
+        if best is None or e < best[0]: best = (e, net.forward(u[:, None]) * scale)
+    fits[('ReLU network', n)] = best[1]
+    print(f'{n:2} units/terms: relative error Chebyshev {rel(fits[("Chebyshev", n)]):.5f} ({n} parameters), '
+          f'ReLU network {best[0]:.5f} ({3 * n + 1} parameters)')
+
+# ---------- 2. Many state variables: the value of a firm with a shutdown option ----------
+# Each of d state variables is an AR(1) with persistence 0.9 and unit stationary variance; demand depends on them through
+# an index z = a'x (a random unit vector), and profit is max(exp(0.5 z) - 1, 0): the firm shuts down when demand is low.
+# The data are n transitions of a panel of firms: states drawn from the stationary distribution, next states from the dynamics.
+rho, c0, k0, gam = 0.9, 0.5, 1.0, 0.95
+def true_value(z, K=400):                                     # closed form, term by term (a lognormal option)
+    tot = np.zeros_like(z)
+    for k in range(K):
+        m = c0 * rho ** k * z; s = c0 * np.sqrt(1 - rho ** (2 * k))
+        if k == 0: term = np.maximum(np.exp(m) - k0, 0)
+        else: term = np.exp(m + s ** 2 / 2) * norm.cdf((m + s ** 2 - np.log(k0)) / s) - k0 * norm.cdf((m - np.log(k0)) / s)
+        tot += gam ** k * term
+    return tot
+def poly_features(X, deg):
+    cols = [np.ones(len(X))]
+    for p in range(1, deg + 1):
+        for idx in combinations_with_replacement(range(X.shape[1]), p): cols.append(np.prod(X[:, idx], axis=1))
+    return np.column_stack(cols)
+def lstd_poly(X, X2, Rw, deg, chunk=20_000):                  # LSTD with complete polynomials, accumulated in chunks
+    nf = comb(X.shape[1] + deg, deg); A = np.zeros((nf, nf)); b = np.zeros(nf)
+    for j in range(0, len(X), chunk):
+        F, F2 = poly_features(X[j:j + chunk], deg), poly_features(X2[j:j + chunk], deg)
+        A += F.T @ (F - gam * F2); b += F.T @ Rw[j:j + chunk]
+    return np.linalg.solve(A + 1e-8 * np.eye(nf), b)
+def experiment(d, n, iters=40_000, track=False):
+    rng = np.random.default_rng(d); a = rng.normal(size=d); a /= np.linalg.norm(a)
+    X = rng.normal(size=(n, d)); X2 = rho * X + np.sqrt(1 - rho ** 2) * rng.normal(size=(n, d))
+    Rw = np.maximum(np.exp(c0 * X @ a) - k0, 0)
+    Xt = rng.normal(size=(5000, d)); vt = true_value(Xt @ a); scale = vt.mean()
+    err = lambda pred: np.sqrt(np.mean((pred - vt) ** 2)) / vt.mean()
+    out = {}
+    for deg in (2, 3):
+        nf = comb(d + deg, deg)
+        out[f'poly{deg}'] = (err(poly_features(Xt, deg) @ lstd_poly(X, X2, Rw, deg)) if nf <= 600 else np.nan, nf)
+    net = MLP([d, 64, 64, 1], act='tanh', seed=1); r_s = Rw / scale; rr = np.random.default_rng(0); curve = []
+    for it in range(iters):                                  # semi-gradient TD(0) on minibatches drawn from the dataset
+        i = rr.integers(0, n, 256)
+        target = r_s[i] + gam * net.forward(X2[i])            # bootstrapped target, treated as a constant
+        pred = net.forward(X[i]); net.adam(net.backward(2 * (pred - target)), lr=1e-3 / (1 + it / 2000))
+        if track and it % 1000 == 0: curve.append((it, err(net.forward(Xt) * scale)))
+    out['net'] = (err(net.forward(Xt) * scale), net.nparams()); out['curve'] = np.array(curve)
+    return out
+res = {}
+for d, n in ((1, 500_000), (3, 500_000), (10, 500_000), (30, 500_000), (10, 5_000), (10, 50_000)):
+    res[(d, n)] = o = experiment(d, n, track=(d == 10))
+    print(f'd = {d:2}, n = {n:>7,}: relative error, LSTD with complete quadratics {o["poly2"][0]:.4f} ({o["poly2"][1]} features), '
+          f'cubics {o["poly3"][0]:.4f} ({o["poly3"][1]} features); neural network by TD {o["net"][0]:.4f} ({o["net"][1]} weights)')
+for n in (5_000, 50_000, 500_000):
+    c = res[(10, n)]['curve']; k = np.argmin(c[:, 1])
+    print(f'd = 10, n = {n:>7,}: network error lowest at update {int(c[k, 0]):,} ({c[k, 1]:.4f}), final {res[(10, n)]["net"][0]:.4f}')
+print('tensor-product cubic bases would need 4^d features: ' + ', '.join(f'd = {d}: {4 ** d:.3g}' for d in (1, 3, 10, 30)))
+
+# ---------- 3. Is the network or the learning method the bottleneck? Regression on the true values ----------
+d = 10; rng = np.random.default_rng(d); a = rng.normal(size=d); a /= np.linalg.norm(a)
+X = rng.normal(size=(50_000, d)); vX = true_value(X @ a); Xt = rng.normal(size=(5000, d)); vt = true_value(Xt @ a); scale = vt.mean()
+net = MLP([d, 64, 64, 1], act='tanh', seed=1); rr = np.random.default_rng(0)
+for it in range(20_000):
+    i = rr.integers(0, len(X), 256); pred = net.forward(X[i]); net.adam(net.backward(2 * (pred - vX[i] / scale)), lr=1e-3 if it < 15_000 else 2e-4)
+sup_err = np.sqrt(np.mean((net.forward(Xt) * scale - vt) ** 2)) / vt.mean()
+print(f'd = 10: the same network fitted by regression to the true values at 50,000 states has relative error {sup_err:.4f}')
+```
+
+With 500,000 transitions, the errors of LSTD with complete quadratics are 4.97, 4.70, 5.30 and 5.86 percent for $d$ = 1, 3, 10 and 30, those with complete cubics 1.79, 1.55 and 2.77 percent for $d$ = 1, 3 and 10, and those of the network 4.39, 3.92, 3.50 and 5.55 percent. With $d = 10$, the errors of quadratics, cubics and the network are 15.1, 89.1 and 66.6 percent with 5,000 transitions and 6.96, 8.06 and 10.4 percent with 50,000.
+
+## Evidence and applications {layer=B}
+
+TD-Gammon (Tesauro 1995) was the first major success of reinforcement learning with a network, trained by TD(λ) on positions generated by self-play, and Riedmiller (2005) combined networks with the fitted Q iteration of [[IV.1.3]], a precursor of deep Q-networks [[IV.2.2]]. In economics, networks are now used to solve dynamic models with many state variables: Maliar, Maliar and Winant (2021) train networks on Euler-equation, Bellman and lifetime-reward objectives; Azinovic, Gaegauf and Scheidegger (2022) solve overlapping-generations models with dozens of cohorts by training networks on equilibrium conditions; and Fernández-Villaverde, Hurtado and Nuño (2023) use a network to approximate how agents forecast the wealth distribution in a heterogeneous-agent model with financial frictions [[IX.3.1]]. In finance, Gu, Kelly and Xiu (2020) find that networks predict stock returns better than linear methods because they capture interactions among predictors, and Farrell, Liang and Misra (2021) give convergence rates for ReLU networks that justify their use in econometric estimation.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Counting parameters"}
+For $d = 30$ state variables, compare the number of features of a complete polynomial of degree 3, $\binom{d+3}{3}$, with the number of parameters of a network with two hidden layers of 64 units, and with a tensor-product basis with four functions per variable.
+
+:::solution
+The complete cubic has $\binom{33}{3} = 5{,}456$ features. The network has $30\times64 + 64$ parameters in the first layer, $64\times64 + 64$ in the second and $64 + 1$ in the output, which gives $1{,}984 + 4{,}160 + 65 = 6{,}209$. The tensor-product basis has $4^{30} \approx 1.15\times10^{18}$ features. The network and the cubic have similar numbers of parameters at this dimension, but the network's number grows linearly in $d$ and the cubic's like $d^3$, and the network's parameters are spent on learning which combinations of variables matter.
+:::
+::::
+
+::::exercise{level=2 title="The kink with one unit"}
+Show that the job seeker's value $v(w) = \max(w, \bar w)/(1-\beta)$ on $[10, 60]$ is represented exactly by a one-layer ReLU network with a single unit and an output bias, find its weights, and explain what a trained network with more units must do to reach the same function.
+
+:::solution
+Since $\max(w, \bar w) = \bar w + \max(w - \bar w, 0)$, the value is $v(w) = \bar w/(1-\beta) + \max(w - \bar w, 0)/(1 - \beta)$. The constant $\bar w/(1-\beta) = 669$ is the output bias, and one unit with input weight 1, bias $-\bar w$ and output weight $1/(1-\beta) = 20$ gives the hinge. A trained network with more units reaches the same function if one of its breakpoints moves to $\bar w$ and the other units either have breakpoints outside the domain, where they act as linear terms whose contributions cancel, or output weights that shrink to zero; the experiment in the text shows that training finds such a solution with 4 and 8 units but stops short of it with 16.
+:::
+::::
+
+::::exercise{level=3 title="Overfitting the TD equations"}
+Suppose the data are $n$ transitions $(x_i, r_i, x_i')$ with all $2n$ states distinct, and the approximator can take any values at these $2n$ points. Show that the sample TD equations $\hat v(x_i) = r_i + \gamma\hat v(x_i')$, $i = 1, \dots, n$, have infinitely many solutions, and explain why early stopping, regularization and more data help.
+
+:::solution
+The equations restrict only the differences $\hat v(x_i) - \gamma\hat v(x_i')$, one per transition, and leave the $n$ values at the next states free: for any choice of $\hat v(x_i')$, setting $\hat v(x_i) = r_i + \gamma\hat v(x_i')$ solves all of them. A flexible network trained long enough on the sample moves towards such a solution, whose values at states outside the data are arbitrary. Early stopping halts training while the network's values are still shaped mainly by its smooth inductive bias, regularization penalizes the wiggly functions that interpolate noise, and more data make next states coincide with or lie near current states of other transitions, which ties the free values to equations and makes the system determined. A linear method with few features is protected because its values at all $2n$ points are determined by $d \ll n$ weights.
+:::
+::::
+
+## History {layer=A}
+
+Rumelhart, Hinton and Williams (1986) popularized backpropagation, and Hornik, Stinchcombe and White (1989) and Cybenko (1989) proved that networks with one hidden layer are universal approximators. Barron (1993) established approximation rates that do not depend on the dimension. Tesauro (1995) combined TD learning with a network in TD-Gammon, and Tsitsiklis and Van Roy (1997) showed that nonlinear TD can diverge even on-policy. Glorot and Bengio (2010) and Kingma and Ba (2015) made deep networks easier to train, and Goodfellow, Bengio and Courville (2016) summarized the field. Riedmiller (2005) introduced neural fitted Q iteration, which led to the deep Q-networks of Mnih and coauthors (2015). In economics, networks entered the solution of dynamic models with Maliar, Maliar and Winant (2021) and Azinovic, Gaegauf and Scheidegger (2022).
