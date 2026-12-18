@@ -1408,5 +1408,42 @@
       tip: (p, x) => { const r = run(p.c, p.l, p.t), i = Math.max(0, Math.min(99, Math.round(x) - 1)); return `iteration <b>${i + 1}</b><br>damped ${fx(r.d[i][1], 4)}<br>fictitious play ${fx(r.fp[i][1], 4)}`; }
     });
   }
+  /* VII.1.5 EWA learners in asymmetric matching pennies: own-payoff effects. */
+  {
+    const CT = 'var(--series2)', CL = 'var(--series1)', memo = {};
+    const sim = (x, delta, lam, phi) => {
+      const key = [x, delta, lam, phi].join('|'); if (memo[key]) return memo[key];
+      const R = [[x / 100, 0.4], [0.4, 0.8]], C = [[0.4, 0.8], [0.8, 0.4]], U = [R, [[C[0][0], C[1][0]], [C[0][1], C[1][1]]]];
+      const n = 300, T = 150, rnd = rng(11), top = new Array(T).fill(0), left = new Array(T).fill(0);
+      for (let k = 0; k < n; k++) {
+        let A = [0, 1].map(i => [0, 1].map(j => (U[i][j][0] + U[i][j][1]) / 2)), N = 1;
+        for (let t = 0; t < T; t++) {
+          const P = [0, 1].map(i => 1 / (1 + Math.exp(-lam * (A[i][0] - A[i][1]))));
+          top[t] += P[0] / n; left[t] += P[1] / n;
+          const a = P.map(v => rnd() < v ? 0 : 1), Nn = phi * N + 1;
+          A = [0, 1].map(i => [0, 1].map(j => (phi * N * A[i][j] + (delta + (1 - delta) * (a[i] === j ? 1 : 0)) * U[i][j][a[1 - i]]) / Nn));
+          N = Nn;
+        }
+      }
+      const avg = (v, a, b) => v.slice(a, b).reduce((s, z) => s + z, 0) / (b - a);
+      return (memo[key] = { top, left, lateTop: avg(top, 100, 150), lateLeft: avg(left, 100, 150) });
+    };
+    W['rl-ewa'] = W.__line({
+      prefix: 'rl-ewa',
+      title: 'Learning in asymmetric matching pennies',
+      sub: 'Row earns $x$ cents at (Top, Left), 40 at (Top, Right) and (Bottom, Left) and 80 at (Bottom, Right); Column earns 40 or 80 so as to mismatch. In the Nash equilibrium Row plays Top half the time whatever $x$ is. Here 300 pairs learn by experience-weighted attraction: $\\delta$ is the weight on payoffs of actions not taken ($\\delta = 1$ is belief learning, $\\delta = 0$ reinforcement), $\\lambda$ the sensitivity of choices to attractions and $\\phi$ the decay of past experience.',
+      legend: [['Row plays Top', CT], ['Column plays Left', CL], ['Nash equilibrium (dashed)', 'var(--ink2)']],
+      sliders: [{ id: 'rl-ewa-x', key: 'x', label: "Row's payoff at (Top, Left), cents", min: 44, max: 400, step: 4, value: 320, fmt: v => v.toFixed(0) },
+                { id: 'rl-ewa-d', key: 'd', label: 'Weight on forgone payoffs δ', min: 0, max: 1, step: 0.05, value: 1, fmt: v => v.toFixed(2) },
+                { id: 'rl-ewa-l', key: 'l', label: 'Sensitivity λ (per dollar)', min: 0.5, max: 20, step: 0.5, value: 6.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-ewa-p', key: 'p', label: 'Decay of experience φ', min: 0.5, max: 1, step: 0.02, value: 0.9, fmt: v => v.toFixed(2) }],
+      x: p => [1, 150], xl: 'Round', yl: 'Share of players', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1],
+      series: p => { const r = sim(p.x, p.d, p.l, p.p), hl = (y, col) => ({ pts: [[1, y], [150, y]], color: col, width: 1.5, dash: '5 4' });
+        return [hl(0.5, CT), hl(Math.min(1, 40 / p.x), CL), { pts: r.top.map((v, i) => [i + 1, v]), color: CT, width: 2.2 }, { pts: r.left.map((v, i) => [i + 1, v]), color: CL, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.x, p.d, p.l, p.p); return [['Row plays Top, rounds 101–150', fx(r.lateTop, 2), true], ['Column plays Left', fx(r.lateLeft, 2)], ['Nash: Top / Left', `0.50 / ${fx(Math.min(1, 40 / p.x), 2)}`]]; },
+      tip: (p, x) => { const r = sim(p.x, p.d, p.l, p.p), i = Math.max(0, Math.min(149, Math.round(x) - 1)); return `round <b>${i + 1}</b><br>Top ${fx(r.top[i], 2)}<br>Left ${fx(r.left[i], 2)}`; }
+    });
+  }
   /* WIDGETS */
 }

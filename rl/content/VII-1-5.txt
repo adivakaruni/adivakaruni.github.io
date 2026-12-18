@@ -1,0 +1,306 @@
+:::summary
+Experimental economists have spent three decades asking which learning rule describes how people actually play repeated games. Reinforcement learning, in which people repeat actions that paid well, and belief learning, in which people best-respond with noise to the history of others' play, are the two classic answers, and experience-weighted attraction learning nests both through a single parameter, the weight people put on the payoffs of actions they did not take. This entry simulates the three rules in the asymmetric matching-pennies games of Goeree and Holt (2001), where people choose the action with their own large payoff far more often than equilibrium predicts, and in the ultimatum game, where reinforcement learning explains why offers stay far from the subgame-perfect minimum for tens of thousands of rounds. It then estimates the hybrid model on simulated experiments: with homogeneous subjects the weight on forgone payoffs is precisely estimated, but when subjects differ in how sharply they respond to payoffs, pooled estimation mistakes belief learners for reinforcement learners, as Wilcox (2006) showed.
+:::
+
+## Motivation {layer=A}
+
+The learning rules of [[VII.1.1]] to [[VII.1.3]] were mostly designed as algorithms or as foundations for equilibrium, but a parallel literature asks how human subjects learn in the laboratory, where the same game is played for tens or hundreds of rounds and every choice is recorded. The answer matters for economics because equilibrium predictions are only as good as the process that is supposed to reach them: if people learn slowly, or learn in a way that settles somewhere other than Nash equilibrium, then predictions for new markets, new auction formats and new policies should come from the learning process rather than from the equilibrium.
+
+Two answers have competed. Reinforcement learning, which goes back to Thorndike's law of effect and to Bush and Mosteller (1955) and was introduced to economics by Cross (1973), assumes that people repeat actions that have paid well and need know nothing about the game, which is the bandit learning of [[I.2.4]]. Belief learning, the fictitious play of [[VII.1.1]] with noisy best responses, assumes that people form beliefs about others' play from history and respond to the payoffs that every action would have earned. Roth and Erev (1995) and Erev and Roth (1998) showed that simple reinforcement models track experimental data surprisingly well, and Camerer and Ho (1999) built experience-weighted attraction learning, EWA, which nests both and lets the data choose. This entry presents the three models, shows what each predicts in two famous games, and shows what can and cannot be learned by estimating them.
+
+## Reinforcement, beliefs and experience-weighted attraction {layer=A}
+
+In the reinforcement model of Roth and Erev (1995), each player has a propensity $q_j$ for each action $j$, chooses actions with probabilities proportional to propensities, $P_j = q_j / \sum_k q_k$, and after each round adds the realized payoff to the propensity of the action chosen, leaving the others unchanged. Three features follow. Since only the chosen action is reinforced, a player learns nothing about actions not taken, even when the payoffs they would have earned are obvious. Since propensities accumulate, the sum $Q = \sum_k q_k$ grows linearly and each new payoff changes the probabilities by less, so learning slows down over time, a power law of practice. And since all payoffs are positive, any action taken becomes more likely, though actions with higher payoffs become more likely faster.
+
+Belief learning, in the weighted fictitious play of Cheung and Friedman (1997), keeps a belief about the opponent's mixed strategy as a weighted average of past choices, with weight $\phi$ on the old belief and $1 - \phi$ on the latest observation in the long run, computes each action's expected payoff under the belief, and chooses with logit probabilities $P_j \propto \exp(\lambda A_j)$, where $A_j$ is the expected payoff, the action's attraction, and $\lambda$ measures how sharply choices respond to payoff differences. Every action's attraction is updated every round, whether it was chosen or not, using the payoff it would have earned against the opponent's actual choice.
+
+Experience-weighted attraction learning (Camerer and Ho 1999) combines the two. Each action's attraction is a weighted average of its past attraction and its latest payoff, where the payoff of the chosen action gets weight one and the payoff an unchosen action would have earned gets weight $\delta$. With $\delta = 0$, only realized payoffs count, as in reinforcement; with $\delta = 1$, forgone payoffs count fully, as in belief learning; and the parameter $\kappa$ controls whether attractions accumulate, as reinforcement propensities do, or average, as beliefs do.
+
+```text
+Experience-weighted attraction learning (Camerer and Ho 1999), for one player
+Parameters: weight on forgone payoffs δ, decay of attractions φ, accumulation κ, sensitivity λ; ρ = φ(1 − κ)
+Initialize: attractions A_j(0) (e.g. expected payoffs against uniform play), experience weight N(0) = 1
+Loop for rounds t = 1, 2, ...:
+    Choose action j with probability exp(λ A_j(t−1)) / Σ_k exp(λ A_k(t−1))
+    Observe the opponents' choice s_{−i}(t); compute every action's payoff π_j = π(j, s_{−i}(t))
+    N(t) ← ρ N(t−1) + 1
+    For each action j:
+        weight ← 1 if j was chosen, else δ
+        A_j(t) ← [φ N(t−1) A_j(t−1) + weight · π_j] / N(t)
+```
+
+With $\delta = 0$ and $\kappa = 1$ the update is cumulative reinforcement with decay, $A_j(t) = \phi A_j(t-1) + \pi_j \mathbb{1}\{j\ \text{chosen}\}$, and with $\delta = 1$ and $\kappa = 0$ it is exactly weighted fictitious play with logit choice, @prop:nest; intermediate values describe people who notice forgone payoffs but weigh them less than payoffs they experienced.
+
+## Own-payoff effects in matching pennies {layer=A}
+
+Goeree and Holt (2001) asked subjects to play three one-shot versions of matching pennies. Row earns $x$ cents at (Top, Left), 40 cents at (Top, Right) and (Bottom, Left) and 80 cents at (Bottom, Right), and Column earns 80 cents when the choices mismatch and 40 when they match. In the unique Nash equilibrium, Row's mix must make Column indifferent, so Row plays Top half the time whatever $x$ is, while Column's mix must make Row indifferent, so Column plays Left with probability $40/x$. The data contradict the first prediction sharply: with $x = 80$, 48 percent of rows chose Top, close to equilibrium, but with $x = 320$ 96 percent did and with $x = 44$ only 8 percent. Columns moved in the direction equilibrium predicts, to 16 and 80 percent Left. People respond to their own payoffs, which in equilibrium they should not, an effect that Ochs (1995) and McKelvey, Palfrey and Weber (2000) also found in repeated play.
+
+The logit equilibrium of McKelvey and Palfrey (1995), in which each player responds to the other's mix with logit noise, explains the direction: with noise, a large own payoff makes Top more attractive at any belief, and the opponent's equilibrium adjustment offsets this only partly, @prop:own. Fitting its single parameter to the six choice rates gives a sensitivity of 6.6 per dollar and predictions of 35, 50 and 78 percent Top and 69, 50 and 18 percent Left, the right direction for both players but too little of the effect for Row, with a root mean squared error of 0.14.
+
+The learning models make the same qualitative point, @fig:own. We simulate 2,000 pairs playing each game for 200 rounds and report choice rates in rounds 151 to 200. Belief learning with the same sensitivity settles at the logit equilibrium, 35 and 77 percent Top for $x = 44$ and 320, as theory predicts for its rest points. Reinforcement learning, with initial propensities equal to each action's expected payoff against uniform play, produces much stronger own-payoff effects for Row, 23 and 87 percent Top, closer to the data than equilibrium or the logit equilibrium, because an action that pays a lot when it pays is reinforced strongly, while its Columns, at 66 and 19 percent Left, move in the equilibrium direction but less far than in the data. EWA with $\delta = 0.5$ lies in between for Row, 37 and 65 percent Top, while its Column choices, 82 and 16 percent Left, are the closest of all to the data. None of the models is fitted to the data here; the point is that learning rules with noisy responses naturally generate the own-payoff effects that equilibrium rules out.
+
+:::figure{src="VII-1-5-own" #fig:own}
+Asymmetric matching pennies, where Row earns $x$ cents at (Top, Left): share of rows choosing Top (left) and of columns choosing Left (right). Black squares are the one-shot choices of Goeree and Holt (2001); crosses are the Nash equilibrium, in which Row plays Top half the time whatever $x$ is; gold diamonds are the logit equilibrium with a sensitivity of 6.6 per dollar fitted to the six rates; circles are rounds 151 to 200 of 2,000 simulated pairs learning by reinforcement (orange), belief learning (blue) and EWA with $\delta = 0.5$ (teal).
+:::
+
+The widget lets you vary Row's payoff, the weight on forgone payoffs, the sensitivity and the decay of experience, and watch how quickly and where the population settles. With belief learning and a high sensitivity, Row's choices approach one half as equilibrium predicts; lowering the sensitivity or the weight on forgone payoffs strengthens the own-payoff effect.
+
+:::widget{type=rl-ewa}
+:::
+
+## Why ultimatum offers stay fair {layer=A}
+
+In the ultimatum game (Güth, Schmittberger and Schwarze 1982), a proposer offers part of a pie to a responder, who accepts, and both are paid, or rejects, and both get nothing. With money-maximizing players, the subgame-perfect equilibrium has the proposer offer the smallest positive amount and the responder accept, but in experiments in many countries proposers offer 40 to 50 percent and low offers are often rejected (Roth, Prasnikar, Okuno-Fujiwara and Zamir 1991). The usual explanation is a preference for fairness. Roth and Erev (1995) offered another that needs no such preference: in the intermediate term, reinforcement learners do not reach the perfect equilibrium because responders have little incentive to learn to accept low offers.
+
+We simulate their argument. A pie of 10 is divided; proposers offer 1 to 9, and responders choose the smallest offer they accept, also 1 to 9; 10 sessions of 100 proposers and 100 responders are rematched at random each round, and everyone starts with equal propensities of one. @fig:ult shows that offers barely fall: the mean offer is 4.8 after 100 rounds, 4.4 after 10,000 and 4.3 after 100,000, and the probability that a responder rejects offers of 1 and 2 falls only from 0.78 to 0.42 after 100,000 rounds. The reason is in @prop:rep: a reinforcement learner's probabilities move at a speed proportional to the payoff difference between actions times their probability, divided by accumulated propensities. A responder who rejects offers below 3 loses money only when such offers are made, which becomes rarer as proposers learn that they are rejected, so the cost of the rejection rule is small and its decline slow. Proposers, by contrast, face large payoff differences, since a rejected low offer costs them everything, and learn quickly to avoid low offers. When responders accept every offer, the same proposers' mean offer falls to 2.8 after 100 rounds and 2.0 after 100,000, towards the subgame-perfect offer of 1.
+
+:::figure{src="VII-1-5-ult" #fig:ult}
+The ultimatum game with reinforcement learners: 10 sessions of 100 proposers and 100 responders, rematched every round, dividing a pie of 10. Left: mean offer when responders also learn (orange) and when they accept every offer (blue); the dotted line is the subgame-perfect offer of 1. Right: the probability that a learning responder rejects offers of 1 and 2, which falls from 0.78 to 0.42 over 100,000 rounds.
+:::
+
+Roth and Erev showed that the same model converges quickly to the perfect equilibrium in a market game, where many buyers bid for one seller's good and any buyer who bids low simply loses to another, so that the cost of a mistake is large and immediate, and in the best-shot game. The contrast between games in which equilibrium predicts well and games in which it does not is thus explained by how strongly the payoff structure punishes the mistakes that keep play away from equilibrium, not by different preferences in different games. Fairness preferences surely matter too, and the two explanations are not exclusive, but the learning account makes a prediction that fairness alone does not: the deviations should be largest exactly where mistakes are cheap.
+
+## Estimating learning models {layer=A}
+
+Experimental economists estimate learning models by maximum likelihood, using each subject's history to compute attractions and the logit formula to compute the probability of each observed choice, and typically pool all subjects, assuming common parameters. We generate 30 simulated experiments in the $x = 320$ game from EWA with $\delta = 0.5$, $\phi = 0.9$, $\kappa = 0$ and $\lambda = 4$, and estimate all four parameters. @fig:est shows that with a correctly specified model $\delta$ is well identified: the estimates average 0.51 with a standard deviation of 0.06 with 20 pairs playing 50 rounds, 0.04 with 200 rounds and 0.03 with 80 pairs. Data from belief learners, $\delta = 1$, give estimates averaging 0.99, and a likelihood-ratio test never rejects $\delta = 1$.
+
+The problem is heterogeneity. When the belief learners differ in their sensitivity $\lambda$, which we draw from a lognormal distribution with a standard deviation of 1 in logs and the same mean, pooled estimation gives $\delta$ averaging 0.30, and $\delta = 1$ is rejected in every one of the 30 experiments: the econometrician concludes, wrongly and with great confidence, that the subjects are mostly reinforcement learners. Wilcox (2006) identified this heterogeneity bias. Subjects with high sensitivity choose the same action round after round, and subjects with low sensitivity choose almost at random; a pooled model with one sensitivity cannot fit this persistence across subjects, and it finds a substitute in reinforcement, under which a subject's own past choices raise the probability of the same choice. Salmon (2001) found, more broadly, that standard procedures often fail to identify which model generated simulated data, and Hopkins (2002) showed that reinforcement and stochastic fictitious play have mean dynamics so similar that their long-run predictions often coincide, which is why the comparison of the two families is now made with random-parameter estimators and with designs that make their predictions differ.
+
+:::figure{src="VII-1-5-est" #fig:est}
+Maximum-likelihood estimates of EWA's weight on forgone payoffs, $\delta$, from 30 simulated experiments per design in asymmetric matching pennies with $x = 320$; dots are estimates, black bars their means and dotted lines the true values. The top three designs simulate EWA learners with $\delta = 0.5$; the bottom two simulate belief learners, $\delta = 1$, with a common sensitivity and with sensitivities that differ across subjects (orange), in which case pooled estimation puts $\delta$ near 0.3.
+:::
+
+## Environment {layer=B}
+
+Players $i = 1, \ldots, n$ repeatedly play a normal-form game with finite action sets and payoffs $\pi_i(s_i, s_{-i})$, observing after each round the others' choices and their own payoff.
+
+:::assumptions
+- **LG1 (Feedback).** After each round each player observes the others' choices, so that the payoff every own action would have earned is known; with only one's own payoff observed, belief learning and EWA with $\delta > 0$ are not available.
+- **LG2 (Positive payoffs).** Payoffs are positive, as in most experiments; reinforcement with proportional choice requires it, while logit models do not.
+- **LG3 (Stationarity).** Each subject's learning parameters are constant over the experiment, and subjects are matched so that they do not learn about particular opponents.
+:::
+
+LG1 holds in most laboratory designs and decides what the models can use, which is why Roth and Erev's reinforcement model is the natural description when people see only their own payoffs, as in many bandit-like field settings [[IX.1.3]]. LG2 matters because proportional choice is not invariant to adding a constant to payoffs: shifting all payoffs up makes reinforcement learners slower, since every action's propensity grows. LG3 is the assumption that @fig:est shows to be dangerous in its pooled form, since subjects differ.
+
+## Derivations and results {layer=B}
+
+The first result shows that EWA nests the two classic models.
+
+:::proposition{#prop:nest title="EWA nests reinforcement and weighted fictitious play"}
+With $\delta = 0$ and $\kappa = 1$, EWA is cumulative reinforcement with decay $\phi$ and logit choice. With $\delta = 1$ and $\kappa = 0$, EWA attractions equal the expected payoffs of each action under weighted fictitious-play beliefs, with prior weight $N(0)$ and decay $\phi$, so EWA is weighted fictitious play with logit choice.
+:::
+
+With $\kappa = 1$, $\rho = 0$, so $N(t) = 1$ for all $t \ge 1$ and the update reads $A_j(t) = \phi N(t-1)A_j(t-1) + \mathbb{1}\{j\ \text{chosen}\}\pi_j$ when $\delta = 0$, which for $t \ge 2$ is $\phi A_j(t-1)$ plus the realized payoff of the chosen action. With $\kappa = 0$ and $\delta = 1$, $\rho = \phi$ and $N(t) = \phi N(t-1) + 1$, and every action's attraction is updated with its forgone payoff: $A_j(t) = [\phi N(t-1)A_j(t-1) + \pi(j, s_{-i}(t))]/N(t)$. Suppose that $A_j(t-1) = \sum_s b_{t-1}(s)\pi(j, s)$ for beliefs $b_{t-1}$ over the opponents' choices, true at $t = 1$ if the initial attractions are expected payoffs against prior beliefs. Then $A_j(t) = \sum_s b_t(s)\pi(j, s)$ with $b_t = [\phi N(t-1)b_{t-1} + e_{s_{-i}(t)}]/N(t)$, which is a probability distribution because $N(t) = \phi N(t-1) + 1$, and is exactly the weighted fictitious-play belief: past observations are discounted by $\phi$ per round and the prior counts as $N(0)$ observations. Attractions are expected payoffs under these beliefs, and logit choice on them is a smooth best response, as claimed.
+
+The second result explains why reinforcement learning is slow when payoff differences are small.
+
+:::proposition{#prop:rep title="reinforcement as a slowed replicator dynamic"}
+In the Roth–Erev model with propensities $q_j$, total $Q = \sum_k q_k$ and choice probabilities $p_j = q_j/Q$, let $\pi_j$ be action $j$'s expected payoff given the others' current mixed strategies and $\bar\pi = \sum_k p_k \pi_k$. Then the expected change in $p_j$ in one round is
+$$\mathbb{E}[\Delta p_j] = \frac{p_j(\pi_j - \bar\pi)}{Q} + O(Q^{-2}),$$
+a replicator dynamic whose speed falls as $1/Q$ (Börgers and Sarin 1997; Hopkins 2002).
+:::
+
+If action $j$ is chosen and earns $\pi$, $q_j$ and $Q$ rise by $\pi$, so $p_j$ changes by $(q_j + \pi)/(Q + \pi) - q_j/Q = \pi(1 - p_j)/(Q + \pi)$; if another action is chosen and earns $\pi$, $p_j$ changes by $q_j/(Q + \pi) - q_j/Q = -p_j\pi/(Q + \pi)$. Taking expectations, with $Q + \pi = Q(1 + O(1/Q))$, gives $[p_j\pi_j(1 - p_j) - p_j\sum_{k \ne j}p_k\pi_k]/Q = p_j(\pi_j - \bar\pi)/Q$ up to terms of order $Q^{-2}$. Two consequences follow. Since $Q$ grows by the average payoff each round, after $t$ rounds the step size is of order $1/t$, the step size of a stochastic approximation [[III.2.4]], so reinforcement learning slows down like fictitious play. And the drift of an action is proportional to its payoff disadvantage, which in the ultimatum game is the probability of meeting a low offer times its size: a responder who rejects offers of 1 and 2 when only 5 percent of offers are that low loses at most a tenth of a unit per round, against a proposer whose low offer, if rejected, costs eight or nine.
+
+The third result is the own-payoff effect.
+
+:::proposition{#prop:own title="own-payoff effects in the logit equilibrium"}
+In the asymmetric matching-pennies game, for any finite sensitivity $\lambda > 0$ the logit equilibrium probability that Row plays Top is strictly increasing in Row's payoff $x$ at (Top, Left), while in the Nash equilibrium it equals one half for every $x > 40$; as $\lambda \to \infty$ the logit equilibrium converges to the Nash equilibrium.
+:::
+
+Measuring payoffs in dollars, Row's payoff advantage of Top when Column plays Left with probability $q$ is $(x/100)q + 0.4(1 - q) - 0.4q - 0.8(1 - q) = (x/100)q - 0.4$, and Column's advantage of Left when Row plays Top with probability $p$ is $0.4 - 0.8p$. The logit equilibrium solves $p = \Lambda(\lambda[(x/100)q - 0.4])$ and $q = \Lambda(\lambda[0.4 - 0.8p])$, where $\Lambda$ is the logistic function. Suppose that $x$ rises and $p$ does not rise; then $q$, which is decreasing in $p$, does not fall, so $(x/100)q - 0.4$ strictly rises and $p$ strictly rises, a contradiction. Hence $p$ rises with $x$: Column's response, lowering $q$, offsets the direct effect only partly, because a full offset would leave $p$ unchanged and give Column no reason to respond. As $\lambda \to \infty$, $p$ stays bounded away from 0 and 1 only if $(x/100)q - 0.4 \to 0$ and $0.4 - 0.8p \to 0$, giving the Nash equilibrium $q = 40/x$ and $p = 1/2$. Since belief learning with logit choice has the logit equilibrium as its rest point [[VII.1.1]], learners with finite sensitivity show the same own-payoff effects.
+
+:::keyresult
+Reinforcement learning repeats what paid, belief learning responds to what would have paid, and experience-weighted attraction nests both through the weight on forgone payoffs. With noisy responses, all three produce the own-payoff effects that Nash equilibrium rules out, and reinforcement learning, whose speed is proportional to payoff differences, explains why play converges to equilibrium in games that punish mistakes hard and stays far from it in the ultimatum game, where responders' rejections are cheap. Estimates of learning models are informative when the model is right, but pooling subjects who differ in sensitivity makes belief learners look like reinforcement learners.
+:::
+
+## Computation {layer=B}
+
+The code fits the logit equilibrium to Goeree and Holt's choice rates, simulates 2,000 pairs of reinforcement, belief and EWA learners in the three matching-pennies games for 200 rounds, simulates the ultimatum game for 100,000 rounds with and without learning responders, and estimates EWA by maximum likelihood on 150 simulated experiments. It runs in about seven minutes.
+
+```python
+import numpy as np
+from scipy.optimize import brentq, minimize_scalar, minimize
+
+rng = np.random.default_rng(7)
+sig = lambda z: 1 / (1 + np.exp(-z))
+
+# ---------- 1. Asymmetric matching pennies (Goeree and Holt 2001): equilibrium, logit equilibrium and learning ----------
+# Row earns x cents at (Top, Left), 40 at (Top, Right) and (Bottom, Left), 80 at (Bottom, Right); Column earns 40 at
+# (Top, Left) and (Bottom, Right) and 80 otherwise. Payoffs are in dollars below. Observed one-shot choices: Goeree and Holt (2001).
+X = [44, 80, 320]
+data_top, data_left = np.array([0.08, 0.48, 0.96]), np.array([0.80, 0.48, 0.16])
+def payoffs(x):
+    R = np.array([[x, 40], [40, 80]]) / 100; C = np.array([[40, 80], [80, 40]]) / 100   # [row action, column action]
+    return R, C
+nash_top, nash_left = np.full(3, 0.5), np.array([40 / x for x in X])
+def qre(x, lam):                                    # logit equilibrium: each player's logit response to the other's mix
+    R, C = payoffs(x)
+    q_of = lambda p: sig(lam * ((C[:, 0] - C[:, 1]) @ np.array([p, 1 - p])))
+    p_of = lambda q: sig(lam * ((R[0] - R[1]) @ np.array([q, 1 - q])))
+    p = brentq(lambda p: p - p_of(q_of(p)), 1e-9, 1 - 1e-9); return p, q_of(p)
+def sse(lam): return sum((np.array(qre(x, lam)) - np.array([t, l])) @ (np.array(qre(x, lam)) - np.array([t, l])) for x, t, l in zip(X, data_top, data_left))
+lam_qre = minimize_scalar(sse, bounds=(0.1, 30), method='bounded').x
+qre_fit = np.array([qre(x, lam_qre) for x in X])
+print(f'logit equilibrium fitted to the six choice rates: lambda {lam_qre:.2f} per dollar, root mean squared error {np.sqrt(sse(lam_qre) / 6):.3f}')
+for x, (p, q), t, l in zip(X, qre_fit, data_top, data_left):
+    print(f'  x = {x:>3}: Top data {t:.2f}, Nash 0.50, logit {p:.2f};  Left data {l:.2f}, Nash {40 / x:.2f}, logit {q:.2f}')
+
+def ewa_play(x, delta, phi, kappa, lam, T=200, n=2000, lam_sd=0.0):
+    """n independent pairs play T rounds; both players learn by EWA (Camerer and Ho 1999). Returns P(Top), P(Left) by round."""
+    R, C = payoffs(x); rho = phi * (1 - kappa)
+    U = [R, C.T]                                      # each player's payoffs as [own action, other's action]
+    A = [np.tile(U[i].mean(1), (n, 1)) for i in range(2)]; N = 1.0   # initial attractions: payoff against a uniform opponent
+    lams = [lam * np.exp(lam_sd * rng.standard_normal(n) - lam_sd ** 2 / 2) for _ in range(2)]
+    pt, pl = np.empty(T), np.empty(T)
+    for t in range(T):
+        P = [sig(lams[i] * (A[i][:, 0] - A[i][:, 1])) for i in range(2)]
+        pt[t], pl[t] = P[0].mean(), P[1].mean()
+        a = [(rng.random(n) > P[i]).astype(int) for i in range(2)]     # 0 = Top/Left, 1 = Bottom/Right
+        Nn = rho * N + 1
+        for i in range(2):
+            forgone = U[i][:, a[1 - i]].T                              # payoff of each own action against the other's choice
+            chosen = np.eye(2)[a[i]]
+            A[i] = (phi * N * A[i] + (delta + (1 - delta) * chosen) * forgone) / Nn
+        N = Nn
+    return pt, pl
+
+def roth_erev(x, T=200, n=2000, s0=1.0, forget=0.0):
+    """Roth and Erev (1995): propensities grow by realized payoffs; choice probabilities are proportional to propensities."""
+    R, C = payoffs(x); U = [R, C.T]
+    q = [np.tile(s0 * U[i].mean(1), (n, 1)) for i in range(2)]
+    pt, pl = np.empty(T), np.empty(T)
+    for t in range(T):
+        P = [q[i][:, 0] / q[i].sum(1) for i in range(2)]
+        pt[t], pl[t] = P[0].mean(), P[1].mean()
+        a = [(rng.random(n) > P[i]).astype(int) for i in range(2)]
+        for i in range(2):
+            q[i] *= 1 - forget; q[i][np.arange(n), a[i]] += U[i][a[i], a[1 - i]]
+    return pt, pl
+
+models = {'reinforcement': lambda x: roth_erev(x, forget=0.0),
+          'belief learning': lambda x: ewa_play(x, 1.0, 0.9, 0.0, lam_qre),
+          'EWA': lambda x: ewa_play(x, 0.5, 0.9, 0.0, lam_qre)}
+learn = {m: [f(x) for x in X] for m, f in models.items()}
+for m, res in learn.items():
+    line = '; '.join(f'x = {x}: Top {pt[:50].mean():.2f}/{pt[150:].mean():.2f}, Left {pl[:50].mean():.2f}/{pl[150:].mean():.2f}' for x, (pt, pl) in zip(X, res))
+    print(f'{m:>16} (rounds 1-50 / 151-200): {line}')
+
+# ---------- 2. The ultimatum game with reinforcement learning (Roth and Erev 1995) ----------
+# A pie of 10. Proposers offer k = 1..9 to the responder; responders choose the smallest offer they accept, m = 1..9.
+# 10 sessions of 100 proposers and 100 responders, rematched at random every round.
+def ultimatum(T=100_000, sessions=10, size=100, s0=1.0, responders_learn=True):
+    record = set(np.unique(np.round(np.logspace(0, np.log10(T), 60)).astype(int)).tolist()) | {1, 10, 100, 1000, 10_000, 100_000}
+    n = sessions * size; k_ = np.arange(1, 10)
+    qp = np.full((n, 9), s0); qr = np.full((n, 9), s0)
+    if not responders_learn: qr[:] = 0; qr[:, 0] = 1                        # responders accept any offer
+    out = {}
+    for t in range(1, T + 1):
+        Pp = qp / qp.sum(1, keepdims=True); Pr = qr / qr.sum(1, keepdims=True)
+        if t in record:
+            out[t] = dict(offer=float(Pp @ k_ @ np.ones(n) / n), reject_low=float(Pr[:, 2:].sum(1).mean()),
+                          offer_sd=float(np.sqrt(((Pp * k_ ** 2).sum(1) - (Pp @ k_) ** 2).mean())))
+        k = (rng.random((n, 1)) > np.cumsum(Pp, 1)).sum(1)                    # offer index 0..8
+        m = (rng.random((n, 1)) > np.cumsum(Pr, 1)).sum(1)
+        perm = (np.arange(n) // size) * size + np.argsort(rng.random((sessions, size)), 1).ravel()   # rematch within sessions
+        mr = m[perm]; acc = k >= mr
+        qp[np.arange(n), k] += np.where(acc, 9 - k, 0)                       # proposer keeps 10 - (k + 1)
+        if responders_learn: qr[perm, mr] += np.where(acc, k + 1, 0)
+    return out
+ult = ultimatum(); ult_fixed = ultimatum(responders_learn=False)
+for name, res in (('responders learn', ult), ('responders accept everything', ult_fixed)):
+    show = (1, 10, 100, 1000, 10_000, 100_000)
+    print(f'{name:>29}: mean offer after ' + ', '.join(f'{t:,}: {res[t]["offer"]:.2f}' for t in show) +
+          ' rounds; responders rejecting offers below 3: ' + ', '.join(f'{res[t]["reject_low"]:.2f}' for t in show))
+
+# ---------- 3. Estimating learning models from experimental panels ----------
+# Simulated laboratory data: pairs play the x = 320 game for T rounds; we estimate EWA (delta, phi, kappa, lambda) by maximum
+# likelihood, pooling all subjects, as is common in the literature.
+R320, C320 = payoffs(320); U320 = [R320, C320.T]
+def simulate_panel(pairs, T, delta, phi, kappa, lam, lam_sd=0.0):
+    rho = phi * (1 - kappa); n = pairs
+    A = [np.tile(U320[i].mean(1), (n, 1)) for i in range(2)]; N = 1.0
+    lams = [lam * np.exp(lam_sd * rng.standard_normal(n) - lam_sd ** 2 / 2) for _ in range(2)]
+    acts = np.empty((T, 2, n), int)
+    for t in range(T):
+        a = [(rng.random(n) > sig(lams[i] * (A[i][:, 0] - A[i][:, 1]))).astype(int) for i in range(2)]
+        acts[t, 0], acts[t, 1] = a; Nn = rho * N + 1
+        for i in range(2):
+            A[i] = (phi * N * A[i] + (delta + (1 - delta) * np.eye(2)[a[i]]) * U320[i][:, a[1 - i]].T) / Nn
+        N = Nn
+    return acts
+def negll(theta, acts):
+    delta, phi, kappa, lam = sig(theta[0]), sig(theta[1]), sig(theta[2]), np.exp(theta[3])
+    T, _, n = acts.shape; rho = phi * (1 - kappa); A = [np.tile(U320[i].mean(1), (n, 1)) for i in range(2)]; N = 1.0; ll = 0.0
+    for t in range(T):
+        Nn = rho * N + 1
+        for i in range(2):
+            z = lam * (A[i][:, 0] - A[i][:, 1]); a = acts[t, i]
+            ll += np.sum(np.where(a == 0, -np.logaddexp(0, -z), -np.logaddexp(0, z)))
+        for i in range(2):
+            a = acts[t, i]; A[i] = (phi * N * A[i] + (delta + (1 - delta) * np.eye(2)[a]) * U320[i][:, acts[t, 1 - i]].T) / Nn
+        N = Nn
+    return -ll
+def fit(acts, fix_delta=None):
+    best = None
+    for d0 in (0.0, 2.0, -2.0):
+        th0 = np.array([d0, 1.5, 0.0, np.log(3.0)])
+        if fix_delta is None: r = minimize(negll, th0, args=(acts,), method='L-BFGS-B', bounds=[(-8, 8), (-6, 6), (-8, 8), (-3, 4)])
+        else:
+            f = lambda th: negll(np.r_[fix_delta, th], acts)
+            r = minimize(f, th0[1:], method='L-BFGS-B', bounds=[(-6, 6), (-8, 8), (-3, 4)]); r.x = np.r_[fix_delta, r.x]
+        if best is None or r.fun < best.fun: best = r
+    return best
+true = dict(delta=0.5, phi=0.9, kappa=0.0, lam=4.0)
+reps = 30
+designs = {'20 pairs, 50 rounds': (20, 50, 0.0, 0.5), '20 pairs, 200 rounds': (20, 200, 0.0, 0.5), '80 pairs, 50 rounds': (80, 50, 0.0, 0.5),
+           'belief learners, same lambda': (80, 50, 0.0, 1.0), 'belief learners, lambdas differ': (80, 50, 1.0, 1.0)}
+est = {}
+for name, (pairs, T, lam_sd, delta) in designs.items():
+    ds, lr = [], []
+    for r in range(reps):
+        acts = simulate_panel(pairs, T, delta, true['phi'], true['kappa'], true['lam'], lam_sd)
+        f = fit(acts); ds.append(sig(f.x[0]))
+        if delta == 1.0: lr.append(2 * (fit(acts, fix_delta=8.0).fun - f.fun))       # likelihood-ratio statistic for delta = 1
+    est[name] = dict(delta=np.array(ds), lr=np.array(lr))
+    extra = f'; delta = 1 rejected at 5% in {np.mean(np.array(lr) > 3.84):.0%} of samples' if lr else ''
+    print(f'{name:>32}: true delta {delta:.1f}; estimates mean {np.mean(ds):.2f}, sd {np.std(ds):.2f}, 10-90% {np.quantile(ds, 0.1):.2f}-{np.quantile(ds, 0.9):.2f}{extra}')
+```
+
+In rounds 1 to 50, reinforcement learners already choose Top 31, 50 and 86 percent of the time for $x = 44$, 80 and 320, while Column's Left rate for $x = 320$ is still 35 percent, falling to 19 percent by rounds 151 to 200 as Columns learn to exploit Rows' attachment to Top. The mean ultimatum offer is 5.00, 5.12, 4.83, 4.58, 4.40 and 4.26 after 1, 10, 100, 1,000, 10,000 and 100,000 rounds when responders learn, and 5.00, 3.71, 2.83, 2.41, 2.17 and 2.01 when they accept every offer.
+
+## Evidence and applications {layer=B}
+
+Erev and Roth (1998) fitted reinforcement models to a dozen experimental games with unique mixed-strategy equilibria and found that they predicted the paths of play better than equilibrium did. Camerer and Ho (1999) estimated EWA on data from constant-sum games, coordination games and beauty contests, finding that it fitted better than either special case after penalizing its extra parameters, with estimates of $\delta$ typically well inside the interval from zero to one, and Ho, Camerer and Chong (2007) replaced its parameters by functions of experience to obtain a model that predicts out of sample with one parameter. Learning models also need a starting point, and initial play in new games is better described by levels of reasoning, in which level-0 players choose at random, level-1 players best-respond to them, and so on (Nagel 1995; Stahl and Wilson 1995; Camerer, Ho and Chong 2004), than by equilibrium; Camerer (2003) surveys the field.
+
+The econometric lessons have shaped how the evidence is read. Salmon (2001) and Wilcox (2006) showed that pooled estimation can misclassify learning models, and @fig:est shows how severe the bias can be; designs that vary feedback, so that forgone payoffs are or are not observable, and estimators that allow parameters to vary across subjects are now the standard response. For economics beyond the laboratory, the same models describe how investors and households learn from personal experience [[IX.1.3]], and they are the starting point for the analysis of pricing algorithms that learn from their own profits [[VII.2.1]], which are reinforcement learners in exactly the sense of Roth and Erev, though with far more patience and far less noise than people.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="One round of EWA by hand"}
+In the $x = 320$ game, Row's initial attractions are the expected payoffs against uniform play, $A_T = 1.8$ and $A_B = 0.6$ dollars, with $N(0) = 1$, $\phi = 0.9$ and $\kappa = 0$. Row plays Top and Column plays Right. Compute Row's new attractions and probability of Top, with $\lambda = 6.63$, for $\delta = 0$, 0.5 and 1, and explain why the three differ.
+
+:::solution
+Against Right, Top earns 0.4 and Bottom 0.8, and $N(1) = 0.9 + 1 = 1.9$. Top was chosen, so $A_T = (0.9 \times 1.8 + 0.4)/1.9 = 1.063$ for every $\delta$, while $A_B = (0.9 \times 0.6 + \delta \times 0.8)/1.9$, which is 0.284, 0.495 and 0.705 for $\delta = 0$, 0.5 and 1. The probability of Top, $\Lambda(6.63(A_T - A_B))$, is then 0.994, 0.977 and 0.915. Starting from 0.9997, all three lower the probability of Top, because Top's attraction is now averaged with a payoff of only 0.4; but the belief learner also notices that Bottom would have earned 0.8, and so lowers it the most, while the pure reinforcement learner lets Bottom's attraction decay towards zero and barely changes.
+:::
+::::
+
+::::exercise{level=2 title="Why responders learn slowly"}
+A responder population has propensities summing to $Q = 1{,}000$ per responder, with probability 0.5 on accepting every offer and 0.5 on rejecting offers of 1 and 2. Proposers offer 2 with probability 0.05 and 4 otherwise. Use @prop:rep to find how fast the probability of accepting every offer rises, and compare with a proposer, with $Q = 1{,}000$ and probability 0.5 on each of offering 2 and 4.
+
+:::solution
+Accepting every offer earns $0.05 \times 2 + 0.95 \times 4 = 3.9$ and rejecting low offers earns $0.95 \times 4 = 3.8$, so the average is 3.85 and the expected change in the probability of accepting everything is $0.5 \times (3.9 - 3.85)/1{,}000 = 2.5 \times 10^{-5}$ per round: moving it by 0.1 takes about 4,000 rounds. A proposer offering 2 earns 8 if accepted, which happens with probability 0.5, so 4, while offering 4 earns 6, so the average is 5 and the probability of offering 2 falls by $0.5 \times (5 - 4)/1{,}000 = 5 \times 10^{-4}$ per round, twenty times faster. The asymmetry, not a difference in preferences, keeps offers away from the subgame-perfect minimum.
+:::
+::::
+
+::::exercise{level=3 title="Why heterogeneity looks like reinforcement"}
+Explain why pooled maximum-likelihood estimation of EWA on belief learners whose sensitivities differ produces a low estimate of $\delta$, as in @fig:est, and propose an estimator or design that avoids the bias.
+
+:::solution
+With heterogeneous sensitivities, subjects differ persistently: a subject with high $\lambda$ chooses whichever action her beliefs favour almost every round, while one with low $\lambda$ alternates almost at random. A pooled model with one $\lambda$ predicts the same degree of randomness for everyone, so it underpredicts how strongly a subject's past choices predict her future choices. EWA can raise that predictive power only through the asymmetry between chosen and unchosen actions: with $\delta < 1$, the action a subject chose is reinforced more than the one she did not, so her own choices become self-perpetuating, which mimics high sensitivity for the subjects who choose consistently. The likelihood therefore improves by lowering $\delta$, even though no subject is a reinforcement learner. Estimators that let $\lambda$ vary across subjects, by random parameters or by subject-specific estimates with long panels, remove the bias (Wilcox 2006), and so do designs in which forgone payoffs are hidden in some treatments, since a change in feedback moves belief learners but not reinforcement learners.
+:::
+::::
+
+## History {layer=A}
+
+Thorndike (1911) stated the law of effect, Bush and Mosteller (1955) built stochastic learning models and Cross (1973) brought them to economics, while Brown (1951) and Fudenberg and Levine (1998) developed fictitious play and its smooth version. Roth and Erev (1995) and Erev and Roth (1998) showed how well simple reinforcement models predict experimental play, Cheung and Friedman (1997) estimated belief learning, and Camerer and Ho (1999) introduced experience-weighted attraction learning. McKelvey and Palfrey (1995) introduced quantal response equilibrium, Goeree and Holt (2001) documented the treasures and contradictions of one-shot play, Börgers and Sarin (1997) and Hopkins (2002) connected the learning models to evolutionary dynamics, and Salmon (2001) and Wilcox (2006) showed how hard the models are to tell apart in data.
