@@ -583,5 +583,49 @@
       tip: (p, x) => { const n = Math.round(x), q = wts(p); const v = n >= p.T ? q.full : (1 - p.l) * Math.pow(p.l, n - 1); return `n = <b>${n}</b><br>weight ${fx(v, 3)}`; }
     });
   }
+  /* IV.1.1 The TD fixed point versus the best fit with state aggregation, for cash flows with a mean-reverting state. */
+  {
+    const CV = 'var(--ink2)', CB = 'var(--series2)', CT = 'var(--series1)';
+    const Phi = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x / 2); return x >= 0 ? (1 + y) / 2 : (1 - y) / 2; };
+    const n = 81, sd = 0.4;
+    const gauss = (A, b) => { const m = b.length; A = A.map(r => r.slice()); b = b.slice();
+      for (let i = 0; i < m; i++) { let p = i; for (let k = i + 1; k < m; k++) if (Math.abs(A[k][i]) > Math.abs(A[p][i])) p = k;
+        [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+        for (let k = i + 1; k < m; k++) { const f = A[k][i] / A[i][i]; if (!f) continue; for (let j = i; j < m; j++) A[k][j] -= f * A[i][j]; b[k] -= f * b[i]; } }
+      const x = new Array(m).fill(0); for (let i = m - 1; i >= 0; i--) { let s = b[i]; for (let j = i + 1; j < m; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; } return x; };
+    let memo = {};
+    const solve = p => {
+      const key = [p.g, p.rho, p.K].join('|'); if (memo.key === key) return memo.v;
+      const x = Array.from({ length: n }, (_, i) => -3.5 * sd + 7 * sd * i / (n - 1)), h = x[1] - x[0], sig = sd * Math.sqrt(1 - p.rho * p.rho);
+      const P = x.map(xi => x.map((xj, j) => { const hi = j === n - 1 ? 1 : Phi((xj + h / 2 - p.rho * xi) / sig), lo = j === 0 ? 0 : Phi((xj - h / 2 - p.rho * xi) / sig); return hi - lo; }));
+      let mu = new Array(n).fill(1 / n); for (let it = 0; it < 400; it++) { const m2 = new Array(n).fill(0); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) m2[j] += mu[i] * P[i][j]; mu = m2; }
+      const r = x.map(Math.exp), v = gauss(P.map((row, i) => row.map((q, j) => (i === j ? 1 : 0) - p.g * q)), r);
+      const grp = new Array(n).fill(0); let c = 0, k = 0; for (let i = 0; i < n; i++) { grp[i] = Math.min(k, p.K - 1); c += mu[i]; if (c > (k + 1) / p.K) k++; }
+      const K = p.K, mg = new Array(K).fill(0), bf = new Array(K).fill(0), b = new Array(K).fill(0), M = Array.from({ length: K }, () => new Array(K).fill(0));
+      for (let i = 0; i < n; i++) { mg[grp[i]] += mu[i]; bf[grp[i]] += mu[i] * v[i]; b[grp[i]] += mu[i] * r[i]; for (let j = 0; j < n; j++) M[grp[i]][grp[j]] += mu[i] * P[i][j]; }
+      const best = bf.map((q, g) => mg[g] > 0 ? q / mg[g] : 0);
+      const A = M.map((row, g) => row.map((q, hh) => (g === hh ? mg[g] : 0) - p.g * q)), wtd = gauss(A, b);
+      const mv = mu.reduce((s, m, i) => s + m * v[i], 0), err = f => Math.sqrt(mu.reduce((s, m, i) => s + m * (f(i) - v[i]) ** 2, 0)) / mv;
+      memo = { key, v: { x, v, mu, grp, best, wtd, eb: err(i => best[grp[i]]), et: err(i => wtd[grp[i]]) } }; return memo.v;
+    };
+    W['rl-tdfix'] = W.__line({
+      prefix: 'rl-tdfix',
+      title: 'How far is the TD fixed point from the best fit?',
+      sub: 'Cash flows $e^{x}$ with $x$ a mean-reverting AR(1) state (stationary sd 0.4), valued with discount factor $\\gamma$. States are aggregated into $K$ groups of equal probability; the best fit is the probability-weighted group average of the true value, while semi-gradient TD converges to the TD fixed point, which bootstraps across groups.',
+      legend: [['True value', CV], ['Best fit (Monte Carlo limit)', CB], ['TD fixed point', CT]],
+      sliders: [{ id: 'rl-tdfix-g', key: 'g', label: 'Discount factor γ', min: 0.5, max: 0.99, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) },
+                { id: 'rl-tdfix-rho', key: 'rho', label: 'Persistence ρ', min: 0, max: 0.98, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-tdfix-K', key: 'K', label: 'Groups K', min: 2, max: 20, step: 1, value: 5, fmt: v => v.toFixed(0) }],
+      x: p => [-1.4, 1.4], xl: 'State x', yl: 'Value', xf: v => v.toFixed(1), yf: v => v.toFixed(0),
+      ylim: p => { const q = solve(p); return [Math.min(...q.v) * 0.95, Math.max(...q.v) * 1.03]; },
+      series: p => { const q = solve(p); return [{ pts: q.x.map((x, i) => [x, q.v[i]]), color: CV, width: 1.5 },
+        { pts: q.x.map((x, i) => [x, q.best[q.grp[i]]]), color: CB, width: 2.2 }, { pts: q.x.map((x, i) => [x, q.wtd[q.grp[i]]]), color: CT, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = solve(p); return [['TD error / best-fit error', fx(q.et / q.eb, 2), true], ['Relative error, best fit', pct(q.eb, 2)],
+        ['Relative error, TD fixed point', pct(q.et, 2)], ['Bound 1/√(1 − γ²)', fx(1 / Math.sqrt(1 - p.g * p.g), 2)]]; },
+      tip: (p, x) => { const q = solve(p); let i = 0; q.x.forEach((xx, j) => { if (Math.abs(xx - x) < Math.abs(q.x[i] - x)) i = j; });
+        return `x = <b>${fx(q.x[i], 2)}</b><br>true ${fx(q.v[i], 2)}<br>best fit ${fx(q.best[q.grp[i]], 2)} · TD ${fx(q.wtd[q.grp[i]], 2)}`; }
+    });
+  }
   /* WIDGETS */
 }

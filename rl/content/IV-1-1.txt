@@ -1,0 +1,253 @@
+:::summary
+When states are too many to tabulate, as with continuous wealth or prices, the value function must be approximated by a parametric function, and learning means adjusting a parameter vector rather than a table entry. The natural objective is the mean squared value error, weighted by how often each state is visited. Gradient Monte Carlo minimizes it by stochastic gradient descent toward observed returns. Semi-gradient TD instead moves toward a bootstrapped target that itself depends on the parameters, so it is not a true gradient method. With linear features it converges to a different point, the TD fixed point, whose error is at most $1/\sqrt{1-\gamma^2}$ times the best achievable. On a 1000-state random walk with ten aggregated groups, gradient Monte Carlo attains essentially the best error, 0.056, while TD's is twice as large and biased toward zero. In valuing cash flows driven by a mean-reverting state, TD matches the best fit exactly with polynomial features, because conditional expectations of polynomials of an AR(1) state are polynomials of the same degree. With aggregated states its error exceeds the best by 19 percent at $\gamma = 0.95$, well inside the bound.
+:::
+
+## Motivation {layer=A}
+
+The tabular methods of Parts II and III store one number per state. Economic states are rarely so cooperative: a household's wealth and income, a firm's capital and productivity, a market's prices and volumes are continuous, and even a discretized model of a few such variables has far too many states to visit, let alone tabulate. The solution, as in the numerical methods of [[II.2.2]], is to represent the value function by a parametric family $\hat v(s, \mathbf w)$ with far fewer parameters than states: a linear combination of features, a polynomial, a set of piecewise-constant groups, or a neural network. Learning then adjusts $\mathbf w$, and an update from one state changes the estimated values of many others. This generalization is what makes learning feasible in large problems, and it is also what makes the theory harder, since improving the estimate in one state can worsen it in another.
+
+This entry treats prediction, estimating $v_\pi$ for a fixed policy, with the simplest approximations. Two questions organize it. What should approximate learning try to minimize? And does TD learning, which bootstraps from its own approximations, still converge, and to what?
+
+## The objective and gradient Monte Carlo {layer=A}
+
+Since an approximation cannot be exact everywhere, it must trade errors across states, and the natural weights are the frequencies with which states are encountered under the policy, the on-policy distribution $\mu(s)$. The mean squared value error is
+$$\overline{\mathrm{VE}}(\mathbf w) = \sum_s \mu(s)\big[v_\pi(s) - \hat v(s, \mathbf w)\big]^2 .$$
+Stochastic gradient descent on this objective would move $\mathbf w$ by $\alpha[v_\pi(S_t) - \hat v(S_t, \mathbf w)]\nabla\hat v(S_t, \mathbf w)$ at each visited state. The true value is unknown, but any unbiased estimate of it can replace it without changing the expected update. The Monte Carlo return $G_t$ is such an estimate, which gives gradient Monte Carlo:
+$$\mathbf w \leftarrow \mathbf w + \alpha\big[G_t - \hat v(S_t, \mathbf w)\big]\nabla\hat v(S_t, \mathbf w).$$
+It is a true stochastic-gradient method, so with decreasing step sizes it converges to a local minimum of $\overline{\mathrm{VE}}$, and to the global minimum when $\hat v$ is linear in $\mathbf w$.
+
+```text
+Gradient Monte Carlo, for estimating v̂ ≈ v_π
+Input: a policy π; a differentiable v̂(s, w); step size α
+Initialize w arbitrarily
+Loop for each episode:
+    Generate an episode S_0, A_0, R_1, ..., R_T following π
+    For t = 0, 1, ..., T − 1:
+        w ← w + α [G_t − v̂(S_t, w)] ∇v̂(S_t, w)
+```
+
+## Semi-gradient TD {layer=A}
+
+Replacing $G_t$ by the TD target $R_{t+1} + \gamma\hat v(S_{t+1}, \mathbf w)$ gives semi-gradient TD(0):
+$$\mathbf w \leftarrow \mathbf w + \alpha\big[R_{t+1} + \gamma\hat v(S_{t+1}, \mathbf w) - \hat v(S_t, \mathbf w)\big]\nabla\hat v(S_t, \mathbf w).$$
+The target depends on $\mathbf w$, but the update ignores that dependence and differentiates only the estimate of the current state, hence the name. It is therefore not gradient descent on any objective, and it does not minimize $\overline{\mathrm{VE}}$. It keeps TD's advantages of learning online from every step and of lower variance, and in the linear case it converges reliably to a well-defined point.
+
+```text
+Semi-gradient TD(0), for estimating v̂ ≈ v_π
+Input: a policy π; a differentiable v̂(s, w) with v̂(terminal, ·) = 0; step size α
+Initialize w arbitrarily
+Loop for each episode:
+    Initialize S
+    Loop for each step, until S is terminal:
+        A ~ π(·|S); take A; observe R and S'
+        w ← w + α [R + γ v̂(S', w) − v̂(S, w)] ∇v̂(S, w)
+        S ← S'
+```
+
+The simplest approximation is state aggregation: states are grouped, all states in a group share one value, and the gradient is one for the group's component and zero for the others. Sutton and Barto's Example 9.1 is a random walk over 1,000 states that starts in the middle and jumps up to 100 states left or right at each step; leaving at the left pays $-1$ and at the right $+1$, so the true value rises almost linearly from $-0.92$ to $0.92$. With ten groups of 100 states (@fig:fa, left), gradient Monte Carlo learns values close to the visit-weighted average of the true values in each group, with a root mean squared value error of 0.0556, against 0.0544 for the best possible aggregate. Semi-gradient TD's group values are pulled toward zero, $-0.70$ instead of $-0.83$ in the leftmost group, and its error is 0.114. TD bootstraps from neighbouring groups' estimates, and when those are themselves too flat, the bias feeds back on itself.
+
+:::figure{src="IV-1-1-walk" #fig:fa}
+**Left:** the 1000-state random walk with ten groups of 100 states: true values, and the group values learned by [gradient Monte Carlo]{.orange} and [semi-gradient TD(0)]{.blue} over 100,000 episodes each; the shaded area is the on-policy distribution of states. **Right:** the value of cash flows $e^{x_t}$ with $x_t$ a mean-reverting AR(1) state and $\gamma = 0.95$, with five equally likely groups of states: the [best fit]{.orange}, which gradient Monte Carlo reaches, and the [TD fixed point]{.blue}, which compresses the values of the outer groups toward the middle.
+:::
+
+## Linear approximation and the TD fixed point {layer=A}
+
+With linear features, $\hat v(s, \mathbf w) = \mathbf w^\top\mathbf x(s)$, the gradient is the feature vector, and semi-gradient TD's expected update is $\alpha(\mathbf b - \mathbf A\mathbf w)$, with
+$$\mathbf A = E\big[\mathbf x_t(\mathbf x_t - \gamma\mathbf x_{t+1})^\top\big], \qquad \mathbf b = E[R_{t+1}\mathbf x_t].$$
+If the iterates converge, they converge to the TD fixed point $\mathbf w_{TD} = \mathbf A^{-1}\mathbf b$, the weight vector at which the expected TD error is uncorrelated with every feature. It is not the best fit. The right panel of @fig:fa shows both for a stream of cash flows $e^{x}$ driven by a persistent AR(1) state with autocorrelation 0.9 and stationary standard deviation 0.4, the setting of a dividend that wanders around its mean, valued with $\gamma = 0.95$ using five groups. The best fit puts the outer groups at their probability-weighted average values; the TD fixed point compresses them toward the middle. Its relative error is 6.0 percent, against 5.0 percent for the best fit.
+
+The left panel of @fig:tdfix shows how the ratio of the two errors depends on the discount factor and the features. With five and ten groups the ratio rises with $\gamma$, to 1.19 and 1.14 at $\gamma = 0.95$ and to 1.32 and 1.23 at $\gamma = 0.995$, because the longer the effective horizon, the more bootstrapping compounds the approximation error. Yet it stays far below the theoretical bound $1/\sqrt{1-\gamma^2}$, which is 3.2 at $\gamma = 0.95$ and 10 at $\gamma = 0.995$. With polynomial features the ratio is one at every $\gamma$, to within the accuracy of the discretized state. The reason is economic as much as mathematical. The conditional expectation of a polynomial of an AR(1) state is a polynomial of the same degree, so the features are closed under the dynamics, and bootstrapping then loses nothing (Proposition @prop:closed). The right panel shows semi-gradient TD with linear features learning online: the weights are within 1.7 percent of the TD fixed point after 10,000 steps and 0.35 percent after 200,000, and their running average is within 0.09 percent. The widget lets you vary the discount factor, the persistence of the state and the number of groups.
+
+:::figure{src="IV-1-1-tdfix" #fig:tdfix}
+**Left:** ratio of the error of the TD fixed point to that of the best fit, against the discount factor, for the cash-flow example with [linear]{.gold} and [cubic]{.teal} polynomial features (both exactly 1) and with [5]{.orange} and [10]{.blue} groups of states, against the bound $1/\sqrt{1-\gamma^2}$ (dashed). **Right:** relative distance from the TD fixed point of the weights learned online by semi-gradient TD(0) with linear features, [current]{.orange} and [averaged]{.blue}.
+:::
+
+:::widget{type=rl-tdfix}
+:::
+
+## Environment {layer=B}
+
+The agent follows a fixed policy in a finite or continuous MDP and observes states, rewards and feature vectors $\mathbf x(s) \in \mathbb R^d$, with $d$ much smaller than the number of states. It learns $\mathbf w$ from the stream of transitions.
+
+:::assumptions
+- **F1 (On-policy sampling).** States are visited according to the stationary on-policy distribution $\mu$ of an ergodic Markov chain, or of episodes under the policy.
+- **F2 (Linear independence).** The features are linearly independent on the states visited, so that $E[\mathbf x\mathbf x^\top]$ is invertible.
+- **F3 (Step sizes).** The Robbins–Monro conditions of [[III.2.4]].
+:::
+
+F1 is essential. Under the on-policy distribution, the matrix $\mathbf A$ is positive definite, which makes the expected update a stable linear system; under other distributions it need not be, and semi-gradient TD can diverge, the deadly triad of [[IV.1.5]]. F2 is a regularity condition; with redundant features the weights are not identified, although the values may still converge. F3 is the usual condition for stochastic approximation.
+
+## Derivations and results {layer=B}
+
+The first result establishes where linear semi-gradient TD goes.
+
+:::proposition{#prop:tdconv title="convergence of linear semi-gradient TD (Tsitsiklis and Van Roy 1997)"}
+Under F1 to F3, with $\gamma < 1$, linear semi-gradient TD(0) converges with probability one to $\mathbf w_{TD} = \mathbf A^{-1}\mathbf b$. Equivalently, $\hat v_{TD} = \Phi\mathbf w_{TD}$ is the unique fixed point of the projected Bellman operator, $\hat v_{TD} = \Pi T_\pi\hat v_{TD}$, where $\Pi$ projects onto the span of the features in the $\mu$-weighted norm.
+:::
+
+The key step is that $\mathbf A = \Phi^\top D(I - \gamma P)\Phi$, with $D$ the diagonal matrix of $\mu$, is positive definite. For any $\mathbf y = \Phi\mathbf u$, $\mathbf u^\top\mathbf A\mathbf u = \|\mathbf y\|_\mu^2 - \gamma\langle\mathbf y, P\mathbf y\rangle_\mu \ge (1 - \gamma)\|\mathbf y\|_\mu^2$, since under the stationary distribution $\|P\mathbf y\|_\mu \le \|\mathbf y\|_\mu$ by Jensen's inequality. The expected update is then a stable linear system, and the stochastic-approximation argument of [[III.2.4]] gives convergence. The projected-Bellman form follows by writing the condition $\mathbf b - \mathbf A\mathbf w = 0$ as orthogonality of the Bellman residual to the features.
+
+The fixed point is not the best fit, but it cannot be much worse.
+
+:::proposition{#prop:bound title="how far the TD fixed point can be from the best fit"}
+Under F1 and F2,
+$$\|\hat v_{TD} - v_\pi\|_\mu \ \le\ \frac{1}{\sqrt{1-\gamma^2}}\,\|\Pi v_\pi - v_\pi\|_\mu .$$
+:::
+
+Since $\Pi T_\pi$ is a $\gamma$-contraction in the $\mu$-norm and $\Pi v_\pi$ lies in the feature space, $\|\hat v_{TD} - \Pi v_\pi\|_\mu = \|\Pi T_\pi\hat v_{TD} - \Pi T_\pi v_\pi\|_\mu \le \gamma\|\hat v_{TD} - v_\pi\|_\mu$. The error $\hat v_{TD} - v_\pi$ splits into $\hat v_{TD} - \Pi v_\pi$, which lies in the feature space, and $\Pi v_\pi - v_\pi$, which is orthogonal to it, so by Pythagoras $\|\hat v_{TD} - v_\pi\|^2 = \|\Pi v_\pi - v_\pi\|^2 + \|\hat v_{TD} - \Pi v_\pi\|^2 \le \|\Pi v_\pi - v_\pi\|^2 + \gamma^2\|\hat v_{TD} - v_\pi\|^2$, which rearranges to the bound. Tsitsiklis and Van Roy (1997) stated the weaker factor $1/(1-\gamma)$. Either way, when $\gamma$ is near one the bound is loose, and the actual loss depends on the features.
+
+When the features are closed under the dynamics, there is no loss at all.
+
+:::proposition{#prop:closed title="features closed under the dynamics"}
+Suppose the Markov chain is reversible with respect to $\mu$ and the span of the features is invariant under $P$: for every feature combination $\Phi\mathbf u$, the conditional expectation $P\Phi\mathbf u$ is again a feature combination. Then $\hat v_{TD} = \Pi v_\pi$: the TD fixed point is the best fit.
+:::
+
+Reversibility makes $P$ self-adjoint in the $\mu$-inner product, so if the feature space is invariant under $P$, so is its orthogonal complement, and $P$ commutes with $\Pi$. Then $\hat v_{TD} = \Pi r + \gamma\Pi P\hat v_{TD} = \Pi r + \gamma P\hat v_{TD}$, whose solution is $\sum_k\gamma^kP^k\Pi r = \Pi\sum_k\gamma^kP^kr = \Pi v_\pi$. A Gaussian AR(1) process is reversible, and the conditional expectation of $x_{t+1}^k$ is a polynomial of degree $k$ in $x_t$, so polynomial features up to any degree are invariant; aggregated groups are not, since the next state's group depends on where in the current group the state lies. The same closure property is what makes affine and exponential-affine models tractable in asset pricing, where conditional expectations of the chosen functions stay within the family (Duffie and Kan 1996).
+
+:::keyresult
+With function approximation, prediction minimizes a visit-weighted squared error. Gradient Monte Carlo is true stochastic gradient descent and reaches the best fit; semi-gradient TD is not a gradient method, but with linear features and on-policy sampling it converges to the TD fixed point, which can be worse than the best fit by at most a factor $1/\sqrt{1-\gamma^2}$. The loss is zero when the features are closed under the dynamics, as polynomials are for an AR(1) state, and grows with the discount factor when they are not.
+:::
+
+## Computation {layer=B}
+
+The code runs gradient Monte Carlo and semi-gradient TD on the 1000-state random walk in C, computes the best fit and TD fixed point exactly for the cash-flow example with polynomial and aggregated features across discount factors, and runs semi-gradient TD online with linear features.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import norm
+
+# ---------- 1. The 1000-state random walk with state aggregation (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/IV-1-1.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_walk1000')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'IV-1-1-walk.c'), '-lm'], check=True)
+walk = np.loadtxt(subprocess.run([exe], capture_output=True, text=True).stdout.splitlines())
+s_, v_, mc_, td_, mu_ = walk.T
+ve = lambda est: np.sqrt(np.sum(mu_ * (est - v_) ** 2))
+best = np.array([np.sum(mu_[g * 100:(g + 1) * 100] * v_[g * 100:(g + 1) * 100]) / mu_[g * 100:(g + 1) * 100].sum() for g in range(10)])
+print(f'1000-state walk, 10 groups: root VE of gradient MC {ve(mc_):.4f}, of the best aggregate (mu-weighted group means) '
+      f'{ve(np.repeat(best, 100)):.4f}, of semi-gradient TD {ve(td_):.4f}')
+print('  group values: true group means', np.round(best, 3), '\n  MC', np.round(mc_[::100], 3), '\n  TD', np.round(td_[::100], 3))
+
+# ---------- 2. Valuing cash flows with a mean-reverting state: the TD fixed point versus the best fit ----------
+# x_t = rho x_{t-1} + sigma e_t (stationary sd 0.4), discretised on 101 points (Tauchen); cash flow exp(x).
+def tauchen(rho, sd, n=101, m=3.5):
+    sig = sd * np.sqrt(1 - rho ** 2); x = np.linspace(-m * sd, m * sd, n); h = x[1] - x[0]
+    P = norm.cdf((x[None, :] + h / 2 - rho * x[:, None]) / sig) - norm.cdf((x[None, :] - h / 2 - rho * x[:, None]) / sig)
+    P[:, 0] = norm.cdf((x[0] + h / 2 - rho * x) / sig); P[:, -1] = 1 - norm.cdf((x[-1] - h / 2 - rho * x) / sig)
+    return x, P
+def stationary(P):
+    w, vec = np.linalg.eig(P.T); m = np.real(vec[:, np.argmin(np.abs(w - 1))]); return m / m.sum()
+def features(x, mu, kind, k, sd=0.4):
+    if kind == 'poly': return np.vander(x / sd, k + 1, increasing=True)              # 1, x, ..., x^k
+    edges = np.searchsorted(np.cumsum(mu), np.arange(1, k) / k)                         # k bins of equal probability
+    g = np.zeros(x.size, int)
+    for e in edges: g[e:] += 1
+    return np.eye(k)[g]                                                                 # state aggregation
+def solve(rho, gamma, k, kind='poly', sd=0.4):
+    x, P = tauchen(rho, sd); r = np.exp(x); v = np.linalg.solve(np.eye(x.size) - gamma * P, r); mu = stationary(P)
+    Phi = features(x, mu, kind, k, sd); D = np.diag(mu)
+    w_mc = np.linalg.solve(Phi.T @ D @ Phi, Phi.T @ D @ v)                         # best fit in the mu-norm
+    w_td = np.linalg.solve(Phi.T @ D @ (Phi - gamma * P @ Phi), Phi.T @ D @ r)      # TD fixed point
+    err = lambda w: np.sqrt(mu @ (Phi @ w - v) ** 2) / (mu @ v)
+    return dict(x=x, v=v, mu=mu, mc=Phi @ w_mc, td=Phi @ w_td, e_mc=err(w_mc), e_td=err(w_td), P=P, r=r, Phi=Phi, w_td=w_td)
+base = solve(0.9, 0.95, 1)
+print(f'cash flows, rho 0.9, gamma 0.95, linear features: relative error of the best fit {base["e_mc"]:.4f}, of the TD fixed point {base["e_td"]:.4f}; '
+      f'ratio {base["e_td"] / base["e_mc"]:.2f}; bound 1/sqrt(1 - gamma^2) = {1 / np.sqrt(1 - 0.95 ** 2):.2f}')
+gammas = np.array([0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.995])
+ratio, errs = {}, {}
+for kind, k in (('poly', 1), ('poly', 3), ('agg', 5), ('agg', 10)):
+    res = [solve(0.9, g, k, kind) for g in gammas]
+    errs[(kind, k)] = np.array([[q['e_mc'], q['e_td']] for q in res]); ratio[(kind, k)] = errs[(kind, k)][:, 1] / errs[(kind, k)][:, 0]
+    print(f'  {kind} {k:2d}: TD/best error ratio for gamma ' + ', '.join(f'{g}: {q:.2f}' for g, q in zip(gammas, ratio[(kind, k)])) +
+          f'; errors at gamma 0.95: best {errs[(kind, k)][4, 0]:.4f}, TD {errs[(kind, k)][4, 1]:.4f}')
+agg = solve(0.9, 0.95, 5, 'agg')
+# ---------- 3. Semi-gradient TD(0) learns the TD fixed point online ----------
+rng = np.random.default_rng(4); x, P, r, Phi = base['x'], base['P'], base['r'], base['Phi']
+cum = np.cumsum(P, 1); s = 50; w = np.zeros(2); wbar = np.zeros(2); T = 200_000; track = []
+alpha = lambda t: 0.05 / (1 + t / 2000) ** 0.7
+for t in range(T):
+    s2 = min(np.searchsorted(cum[s], rng.random()), 100)
+    delta = r[s] + 0.95 * Phi[s2] @ w - Phi[s] @ w
+    w += alpha(t) * delta * Phi[s]; s = s2
+    wbar += (w - wbar) / (t + 1)                                    # Polyak-Ruppert average
+    if (t + 1) % 2000 == 0: track.append((t + 1, np.linalg.norm(w - base['w_td']) / np.linalg.norm(base['w_td']),
+                                        np.linalg.norm(wbar - base['w_td']) / np.linalg.norm(base['w_td'])))
+track = np.array(track)
+print(f'semi-gradient TD(0): weights after {T:,} steps {np.round(w, 3)}, averaged {np.round(wbar, 3)}; TD fixed point {np.round(base["w_td"], 3)}; '
+      f'relative distance after 10,000 / 200,000 steps: iterate {track[4, 1]:.4f} / {track[-1, 1]:.4f}, average {track[4, 2]:.4f} / {track[-1, 2]:.4f}')
+```
+
+```c
+/* The 1000-state random walk with state aggregation (Sutton and Barto, Examples 9.1 and 9.2).
+   States 1..1000, start at 500; each step jumps uniformly 1..100 states left or right; leaving at the left ends the
+   episode with reward -1, at the right with +1. Ten groups of 100 states share one value.
+   Prints per state: state, true value, gradient Monte Carlo estimate, semi-gradient TD(0) estimate, visit share. */
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#define N 1000
+static unsigned long long st = 88172645463325252ULL;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static int path[100000]; static double V[N + 2], w_mc[10], w_td[10], visits[N + 2];
+int main(void) {
+    /* true values by iterative policy evaluation */
+    for (int it = 0; it < 20000; it++) { double d = 0;
+        for (int s = 1; s <= N; s++) { double v = 0;
+            for (int k = 1; k <= 100; k++) { int l = s - k, r = s + k; v += (l < 1 ? -1 : V[l]) / 200.0 + (r > N ? 1 : V[r]) / 200.0; }
+            d = d > fabs(v - V[s]) ? d : fabs(v - V[s]); V[s] = v; }
+        if (d < 1e-10) break; }
+    /* gradient Monte Carlo, alpha = 2e-5, 100,000 episodes */
+    for (int ep = 0; ep < 100000; ep++) {
+        int s = 500, T = 0; double G;
+        while (1) { path[T++] = s; int k = 1 + (int)(rnd() * 100); s += rnd() < 0.5 ? -k : k; if (s < 1) { G = -1; break; } if (s > N) { G = 1; break; } }
+        for (int t = 0; t < T; t++) { int g = (path[t] - 1) / 100; w_mc[g] += 2e-5 * (G - w_mc[g]); visits[path[t]] += 1; }
+    }
+    /* semi-gradient TD(0), alpha = 2e-4, 100,000 episodes */
+    for (int ep = 0; ep < 100000; ep++) {
+        int s = 500;
+        while (1) { int k = 1 + (int)(rnd() * 100), s2 = s + (rnd() < 0.5 ? -k : k); int g = (s - 1) / 100;
+            if (s2 < 1) { w_td[g] += 2e-4 * (-1 - w_td[g]); break; }
+            if (s2 > N) { w_td[g] += 2e-4 * (1 - w_td[g]); break; }
+            w_td[g] += 2e-4 * (w_td[(s2 - 1) / 100] - w_td[g]); s = s2; }
+    }
+    double tot = 0; for (int s = 1; s <= N; s++) tot += visits[s];
+    for (int s = 1; s <= N; s++) printf("%d %.5f %.5f %.5f %.6f\n", s, V[s], w_mc[(s - 1) / 100], w_td[(s - 1) / 100], visits[s] / tot);
+    return 0;
+}
+```
+
+In the random walk the true group means run from $-0.830$ to $0.830$, gradient Monte Carlo's group values from $-0.820$ to $0.816$, and TD's from $-0.696$ to $0.731$. In the cash-flow example with linear features, the best fit and the TD fixed point both have a relative error of 2.43 percent; with cubic features, 0.05 percent. With five groups the errors at $\gamma = 0.95$ are 5.04 percent for the best fit and 6.03 percent for TD, and with ten groups 3.40 and 3.88 percent. The online TD weights after 200,000 steps are (21.588, 2.991) and their average (21.646, 2.974), against the fixed point (21.664, 2.981).
+
+## Evidence and applications {layer=B}
+
+Linear value-function approximation is the workhorse of approximate dynamic programming in operations research, where it has been used for inventory, fleet and resource-allocation problems too large for exact methods (Powell 2011). In finance, Tsitsiklis and Van Roy (1999) developed a TD-based algorithm for optimal stopping with linear features and applied it to pricing high-dimensional American-style derivatives, while the regression-based method of Longstaff and Schwartz (2001), which fits continuation values to simulated outcomes by least squares, is the Monte Carlo counterpart [[VIII.2.5]]. In economics, polynomial and other basis-function approximations of value functions are standard in solving dynamic models [[II.2.2]], and the comparison between projection on simulated returns and bootstrapped fixed points reappears in the choice between Euler-equation and value-function methods. Least-squares versions of TD, which compute the TD fixed point directly from data, are the subject of [[IV.1.3]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="One semi-gradient update"}
+With features $\mathbf x(s) = (1, 2)$ and $\mathbf x(s') = (1, 3)$, weights $\mathbf w = (0.5, 1)$, reward 1, $\gamma = 0.9$ and $\alpha = 0.1$, compute the semi-gradient TD(0) update.
+
+:::solution
+$\hat v(s) = 0.5 + 2 = 2.5$ and $\hat v(s') = 0.5 + 3 = 3.5$, so $\delta = 1 + 0.9 \times 3.5 - 2.5 = 1.65$. The update adds $0.1 \times 1.65 \times (1, 2) = (0.165, 0.33)$, giving $\mathbf w = (0.665, 1.33)$.
+:::
+::::
+
+::::exercise{level=2 title="Using the bound"}
+In the cash-flow example with five groups and $\gamma = 0.95$, the best fit has a relative error of 5.04 percent. What does Proposition @prop:bound guarantee for the TD fixed point, and how does it compare with the actual 6.03 percent?
+
+:::solution
+The bound is $5.04/\sqrt{1 - 0.9025} = 5.04 \times 3.20 = 16.1$ percent. The actual error, 6.03 percent, is a fifth higher than the best fit, far inside the bound, which allows for the worst case over all reward functions and dynamics consistent with the features.
+:::
+::::
+
+::::exercise{level=3 title="Why TD flattens aggregated values"}
+Explain why semi-gradient TD's group values in the 1000-state walk are closer to zero than the true group averages, especially in the outer groups.
+
+:::solution
+The TD target for a state in the leftmost group is the reward, mostly zero, plus the estimated value of the next state, which is often in the second or third group, whose values are higher than the leftmost group's true average. Only jumps that leave the walk deliver the true $-1$. Because the target uses group averages rather than the values of the precise states reached, and the states reached from the leftmost group lie on average to its right, the fixed point is pulled toward the values of inner groups. Those are in turn pulled toward the centre, so the whole profile is flattened. Monte Carlo uses actual returns and has no such bias.
+:::
+::::
+
+## History {layer=A}
+
+State aggregation is one of the oldest approximations in dynamic programming (Bertsekas and Tsitsiklis 1996). Sutton (1988) analysed linear TD, and Tsitsiklis and Van Roy (1997) proved convergence of linear TD(λ) under on-policy sampling, characterized the fixed point and bounded its error. Tsitsiklis and Van Roy (1999) extended the analysis to optimal stopping and derivative pricing. The 1000-state random walk is from Sutton and Barto (2018).
