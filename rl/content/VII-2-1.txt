@@ -1,0 +1,304 @@
+:::summary
+Calvano, Calzolari, Denicolò and Pastorello (2020) let two Q-learning algorithms set prices against each other in a standard differentiated-goods duopoly, with no instruction to collude and no communication, and found that they learned to charge prices well above the competitive level, sustained by punishments that resemble the reward-and-punishment schemes of repeated-game theory. This entry replicates their experiment. In 1,000 sessions, prices settle 71 percent of the way from the static Nash price towards the monopoly price, and the profit gain, which is 0 at Nash and 1 at monopoly, averages 0.85. When one algorithm is forced to undercut for one period, its rival cuts its price in the next period, and both then return gradually to the collusive price, so the deviation does not pay. Collusion requires patience, as theory predicts, and appears for a wide range of learning and exploration rates. The learned strategies are nevertheless not equilibria: each is nearly optimal on the path of play, but a firm that re-optimized its whole strategy could gain 13 percent by steering play into states where its rival never learned to punish, and learning takes about two million periods.
+:::
+
+## Motivation {layer=A}
+
+Pricing algorithms now set many prices online, from third-party sellers on Amazon (Chen, Mislove and Wilson 2016) to hotels, airlines, ride-hailing and fuel retailing [[VII.2.4]], and many of them learn from data rather than follow fixed rules. Competition authorities and legal scholars have asked whether such algorithms might collude on their own (Ezrachi and Stucke 2016; Harrington 2018). The question is pressing because competition law in most countries prohibits agreements to fix prices, not high prices as such: firms that reach high prices independently, each responding to the others, are engaged in tacit collusion, which is not unlawful, and an algorithm that learns to collude without any agreement among its owners might fall outside the law altogether.
+
+Theory says that tacit collusion is possible. In an infinitely repeated game, firms can sustain prices above the competitive level if each believes that undercutting will be punished by a price war, and if firms are patient enough to value future collusive profits above the one-time gain from undercutting (Stigler 1964; Friedman 1971; Green and Porter 1984). What theory does not say is whether firms, or algorithms, will actually find such strategies, since every repeated game has many equilibria, including the repetition of the competitive one. Reinforcement learning offers a test: Q-learners [[III.2.2]] are designed to maximize discounted profits, know nothing about the game or the rival, and are not programmed to collude. Waltman and Kaymak (2008) found that Q-learners in a Cournot market produce less than the competitive quantity, and Calvano and coauthors (2020) showed, in a careful design with logit demand, that Q-learners learn supra-competitive prices sustained by punishments. This entry replicates their experiment and examines what the algorithms learn; [[VII.2.2]] asks why, [[VII.2.3]] turns to deep learning and language models, [[VII.2.4]] to evidence from real markets and [[VII.2.5]] to policy.
+
+## The experiment {layer=A}
+
+Two firms sell differentiated products with logit demand: firm $i$'s demand is $q_i = e^{(a - p_i)/\mu}/(\sum_j e^{(a - p_j)/\mu} + e^{a_0/\mu})$, with product quality $a = 2$, outside good $a_0 = 0$, horizontal differentiation $\mu = 0.25$ and marginal cost $c = 1$, as in Calvano and coauthors. In the static Nash equilibrium of this game each firm charges 1.473 and earns 0.223 per period; if the firms set the joint-profit-maximizing, or monopoly, price, each charges 1.925 and earns 0.338. We measure outcomes by the profit gain $\Delta = (\bar\pi - \pi^N)/(\pi^M - \pi^N)$, which is 0 when the firms earn their Nash profits and 1 when they earn monopoly profits.
+
+Each firm chooses among 15 equally spaced prices, from 10 percent of the Nash-to-monopoly gap below the Nash price to 10 percent above the monopoly price, that is from 1.428 to 1.970 in steps of 0.039. A firm's state is the pair of prices set in the previous period, so a strategy can condition on whether the rival undercut last period, which is the minimal memory needed for punishment, and with 225 states and 15 actions each firm has 3,375 action values. Each firm runs Q-learning with learning rate $\alpha$, discount factor $\delta = 0.95$ and an exploration probability that decays exponentially, $\varepsilon_t = e^{-\beta t}$, so that the firms first experiment widely and then settle. Action values start at the discounted profit each price would earn against a rival who chose prices at random. A session ends when neither firm's greedy strategy has changed for 100,000 consecutive periods; the firms then play their greedy strategies, which from any starting state lead to a fixed point or a cycle, the limit path.
+
+```text
+Two Q-learning firms (Calvano, Calzolari, Denicolò and Pastorello 2020)
+Parameters: learning rate α, exploration decay β, discount factor δ
+Initialize: Q_i(s, p) = average over rival prices p' of π_i(p, p') / (1 − δ), for every state s and price p; a random state s
+Loop for t = 0, 1, 2, ... until neither greedy strategy has changed for 100,000 periods:
+    For each firm i: with probability exp(−βt) choose a random price p_i, otherwise p_i = argmax_p Q_i(s, p)
+    Observe profits π_i(p_1, p_2); next state s' = (p_1, p_2)
+    For each firm i: Q_i(s, p_i) ← (1 − α) Q_i(s, p_i) + α [π_i + δ max_p Q_i(s', p)]
+    s ← s'
+Return the greedy strategies; follow them from the final state to find the limit path and its profit gain
+```
+
+## How high are the prices? {layer=A}
+
+We ran 1,000 sessions with Calvano and coauthors' representative parameters, $\alpha = 0.15$ and $\beta = 4 \times 10^{-6}$. Every session converged, after 1.86 million periods on average. The left panel of @fig:gain shows the distribution of profit gains, which average 0.85 with a median of 0.87, with 80 percent of sessions between 0.69 and 0.98 and only 4 sessions in 1,000 below one half. The average price on the limit path is 1.794, 71 percent of the way from the Nash price to the monopoly price. In 62 percent of sessions the limit path is a fixed point, the firms charging constant prices, in 25 percent a cycle of two periods and in the rest longer cycles.
+
+:::figure{src="VII-2-1-gain" #fig:gain}
+Left: profit gains in 1,000 sessions with learning rate 0.15 and exploration decay $4 \times 10^{-6}$, where 0 is the static Nash profit and 1 the monopoly profit; the dashed line is the mean, 0.85. Right: the mean profit gain over 30 sessions for each combination of learning rate (0.025 to 0.25) and exploration decay ($0.2$ to $2 \times 10^{-5}$); the dot marks the baseline. Gains range from 0.71 to 0.89 across the grid.
+:::
+
+The result is not an accident of parameters. The right panel of @fig:gain shows mean profit gains for 100 combinations of the learning rate and the exploration decay, which range from 0.71 to 0.89: higher with slower exploration decay, which gives the firms more time to try prices, and lower with very high learning rates, which make action values noisy, but everywhere far above the Nash level. Convergence takes between half a million and 3.6 million periods depending on how fast exploration decays.
+
+The widget runs one session in your browser and plots both firms' prices, averaged over blocks of 20,000 periods, as they learn. Early on, when the firms explore almost all the time, prices are random and average about 1.70; as exploration falls, prices wander before settling at their limit, and the discount-factor slider shows that impatient firms settle lower.
+
+:::widget{type=rl-calvano}
+:::
+
+## Reward and punishment {layer=A}
+
+High prices could arise because the algorithms fail to learn, for example because they stop exploring before discovering that undercutting pays. Calvano and coauthors showed that this is not the whole story, because the learned strategies punish deviations. We take each session whose limit path is a fixed point, force firm 1 to deviate in one period to the price that maximizes its current profit given its rival's price, and then let both firms follow their learned strategies. The left panel of @fig:impulse shows the average response. Firm 1 cuts its price from 1.796 to 1.613; in the next period its rival cuts to 1.560, below the deviant's own price, while firm 1 also lowers its price, to 1.554, as if anticipating the price war; then both raise their prices step by step, to 1.70 after five periods and back to the collusive level after about ten. The punishment is short and harsh and is followed by forgiveness, the stick and carrot of Abreu (1986), rather than the permanent reversion to Nash prices of the grim-trigger strategies of textbooks. In 94.6 percent of the sessions the deviation lowers the deviant's discounted profit, by 2.9 percent on average.
+
+:::figure{src="VII-2-1-impulse" #fig:impulse}
+Left: average prices after firm 1 is forced to deviate in period 1 to its one-period best response, in the 623 sessions whose limit path is a fixed point; the rival cuts its price in period 2, and both return to the collusive price after about ten periods; dotted lines are the static Nash and monopoly prices. Right: profit gain by discount factor, 100 sessions each, mean and 10 to 90 percent range; impatient algorithms do not collude.
+:::
+
+Patience matters as repeated-game theory says it should. The right panel of @fig:impulse shows that the profit gain is about 0.2 for discount factors up to 0.4, then rises to 0.48 at 0.8, 0.85 at 0.95 and 0.93 at 0.99. Myopic algorithms, with a discount factor of zero, cannot value future punishments and should learn the static Nash equilibrium; that they earn a profit gain of 0.21 rather than zero reflects imperfect learning on a coarse grid with exploration that ends in finite time. Their average price, 1.535, is much closer to the Nash price than to the monopoly price. The rise of collusion with patience is the strongest evidence that the high prices of patient algorithms reflect forward-looking strategies rather than a failure to learn.
+
+## Are these equilibria? {layer=A}
+
+A tacitly collusive equilibrium requires that neither firm could do better by changing its strategy. We check this by solving each firm's own decision problem, a Markov decision process with 225 states, given its rival's learned strategy. The answer depends on what deviations are allowed. If a firm may change its price in one state while keeping the rest of its strategy, it gains only 0.16 percent on the limit path on average, with a median of 0.01 percent: on the path of play, each firm's strategy is nearly a best response, which is what Calvano and coauthors emphasized. If the firm may re-optimize its whole strategy, it gains 13 percent on average, and both firms are best-responding on path in only 2 of the 1,000 sessions. The gain comes from steering play into states that the learning process rarely visited, where the rival's strategy keeps its price high even though the firm undercuts, because the rival never learned to punish there. A sophisticated competitor could exploit such an algorithm, which is the sense in which the learned outcome is a self-confirming rather than a Nash equilibrium, @prop:sce.
+
+Two further limitations qualify the result, as den Boer, Meylahn and Schinkel (2022) emphasized. Learning takes about two million periods: with prices revised once an hour, that is over two centuries, and den Boer and coauthors show that a simple alternative pricing rule would outperform the Q-learner against the same rival. And the result requires that both firms run the same algorithm, start at the same time and explore in the same way, a degree of coordination that might itself require an agreement. Whether faster algorithms, or algorithms trained in simulation before deployment, would collude in real markets is the subject of [[VII.2.2]] to [[VII.2.4]].
+
+## Environment {layer=B}
+
+Two firms play an infinitely repeated price game with stage profits $\pi_i(p_1, p_2)$ from logit demand, prices on a finite grid and perfect monitoring of last period's prices.
+
+:::assumptions
+- **AC1 (Memory).** Each firm's state is the previous period's price pair, so strategies are functions of one period of history.
+- **AC2 (Independent learning).** Each firm runs Q-learning on its own profits, treating its rival as part of the environment, which is not stationary while the rival learns.
+- **AC3 (Decaying exploration).** Exploration probabilities $\varepsilon_t = e^{-\beta t}$ are summable, so each firm makes only finitely many exploratory choices in expectation.
+- **AC4 (Simultaneous moves).** Both firms set prices at the same time each period and update their action values in the same period.
+:::
+
+AC1 is what makes punishment possible: without memory, a firm's price cannot respond to its rival's past behaviour. AC2 means that the convergence theory of Q-learning [[III.2.4]], which assumes a stationary environment, does not apply: each firm's environment changes as its rival learns, as in [[VII.1.3]]. AC3 departs from the conditions for convergence to optimal action values, which require every state-action pair to be tried infinitely often, and it is responsible for the gap between the one-step and full best-response losses. AC4, with symmetric parameters and simultaneous starts, is the synchronization that den Boer and coauthors criticized; Klein (2021) showed that sequential price setting also produces high prices, and [[VII.2.2]] examines how the design matters.
+
+## Derivations and results {layer=B}
+
+The first result gives the textbook benchmark for when collusion is sustainable.
+
+:::proposition{#prop:grim title="collusion with grim-trigger strategies"}
+In the repeated logit duopoly with continuous prices, the monopoly price is sustained in a subgame-perfect equilibrium by the threat of permanent reversion to the static Nash equilibrium if and only if
+$$\delta \ge \delta^* = \frac{\pi^D - \pi^M}{\pi^D - \pi^N},$$
+where $\pi^D$ is the profit from the best one-period deviation against a rival charging the monopoly price. With our parameters, the best deviation is a price of 1.662 earning 0.412, so $\delta^* = 0.393$.
+:::
+
+A firm that deviates earns $\pi^D$ once and $\pi^N$ forever after, against $\pi^M/(1 - \delta)$ from colluding, so collusion is optimal when $\pi^M/(1 - \delta) \ge \pi^D + \delta\pi^N/(1 - \delta)$, which rearranges to the stated condition; reversion to Nash is credible because the static Nash equilibrium is an equilibrium of every subgame. With logit demand, $\pi^D = \max_p (p - c)q_1(p, p^M)$, which we compute numerically. The learning results of @fig:impulse are consistent with the theorem's direction but not its threshold: collusion is sustainable from $\delta = 0.39$, yet the algorithms earn a profit gain of only 0.29 at $\delta = 0.6$, because the theorem says which outcomes are equilibria, not which ones learning finds, and learners need enough patience for the value of future collusion to dominate the noise in their estimates.
+
+The second result explains why the learned punishments are short.
+
+:::proposition{#prop:stick title="a one-period punishment"}
+Suppose that the firms collude at price $p^C$ with profit $\pi^C$, that a deviation earns at most $\pi^D$ for one period, and that any deviation is followed by one period in which both firms charge $p^P$, earning $\pi^P$, after which collusion resumes. The deviation is unprofitable if and only if $\pi^D - \pi^C \le \delta(\pi^C - \pi^P)$. For the typical learned grid price 1.815, the best grid deviation is 1.621, earning 0.370 against 0.329, and one period at 1.544 earns 0.252 each, so the deviation is deterred when $\delta \ge 0.53$.
+:::
+
+Deviating gains $\pi^D - \pi^C$ today and loses $\pi^C - \pi^P$ tomorrow, after which the payoff streams coincide, so the comparison is between the gain and the discounted one-period loss. A one-period punishment deters a deviation that gains $0.370 - 0.329 = 0.041$ if the punishment costs at least $0.041/\delta$, which at $\delta = 0.95$ is 0.043, less than the $0.329 - 0.252 = 0.077$ that one period at 1.544 costs. Since the learned punishments of @fig:impulse last several periods with prices rising gradually, they are more than sufficient, which is why the deviation lowers profits in 95 percent of sessions. Short punishments followed by forgiveness are also cheaper for the punisher than permanent price wars, which is why Abreu (1986) found that the most effective punishments in repeated oligopoly take this form.
+
+The third result describes what Q-learning with decaying exploration can and cannot learn.
+
+:::proposition{#prop:sce title="learning without enough experimentation"}
+Under AC3, the expected total number of exploratory choices by each firm is $\sum_t e^{-\beta t} = 1/(1 - e^{-\beta}) \approx 1/\beta$, which is 250,000 for $\beta = 4 \times 10^{-6}$, spread over 3,375 state-action pairs. Hence some state-action pairs are updated only a few times, and with positive probability the limit strategies satisfy the Bellman equation only at the states and actions visited infinitely often under the limit path. The limit is then a self-confirming equilibrium (Fudenberg and Levine 1993): each firm's action values are correct, and its strategy optimal, given the play it observes, but its values off the path, and hence its rival's punishments there, need not be.
+:::
+
+Since exploratory choices are made with probability $e^{-\beta t}$ independently each period, their expected number is the sum of a geometric series. Once exploration has effectively stopped, each firm updates only the state-action pairs on the limit path, where its action values converge to the value of following its strategy against the rival's, so that its greedy action is optimal among one-step changes, which is why the one-step loss averages 0.16 percent. Off the path, action values remain at whatever the exploratory phase left, so a strategy that leads play off the path can earn more than either firm believes, which is why a full re-optimization gains 13 percent. The convergence theorem of Watkins and Dayan (1992), which requires every pair to be tried infinitely often in a stationary environment, would rule this out, but both of its conditions fail here.
+
+:::keyresult
+Two Q-learning algorithms that know nothing about their market and are not instructed to collude learn to charge prices well above the competitive level in a logit duopoly, with an average profit gain of 0.85 of the way from Nash to monopoly profits. The high prices are sustained by short, harsh punishments of deviations followed by forgiveness, appear for a wide range of learning parameters and require patience, as repeated-game theory predicts. But the learned strategies are optimal only on the path of play, not best responses to each other, and they take millions of periods to learn, which leaves open whether the experiment describes real markets.
+:::
+
+## Computation {layer=B}
+
+The simulator is written in C and runs one session in about a tenth of a second; the Python code compiles it, runs 1,000 baseline sessions, 3,000 sessions on the grid of learning and exploration rates and 800 sessions with different discount factors, two at a time in parallel, and computes the repeated-game benchmarks. It runs in about three and a half minutes.
+
+```c
+/* Two Q-learning firms setting prices in a repeated logit Bertrand duopoly (Calvano, Calzolari, Denicolo and Pastorello 2020).
+   Usage: calvano alpha beta delta sessions seed
+   For each session prints: converged periods cycle_length mean_price_1 mean_price_2 profit_gain loss_1 loss_2
+   share_optimal_1 share_optimal_2 deviation_gain one_step_loss_1 one_step_loss_2, then 26 prices of firm 1 and 26 of firm 2 after a one-period deviation. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#define M 15
+#define S (M * M)
+static double a = 2, a0 = 0, mu = 0.25, c = 1;
+static double price[M], prof[2][M][M], piN, piM, pN, pM;
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+static void demand(double p1, double p2, double *q1, double *q2) {
+  double e1 = exp((a - p1) / mu), e2 = exp((a - p2) / mu), e0 = exp(a0 / mu), d = e1 + e2 + e0; *q1 = e1 / d; *q2 = e2 / d; }
+static double Q[2][S][M], mx[2][S];
+static int g[2][S];
+static void argmax(int i, int s) { int b = 0; for (int k = 1; k < M; k++) if (Q[i][s][k] > Q[i][s][b]) b = k; g[i][s] = b; mx[i][s] = Q[i][s][b]; }
+int main(int argc, char **argv) {
+  double alpha = atof(argv[1]), beta = atof(argv[2]), delta = atof(argv[3]); int sessions = atoi(argv[4]); rs = strtoull(argv[5], 0, 10);
+  /* static Nash and joint-profit (monopoly) prices: p - c = mu / (1 - own share) and p - c = mu / (1 - total share) */
+  double p = 1.5, q1, q2; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - q1)); } pN = p; piN = (p - c) * q1;
+  p = 1.5; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - 2 * q1)); } pM = p; piM = (p - c) * q1;
+  for (int k = 0; k < M; k++) price[k] = pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1);
+  for (int x = 0; x < M; x++) for (int y = 0; y < M; y++) { demand(price[x], price[y], &q1, &q2); prof[0][x][y] = (price[x] - c) * q1; prof[1][x][y] = (price[y] - c) * q2; }
+  fprintf(stderr, "Nash price %.4f profit %.4f; monopoly price %.4f profit %.4f\n", pN, piN, pM, piM);
+  for (int ses = 0; ses < sessions; ses++) {
+    for (int i = 0; i < 2; i++) for (int s = 0; s < S; s++) { for (int x = 0; x < M; x++) { double v = 0;
+          for (int y = 0; y < M; y++) v += i == 0 ? prof[0][x][y] : prof[1][y][x]; Q[i][s][x] = v / ((1 - delta) * M); } argmax(i, s); }
+    int s = (int)(unif() * S); long t = 0, stable = 0, maxT = 50000000L; int conv = 0;
+    while (t < maxT) {
+      double eps = exp(-beta * t); int act[2];
+      for (int i = 0; i < 2; i++) act[i] = unif() < eps ? (int)(unif() * M) : g[i][s];
+      int s2 = act[0] * M + act[1], changed = 0;
+      for (int i = 0; i < 2; i++) {
+        double r = i == 0 ? prof[0][act[0]][act[1]] : prof[1][act[0]][act[1]];
+        int old = g[i][s]; Q[i][s][act[i]] = (1 - alpha) * Q[i][s][act[i]] + alpha * (r + delta * mx[i][s2]); argmax(i, s);
+        if (g[i][s] != old) changed = 1;
+      }
+      stable = changed ? 0 : stable + 1; s = s2; t++;
+      if (stable >= 100000) { conv = 1; break; }
+    }
+    /* limit path under the greedy strategies */
+    int seen[S]; memset(seen, -1, sizeof seen); int path[S + 1], n = 0, st = s;
+    while (seen[st] < 0) { seen[st] = n; path[n++] = st; st = g[0][st] * M + g[1][st]; }
+    int c0 = seen[st], L = n - c0; double pr[2] = {0, 0}, pp[2] = {0, 0};
+    for (int k = c0; k < n; k++) { int x = path[k] / M, y = path[k] % M;    /* prices played in state path[k] are the greedy actions there */
+      int ax = g[0][path[k]], ay = g[1][path[k]]; pr[0] += prof[0][ax][ay]; pr[1] += prof[1][ax][ay]; pp[0] += price[ax]; pp[1] += price[ay]; (void)x; (void)y; }
+    double gain = ((pr[0] + pr[1]) / (2 * L) - piN) / (piM - piN);
+    /* is each firm's learned strategy a best response to the other's? solve each firm's MDP given the rival's strategy */
+    double loss[2], shareopt[2], loss1[2];
+    for (int i = 0; i < 2; i++) {
+      static double V[S], W[S], Vg[S];
+      for (int z = 0; z < S; z++) V[z] = Vg[z] = 0;
+      for (int it = 0; it < 3000; it++) {
+        double dmax = 0;
+        for (int z = 0; z < S; z++) { int b = g[1 - i][z]; double best = -1e9;
+          for (int x = 0; x < M; x++) { int nz = i == 0 ? x * M + b : b * M + x; double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * V[nz]; if (v > best) best = v; }
+          W[z] = best; if (fabs(W[z] - V[z]) > dmax) dmax = fabs(W[z] - V[z]); }
+        memcpy(V, W, sizeof W); if (dmax < 1e-11) break;
+      }
+      for (int it = 0; it < 3000; it++) { double dmax = 0;
+        for (int z = 0; z < S; z++) { int b = g[1 - i][z], x = g[i][z]; int nz = i == 0 ? x * M + b : b * M + x;
+          double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * Vg[nz]; if (fabs(v - Vg[z]) > dmax) dmax = fabs(v - Vg[z]); W[z] = v; }
+        memcpy(Vg, W, sizeof W); if (dmax < 1e-11) break; }
+      double l = 0; for (int k = c0; k < n; k++) l += (V[path[k]] - Vg[path[k]]) / V[path[k]]; loss[i] = l / L;
+      l = 0; for (int k = c0; k < n; k++) { int zk = path[k], b = g[1 - i][zk]; double best = -1e9;      /* change one action, keep the rest of the strategy */
+        for (int x = 0; x < M; x++) { int nz = i == 0 ? x * M + b : b * M + x; double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * Vg[nz]; if (v > best) best = v; }
+        l += (best - Vg[zk]) / best; } loss1[i] = l / L;
+      int cnt = 0; for (int z = 0; z < S; z++) { int b = g[1 - i][z], x = g[i][z]; int nz = i == 0 ? x * M + b : b * M + x;
+        double v = (i == 0 ? prof[0][x][b] : prof[1][b][x]) + delta * V[nz]; if (v >= V[z] - 1e-9 * fabs(V[z])) cnt++; }
+      shareopt[i] = (double)cnt / S;
+    }
+    /* impulse response: in period 1 firm 1 deviates to its one-period best response, then both follow their strategies */
+    int z = path[c0], dev; { int b = g[1][z], best = 0; for (int x = 1; x < M; x++) if (prof[0][x][b] > prof[0][best][b]) best = x; dev = best; }
+    double ip[2][26]; ip[0][0] = price[g[0][z]]; ip[1][0] = price[g[1][z]];
+    double vdev = 0, vcoop = 0, disc = 1; int zz = z, zc = z;
+    for (int k = 1; k <= 2000; k++) {
+      int x = k == 1 ? dev : g[0][zz], y = g[1][zz]; if (k < 26) { ip[0][k] = price[x]; ip[1][k] = price[y]; }
+      vdev += disc * prof[0][x][y]; zz = x * M + y;
+      int xc = g[0][zc], yc = g[1][zc]; vcoop += disc * prof[0][xc][yc]; zc = xc * M + yc; disc *= delta;
+    }
+    printf("%d %ld %d %.5f %.5f %.5f %.6f %.6f %.4f %.4f %.6f %.6f %.6f", conv, t, L, pp[0] / L, pp[1] / L, gain, loss[0], loss[1], shareopt[0], shareopt[1], vdev / vcoop - 1, loss1[0], loss1[1]);
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 26; k++) printf(" %.4f", ip[i][k]);
+    printf("\n"); fflush(stdout);
+  }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+
+# Two Q-learning firms in a repeated logit Bertrand duopoly (Calvano, Calzolari, Denicolo and Pastorello 2020).
+# Demand q_i = exp((2 - p_i)/0.25) / (sum_j exp((2 - p_j)/0.25) + 1), marginal cost 1; 15 prices from 10% below the static
+# Nash price to 10% above the monopoly price (in units of their difference); the state is last period's pair of prices.
+# The simulator is in C (VII-2-1-calvano.c): each session runs until both greedy strategies are unchanged for 100,000 periods.
+here = os.path.dirname(os.path.abspath('code/VII-2-1.py')); exe = '/tmp/VII-2-1-calvano'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'VII-2-1-calvano.c'), '-lm'], check=True)
+cols = ['converged', 'periods', 'cycle', 'p1', 'p2', 'gain', 'loss1', 'loss2', 'opt1', 'opt2', 'devgain', 'step1', 'step2']
+def sessions(alpha, beta, delta, n, seed, workers=2):
+    """Run n sessions split over parallel processes; returns a dict of arrays."""
+    ks = [n // workers + (w < n % workers) for w in range(workers)]
+    procs = [subprocess.Popen([exe, str(alpha), str(beta), str(delta), str(k), str(seed * 1000 + w)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+             for w, k in enumerate(ks) if k > 0]
+    rows = np.array([list(map(float, l.split())) for p in procs for l in p.communicate()[0].splitlines()])
+    out = {c: rows[:, i] for i, c in enumerate(cols)}; out['impulse'] = rows[:, len(cols):].reshape(-1, 2, 26); return out
+pN, pM = 1.47293, 1.92497
+
+# ---------- 1. The baseline: alpha 0.15, beta 4e-6, delta 0.95, 1,000 sessions ----------
+base = sessions(0.15, 4e-6, 0.95, 1000, 1)
+g = base['gain']
+print(f"baseline: {base['converged'].mean():.1%} converged, after {base['periods'].mean() / 1e6:.2f} million periods on average")
+print(f"  profit gain: mean {g.mean():.3f}, median {np.median(g):.3f}, 10-90% {np.quantile(g, 0.1):.2f}-{np.quantile(g, 0.9):.2f}; "
+      f"share above 0.5 {np.mean(g > 0.5):.1%}; mean price {np.mean((base['p1'] + base['p2']) / 2):.3f} (Nash {pN:.3f}, monopoly {pM:.3f})")
+print(f"  limit path: a fixed point in {np.mean(base['cycle'] == 1):.1%} of sessions, a cycle of 2 in {np.mean(base['cycle'] == 2):.1%}, longer in {np.mean(base['cycle'] > 2):.1%}")
+print(f"  one-period deviation to the static best response is unprofitable in {np.mean(base['devgain'] < 0):.1%} of sessions (mean change in discounted profit {base['devgain'].mean():+.2%})")
+step = (base['step1'] + base['step2']) / 2; full = (base['loss1'] + base['loss2']) / 2
+print(f"  loss from not best-responding on path: changing one action {step.mean():.2%} (median {np.median(step):.2%}); "
+      f"re-optimizing the whole strategy {full.mean():.1%} (median {np.median(full):.1%}); both firms best-respond on path in {np.mean((base['loss1'] < 1e-6) & (base['loss2'] < 1e-6)):.1%}")
+fixed = base['cycle'] == 1; imp = base['impulse'][fixed].mean(0)
+print('  impulse response (sessions with a fixed point), deviator: ' + ' '.join(f'{v:.3f}' for v in imp[0, :10]) + '; rival: ' + ' '.join(f'{v:.3f}' for v in imp[1, :10]))
+print(f"  pre-deviation price {imp[0, 0]:.3f}; after 25 periods deviator {imp[0, 25]:.3f}, rival {imp[1, 25]:.3f}")
+
+# ---------- 2. Learning rate and exploration ----------
+alphas = np.round(np.linspace(0.025, 0.25, 10), 3); betas = np.round(np.linspace(0.2e-5, 2e-5, 10), 7)
+grid = np.zeros((10, 10)); conv_t = np.zeros((10, 10))
+for i, a in enumerate(alphas):
+    for j, b in enumerate(betas):
+        r = sessions(a, b, 0.95, 30, 100 + 10 * i + j); grid[i, j] = r['gain'].mean(); conv_t[i, j] = r['periods'].mean()
+print(f"profit gain over alpha 0.025-0.25 x beta 0.2-2e-5: min {grid.min():.2f}, max {grid.max():.2f}; at alpha 0.15: " + ', '.join(f'{v:.2f}' for v in grid[5]))
+print(f"  at beta 4e-6: " + ', '.join(f'alpha {a}: {v:.2f}' for a, v in zip(alphas, grid[:, 1])) + f"; periods to converge {conv_t.min() / 1e6:.2f}-{conv_t.max() / 1e6:.2f} million")
+
+# ---------- 3. Patience ----------
+deltas = [0.0, 0.2, 0.4, 0.6, 0.8, 0.9, 0.95, 0.99]
+by_delta = {d: sessions(0.15, 4e-6, d, 100, 300 + k) for k, d in enumerate(deltas)}
+print('profit gain by discount factor: ' + ', '.join(f'{d}: {r["gain"].mean():.2f}' for d, r in by_delta.items()))
+print('  mean price by discount factor: ' + ', '.join(f'{d}: {np.mean((r["p1"] + r["p2"]) / 2):.3f}' for d, r in by_delta.items()))
+
+# ---------- 4. Repeated-game benchmarks: grim trigger and a one-period punishment ----------
+from scipy.optimize import minimize_scalar
+def profit(p1, p2):
+    e1, e2 = np.exp((2 - p1) / 0.25), np.exp((2 - p2) / 0.25); return (p1 - 1) * e1 / (e1 + e2 + 1)
+piN, piM = profit(pN, pN), profit(pM, pM)
+grid_p = pN - 0.1 * (pM - pN) + np.arange(15) * 1.2 * (pM - pN) / 14
+def bestdev(pc): r = minimize_scalar(lambda p: -profit(p, pc), bounds=(1, 3), method='bounded'); return r.x, -r.fun
+pD, piD = bestdev(pM)
+print(f"grim trigger: at the monopoly price a deviator charges {pD:.3f} and earns {piD:.4f} once (monopoly {piM:.4f}, Nash {piN:.4f}); "
+      f"collusion is sustainable if delta >= {(piD - piM) / (piD - piN):.3f}")
+kc = int(np.argmin(np.abs(grid_p - 1.796))); pc = grid_p[kc]; piC = profit(pc, pc)
+kd = int(np.argmax([profit(p, pc) for p in grid_p])); piDg = profit(grid_p[kd], pc)
+kp = int(np.argmin(np.abs(grid_p - 1.557))); piP = profit(grid_p[kp], grid_p[kp])
+print(f"learned collusion at grid price {pc:.3f} (profit {piC:.4f}); grid deviation {grid_p[kd]:.3f} earns {piDg:.4f}; "
+      f"one period of mutual punishment at {grid_p[kp]:.3f} earns {piP:.4f}: deters if delta >= {(piDg - piC) / (piC - piP):.3f}; grim trigger needs {(piDg - piC) / (piDg - piN):.3f}")
+```
+
+For each session the C program also solves each firm's decision problem given the rival's learned strategy, by value iteration on 225 states, and records the gain from changing one action on the limit path and from re-optimizing the whole strategy. The average impulse response, over the 623 sessions with a fixed point, is 1.796, 1.613, 1.554, 1.584, 1.635, 1.700, 1.740, 1.768, 1.781 and 1.792 for the deviator in periods 0 to 9 and 1.797, 1.797, 1.560, 1.586, 1.640, 1.699, 1.743, 1.767, 1.781 and 1.792 for its rival.
+
+## Evidence and applications {layer=B}
+
+Calvano and coauthors (2020) report results close to ours for their baseline and show that collusion survives asymmetries in costs and demand, more than two firms, stochastic demand and changes in the grid, though it weakens as the number of firms grows. Klein (2021) found high prices and Edgeworth-type price cycles when Q-learners set prices in turn rather than simultaneously, while Asker, Fershtman and Pakes (2022) showed that algorithms that update the values of prices they did not charge, using a model of demand, compete much more fiercely than Q-learners, which learn only from experience; den Boer, Meylahn and Schinkel (2022) argued that the timescales and the synchronization required make Q-learning collusion an unlikely threat in practice. These design questions are the subject of [[VII.2.2]] and [[VII.2.3]].
+
+Whether algorithms raise prices in real markets is an empirical question, taken up in [[VII.2.4]], where the evidence from German gasoline retailing, online retail and rental housing suggests that algorithmic pricing can raise margins, though through mechanisms that need not be the learned punishments of this entry. For competition policy, the experiment's importance is that it shows tacit collusion without any human agreement to be a real possibility, which is why proposals such as Harrington's (2018) focus on the properties of the algorithms themselves rather than on communication among their owners [[VII.2.5]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The grim-trigger threshold"}
+Using the numbers in @prop:grim, verify that the monopoly price can be sustained by grim-trigger strategies for $\delta = 0.95$ but not for $\delta = 0.3$, and compute the discounted profit of colluding and of deviating in each case.
+
+:::solution
+Colluding forever earns $0.3375/(1 - \delta)$: 6.75 at $\delta = 0.95$ and 0.482 at $\delta = 0.3$. Deviating earns $0.4117 + \delta \times 0.2229/(1 - \delta)$: $0.4117 + 4.235 = 4.65$ at 0.95 and $0.4117 + 0.0955 = 0.507$ at 0.3. Collusion is sustainable at 0.95, since $6.75 > 4.65$, but not at 0.3, since $0.482 < 0.507$, consistent with $\delta^* = 0.393$.
+:::
+::::
+
+::::exercise{level=2 title="Exploration budgets"}
+Compute the expected number of exploratory choices per firm, and the period at which the exploration probability falls below 1 percent, for $\beta = 2 \times 10^{-6}$ and $2 \times 10^{-5}$. If exploration were spread evenly over the 3,375 state-action pairs, how many exploratory visits would each get? Relate the answer to the right panel of @fig:gain.
+
+:::solution
+The expected number is about $1/\beta$: 500,000 for $\beta = 2 \times 10^{-6}$ and 50,000 for $2 \times 10^{-5}$. The probability $e^{-\beta t}$ falls below 0.01 when $t > \ln 100/\beta$, at 2.3 million and 230,000 periods. Spread evenly, each pair would be explored about 148 or 15 times, but exploration is concentrated on states that are visited, so many pairs get far fewer. With fast decay, the firms stop experimenting before they have learned reliable punishments and values, which is why profit gains are lower on the right of the heatmap.
+:::
+::::
+
+::::exercise{level=3 title="Exploiting a learned strategy"}
+Explain how a firm that knew its rival's learned strategy could earn 13 percent more than its own learned strategy delivers, even though changing its price in any single state on the limit path gains almost nothing. What does this imply for a firm deciding whether to deploy a Q-learning algorithm against a rival that already uses one?
+
+:::solution
+A one-state change keeps the rest of the firm's strategy, so after the change play returns to states where both firms' strategies are the learned ones, and the rival's punishments there make the change unprofitable. A full re-optimization can follow a sequence of prices that leads play into states the learning process rarely visited, for example a moderate price cut after which the rival's learned response is to keep its own price high; in such states the firm can undercut indefinitely while the rival, whose action values there were never corrected, does not punish. A firm facing a deployed Q-learner would therefore prefer an algorithm that explores the rival's strategy and exploits it, rather than another Q-learner that settles into mutual collusion, unless the rival's algorithm keeps learning and would eventually discover the exploitation; this is one reason why den Boer and coauthors doubt that Q-learning collusion would survive competition among algorithm designers.
+:::
+::::
+
+## History {layer=A}
+
+Stigler (1964) framed collusion as a problem of detecting and punishing secret price cuts, Friedman (1971) proved that patient firms can sustain collusion in repeated games, Green and Porter (1984) explained price wars under imperfect monitoring, and Abreu (1986) characterized optimal punishments. Waltman and Kaymak (2008) found that Q-learners in Cournot markets produce less than the competitive output, Ezrachi and Stucke (2016) and Harrington (2018) raised the legal questions, and Calvano, Calzolari, Denicolò and Pastorello (2020) showed that Q-learners learn supra-competitive prices sustained by punishments. Klein (2021), Asker, Fershtman and Pakes (2022) and den Boer, Meylahn and Schinkel (2022) then examined how the result depends on the design of the algorithms and how relevant it is in practice.

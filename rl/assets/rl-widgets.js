@@ -1445,5 +1445,57 @@
       tip: (p, x) => { const r = sim(p.x, p.d, p.l, p.p), i = Math.max(0, Math.min(149, Math.round(x) - 1)); return `round <b>${i + 1}</b><br>Top ${fx(r.top[i], 2)}<br>Left ${fx(r.left[i], 2)}`; }
     });
   }
+  /* VII.2.1 Two Q-learning firms in a logit duopoly (Calvano et al. 2020): one session. */
+  {
+    const C1 = 'var(--series2)', C2 = 'var(--series1)', M = 15, S = M * M, memo = {};
+    const dem = (p1, p2) => { const e1 = Math.exp((2 - p1) / 0.25), e2 = Math.exp((2 - p2) / 0.25), d = e1 + e2 + 1; return [e1 / d, e2 / d]; };
+    const pN = 1.47293, pM = 1.92497, piN = (pN - 1) * dem(pN, pN)[0], piM = (pM - 1) * dem(pM, pM)[0];
+    const price = Array.from({ length: M }, (_, k) => pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1));
+    const P0 = new Float64Array(M * M), P1 = new Float64Array(M * M);
+    for (let x = 0; x < M; x++) for (let y = 0; y < M; y++) { const q = dem(price[x], price[y]); P0[x * M + y] = (price[x] - 1) * q[0]; P1[x * M + y] = (price[y] - 1) * q[1]; }
+    const sim = (al, be, de, seed) => {
+      const key = [al, be, de, seed].join('|'); if (memo[key]) return memo[key];
+      const Q = [new Float64Array(S * M), new Float64Array(S * M)], g = [new Int32Array(S), new Int32Array(S)], mx = [new Float64Array(S), new Float64Array(S)];
+      const am = (i, s) => { let b = 0, o = s * M; for (let k = 1; k < M; k++) if (Q[i][o + k] > Q[i][o + b]) b = k; g[i][s] = b; mx[i][s] = Q[i][o + b]; };
+      for (let x = 0; x < M; x++) { let v0 = 0, v1 = 0; for (let y = 0; y < M; y++) { v0 += P0[x * M + y]; v1 += P1[y * M + x]; }
+        for (let s = 0; s < S; s++) { Q[0][s * M + x] = v0 / ((1 - de) * M); Q[1][s * M + x] = v1 / ((1 - de) * M); } }
+      for (let s = 0; s < S; s++) { am(0, s); am(1, s); }
+      const rnd = rng(seed * 7717 + 3), block = 20000, pts1 = [], pts2 = [];
+      let s = Math.floor(rnd() * S), t = 0, stable = 0, sum1 = 0, sum2 = 0, conv = false, beta = be * 1e-5;
+      while (t < 8e6) {
+        const eps = Math.exp(-beta * t), a0 = rnd() < eps ? Math.floor(rnd() * M) : g[0][s], a1 = rnd() < eps ? Math.floor(rnd() * M) : g[1][s];
+        const s2 = a0 * M + a1, o0 = g[0][s], o1 = g[1][s];
+        Q[0][s * M + a0] = (1 - al) * Q[0][s * M + a0] + al * (P0[s2] + de * mx[0][s2]); am(0, s);
+        Q[1][s * M + a1] = (1 - al) * Q[1][s * M + a1] + al * (P1[s2] + de * mx[1][s2]); am(1, s);
+        stable = (g[0][s] !== o0 || g[1][s] !== o1) ? 0 : stable + 1;
+        sum1 += price[a0]; sum2 += price[a1]; s = s2; t++;
+        if (t % block === 0) { pts1.push([t / 1e6, sum1 / block]); pts2.push([t / 1e6, sum2 / block]); sum1 = sum2 = 0; }
+        if (stable >= 100000) { conv = true; break; }
+      }
+      const seen = new Map(), path = []; let st = s;
+      while (!seen.has(st)) { seen.set(st, path.length); path.push(st); st = g[0][st] * M + g[1][st]; }
+      const cyc = path.slice(seen.get(st)); let pr = 0, lp1 = 0, lp2 = 0;
+      for (const z of cyc) { const x = g[0][z], y = g[1][z]; pr += (P0[x * M + y] + P1[x * M + y]) / 2; lp1 += price[x]; lp2 += price[y]; }
+      const L = cyc.length;
+      return (memo[key] = { pts1, pts2, t, conv, L, gain: (pr / L - piN) / (piM - piN), lp1: lp1 / L, lp2: lp2 / L });
+    };
+    W['rl-calvano'] = W.__line({
+      prefix: 'rl-calvano',
+      title: 'Two pricing algorithms learning side by side',
+      sub: 'Two Q-learning firms set one of 15 prices each period in a logit duopoly with marginal cost 1, conditioning on last period\'s prices; they explore with probability $e^{-\\beta t}$. The curves show each firm\'s average price over blocks of 20,000 periods until both strategies stop changing for 100,000 periods. The dotted lines are the static Nash price, 1.47, and the monopoly price, 1.92.',
+      legend: [['Firm 1', C1], ['Firm 2', C2]],
+      sliders: [{ id: 'rl-calvano-a', key: 'a', label: 'Learning rate α', min: 0.025, max: 0.25, step: 0.025, value: 0.15, fmt: v => v.toFixed(3) },
+                { id: 'rl-calvano-b', key: 'b', label: 'Exploration decay β (×10⁻⁵)', min: 0.2, max: 2, step: 0.1, value: 0.4, fmt: v => v.toFixed(1) },
+                { id: 'rl-calvano-d', key: 'd', label: 'Discount factor δ', min: 0, max: 0.99, step: 0.01, value: 0.95, fmt: v => v.toFixed(2) },
+                { id: 'rl-calvano-s', key: 's', label: 'Session (random seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.max(0.5, sim(p.a, p.b, p.d, p.s).t / 1e6)], xl: 'Period (millions)', yl: 'Average price', xf: v => v.toFixed(1), yf: v => v.toFixed(2), ylim: p => [1.4, 2.0],
+      series: p => { const r = sim(p.a, p.b, p.d, p.s), X = Math.max(0.5, r.t / 1e6), hl = y => ({ pts: [[0, y], [X, y]], color: 'var(--ink2)', width: 1.2, dash: '3 3' });
+        return [hl(pN), hl(pM), { pts: r.pts1, color: C1, width: 1.8 }, { pts: r.pts2, color: C2, width: 1.8 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.a, p.b, p.d, p.s); return [['Profit gain of the learned prices', fx(r.gain, 2), true],
+        ['Learned prices', `${fx(r.lp1, 3)} and ${fx(r.lp2, 3)}`], [r.conv ? 'Converged after' : 'Stopped after', `${fx(r.t / 1e6, 2)} million periods`], ['Limit path', r.L === 1 ? 'a fixed point' : `a cycle of ${r.L}`]]; },
+      tip: (p, x) => { const r = sim(p.a, p.b, p.d, p.s), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 50) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>firm 1 ${fx(r.pts1[i][1], 3)}<br>firm 2 ${fx(r.pts2[i][1], 3)}` : ''; }
+    });
+  }
   /* WIDGETS */
 }
