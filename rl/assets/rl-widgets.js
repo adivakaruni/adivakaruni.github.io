@@ -956,5 +956,25 @@
       tip: (p, x) => { const k = Math.round(x); return `k = <b>${k}</b><br>TD-error weight ${fx(Math.pow(p.g * p.l, k), 3)}<br>n-step weight ${fx(p.l >= 1 ? 0 : (1 - p.l) * Math.pow(p.l, k), 3)}`; }
     });
   }
+  /* V.1.3 The PPO clipped surrogate as a function of the probability ratio. */
+  {
+    const CU = 'var(--ink2)', CC = 'var(--series1)';
+    W['rl-clip'] = W.__line({
+      prefix: 'rl-clip',
+      title: 'What the clip does',
+      sub: 'PPO maximizes $\\min\\{r\\hat A,\\ \\mathrm{clip}(r, 1-\\epsilon, 1+\\epsilon)\\hat A\\}$, where $r = \\pi_\\theta(a\\mid s)/\\pi_{\\text{old}}(a\\mid s)$. For a good action ($\\hat A > 0$) there is no further gain from raising its probability beyond $1+\\epsilon$ times the old one; for a bad action ($\\hat A < 0$) none from lowering it below $1-\\epsilon$. The unclipped surrogate $r\\hat A$ keeps rewarding larger moves.',
+      legend: [['Unclipped surrogate r·Â', CU], ['Clipped (PPO) surrogate', CC]],
+      sliders: [{ id: 'rl-clip-e', key: 'e', label: 'Clip range ε', min: 0.05, max: 0.5, step: 0.01, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rl-clip-a', key: 'a', label: 'Advantage Â', min: -1, max: 1, step: 0.05, value: 1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 2], xl: 'Probability ratio r', yl: 'Objective', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [-2.1, 2.1],
+      series: p => { const xs = Array.from({ length: 201 }, (_, i) => 2 * i / 200);
+        return [{ pts: xs.map(r => [r, r * p.a]), color: CU, width: 1.5, dash: '5 4' },
+                { pts: xs.map(r => [r, Math.min(r * p.a, Math.max(1 - p.e, Math.min(1 + p.e, r)) * p.a)]), color: CC, width: 2.5 }]; },
+      marks: p => [{ x: 1, y: p.a, color: CC }],
+      readout: p => [['Gradient flows for r in', p.a > 0 ? `(0, ${fx(1 + p.e, 2)})` : p.a < 0 ? `(${fx(1 - p.e, 2)}, ∞)` : 'nowhere (Â = 0)', true],
+                     ['Largest objective gain from one action', fx(Math.abs(p.a) * p.e, 3)]],
+      tip: (p, x) => `r = <b>${fx(x, 2)}</b><br>unclipped ${fx(x * p.a, 3)}<br>clipped ${fx(Math.min(x * p.a, Math.max(1 - p.e, Math.min(1 + p.e, x)) * p.a), 3)}`
+    });
+  }
   /* WIDGETS */
 }
