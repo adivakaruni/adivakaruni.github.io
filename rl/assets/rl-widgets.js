@@ -1574,5 +1574,47 @@
       tip: (p, x) => `rival price <b>${fx(x, 3)}</b><br>best price ${fx(reply(x, p.r, p.d), 3)}`
     });
   }
+  /* VII.2.4 Estimating the effect of algorithm adoption: difference in differences versus an instrument. */
+  {
+    const CD = 'var(--series2)', CI = 'var(--series1)', memo = {};
+    const solve3 = (A, b) => { const M = A.map((r, i) => [...r, b[i]]);
+      for (let c = 0; c < 3; c++) { let piv = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r; [M[c], M[piv]] = [M[piv], M[c]];
+        for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; } }
+      return M.map((r, i) => r[3] / r[i]); };
+    const gauss = rnd => { const u = rnd() + 1e-12, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+    const sim = (sel, inst, n, seed) => {
+      const key = [sel, inst, n, seed].join('|'); if (memo[key]) return memo[key];
+      const rnd = rng(seed * 977 + Math.round(sel * 10)), hq = Array.from({ length: 20 }, () => rnd() < 0.5);
+      const X = [], Z = [], y = [];
+      for (let m = 0; m < n; m++) {
+        const a = [], z = []; let dpre = 0, dpost = 0; const base = 0.10 + 0.02 * gauss(rnd);
+        const tr = [0.06 * gauss(rnd), 0.06 * gauss(rnd)];
+        for (let i = 0; i < 2; i++) { z[i] = hq[Math.floor(rnd() * 20)] ? 1 : 0; a[i] = rnd() < 1 / (1 + Math.exp(-(-1.6 + inst * z[i] + sel * tr[i]))) ? 1 : 0; }
+        const both = a[0] * a[1], one = a[0] + a[1] === 1 ? 1 : 0;
+        for (let i = 0; i < 2; i++) { dpre += base + 0.01 * gauss(rnd); dpost += base * (1 + 0.28 * both + tr[i]) + 0.01 * gauss(rnd); }
+        X.push([1, one, both]); Z.push([1, z[0] + z[1] === 1 ? 1 : 0, z[0] * z[1]]); y.push((dpost - dpre) / dpre);
+      }
+      const XtX = [0, 1, 2].map(i => [0, 1, 2].map(j => X.reduce((s, r) => s + r[i] * r[j], 0))), Xty = [0, 1, 2].map(i => X.reduce((s, r, k) => s + r[i] * y[k], 0));
+      const ols = solve3(XtX, Xty);
+      const ZtX = [0, 1, 2].map(i => [0, 1, 2].map(j => Z.reduce((s, r, k) => s + r[i] * X[k][j], 0))), Zty = [0, 1, 2].map(i => Z.reduce((s, r, k) => s + r[i] * y[k], 0));
+      const ivb = solve3(ZtX, Zty);
+      return (memo[key] = { did: ols[2], iv: ivb[2] });
+    };
+    W['rl-iv'] = W.__line({
+      prefix: 'rl-iv',
+      title: 'Why adoption studies need an instrument',
+      sub: 'Simulated duopoly markets in which margins rise by 28% only when both stations adopt pricing software. Stations whose margins were going to rise anyway are more likely to adopt (selection on trends), and a station whose brand headquarters adopts is more likely to adopt for reasons unrelated to local trends (the instrument). The curves show the estimated effect of both stations adopting as selection grows.',
+      legend: [['Difference in differences', CD], ['Instrumented by headquarters', CI], ['True effect (dashed)', 'var(--ink2)']],
+      sliders: [{ id: 'rl-iv-i', key: 'i', label: 'Effect of headquarters adoption on adoption', min: 0.2, max: 4, step: 0.2, value: 2.6, fmt: v => v.toFixed(1) },
+                { id: 'rl-iv-n', key: 'n', label: 'Markets', min: 500, max: 6000, step: 500, value: 3000, fmt: v => v.toFixed(0) },
+                { id: 'rl-iv-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 50], xl: 'Selection on trends (coefficient)', yl: 'Estimated effect of both adopting', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 0.6],
+      series: p => { const xs = Array.from({ length: 11 }, (_, k) => 5 * k), r = xs.map(x => sim(x, p.i, p.n, p.s));
+        return [{ pts: [[0, 0.28], [50, 0.28]], color: 'var(--ink2)', width: 1.3, dash: '5 4' }, { pts: xs.map((x, k) => [x, r[k].did]), color: CD, width: 2.2 }, { pts: xs.map((x, k) => [x, Math.max(0, Math.min(0.6, r[k].iv))]), color: CI, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(25, p.i, p.n, p.s); return [['At selection 25: difference in differences', fx(r.did, 3), true], ['Instrumented', fx(r.iv, 3)], ['True effect', '0.280']]; },
+      tip: (p, x) => { const k = Math.max(0, Math.min(10, Math.round(x / 5))), r = sim(5 * k, p.i, p.n, p.s); return `selection <b>${5 * k}</b><br>difference in differences ${fx(r.did, 3)}<br>instrumented ${fx(r.iv, 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
