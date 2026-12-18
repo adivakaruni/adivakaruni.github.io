@@ -627,5 +627,44 @@
         return `x = <b>${fx(q.x[i], 2)}</b><br>true ${fx(q.v[i], 2)}<br>best fit ${fx(q.best[q.grp[i]], 2)} · TD ${fx(q.wtd[q.grp[i]], 2)}`; }
     });
   }
+  /* IV.1.2 Fitting a kinked value function with different feature families. */
+  {
+    const CV = 'var(--ink2)', CF = 'var(--series1)';
+    const fams = ['polynomial', 'Fourier', 'radial basis', 'piecewise linear', 'aggregation'];
+    const m = 301, ws = Array.from({ length: m }, (_, i) => 10 + 50 * i / (m - 1)), z = ws.map(w => (w - 10) / 50);
+    const pw = (() => { const q = ws.map(x => Math.exp(-((Math.log(x) - Math.log(25)) ** 2) / (2 * 0.09)) / x), t = q.reduce((a, b) => a + b, 0); return q.map(v => v / t); })();
+    const design = (k, n) => z.map(t => {
+      if (k === 0) return Array.from({ length: n }, (_, j) => Math.cos(j * Math.acos(2 * t - 1)));          // Chebyshev form of a polynomial
+      if (k === 1) return Array.from({ length: n }, (_, j) => Math.cos(Math.PI * j * t));
+      const h = 1 / (n - 1);
+      if (k === 2) return Array.from({ length: n }, (_, j) => Math.exp(-0.5 * ((t - j * h) / h) ** 2));
+      if (k === 3) return Array.from({ length: n }, (_, j) => Math.max(0, 1 - Math.abs(t - j * h) / h));
+      const g = Math.min(n - 1, Math.floor(t * n)); return Array.from({ length: n }, (_, j) => j === g ? 1 : 0); });
+    const lsq = (X, y, wt) => {                      // weighted least squares by modified Gram-Schmidt
+      const n = X[0].length, rows = X.length, Q = Array.from({ length: n }, (_, j) => X.map((r, i) => r[j] * Math.sqrt(wt[i]))), Rm = Array.from({ length: n }, () => new Array(n).fill(0)), keep = [];
+      for (let j = 0; j < n; j++) { for (const k of keep) { let d = 0; for (let i = 0; i < rows; i++) d += Q[k][i] * Q[j][i]; Rm[k][j] = d; for (let i = 0; i < rows; i++) Q[j][i] -= d * Q[k][i]; }
+        let nr = 0; for (let i = 0; i < rows; i++) nr += Q[j][i] ** 2; nr = Math.sqrt(nr); Rm[j][j] = nr; if (nr > 1e-10) { for (let i = 0; i < rows; i++) Q[j][i] /= nr; keep.push(j); } }
+      const yb = y.map((v, i) => v * Math.sqrt(wt[i])), qty = new Array(n).fill(0); for (const k of keep) for (let i = 0; i < rows; i++) qty[k] += Q[k][i] * yb[i];
+      const c = new Array(n).fill(0); for (let j = n - 1; j >= 0; j--) { if (!keep.includes(j)) continue; let sum = qty[j]; for (let k = j + 1; k < n; k++) sum -= Rm[j][k] * c[k]; c[j] = sum / Rm[j][j]; } return c; };
+    const fit = p => { const k = Math.round(p.k) - 1, n = Math.round(p.n), v = ws.map(w => Math.max(w, p.r) / 0.05), X = design(k, n), c = lsq(X, v, pw);
+      const f = X.map(r => r.reduce((a, b, j) => a + b * c[j], 0)); const mv = pw.reduce((a, q, i) => a + q * v[i], 0);
+      const err = Math.sqrt(pw.reduce((a, q, i) => a + q * (f[i] - v[i]) ** 2, 0)) / mv; let mx = 0; f.forEach((q, i) => { mx = Math.max(mx, Math.abs(q - v[i]) / v[i]); }); return { v, f, err, mx }; };
+    W['rl-basis'] = W.__line({
+      prefix: 'rl-basis',
+      title: 'Which features fit a kinked value function?',
+      sub: 'The job-search value of an offer, $v(w) = \\max(w, \\bar w)/(1-\\beta)$ with $\\beta = 0.95$, has a kink at the reservation wage $\\bar w$. Features are fitted by least squares weighted by the density of offers. Global bases (polynomial, Fourier) smooth the kink; local ones (piecewise linear, aggregation) depend on where their knots fall.',
+      legend: [['True value', CV], ['Best fit with the chosen features', CF]],
+      sliders: [{ id: 'rl-basis-k', key: 'k', label: 'Features', min: 1, max: 5, step: 1, value: 1, fmt: v => fams[Math.round(v) - 1] },
+                { id: 'rl-basis-n', key: 'n', label: 'Number of features', min: 2, max: 30, step: 1, value: 8, fmt: v => v.toFixed(0) },
+                { id: 'rl-basis-r', key: 'r', label: 'Reservation wage w̄', min: 20, max: 50, step: 0.5, value: 33.5, fmt: v => v.toFixed(1) }],
+      x: p => [10, 60], xl: 'Wage offer w', yl: 'Value', xf: v => v.toFixed(0), yf: v => v.toFixed(0),
+      ylim: p => [p.r / 0.05 * 0.85, 60 / 0.05 * 1.03],
+      series: p => { const q = fit(p); return [{ pts: ws.map((w, i) => [w, q.v[i]]), color: CV, width: 1.5 }, { pts: ws.map((w, i) => [w, q.f[i]]), color: CF, width: 2.3 }]; },
+      marks: p => [],
+      readout: p => { const q = fit(p); return [['Weighted relative error', pct(q.err, 2), true], ['Largest relative error', pct(q.mx, 2)],
+        ['Feature family', fams[Math.round(p.k) - 1]], ['Parameters', Math.round(p.n).toString()]]; },
+      tip: (p, x) => { const q = fit(p); let i = 0; ws.forEach((w, j) => { if (Math.abs(w - x) < Math.abs(ws[i] - x)) i = j; }); return `w = <b>${fx(ws[i], 1)}</b><br>true ${fx(q.v[i], 0)}<br>fit ${fx(q.f[i], 1)}`; }
+    });
+  }
   /* WIDGETS */
 }

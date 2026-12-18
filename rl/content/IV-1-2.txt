@@ -1,0 +1,232 @@
+:::summary
+Linear methods are only as good as their features, the functions of the state whose weighted sum forms the value estimate. The choice of features decides how learning generalizes, which states share credit for an update, and which shapes of value function can be represented. Global bases such as polynomials and Fourier series spread every update across the whole state space and represent smooth functions with few parameters. Local features such as radial basis functions, state aggregation and tile coding confine each update to a neighbourhood and capture kinks and local detail. On a 1000-state random walk learned by gradient Monte Carlo, a Fourier basis reaches about half the error of a polynomial basis of the same order. Tile coding with 50 overlapping tilings beats a single aggregation by 40 percent. For economic value functions the right choice depends on their shape. A household's value of wealth is smooth, and twelve polynomial features fit it to one part in a hundred thousand. A job seeker's value of an offer is kinked at the reservation wage, and every family converges slowly, so local features must be placed with care.
+:::
+
+## Motivation {layer=A}
+
+[[IV.1.1]] showed that linear semi-gradient methods converge to the best fit or close to it, but the best fit is only as good as the span of the features. Features play the role that basis functions play in the projection methods of [[II.2.2]], and the same tension applies. Global bases, whose every element varies over the whole state space, approximate smooth functions very efficiently but generalize everywhere: an update at one state moves the estimate at all others, which can propagate errors far from where they arose. Local features change only near where they are active, which makes learning stable and allows sharp local detail, but they need many parameters to cover a large space. Economists face the same choice when they solve models with Chebyshev polynomials or with splines and adaptive grids, and the right answer depends on whether the value function is smooth or has kinks, as at borrowing constraints, reservation wages and exercise boundaries.
+
+## Global bases: polynomials and Fourier series {layer=A}
+
+With the state scaled to the interval $[0, 1]$, a polynomial basis of order $n$ uses $1, s, s^2, \dots, s^n$, and a Fourier cosine basis uses $\cos(i\pi s)$ for $i = 0, \dots, n$ (Konidaris, Osentoski and Thomas 2011). In $d$ dimensions, both bases use all products of the one-dimensional functions up to order $n$, giving $(n+1)^d$ features, so they are practical only in low dimensions or with selected subsets of terms. Raw powers are badly conditioned, since $s^{19}$ and $s^{20}$ are nearly collinear on $[0, 1]$; orthogonal polynomials such as Chebyshev polynomials fix this, which is why they are standard in economic projection methods (Judd 1992).
+
+The left panel of @fig:fwalk compares the two bases on the 1000-state random walk of [[IV.1.1]], learned by gradient Monte Carlo over 5,000 episodes and averaged over 30 runs. The Fourier bases reach root mean squared value errors of 0.049 to 0.059, the polynomial bases 0.114 to 0.132, at every order from 5 to 20. With raw powers, the learning dynamics are dominated by a few nearly collinear directions, which gradient descent with a common step size handles badly, while cosines of different frequencies are close to orthogonal under the on-policy distribution.
+
+:::figure{src="IV-1-2-walk" #fig:fwalk}
+Root mean squared value error on the 1000-state random walk, learned by gradient Monte Carlo and averaged over 30 runs. **Left:** [polynomial]{.orange} and [Fourier]{.blue} bases of order 5, 10 and 20 (thicker lines for higher order), with step sizes $10^{-4}$ and $5 \times 10^{-5}$. **Right:** [state aggregation]{.orange} into five groups of 200 states and [tile coding]{.blue} with 50 tilings of 200-state tiles, each offset by 4 states, with the step size divided by the number of tilings.
+:::
+
+## Local features: aggregation, tile coding and radial bases {layer=A}
+
+State aggregation, the simplest local scheme, partitions the states and gives each group its own weight; it generalizes fully within a group and not at all across groups. Coarse coding uses overlapping receptive fields, so that each state activates several features and nearby states share most of them. Tile coding (Albus 1975; Sutton 1996) is its most practical form: several tilings, each a partition of the state space into tiles, are laid over the space with different offsets, and a state activates exactly one tile in each tiling. With $T$ tilings, every state has exactly $T$ active binary features, the value estimate is the sum of $T$ weights, and the computation per update is a fixed $T$ additions. Generalization extends as far as a tile is wide, while resolution is as fine as the offset between tilings. In the right panel of @fig:fwalk, 50 tilings of 200-state tiles offset by 4 states reach an error of 0.070 after 5,000 episodes, against 0.114 for a single aggregation into tiles of the same width. The many tilings let the estimate vary within the width of a tile while still generalizing across it.
+
+Radial basis functions replace binary tiles by smooth bumps, $x_i(s) = \exp(-\|s - c_i\|^2/2\sigma^2)$, centred at points $c_i$, so the value estimate varies smoothly. Kernel methods take this further, representing the value function as a weighted sum of kernel functions centred at the states actually visited, which makes the features adapt to the data (Ormoneit and Sen 2002). The price of smoothness and adaptivity is computation, since every update touches every feature or every stored state.
+
+A practical rule for linear methods follows from how many features are active. If every state activates features with $E[\mathbf x^\top\mathbf x] = \tau_0$, then a step size of $\alpha = 1/(\tau\,\tau_0)$ moves an estimate roughly $1/\tau$ of the way toward its target, so that learning takes about $\tau$ experiences of a state to converge. For tile coding with 50 tilings, $\tau_0 = 50$, which is why the step size in the figure is divided by 50.
+
+## Which features for economic value functions? {layer=A}
+
+The shape of the function to be represented should guide the choice. @fig:econfeat fits two economic value functions by least squares, weighting states by how often they occur, with five families of features and 3 to 30 features each. The left panel fits the household value of cash on hand from the savings problem of [[II.2.2]], weighted by its stationary distribution. Although the household's consumption function is kinked at the borrowing constraint, its value function is smooth, and polynomials fit it best: their relative error falls from $5 \times 10^{-4}$ with 3 features to $10^{-5}$ with 12 and $2 \times 10^{-6}$ with 30, the spectral convergence of [[II.2.2]]. Piecewise-linear and Fourier features need one and a half to two and a half times as many parameters for the same accuracy, and aggregation and narrow radial bases do much worse. The right panel fits the job-search value of [[II.2.1]], $v(w) = \max(w, \bar w)/(1 - \beta)$, which is kinked at the reservation wage of 33.45, weighted by the density of offers. Now no family converges fast: polynomials reach $10^{-3}$ only with 30 features, Fourier features $5.6 \times 10^{-4}$, and piecewise-linear features do well or badly depending on whether a knot happens to fall near the kink, $6 \times 10^{-4}$ with 20 features but $10^{-3}$ with 30. The widget lets you try each family on the kinked function and move the kink.
+
+:::figure{src="IV-1-2-econ" #fig:econfeat}
+Relative error of the best weighted least-squares fit, against the number of features, for [polynomial]{.orange}, [Fourier]{.blue}, [radial basis]{.pink}, [piecewise linear]{.teal} and [aggregation]{.gold} features. **Left:** the household value of cash on hand in the savings problem of [[II.2.2]], weighted by its stationary distribution. **Right:** the job-search value of an offer, kinked at the reservation wage, weighted by the density of offers.
+:::
+
+:::widget{type=rl-basis}
+:::
+
+## Environment {layer=B}
+
+The state is a point in a bounded subset of $\mathbb R^d$, rescaled to the unit cube, and the value function is approximated by $\hat v(s, \mathbf w) = \mathbf w^\top\mathbf x(s)$ with $\mathbf x$ chosen in advance. Learning is by the linear gradient Monte Carlo or semi-gradient TD methods of [[IV.1.1]].
+
+:::assumptions
+- **X1 (Fixed features).** The feature map is chosen before learning and does not depend on the data.
+- **X2 (Bounded, nondegenerate features).** Features are bounded and linearly independent on the visited states.
+- **X3 (Smoothness of the target).** The quality of an approximation depends on the regularity of $v_\pi$: smooth, piecewise smooth with kinks, or discontinuous.
+:::
+
+X1 rules out the adaptive features of neural networks, the subject of [[IV.2.1]], and of kernel methods that add a feature for each visited state. X2 avoids redundant features, which slow gradient learning even though they do not change the best fit. X3 is the economic content of the choice: borrowing constraints, reservation wages, exercise boundaries and default thresholds create kinks in value or policy functions, and these determine how fast each family of features converges.
+
+## Derivations and results {layer=B}
+
+The speed at which a basis can approximate a function is governed by the function's smoothness, a classical result of approximation theory.
+
+:::proposition{#prop:jackson title="approximation rates for global bases"}
+On $[0, 1]$, the best uniform approximation of a function with $k$ continuous derivatives by polynomials of degree $n$ has error $O(n^{-k})$ (Jackson's theorem), and for an analytic function the error falls geometrically in $n$. For a function with a kink, such as $|s - s_0|$ with $s_0$ in the interior, the best uniform error falls only like $1/n$ (Bernstein). The same rates hold for Fourier cosine series of functions on $[0, 1]$.
+:::
+
+The household value function is smooth because the value of an extra unit of cash, its derivative, is the marginal utility of consumption, which is continuous even where the consumption function is kinked, so the polynomial error in @fig:econfeat falls quickly. The job-search value function has a jump in its derivative at the reservation wage, so its error falls slowly, roughly like $n^{-1.3}$ in the weighted mean-square sense. A global basis spreads the error of the kink across the whole domain, which is why local features, placed so that a knot falls at the kink, can do much better with the same number of parameters.
+
+Tile coding has a simple description of its generalization.
+
+:::proposition{#prop:tiles title="generalization and resolution of tile coding"}
+With $T$ tilings of tiles of width $h$, offset uniformly by $h/T$, two states at distance $\delta < h$ share $T(1 - \delta/h)$ active tiles, rounded to an integer, and states farther apart than $h$ share none. An update at one state therefore changes the estimate at a nearby state by a fraction $1 - \delta/h$ of the change at the updated state, and the estimate can vary on a scale of $h/T$.
+:::
+
+The number of tilings in which two states fall in the same tile is the number of offsets for which no tile boundary lies between them, which is $T$ minus the number of the $T$ evenly spaced boundaries in an interval of length $\delta$, approximately $T\delta/h$. Since the estimate is the sum of active weights, the shared fraction of active weights determines the shared fraction of each update. Generalization thus falls linearly with distance, like a triangular kernel of half-width $h$, while the resolution, $h/T$, can be made fine by adding tilings without narrowing generalization.
+
+:::keyresult
+Features determine both what a linear method can represent and how its learning generalizes. Global bases, polynomials and Fourier series, represent smooth functions with few parameters but generalize everywhere and converge slowly near kinks; orthogonal versions such as Fourier or Chebyshev bases learn better than raw powers. Local features, tiles and radial bases, generalize only nearby and need more parameters but handle kinks and local detail; tile coding combines broad generalization with fine resolution at fixed cost per update. Economic value functions with constraints, reservation values or exercise boundaries call for local features placed where the kinks are.
+:::
+
+## Computation {layer=B}
+
+The code compares polynomial and Fourier bases and aggregation with tile coding on the 1000-state random walk in C, and fits the household and job-search value functions with five families of features by weighted least squares.
+
+```python
+import numpy as np, subprocess, os, tempfile
+
+# ---------- 1. Bases and tile coding on the 1000-state random walk (C for speed) ----------
+here = os.path.dirname(os.path.abspath('code/IV-1-2.py'))
+exe = os.path.join(tempfile.gettempdir(), 'rl_fwalk')
+subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'IV-1-2-walk.c'), '-lm'], check=True)
+bases = np.loadtxt(subprocess.run([exe, 'bases'], capture_output=True, text=True).stdout.splitlines())
+tiles = np.loadtxt(subprocess.run([exe, 'tiles'], capture_output=True, text=True).stdout.splitlines())
+names = ['polynomial 5', 'polynomial 10', 'polynomial 20', 'Fourier 5', 'Fourier 10', 'Fourier 20']
+for j, nm in enumerate(names):
+    print(f'{nm:14}: root VE after 1,000 / 5,000 episodes {bases[10, j + 1]:.3f} / {bases[-1, j + 1]:.3f}')
+print(f'aggregation (5 groups): {tiles[10, 1]:.3f} / {tiles[-1, 1]:.3f}; tile coding (50 tilings of 5-6 tiles): {tiles[10, 2]:.3f} / {tiles[-1, 2]:.3f}')
+
+# ---------- 2. How well do feature families represent an economic value function? ----------
+# The household value function of II.2.2 (CRRA 2, beta 0.96, R 1.03, lognormal income, borrowing constraint),
+# fitted by least squares weighted by the stationary distribution of cash on hand.
+src = open(os.path.join(here, 'II-2-2.py')).read(); src = src[:src.index('sig = 0.2')]
+ns = {}; exec(src, ns)
+egm, income, u, beta, R = ns['egm'], ns['income'], ns['u'], ns['beta'], ns['R']
+mg, cg, _ = egm(0.2); y, wy = income(0.2)
+grid = np.linspace(0.5, 4.0, 701); c = np.interp(grid, mg, cg); ap = grid - c
+V = u(c) / (1 - beta)
+for _ in range(3000):                                   # policy evaluation of the optimal consumption rule
+    Vn = u(c) + beta * (np.interp(R * ap[:, None] + y[None, :], grid, V) * wy).sum(1)
+    if np.max(np.abs(Vn - V)) < 1e-10: break
+    V = Vn
+rng = np.random.default_rng(0); m = np.ones(50_000)
+for t in range(300): m = R * (m - np.interp(m, mg, cg)) + rng.choice(y, size=m.size, p=wy)
+mu = np.histogram(m, bins=np.r_[grid - 0.0025, grid[-1] + 0.0025])[0].astype(float); mu /= mu.sum()
+kink = mg[1]
+z = (grid - grid[0]) / (grid[-1] - grid[0])            # state rescaled to [0, 1]
+def design(kind, n):
+    if kind == 'polynomial': return np.vander(2 * z - 1, n, increasing=True)
+    if kind == 'Fourier': return np.cos(np.pi * np.arange(n)[None, :] * z[:, None])
+    if kind == 'radial basis': cen = np.linspace(0, 1, n); h = 1 / (n - 1); return np.exp(-((z[:, None] - cen[None, :]) / h) ** 2 / 2)
+    if kind == 'piecewise linear': cen = np.linspace(0, 1, n); h = 1 / (n - 1); return np.maximum(0, 1 - np.abs(z[:, None] - cen[None, :]) / h)
+    if kind == 'aggregation': return np.eye(n)[np.minimum((z * n).astype(int), n - 1)]
+def fit_err(kind, n):
+    X = design(kind, n); W = np.sqrt(mu)[:, None]
+    w = np.linalg.lstsq(W * X, np.sqrt(mu) * V, rcond=None)[0]
+    return np.sqrt(mu @ (X @ w - V) ** 2) / np.abs(mu @ V), X @ w
+kinds = ['polynomial', 'Fourier', 'radial basis', 'piecewise linear', 'aggregation']
+nfeat = [3, 5, 8, 12, 20, 30]
+proj = {k: np.array([fit_err(k, n)[0] for n in nfeat]) for k in kinds}
+print(f'household value function on cash on hand 0.5-4 (constraint binds below {kink:.2f}); stationary mean {m.mean():.2f}')
+for k in kinds:
+    print(f'  {k:16}: relative error with ' + ', '.join(f'{n} features {e:.2e}' for n, e in zip(nfeat, proj[k])))
+fits8 = {k: fit_err(k, 8)[1] for k in kinds}
+
+# A kinked value function: the job-search value v(w) = max(w, wbar) / (1 - beta) of II.2.1, weighted by the offer density
+from scipy.stats import lognorm
+wgrid = np.linspace(10, 60, 701); pw = lognorm.pdf(wgrid, s=0.3, scale=25); pw /= pw.sum()
+wbar, bJ = 33.45, 0.95; vJ = np.maximum(wgrid, wbar) / (1 - bJ)
+zJ = (wgrid - 10) / 50
+def fit_err_J(kind, n):
+    global z, mu, V
+    z0, mu0, V0 = z, mu, V; z, mu, V = zJ, pw, vJ
+    try: return fit_err(kind, n)
+    finally: z, mu, V = z0, mu0, V0
+projJ = {k: np.array([fit_err_J(k, n)[0] for n in nfeat]) for k in kinds}
+print('job-search value function, kinked at the reservation wage 33.45:')
+for k in kinds:
+    print(f'  {k:16}: relative error with ' + ', '.join(f'{n} features {e:.2e}' for n, e in zip(nfeat, projJ[k])))
+fitsJ8 = {k: fit_err_J(k, 8)[1] for k in kinds}
+```
+
+```c
+/* Feature construction on the 1000-state random walk with gradient Monte Carlo (Sutton and Barto, Figures 9.5 and 9.10).
+   Mode "bases": polynomial and Fourier bases of order 5, 10, 20. Mode "tiles": state aggregation versus tile coding.
+   Prints the root mean squared value error (weighted by visits) every 100 episodes, averaged over 30 runs. */
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#define N 1000
+static unsigned long long st;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+static double V[N + 2], mu[N + 2]; static int path[100000];
+static int nfeat(int kind, int order) { return kind == 2 ? 6 : (kind == 3 ? 50 * 6 : order + 1); }
+/* kind 0 polynomial, 1 Fourier (cosine), 2 aggregation (5 groups of 200), 3 tile coding (50 tilings of 200-state tiles) */
+static void feat(int kind, int order, int s, double *x, int *idx, int *nidx) {
+    double u = (s - 1) / 999.0;
+    if (kind == 0) { double p = 1; for (int i = 0; i <= order; i++) { x[i] = p; p *= u; } *nidx = -1; }
+    else if (kind == 1) { for (int i = 0; i <= order; i++) x[i] = cos(M_PI * i * u); *nidx = -1; }
+    else if (kind == 2) { idx[0] = (s - 1) / 200; *nidx = 1; }
+    else { for (int t = 0; t < 50; t++) { int off = t * 4; idx[t] = t * 6 + (s - 1 + off) / 200; } *nidx = 50; }
+}
+static double est(int kind, int order, double *w, int s) { double x[32]; int idx[64], ni; feat(kind, order, s, x, idx, &ni);
+    double v = 0; if (ni < 0) for (int i = 0; i <= order; i++) v += w[i] * x[i]; else for (int k = 0; k < ni; k++) v += w[idx[k]]; return v; }
+int main(int argc, char **argv) {
+    for (int it = 0; it < 20000; it++) { double d = 0;
+        for (int s = 1; s <= N; s++) { double v = 0; for (int k = 1; k <= 100; k++) { int l = s - k, r = s + k; v += (l < 1 ? -1 : V[l]) / 200.0 + (r > N ? 1 : V[r]) / 200.0; }
+            d = fmax(d, fabs(v - V[s])); V[s] = v; } if (d < 1e-10) break; }
+    /* on-policy distribution from simulation */
+    st = 42; for (int ep = 0; ep < 20000; ep++) { int s = 500; while (s >= 1 && s <= N) { mu[s] += 1; int k = 1 + (int)(rnd() * 100); s += rnd() < 0.5 ? -k : k; } }
+    double tot = 0; for (int s = 1; s <= N; s++) tot += mu[s]; for (int s = 1; s <= N; s++) mu[s] /= tot;
+    int tiles = argc > 1 && !strcmp(argv[1], "tiles");
+    int cfg[6][2]; double alp[6]; int ncfg;
+    if (!tiles) { int o[3] = {5, 10, 20}; ncfg = 6; for (int i = 0; i < 3; i++) { cfg[i][0] = 0; cfg[i][1] = o[i]; alp[i] = 1e-4; cfg[3 + i][0] = 1; cfg[3 + i][1] = o[i]; alp[3 + i] = 5e-5; } }
+    else { ncfg = 2; cfg[0][0] = 2; cfg[0][1] = 0; alp[0] = 1e-4; cfg[1][0] = 3; cfg[1][1] = 0; alp[1] = 1e-4 / 50; }
+    static double out[6][51];
+    for (int c = 0; c < ncfg; c++) {
+        int kind = cfg[c][0], order = cfg[c][1], d = nfeat(kind, order);
+        for (int run = 0; run < 30; run++) {
+            st = 1000003ULL * (run + 1) + c; double w[400] = {0};
+            for (int ep = 0; ep <= 5000; ep++) {
+                if (ep % 100 == 0) { double e = 0; for (int s = 1; s <= N; s++) { double q = est(kind, order, w, s) - V[s]; e += mu[s] * q * q; } out[c][ep / 100] += sqrt(e) / 30; }
+                if (ep == 5000) break;
+                int s = 500, T = 0; double G;
+                while (1) { path[T++] = s; int k = 1 + (int)(rnd() * 100); s += rnd() < 0.5 ? -k : k; if (s < 1) { G = -1; break; } if (s > N) { G = 1; break; } }
+                for (int t = 0; t < T; t++) { double x[32]; int idx[64], ni; feat(kind, order, path[t], x, idx, &ni);
+                    double err = G - est(kind, order, w, path[t]);
+                    if (ni < 0) for (int i = 0; i <= order; i++) w[i] += alp[c] * err * x[i]; else for (int k = 0; k < ni; k++) w[idx[k]] += alp[c] * err; }
+            }
+        }
+        (void)d;
+    }
+    for (int e = 0; e <= 50; e++) { printf("%d", e * 100); for (int c = 0; c < ncfg; c++) printf(" %.4f", out[c][e]); printf("\n"); }
+    return 0;
+}
+```
+
+After 1,000 and 5,000 episodes the root value errors are 0.209 and 0.132 for the fifth-order polynomial basis, 0.208 and 0.114 for the tenth-order, 0.141 and 0.049 for the fifth-order Fourier basis and 0.146 and 0.059 for the tenth-order. Aggregation reaches 0.186 and 0.114 and tile coding 0.179 and 0.070. For the household value function with 8 features, the relative errors are $6.8 \times 10^{-5}$ for polynomials, $4.4 \times 10^{-4}$ for Fourier features, $2.8 \times 10^{-3}$ for radial bases, $2.2 \times 10^{-4}$ for piecewise-linear features and $4.8 \times 10^{-3}$ for aggregation; for the job-search value function they are $7.2$, $4.2$, $5.3$, $7.1$ and $19 \times 10^{-3}$.
+
+## Evidence and applications {layer=B}
+
+Tile coding, under the name CMAC, was introduced for robot control by Albus (1975) and became the standard representation in early reinforcement-learning applications because of its speed and stability (Sutton 1996). Fourier bases are a simple and robust default in low-dimensional problems (Konidaris, Osentoski and Thomas 2011). In economics, Chebyshev polynomials are the default for smooth problems (Judd 1992), while models with occasionally binding constraints use splines, piecewise-linear interpolation on endogenous grids, or adaptive sparse grids that refine where the function has kinks; Brumm and Scheidegger (2017) solve international real-business-cycle models with irreversible investment in up to 100 dimensions this way. In finance, least-squares Monte Carlo methods for American options choose basis functions of the underlying prices, often including the payoff itself, a feature with the kink built in, to capture the exercise boundary (Longstaff and Schwartz 2001) [[VIII.2.5]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Counting features"}
+How many features does a full Fourier basis of order 5 have in a state space with 4 dimensions? How many active features does a tile coding with 32 tilings have, whatever the dimension?
+
+:::solution
+A full Fourier basis has $(5 + 1)^4 = 1{,}296$ features. Tile coding activates exactly one tile per tiling, so 32 features, which is why its cost per update does not grow with the dimension.
+:::
+::::
+
+::::exercise{level=2 title="Generalization of tile coding"}
+With 50 tilings of 200-state tiles offset by 4 states, what fraction of an update at state 500 reaches state 540, and what fraction reaches state 720?
+
+:::solution
+The distance 40 is a fifth of the tile width, so about $50 \times (1 - 0.2) = 40$ tiles are shared and 80 percent of the update reaches state 540. State 720 is 220 states away, beyond the tile width of 200, so it shares no tile and receives none of the update.
+:::
+::::
+
+::::exercise{level=3 title="A feature for the kink"}
+In the job-search problem, suppose you know roughly where the reservation wage lies. Propose a small set of features that represents $v(w) = \max(w, \bar w)/(1 - \beta)$ exactly, and explain how the idea generalizes to learning the value of an American option.
+
+:::solution
+The features $1$, $w$ and $\max(w - k, 0)$ with $k = \bar w$ represent $v$ exactly, since $\max(w, \bar w) = \bar w + \max(w - \bar w, 0)$. If $\bar w$ is unknown, several hinge features $\max(w - k_j, 0)$ at candidate kinks give a piecewise-linear basis that can place a kink near the right point. For an American option, the payoff $\max(K - S, 0)$ and its powers are natural features, because the continuation value inherits curvature from the payoff near the exercise boundary; this is why least-squares Monte Carlo methods include the payoff among their basis functions.
+:::
+::::
+
+## History {layer=A}
+
+Albus (1975) introduced the CMAC, the origin of tile coding, and Sutton (1996) showed its effectiveness in reinforcement learning. Konidaris, Osentoski and Thomas (2011) proposed the Fourier basis for value-function approximation, and Ormoneit and Sen (2002) introduced kernel-based reinforcement learning. In approximation theory, Jackson (1912) and Bernstein (1912) established the rates for polynomial approximation of smooth and non-smooth functions. In economics, Judd (1992) introduced Chebyshev projection methods, and Brumm and Scheidegger (2017) adaptive sparse grids.
