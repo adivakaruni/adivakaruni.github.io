@@ -666,5 +666,27 @@
       tip: (p, x) => { const q = fit(p); let i = 0; ws.forEach((w, j) => { if (Math.abs(w - x) < Math.abs(ws[i] - x)) i = j; }); return `w = <b>${fx(ws[i], 1)}</b><br>true ${fx(q.v[i], 0)}<br>fit ${fx(q.f[i], 1)}`; }
     });
   }
+  /* IV.1.3 Fitted value iteration on the two-state example: least squares, weighted least squares and an averager. */
+  {
+    const CL = 'var(--series2)', CA = 'var(--series1)';
+    const fac = p => p.g * p.k * (p.q + (1 - p.q) * p.k) / (p.q + (1 - p.q) * p.k * p.k);
+    W['rl-fvi'] = W.__line({
+      prefix: 'rl-fvi',
+      title: 'When does fitted value iteration blow up?',
+      sub: 'Two states with features $1$ and $k$ share one weight $w$; both move to state 2 with reward 0, so the true value is 0. Each iteration fits the targets $\\gamma k w$ by least squares, giving share $q$ of the fitting weight to state 1. An averager instead gives both states one shared value.',
+      legend: [['Least squares', CL], ['Averager (state aggregation)', CA]],
+      sliders: [{ id: 'rl-fvi-g', key: 'g', label: 'Discount factor γ', min: 0.5, max: 0.99, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-fvi-k', key: 'k', label: 'Feature of state 2, k', min: 1, max: 5, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+                { id: 'rl-fvi-q', key: 'q', label: 'Fitting weight on state 1, q', min: 0, max: 0.9, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) }],
+      x: p => [0, 60], xl: 'Iteration', yl: 'Weight w (log₁₀ scale)', xf: v => v.toFixed(0), yf: v => '10' + String(Math.round(v)).split('').map(ch => ({ '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' })[ch] || ch).join(''),
+      ylim: p => [-6, 6],
+      series: p => { const f = fac(p), L = [], A = []; for (let i = 0; i <= 60; i++) { L.push([i, Math.max(-6, Math.min(6, i * Math.log10(f)))]); A.push([i, Math.max(-6, i * Math.log10(p.g))]); }
+        return [{ pts: A, color: CA, width: 2, dash: '5 4' }, { pts: L, color: CL, width: 2.5 }]; },
+      marks: p => [],
+      readout: p => { const f = fac(p); return [['Growth factor per iteration', fx(f, 3), true], ['Verdict', f > 1 ? 'diverges' : 'converges'],
+        ['Averager factor γ', fx(p.g, 3)], ['Diverges for γ above', p.g / f < 1 ? fx(p.g / f, 3) : 'never']]; },
+      tip: (p, x) => { const i = Math.round(x), f = fac(p); return `iteration <b>${i}</b><br>least squares w = ${Math.pow(f, i).toExponential(1)}<br>averager w = ${Math.pow(p.g, i).toExponential(1)}`; }
+    });
+  }
   /* WIDGETS */
 }

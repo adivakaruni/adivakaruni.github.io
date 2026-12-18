@@ -1,0 +1,240 @@
+:::summary
+Semi-gradient TD reaches the TD fixed point one noisy step at a time, at a speed set by a step size that must be tuned. Least-squares TD (LSTD) computes the same fixed point directly, by solving the sample version of the linear equations that define it, so it uses every transition fully and needs no step size. Economists will recognize it three times over: LSTD is an instrumental-variables estimator, a Galerkin projection method of the kind used to solve dynamic models, and, with linear features, the present value implied by a vector autoregression fitted to the features. Valuing a cash flow driven by a mean-reverting state, LSTD's error is about 1 percent after 10,000 transitions, a level that semi-gradient TD approaches only after 100,000. Fitted value iteration carries the idea to control by alternating Bellman backups with regressions, but a least-squares regression can make the iteration diverge, while an averager such as state aggregation cannot. Fitted Q iteration learns a job seeker's reservation wage from 3,000 observed transitions without any model of the offer process: a linear fit overshoots the true reservation wage of 29.9 by 20 percent, while an ensemble of randomized trees recovers it.
+:::
+
+## Motivation {layer=A}
+
+Semi-gradient TD, as [[IV.1.1]] showed, converges to the TD fixed point $\mathbf w_{TD} = \mathbf A^{-1}\mathbf b$, where $\mathbf A = E[\mathbf x_t(\mathbf x_t - \gamma\mathbf x_{t+1})^\top]$ and $\mathbf b = E[R_{t+1}\mathbf x_t]$ are expectations under the on-policy distribution. It gets there by stochastic approximation, which uses each transition once, discards it, and moves the weights by a step whose size trades speed against noise. When data are scarce or expensive, as they are whenever the transitions come from a firm's records or a household panel rather than a simulator, this is wasteful. An econometrician facing a linear system whose coefficients are expectations would do something simpler: estimate the coefficients by sample averages and solve. That is least-squares TD, and it turns the learning problem into an estimation problem with familiar properties.
+
+The same shift from incremental updates to regressions applies to control. Value function iteration with the value function represented by a regression, rather than a table, is a standard tool for solving dynamic models in economics, where Keane and Wolpin (1994) computed expected values at a subset of states and interpolated the rest by regression. In reinforcement learning the same algorithm is called fitted value iteration, and its action-value version, fitted Q iteration, learns a policy from a fixed dataset of transitions. Both inherit a danger that tables do not have, since the regression can amplify errors from one iteration to the next instead of shrinking them, and this entry shows when that happens and which approximators rule it out.
+
+## Least-squares TD {layer=A}
+
+LSTD replaces the expectations in the TD equations by sample averages over the observed transitions (Bradtke and Barto 1996). After $n$ transitions with features $\mathbf x_t = \mathbf x(S_t)$,
+$$\hat{\mathbf A}_n = \frac1n\sum_{t=0}^{n-1}\mathbf x_t(\mathbf x_t - \gamma\mathbf x_{t+1})^\top,\qquad \hat{\mathbf b}_n = \frac1n\sum_{t=0}^{n-1}R_{t+1}\mathbf x_t,\qquad \hat{\mathbf w}_n = \hat{\mathbf A}_n^{-1}\hat{\mathbf b}_n .$$
+The sums can be updated transition by transition, and the inverse of $\hat{\mathbf A}_n$ can be updated in $O(d^2)$ operations with the Sherman–Morrison formula, against $O(d)$ for semi-gradient TD. With hundreds or a few thousand features this extra cost is small compared with the cost of collecting data, while with millions of features, as in a neural network, it is prohibitive, which is why deep reinforcement learning returned to stochastic gradients [[IV.2.1]].
+
+The TD equations are moment conditions, and LSTD is the estimator an econometrician would write down for them. Writing $R_{t+1} = (\mathbf x_t - \gamma\mathbf x_{t+1})^\top\mathbf w + u_{t+1}$, the error $u_{t+1}$ is the TD error, which is orthogonal to the current features $\mathbf x_t$ at the TD fixed point but correlated with the next features $\mathbf x_{t+1}$, since the TD error contains the innovation in the next state's value. Ordinary least squares of $R_{t+1}$ on $\mathbf x_t - \gamma\mathbf x_{t+1}$ is therefore inconsistent, for the same reason that a regressor measured with error biases a regression, whereas LSTD uses $\mathbf x_t$ as instruments and is consistent. Bradtke and Barto (1996) derived LSTD in exactly this way.
+
+The left panel of @fig:lstd shows what is gained. The cash flow $e^{x_t}$, with $x_t$ an AR(1) state with persistence 0.9 and stationary standard deviation 0.4, is valued at discount factor 0.95 with quadratic features $1, x, x^2$, the example of [[IV.1.1]], over 50 runs of 100,000 transitions each. LSTD's median relative error is 9.6 percent after 100 transitions, 3.1 percent after 1,000 and 1.1 percent after 10,000, and it falls to 0.46 percent after 100,000, close to the 0.36 percent error of the TD fixed point itself. Semi-gradient TD with a tuned decreasing step size has errors of 87, 40, 2.6 and 1.2 percent at the same sample sizes, and averaging its iterates makes the early errors worse rather than better, because the average carries the weights' slow climb from zero. LSTD has no such transient, since it never had a starting point to forget, so its error falls at the statistical rate from the first transitions on.
+
+:::figure{src="IV-1-3-lstd" #fig:lstd}
+Left: median relative error of the estimated value of the cash flow $e^{x}$ against the number of transitions, over 50 runs, for .blue[LSTD], .orange[semi-gradient TD(0)] with a decreasing step size, and .gold[the average of its iterates]; the dotted line is the error of the TD fixed point. Right: the weight in the two-state example of fitted value iteration over 40 iterations, for least squares (solid) and an averager (dashed), at discount factors .gold[0.8], .orange[0.9] and .blue[0.99]. The true value is zero.
+:::
+
+## Projection methods: Galerkin, collocation and least squares {layer=A}
+
+Economists solve functional equations such as Bellman and Euler equations with projection methods (Judd 1992). The unknown function is approximated by a weighted sum of basis functions, $\hat v = \Phi\mathbf w$, which leaves a residual function, here the Bellman residual $\mathcal R(\mathbf w) = r + \gamma P\Phi\mathbf w - \Phi\mathbf w$, and the methods differ in which $d$ conditions they impose on the residual to pin down the $d$ weights. Galerkin's method makes the residual orthogonal to each basis function, $\Phi^\top D\,\mathcal R(\mathbf w) = 0$, which is the equation $\mathbf A\mathbf w = \mathbf b$; the TD fixed point is therefore the Galerkin solution with the stationary distribution as the weighting, and LSTD is Galerkin's method with the integrals replaced by averages along a simulated or observed path, which is the stochastic simulation approach of Judd, Maliar and Maliar (2011). Collocation sets the residual to zero at $d$ chosen states, which requires knowing the transition probabilities there, so it is a model-based method. The least-squares method minimizes $\|\mathcal R(\mathbf w)\|_\mu^2$, which uses the test functions $(I - \gamma P)\Phi$ instead of $\Phi$ and is known in reinforcement learning as Bellman residual minimization (Baird 1995).
+
+The choice matters in practice. Minimizing the Bellman residual from a single trajectory requires two independent draws of the next state from the same current state, since the square of a single draw's residual also counts the variance of the next state's value; with one draw, the estimate converges to a different solution that penalizes features which vary with the next state. Even with a model, the residual minimizer usually has a larger value error than the TD fixed point, but it is always well defined, whereas with off-policy data the TD fixed point can fail to exist or lie far from the truth [[IV.1.5]]. Scherrer (2010) shows that both are oblique projections of the true value onto the feature space, which differ only in the direction of projection.
+
+With linear features, LSTD has a further interpretation. Fit a linear model of the features to the data, regressing the next features $\mathbf x_{t+1}$ and the reward $R_{t+1}$ on the current features $\mathbf x_t$ by ordinary least squares, and compute the present value of rewards implied by that model. The result is exactly the LSTD value (Parr et al. 2008), which in the cash-flow example agrees with LSTD to thirteen decimal places. In finance this is the present-value calculation of Campbell and Shiller (1988), who fitted a vector autoregression to dividend growth and the dividend-price ratio and computed expected discounted dividends as $\mathbf e^\top(I - \gamma\hat{\mathbf B})^{-1}\mathbf z_t$. Choosing the features of LSTD is therefore the same decision as choosing the state variables of the VAR, and the bias of the TD fixed point relative to the best fit, discussed in [[IV.1.1]], is the error from treating a nonlinear process as if it were a linear VAR in the chosen features.
+
+## Fitted value iteration and when it diverges {layer=A}
+
+Fitted value iteration applies value iteration to a sample of states and then regresses. At iteration $k$, it computes Bellman targets $y_i = \max_a\{r(s_i, a) + \gamma E[\hat v_k(S') \mid s_i, a]\}$ at sample states $s_1, \dots, s_N$ and fits $\hat v_{k+1}$ to the pairs $(s_i, y_i)$ with any regression method. Each iteration is the composition $\hat v_{k+1} = \Pi T\hat v_k$ of the Bellman operator $T$ and a fitting operator $\Pi$, and while $T$ is a $\gamma$-contraction in the sup norm, the composition need not be a contraction in any norm, because a regression can produce fitted values larger than any of its targets.
+
+Tsitsiklis and Van Roy (1996) gave the simplest example. There are two states with features 1 and 2 and a single weight, so that $\hat v = (w, 2w)$, and both states move to state 2 with zero reward, so the true value is zero everywhere. Both targets equal $2\gamma w$, and the least-squares fit with equal weight on the two states is $w' = (1\cdot 2\gamma w + 2\cdot 2\gamma w)/(1 + 4) = \tfrac65\gamma w$, so the weight grows without bound whenever $\gamma > 5/6$. The right panel of @fig:lstd shows the weight after 40 iterations at 0.195 when $\gamma = 0.8$, at 21.7 when $\gamma = 0.9$ and at 983 when $\gamma = 0.99$. The regression extrapolates: to fit the target at state 1, whose feature is small, it must raise the weight, which raises the value at state 2 even more, and state 2 is where every backup draws its value from. If the regression weights matched the distribution that the backups draw from, all on state 2 in this example, the fit would be stable; the widget below varies these weights and shows how close to divergence ordinary choices sit.
+
+Gordon (1995) identified a class of approximators that cannot diverge. An averager sets each fitted value to a fixed convex combination of the targets, with weights that do not depend on the targets themselves, as state aggregation, nearest-neighbour and kernel smoothing, linear interpolation on a grid and regression trees with a fixed partition all do. An averager never produces a fitted value outside the range of its targets, so it is a non-expansion in the sup norm, and its composition with the Bellman operator is a $\gamma$-contraction, as @prop:averager states. In the two-state example, aggregating both states into one group gives $w' = \gamma w$, which converges for every $\gamma < 1$. Stachurski (2008) brought this result to economics, showing that fitted value iteration with non-expansive approximators, such as piecewise-linear interpolation, converges in standard growth and savings models with explicit error bounds. Polynomial and spline least-squares fits and neural networks are not averagers, which is why economists who use them for value function iteration often impose shape restrictions, such as monotonicity and concavity, to keep the iteration stable.
+
+Finite-horizon problems solved by backward induction cannot diverge in this way, since each period's value function is fitted once, from the already-fitted value of the next period, so approximation errors add up over the horizon rather than compounding through a fixed point. This is why least-squares regression works well in the backward recursions of Keane and Wolpin (1994) and of Longstaff and Schwartz (2001), and why the danger appears only in infinite-horizon problems solved by iterating the fit to convergence.
+
+:::widget{type=rl-fvi}
+:::
+
+## Fitted Q iteration and least-squares policy iteration {layer=A}
+
+When the data are a fixed set of transitions $(s_i, a_i, r_i, s_i')$ and no model or simulator is available, the expectation in the Bellman target cannot be computed, but the observed next state provides an unbiased sample of it. Fitted Q iteration (Ernst, Geurts and Wehenkel 2005) regresses the targets $y_i = r_i + \gamma\max_{a'}\hat q_k(s_i', a')$ on the pairs $(s_i, a_i)$ to obtain $\hat q_{k+1}$ and repeats until the fit settles. Because the maximum is taken inside the target, the regression is a sample version of the Bellman operator for action values, and since the dataset is reused at every iteration, fitted Q iteration is the batch counterpart of Q-learning, using each transition many times instead of once. Ernst and coauthors used ensembles of randomized trees, which, when their partition is held fixed across iterations, are averagers and inherit Gordon's guarantee; Riedmiller (2005) used a neural network, a step towards the deep Q-networks of [[IV.2.2]]. Least-squares policy iteration (Lagoudakis and Parr 2003) is the policy-iteration counterpart, in which each policy is evaluated by LSTD on action-value features, with the next action chosen by the current greedy policy, so that one batch of data serves every iteration.
+
+The job-search problem of [[III.2.2]] shows what these methods can learn from data. Offers are now persistent, so that the log offer follows an AR(1) process with autocorrelation 0.8 and stationary standard deviation 0.3 around a median offer of 25, the unemployment benefit is 15 and the discount factor 0.95. Accepting an offer $w$ yields $w/(1 - \beta)$, so only the value of rejecting, $q(w) = c + \beta E[\max\{W'/(1 - \beta), q(W')\} \mid w]$, must be learned, and because offers are persistent it rises with the current offer. The exact reservation wage, at which the two values cross, is 29.9. The learner sees only 3,000 pairs of an offer and the next period's offer, the kind of record an administrative dataset of unemployment spells provides, and it is never told the offer process. Fitted Q iteration regresses the targets $c + \beta\max\{w_i'/(1 - \beta), \hat q_k(w_i')\}$ on $w_i$.
+
+The left panel of @fig:fqi shows the learned values of rejecting against the exact one. A linear regression cannot follow the convex shape of the value of rejecting, overstates it at the middling offers where the decision is made and puts the reservation wage at 35.7, 20 percent too high, so a job seeker following it would turn down good offers. A cubic polynomial and an averager with 20 bins track the curve well and give reservation wages of 29.0 and 28.1, while an ensemble of 100 extremely randomized trees fits a noisy curve whose overall error is the largest of the four, at 5.4 percent, yet crosses the acceptance line at 29.9. The comparison carries an economic lesson: the decision depends only on where the value of rejecting crosses the value of accepting, so a regressor that is accurate near the crossing gives a good policy even if it is poor elsewhere, while a regressor that is biased everywhere, as the linear fit is, gives a bad policy however smooth it looks. The trees' exact hit is partly luck, since with other leaf sizes and ensemble sizes their reservation wage ranges from 29.3 to 32.5, but they never come close to the linear fit's bias.
+
+:::figure{src="IV-1-3-fqi" #fig:fqi}
+Fitted Q iteration in job search with persistent offers, learned from 3,000 observed pairs of an offer and the next offer. Left: the value of rejecting an offer, exact (black) and learned with a .gold[linear] fit, a .orange[cubic] fit, an averager with .teal[20 bins] and .blue[extremely randomized trees]; the dashed line is the value of accepting, and the reservation wage is where it crosses the value of rejecting. Right: the learned reservation wages against the exact value of 29.9.
+:::
+
+This is a nonparametric route to a question that structural econometrics answers parametrically. Rust (1987) specified the transition process, solved the dynamic program inside a likelihood and estimated preferences; fitted Q iteration takes preferences as given and lets the observed transitions stand in for the unknown dynamics, so it needs no model of the offer process but must have data that cover the offers at which the decision is made. The reverse problem, recovering preferences from observed choices, is the subject of [[IX.2.1]].
+
+## Environment {layer=B}
+
+The data are a sequence or a batch of transitions. For LSTD, a fixed policy generates a single trajectory, or many, with features $\mathbf x_t \in \mathbb R^d$ and rewards $R_{t+1}$. For fitted value and Q iteration, the data are $N$ transitions whose states, or state-action pairs, are drawn from a sampling distribution $\nu$, with next states drawn from the true dynamics and with a model of the dynamics available for fitted value iteration.
+
+:::assumptions
+- **L1 (Ergodic on-policy sampling).** For LSTD, the trajectory comes from an ergodic Markov chain under the policy, with stationary distribution $\mu$, as in F1 of [[IV.1.1]], and satisfies standard mixing conditions.
+- **L2 (Rank).** The features are linearly independent under $\mu$, so that $\mathbf A = \Phi^\top D(I - \gamma P)\Phi$ is invertible.
+- **L3 (Coverage).** For fitted value and Q iteration, the sampling distribution $\nu$ puts enough weight on every state that the backups draw on, in the sense that the distributions reached from $\nu$ have bounded densities with respect to it.
+:::
+
+L1 and L2 are the conditions under which the TD fixed point exists and is unique, and they are all that LSTD needs, since it has no step size. L3 is the coverage condition of the finite-sample theory of fitted value iteration (Munos and Szepesvári 2008); it fails, for example, when a dataset of unemployment spells contains no offers in the range where the reservation wage lies, and then no regressor can locate the reservation wage.
+
+## Derivations and results {layer=B}
+
+The first result says that LSTD is a consistent and asymptotically normal estimator of the TD fixed point.
+
+:::proposition{#prop:lstd title="consistency and asymptotic normality of LSTD"}
+Under L1 and L2, with $\gamma < 1$, $\hat{\mathbf w}_n \to \mathbf w_{TD}$ with probability one, and
+$$\sqrt n\,(\hat{\mathbf w}_n - \mathbf w_{TD}) \ \Rightarrow\ N\big(0,\ \mathbf A^{-1}\,\Sigma\,\mathbf A^{-\top}\big),\qquad \Sigma = \sum_{j=-\infty}^{\infty}\mathrm{Cov}\big(\delta_{t+1}\mathbf x_t,\ \delta_{t+j+1}\mathbf x_{t+j}\big),$$
+where $\delta_{t+1} = R_{t+1} + \gamma\mathbf x_{t+1}^\top\mathbf w_{TD} - \mathbf x_t^\top\mathbf w_{TD}$ is the TD error at the fixed point.
+:::
+
+By the ergodic theorem, $\hat{\mathbf A}_n \to \mathbf A$ and $\hat{\mathbf b}_n \to \mathbf b$ almost surely, and $\mathbf A$ is invertible by L2, so $\hat{\mathbf w}_n = \hat{\mathbf A}_n^{-1}\hat{\mathbf b}_n \to \mathbf A^{-1}\mathbf b$. For the distribution, $\hat{\mathbf w}_n - \mathbf w_{TD} = \hat{\mathbf A}_n^{-1}(\hat{\mathbf b}_n - \hat{\mathbf A}_n\mathbf w_{TD}) = \hat{\mathbf A}_n^{-1}\frac1n\sum_t\delta_{t+1}\mathbf x_t$, and the sum has mean zero at the fixed point, so a central limit theorem for mixing sequences gives the result. The covariance is the sandwich formula of instrumental-variables estimation with $\mathbf x_t$ as instruments, and it can be estimated with the usual heteroskedasticity and autocorrelation consistent estimators, which gives standard errors for learned values at no extra cost.
+
+The second result is the equivalence between LSTD and the fitted linear model.
+
+:::proposition{#prop:model title="LSTD is the value of the fitted linear model (Parr et al. 2008)"}
+Let $X$ and $X'$ be the $n \times d$ matrices of current and next features and $\mathbf R$ the vector of rewards, and let $\hat{\mathbf B} = (X^\top X)^{-1}X^\top X'$ and $\hat{\boldsymbol\beta} = (X^\top X)^{-1}X^\top\mathbf R$ be the least-squares coefficients of the next features and the rewards on the current features. If $I - \gamma\hat{\mathbf B}$ is invertible, the LSTD weights equal the weights of the present value implied by the fitted model, $\hat{\mathbf w} = (I - \gamma\hat{\mathbf B})^{-1}\hat{\boldsymbol\beta}$.
+:::
+
+In the fitted model, the value $\mathbf x^\top\mathbf w$ must equal the predicted reward plus the discounted predicted next value, $\mathbf x^\top\hat{\boldsymbol\beta} + \gamma\,\mathbf x^\top\hat{\mathbf B}\mathbf w$, for every $\mathbf x$, so $\mathbf w = \hat{\boldsymbol\beta} + \gamma\hat{\mathbf B}\mathbf w$. LSTD solves $X^\top(X - \gamma X')\mathbf w = X^\top\mathbf R$, and multiplying both sides by $(X^\top X)^{-1}$ gives $(I - \gamma\hat{\mathbf B})\mathbf w = \hat{\boldsymbol\beta}$, the same equation. The equivalence explains why LSTD is data-efficient, since a linear model of the features has only $d^2 + d$ parameters however many states there are, and it also explains the limitation, since LSTD can be no better than the linear model is as a description of the dynamics.
+
+The third result is Gordon's stability theorem for averagers.
+
+:::proposition{#prop:averager title="fitted value iteration with an averager (Gordon 1995)"}
+Suppose the fitting operator $\Pi$ is an averager: each fitted value is a convex combination of the target values, with weights that do not depend on the targets. Then $\Pi T$ is a $\gamma$-contraction in the sup norm, fitted value iteration converges to its unique fixed point $\hat v$ from any starting point, and
+$$\|\hat v - v_*\|_\infty \ \le\ \frac{\|\Pi v_* - v_*\|_\infty}{1 - \gamma}.$$
+:::
+
+A convex combination of the differences between two sets of targets is no larger than the largest difference, so $\|\Pi u - \Pi u'\|_\infty \le \|u - u'\|_\infty$, and composing with the $\gamma$-contraction $T$ gives a $\gamma$-contraction, whose fixed point exists and is unique by Banach's theorem. For the bound, $\|\hat v - v_*\|_\infty \le \|\Pi T\hat v - \Pi Tv_*\|_\infty + \|\Pi Tv_* - v_*\|_\infty \le \gamma\|\hat v - v_*\|_\infty + \|\Pi v_* - v_*\|_\infty$, using $Tv_* = v_*$, which rearranges to the bound. The error is controlled by how well the averager can represent the true value function, amplified by the horizon $1/(1-\gamma)$; least-squares fits can represent the value function better, but without the guarantee they can diverge, as the two-state example shows.
+
+:::keyresult
+LSTD solves the sample version of the TD equations directly, which makes it an instrumental-variables estimator, a Galerkin projection method and the present value of a fitted linear model, all with the same answer; it needs no step size and reaches a given accuracy with far fewer transitions than semi-gradient TD. Fitted value and Q iteration alternate Bellman backups with regressions and learn from fixed datasets, but least-squares regressions can make them diverge in infinite-horizon problems, whereas averagers, which never extrapolate beyond their targets, guarantee convergence with an error bounded by the approximation error times $1/(1-\gamma)$.
+:::
+
+## Computation {layer=B}
+
+The code runs LSTD and semi-gradient TD on the same 50 trajectories of the cash-flow example and checks the equivalence with the fitted linear model, iterates the two-state example, and runs fitted Q iteration for job search with four regressors.
+
+```python
+import numpy as np
+from scipy.stats import norm
+from sklearn.ensemble import ExtraTreesRegressor
+
+# ---------- 1. LSTD versus semi-gradient TD: valuing cash flows with a mean-reverting state ----------
+def tauchen(rho, sd, n=101, m=3.5):
+    sig = sd * np.sqrt(1 - rho ** 2); x = np.linspace(-m * sd, m * sd, n); h = x[1] - x[0]
+    P = norm.cdf((x[None, :] + h / 2 - rho * x[:, None]) / sig) - norm.cdf((x[None, :] - h / 2 - rho * x[:, None]) / sig)
+    P[:, 0] = norm.cdf((x[0] + h / 2 - rho * x) / sig); P[:, -1] = 1 - norm.cdf((x[-1] - h / 2 - rho * x) / sig)
+    return x, P
+rho, sd, gamma = 0.9, 0.4, 0.95
+x, P = tauchen(rho, sd); r = np.exp(x); v = np.linalg.solve(np.eye(x.size) - gamma * P, r)
+w_, vec = np.linalg.eig(P.T); mu = np.real(vec[:, np.argmin(np.abs(w_ - 1))]); mu /= mu.sum()
+Phi = np.vander(x / sd, 3, increasing=True)                                     # 1, x, x^2
+w_td = np.linalg.solve(Phi.T @ (mu[:, None] * (Phi - gamma * P @ Phi)), Phi.T @ (mu * r))
+rel = lambda W: np.sqrt(((Phi @ W.T - v[:, None]) ** 2 * mu[:, None]).sum(0)) / (mu @ v)   # relative error of each column
+runs, T = 50, 100_000
+rng = np.random.default_rng(1); cum = np.cumsum(P, 1)
+S = np.zeros((runs, T + 1), int); S[:, 0] = 50; U = rng.random((runs, T))
+for t in range(T): S[:, t + 1] = np.minimum((U[:, t, None] > cum[S[:, t]]).sum(1), x.size - 1)
+X, X2, Rw = Phi[S[:, :-1]], Phi[S[:, 1:]], r[S[:, :-1]]
+checks = np.unique(np.round(np.logspace(2, 5, 13)).astype(int))
+# LSTD: solve the sample version of A w = b using all transitions so far (cumulative sums of outer products)
+A_cum = np.cumsum(np.einsum('rti,rtj->rtij', X, X - gamma * X2), 1); b_cum = np.cumsum(X * Rw[:, :, None], 1)
+lstd_err = np.array([np.median(rel(np.array([np.linalg.solve(A_cum[k, n - 1] + 1e-6 * np.eye(3), b_cum[k, n - 1]) for k in range(runs)])))
+                     for n in checks])
+# LSTD equals the value of the linear model fitted by least squares (regress next features and rewards on features)
+X0, X20, R0 = X[0], X2[0], Rw[0]
+w_lstd = np.linalg.solve(X0.T @ (X0 - gamma * X20), X0.T @ R0)
+B = np.linalg.solve(X0.T @ X0, X0.T @ X20); bh = np.linalg.solve(X0.T @ X0, X0.T @ R0)
+w_model = np.linalg.solve(np.eye(3) - gamma * B, bh)
+print(f'LSTD and the fitted linear model (one run, 100,000 transitions): largest weight difference {np.max(np.abs(w_lstd - w_model)):.1e}')
+# semi-gradient TD(0) with a decreasing step size and iterate averaging, run on the same data
+W = np.zeros((runs, 3)); Wbar = np.zeros((runs, 3)); td_err, tdbar_err = [], []; cset = set(checks.tolist())
+for t in range(T):
+    a = 0.02 / (1 + t / 5000) ** 0.7
+    delta = Rw[:, t] + gamma * (X2[:, t] * W).sum(1) - (X[:, t] * W).sum(1)
+    W += a * delta[:, None] * X[:, t]; Wbar += (W - Wbar) / (t + 1)
+    if t + 1 in cset: td_err.append(np.median(rel(W))); tdbar_err.append(np.median(rel(Wbar)))
+td_err, tdbar_err = np.array(td_err), np.array(tdbar_err)
+print(f'cash flows, quadratic features: relative error of the TD fixed point {rel(w_td[None, :])[0]:.5f}')
+for n, e1, e2, e3 in zip(checks, lstd_err, td_err, tdbar_err):
+    if n in (100, 1000, 10000, 100000): print(f'  {n:>7,} transitions: median relative error LSTD {e1:.4f}, TD {e2:.4f}, averaged TD {e3:.4f}')
+
+# ---------- 2. Fitted value iteration can diverge (Tsitsiklis and Van Roy 1996) ----------
+# Two states with features 1 and 2; both move to state 2 with reward 0. Least-squares fitting of the targets
+# gamma * 2 w gives w <- (6/5) gamma w, which explodes when gamma > 5/6; an averager (one shared value) cannot.
+def fvi_two_state(gamma, K=40, w0=1.0):
+    ls, avg = [w0], [w0]
+    for _ in range(K):
+        ls.append(1.2 * gamma * ls[-1])                     # least squares on features (1, 2)
+        avg.append(gamma * avg[-1])                         # aggregation: both states share one value
+    return np.array(ls), np.array(avg)
+fvi = {g: fvi_two_state(g) for g in (0.8, 0.9, 0.99)}
+for g, (ls, avg) in fvi.items():
+    print(f'two-state example, gamma {g}: least-squares weight after 40 iterations {ls[-1]:.3g}; averager {avg[-1]:.3g} (true value 0)')
+
+# ---------- 3. Fitted Q iteration: learning a reservation wage from a dataset of job-search spells ----------
+# Offers follow a persistent process (log offer AR(1), autocorrelation 0.8, mean log 25, sd 0.3); benefit 15, beta 0.95.
+# The true solution, on a fine grid, is the benchmark; learners see only 3,000 random transitions.
+lw, Pw = tauchen(0.8, 0.3, n=201); wg = 25 * np.exp(lw); c, beta = 15.0, 0.95; Acc = wg / (1 - beta)
+Wv = np.zeros(wg.size)
+for _ in range(5000):
+    Qrej = c + beta * Pw @ np.maximum(Acc, Wv); 
+    if np.max(np.abs(Qrej - Wv)) < 1e-9: break
+    Wv = Qrej
+res_true = wg[np.argmax(Acc >= Wv)]
+print(f'persistent offers: true reservation wage {res_true:.2f}')
+rng = np.random.default_rng(7); n_data = 3000; cw = np.cumsum(Pw, 1)
+i0 = rng.integers(0, wg.size, n_data); i1 = np.minimum((rng.random(n_data)[:, None] > cw[i0]).sum(1), wg.size - 1)
+w_obs, w_next = wg[i0], wg[i1]                              # observed offer and next period's offer after a rejection
+def fqi(model, K=200):
+    q = np.full(n_data, c / (1 - beta)); pred = None
+    for k in range(K):
+        target = c + beta * np.maximum(w_next / (1 - beta), q)   # value of rejecting: benefit plus the better of next period's options
+        model.fit(w_obs[:, None], target); q_new = model.predict(w_next[:, None])
+        if pred is not None and np.max(np.abs(q_new - q)) < 1e-6: break
+        q = q_new; pred = True
+    Qg = model.predict(wg[:, None]); return Qg, wg[np.argmax(Acc >= Qg)]
+class Poly:
+    def __init__(self, deg): self.deg = deg
+    def fit(self, X, y): self.c = np.polyfit(X[:, 0] / 25, y, self.deg); return self
+    def predict(self, X): return np.polyval(self.c, X[:, 0] / 25)
+class Bins:                                                 # an averager: the mean target within each of 20 offer bins
+    def __init__(self, k=20): self.k = k
+    def fit(self, X, y):
+        self.e = np.quantile(X[:, 0], np.linspace(0, 1, self.k + 1)); g = np.clip(np.searchsorted(self.e, X[:, 0]) - 1, 0, self.k - 1)
+        self.m = np.array([y[g == j].mean() for j in range(self.k)]); return self
+    def predict(self, X): return self.m[np.clip(np.searchsorted(self.e, X[:, 0]) - 1, 0, self.k - 1)]
+fqi_res = {}
+for name, mdl in (('linear', Poly(1)), ('cubic', Poly(3)), ('20 bins', Bins(20)), ('extra trees', ExtraTreesRegressor(n_estimators=100, min_samples_leaf=10, random_state=0))):
+    Qg, rw = fqi(mdl); fqi_res[name] = (Qg, rw)
+    err = np.sqrt(np.mean((Qg - Wv) ** 2)) / Wv.mean()
+    print(f'fitted Q iteration with {name:11}: learned reservation wage {rw:.2f} (true {res_true:.2f}); relative error of Q(reject) {err:.4f}')
+```
+
+The TD fixed point has a relative error of 0.36 percent. LSTD's median errors after 100, 1,000, 10,000 and 100,000 transitions are 9.58, 3.12, 1.07 and 0.46 percent; semi-gradient TD's are 87.3, 40.0, 2.62 and 1.18 percent, and those of its iterate average 93.6, 62.0, 12.7 and 1.89 percent. LSTD and the fitted linear model differ by at most $10^{-13}$ in their weights. In the two-state example, the least-squares weight after 40 iterations is 0.195, 21.7 and 983 at discount factors 0.8, 0.9 and 0.99, and the averager's weight is $1.3\times10^{-4}$, 0.015 and 0.67. In job search, the exact reservation wage is 29.89, and fitted Q iteration gives 35.73 with a linear fit, 28.96 with a cubic, 28.06 with 20 bins and 29.89 with the trees, with relative errors of the value of rejecting of 5.1, 3.1, 2.8 and 5.4 percent.
+
+## Evidence and applications {layer=B}
+
+In finance, the regression-based pricing of American options is fitted Q iteration for an optimal stopping problem, run backwards in time: Longstaff and Schwartz (2001) regress realized continuation values on basis functions of the current state at each exercise date, and Tsitsiklis and Van Roy (1999) proposed the infinite-horizon TD counterpart [[VIII.2.5]]. Li, Szepesvári and Schuurmans (2009) applied LSPI and fitted Q iteration to the same problem and found exercise policies that earned more than least-squares Monte Carlo on both simulated and real price paths. In economics, Keane and Wolpin (1994) introduced regression interpolation of expected values for dynamic discrete-choice models with large state spaces and used it to estimate the career-choice model of Keane and Wolpin (1997), and Stachurski (2008) established convergence of fitted value iteration with non-expansive approximation for continuous-state models. In reinforcement learning, fitted Q iteration and LSPI were for a decade the standard methods for learning from fixed datasets, and their failure modes when the data do not cover the states the learned policy visits are the starting point of offline reinforcement learning [[VI.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The two-state example"}
+In the two-state example, let the features be 1 and $k > 0$ and let the least-squares fit put weight $q$ on state 1 and $1 - q$ on state 2. Show that fitted value iteration multiplies the weight by $\gamma k(q + (1-q)k)/(q + (1-q)k^2)$ at each iteration, and find the values of $\gamma$ for which it diverges when $k = 2$ and $q = 1/2$, and when $q = 0$.
+
+:::solution
+Both targets equal $\gamma kw$, and the weighted least-squares fit of the values $(w', kw')$ to them solves $\min_{w'} q(w' - \gamma kw)^2 + (1-q)(kw' - \gamma kw)^2$, whose solution is $w' = \gamma kw\,(q + (1-q)k)/(q + (1-q)k^2)$. With $k = 2$ and $q = 1/2$ the factor is $\gamma\cdot2\cdot3/5 = 6\gamma/5$, which exceeds one when $\gamma > 5/6$. With $q = 0$, all weight is on state 2, where the chain lives, and the factor is $\gamma k\cdot k/k^2 = \gamma$, so the iteration converges for every $\gamma < 1$, which is the on-policy weighting of the TD fixed point.
+:::
+::::
+
+::::exercise{level=2 title="Why not ordinary least squares?"}
+Consider the regression $R_{t+1} = (\mathbf x_t - \gamma\mathbf x_{t+1})^\top\mathbf w + u_{t+1}$ with a single feature, the state itself, in a Gaussian AR(1) process $x_{t+1} = \rho x_t + \varepsilon_{t+1}$ with reward $R_{t+1} = x_t$. Find the true value function, show that ordinary least squares of $R_{t+1}$ on $x_t - \gamma x_{t+1}$ is inconsistent, and show that LSTD is consistent.
+
+:::solution
+The value is $v(x) = x/(1 - \gamma\rho)$, so the weight is $w = 1/(1-\gamma\rho)$ and the feature space contains the true value, which is then the TD fixed point. The error is $u_{t+1} = R_{t+1} - (x_t - \gamma x_{t+1})w = \gamma w(x_{t+1} - \rho x_t) = \gamma w\varepsilon_{t+1}$, which is uncorrelated with $x_t$ but correlated with the regressor $x_t - \gamma x_{t+1}$, whose covariance with it is $-\gamma^2w\sigma_\varepsilon^2$. Ordinary least squares therefore converges to $w$ plus $-\gamma^2w\sigma_\varepsilon^2/\mathrm{Var}(x_t - \gamma x_{t+1})$, which is biased downwards. LSTD uses $x_t$ as the instrument, and $E[x_tu_{t+1}] = 0$, so it converges to $w$.
+:::
+::::
+
+::::exercise{level=3 title="LSTD and the Campbell–Shiller present value"}
+Let the state vector $\mathbf z_t$ follow a VAR(1), $\mathbf z_{t+1} = \mathbf C\mathbf z_t + \boldsymbol\varepsilon_{t+1}$, and let the cash flow be $R_{t+1} = \mathbf e^\top\mathbf z_t$. Show that LSTD with features $\mathbf z_t$ converges to the exact present value $\mathbf e^\top(I - \gamma\mathbf C)^{-1}\mathbf z_t$, and explain why LSTD with features $1$, $\mathbf z_t$ and $\mathbf z_t\otimes\mathbf z_t$ would also be exact for the cash flow $R_{t+1} = (\mathbf e^\top\mathbf z_t)^2$.
+
+:::solution
+By @prop:model, LSTD converges to $(I - \gamma\mathbf B)^{-1}\boldsymbol\beta$, where $\mathbf B$ and $\boldsymbol\beta$ are the population regression coefficients of $\mathbf z_{t+1}$ and $R_{t+1}$ on $\mathbf z_t$, here $\mathbf B = \mathbf C^\top$ and $\boldsymbol\beta = \mathbf e$, so the value is $\mathbf z^\top(I - \gamma\mathbf C^\top)^{-1}\mathbf e = \mathbf e^\top(I - \gamma\mathbf C)^{-1}\mathbf z$, the Campbell–Shiller present value. For the quadratic cash flow, the conditional expectation of $\mathbf z_{t+1}\otimes\mathbf z_{t+1}$ is $(\mathbf C\otimes\mathbf C)(\mathbf z_t\otimes\mathbf z_t)$ plus a constant, where the constant is the vectorized covariance of the shocks. The span of a constant, $\mathbf z_t$ and $\mathbf z_t\otimes\mathbf z_t$ is therefore closed under the dynamics, the population regressions of the next features and the reward on the current features are exact conditional expectations, and the fitted linear model, and by @prop:model LSTD, gives the exact present value. Without the constant feature, the variance term could not be represented.
+:::
+::::
+
+## History {layer=A}
+
+Bradtke and Barto (1996) introduced least-squares TD, and Boyan (2002) extended it to eligibility traces and incremental updating. Lagoudakis and Parr (2003) combined it with policy iteration in LSPI, and Parr and coauthors (2008) showed its equivalence with fitted linear models. Gordon (1995) established the convergence of fitted value iteration with averagers, Tsitsiklis and Van Roy (1996) gave the two-state example of divergence with least squares, and Munos and Szepesvári (2008) derived finite-sample bounds for fitted value iteration. Ernst, Geurts and Wehenkel (2005) introduced fitted Q iteration with tree ensembles, and Riedmiller (2005) its neural-network version. In economics, projection methods for dynamic models go back to Judd (1992), regression interpolation of value functions to Keane and Wolpin (1994), and the theory of fitted value iteration with non-expansive approximation to Stachurski (2008).
