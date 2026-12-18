@@ -1,0 +1,270 @@
+:::summary
+Distributional reinforcement learning learns the whole probability distribution of the return rather than only its mean. The return distribution satisfies a distributional Bellman equation, $Z(s, a) \overset{D}{=} R + \gamma Z(S', A')$, whose operator is a contraction in the Wasserstein metric for policy evaluation. Practical algorithms represent the distribution either by probabilities on a fixed grid of atoms (C51) or by a set of quantiles learned by quantile regression (QR-DQN). For the store of [[I.3.1]], the discounted profit from an empty shelf has mean 17.6 and standard deviation 3.6, and in the worst 5 percent of outcomes it averages 10.4. Categorical dynamic programming with 51 atoms reproduces the distribution to within a Wasserstein distance of 0.26 and preserves the mean exactly, while 32 quantiles come within 0.20 but shift the mean by 0.7 percent. Knowing the distribution changes decisions: among 45 restocking rules, the rule with the highest mean is not the one with the best worst-5-percent outcome, and a manager who cares about bad years would order up to 6 rather than 7 units. That raises the average of the worst 5 percent of outcomes by 5.4 percent at a cost of 0.8 percent of the mean.
+:::
+
+## Motivation {layer=A}
+
+Everything so far has been about expected returns, because the Bellman equation of [[I.3.2]] is a statement about means. The mean is not all a decision maker cares about. A firm's manager is judged on bad years as well as average ones, a bank must hold capital against the lower tail of its returns, and the risk measures of finance, value at risk and expected shortfall, are statements about distributions. Distributional reinforcement learning, introduced by Bellemare, Dabney and Munos (2017), learns the distribution of the return in each state and for each action, which delivers its mean as a by-product and any risk measure as well.
+
+Learning the distribution turned out to help even agents that act on the mean. Distributional DQN outperformed every other single extension of DQN on Atari games and became a component of Rainbow [[IV.2.3]], probably because predicting a whole distribution gives the network a richer learning signal and more stable targets. And in neuroscience, Dabney and coauthors (2020) found that dopamine neurons in mice respond to rewards as if different neurons encoded different quantiles of the reward distribution, extending the link between TD errors and dopamine of [[IX.1.2]].
+
+## The distributional Bellman equation {layer=A}
+
+The return $G_t = \sum_{k\ge0}\gamma^kR_{t+k+1}$ is a random variable, and its distribution, given that the process starts in state $s$ with action $a$ and then follows $\pi$, is the return distribution $\eta_\pi(s, a)$. Writing $Z(s, a)$ for a random variable with this distribution, the first-step decomposition of the return gives the distributional Bellman equation
+$$Z(s, a) \overset{D}{=} R(s, a) + \gamma Z(S', A'),\qquad S' \sim p(\cdot \mid s, a),\ A' \sim \pi(\cdot \mid S'),$$
+where $\overset{D}{=}$ means equality in distribution and the random variables on the right are independent of each other given $(S', A')$. Taking expectations recovers the ordinary Bellman equation for $q_\pi$, and taking variances gives Sobel's (1982) recursion for the variance of the return, but the equation holds for the whole distribution. The distributional Bellman operator $\mathcal T^\pi$ maps a collection of return distributions into the distribution of the right-hand side, and @prop:contract shows that it is a $\gamma$-contraction in the maximal Wasserstein metric, so iterating it converges to the true return distributions.
+
+The widget below shows how different distributions with the same mean can be. A stream of payments of 1 with probability $p$ in each period, discounted at $\gamma$, has mean $p/(1-\gamma)$ whatever the shape of its distribution, yet for $\gamma < 1/2$ the return lives on a Cantor-like set of separated clusters, for $\gamma = 1/2$ and $p = 1/2$ it is uniform, and for $\gamma$ near one it is nearly normal. The categorical approximation, explained next, smooths these shapes onto a grid.
+
+:::widget{type=rl-dist}
+:::
+
+## Two ways to represent a distribution {layer=A}
+
+A network cannot output an arbitrary distribution, so the algorithms restrict it to a parametric family and project the Bellman target back onto that family after each update. The categorical representation of C51 (Bellemare, Dabney and Munos 2017) uses $K$ fixed atoms $z_1 < \dots < z_K$ evenly spaced on an interval $[V_{\min}, V_{\max}]$ and learns their probabilities. The target distribution $r + \gamma Z(s', a')$ has atoms at $r + \gamma z_k$, which generally lie between grid points, so each atom's probability is split between its two neighbouring grid points in proportion to proximity. This linear interpolation preserves the mean whenever the target lies within the grid, and the network is trained to minimize the cross-entropy between the projected target and its own prediction; with 51 atoms, the name C51, it worked across Atari games.
+
+The quantile representation of QR-DQN (Dabney et al. 2018) instead fixes $N$ probability levels $\hat\tau_i = (2i-1)/(2N)$ and learns the locations $\theta_i(s, a)$ of the corresponding quantiles, so the distribution is a set of $N$ equally likely atoms whose positions adapt to the data. Each quantile is learned by quantile regression (Koenker and Bassett 1978), which minimizes the asymmetric absolute loss $\rho_\tau(u) = u(\tau - \mathbf 1\{u < 0\})$ and whose stochastic gradient step is
+$$\theta_i(s, a) \leftarrow \theta_i(s, a) + \alpha\Big(\hat\tau_i - \frac1N\sum_{j=1}^N\mathbf 1\big\{r + \gamma\theta_j(s', a') < \theta_i(s, a)\big\}\Big).$$
+Each quantile moves up when fewer than a share $\hat\tau_i$ of the target atoms lie below it and down otherwise, by at most $\alpha$ per update. The quantile projection is the best $N$-atom approximation in the Wasserstein-1 distance, as @prop:quantile states, and it needs no fixed support, but unlike the categorical projection it does not preserve the mean.
+
+```text
+Quantile TD (tabular QR-TD), for estimating the return distribution of a policy π
+Parameters: number of quantiles N; step size α > 0
+Initialize: θ_i(s) for every state s and i = 1, …, N (for example 0); τ̂_i ← (2i − 1)/(2N)
+Loop for each step, with S the current state:
+    Take A ~ π(·|S); observe R and S'
+    For j = 1, …, N: y_j ← R + γ θ_j(S')            (y_j ← R if S' is terminal)
+    For i = 1, …, N: θ_i(S) ← θ_i(S) + α [τ̂_i − (1/N) Σ_j 1{y_j < θ_i(S)}]
+    S ← S'
+```
+
+## The distribution of a store's profits {layer=A}
+
+The store of [[I.3.1]], with up to 10 units, Poisson demand with mean 3, a price of 2, a unit cost of 1, a fixed order cost of 1 and a holding cost of 0.1, follows the (3, 7) rule, which orders up to 7 units whenever fewer than 3 are left and maximizes expected discounted profit at $\gamma = 0.9$ [[I.3.3]]. Starting from an empty shelf, its expected discounted profit is 17.61, and 400,000 simulated paths give the benchmark distribution: a standard deviation of 3.60, a 5 percent quantile of 11.79 and an average of 10.38 over the worst 5 percent of outcomes, the expected shortfall that a risk manager would report.
+
+@fig:dist compares the two representations, each computed by dynamic programming with the projected distributional Bellman operator. With 11 atoms on $[-5, 45]$, the categorical distribution is a coarse staircase at a Wasserstein distance of 2.03 from the benchmark, with 51 atoms the distance falls to 0.26, and with 201 atoms to 0.063, and in every case the mean is exactly 17.606, the true expected value. The quantile representation reaches similar accuracy with fewer parameters, at distances of 0.68, 0.20 and 0.061 with 8, 32 and 128 quantiles, but its mean is off by up to 0.12, because placing atoms at quantile midpoints does not respect the mean. Learning from experience with sampled quantile TD and step size 0.05, the 32 quantiles of the empty-shelf state start at zero, average 15.5 after 100,000 steps and 17.55 after a million, within 0.38 of the quantile fixed point at every level; with step size 0.01 they still average only 16.8 after a million steps, because each update moves a quantile by at most the step size.
+
+:::figure{src="IV-2-4-dist" #fig:dist}
+The distribution of discounted profit from an empty shelf under the (3, 7) restocking rule, $\gamma = 0.9$: the Monte Carlo benchmark from 400,000 paths (black) and the fixed points of distributional dynamic programming. Left: the categorical projection with .orange[11] and .blue[51] atoms on $[-5, 45]$, whose means equal the true mean exactly. Right: the quantile projection with .orange[8] and .blue[32] quantiles, which places equally likely atoms where the distribution needs them.
+:::
+
+## Choosing for the tail {layer=A}
+
+With return distributions in hand, a decision maker can rank policies by any feature of the distribution, not only its mean. @fig:risk computes, by quantile dynamic programming with 100 quantiles, the distribution of discounted profit from an empty shelf under each of the 45 restocking rules that order up to $S$ when the stock falls below $s$, with $1 \le s < S \le 10$. The (3, 7) rule has the highest mean, but the (2, 6) rule, which orders later and less, has the best average over the worst 5 percent of outcomes. Simulations confirm the ranking: the (2, 6) rule lowers the mean from 17.61 to 17.46, by 0.8 percent, while it raises the average of the worst 5 percent from 10.37 to 10.92, by 5.4 percent, and lowers the standard deviation from 3.60 to 3.25. The economic logic is that units are paid for when ordered and earn revenue only when sold, so a run of weak demand is costlier the more stock the store has bought in advance, and smaller orders limit that exposure.
+
+:::figure{src="IV-2-4-risk" #fig:risk}
+Choosing a restocking rule $(s, S)$ for the mean or for the tail. Left: the mean of discounted profit from an empty shelf against the average of its worst 5 percent of outcomes, for 45 rules, from quantile dynamic programming with 100 quantiles; the .orange[(3, 7) rule] maximizes the mean and the .blue[(2, 6) rule] the tail average. Right: the lower tails of the two rules' distributions from 200,000 simulated paths each.
+:::
+
+Two cautions apply. First, ranking fixed rules by the expected shortfall of the return from a given starting state is a static criterion, and maximizing such a criterion dynamically raises the problem of time consistency, since a policy that is optimal for the tail measured today need not remain optimal for the tail measured tomorrow, which is the subject of [[VI.3.1]]. Second, for control the distributional Bellman optimality operator is not a contraction in any metric (Bellemare, Dabney and Munos 2017), so distributional Q-learning converges in mean but its distributions can oscillate among policies with equal means.
+
+## Environment {layer=B}
+
+The setting is a Markov decision process with bounded rewards and discount factor $\gamma < 1$, so that returns lie in $[R_{\min}/(1-\gamma), R_{\max}/(1-\gamma)]$, and a fixed policy $\pi$ for evaluation.
+
+:::assumptions
+- **Z1 (Bounded returns).** Rewards lie in a bounded interval, so that every return distribution has bounded support and all its moments exist.
+- **Z2 (Independent continuation).** Given the next state-action pair, the continuation return is independent of the current reward, which holds in a Markov decision process.
+- **Z3 (Support).** For the categorical representation, the interval $[V_{\min}, V_{\max}]$ contains the support of the return distributions.
+:::
+
+Z1 and Z2 make the distributional Bellman operator well defined and contracting. Z3 is needed for the categorical projection to preserve the mean; if the support is too narrow, targets outside it are clipped to the end atoms and both the mean and the tails are distorted.
+
+## Derivations and results {layer=B}
+
+The first result is the contraction property that makes distributional policy evaluation work.
+
+:::proposition{#prop:contract title="the distributional Bellman operator is a contraction (Bellemare, Dabney and Munos 2017)"}
+Let $\bar d_p(\eta, \eta') = \sup_{s,a}W_p(\eta(s, a), \eta'(s, a))$ be the maximal $p$-Wasserstein metric between collections of return distributions. Under Z1 and Z2, $\bar d_p(\mathcal T^\pi\eta, \mathcal T^\pi\eta') \le \gamma\,\bar d_p(\eta, \eta')$ for every $p \ge 1$, so $\mathcal T^\pi$ has a unique fixed point, the true return distributions, and iterating it converges geometrically.
+:::
+
+Fix $(s, a)$ and couple the two targets by using the same reward and next state-action pair, and, given $(S', A')$, an optimal coupling of $Z(S', A')$ and $Z'(S', A')$. Under this coupling the difference between the targets is $\gamma(Z(S', A') - Z'(S', A'))$, so the $p$-th moment of the difference is $\gamma^pE[W_p(\eta(S', A'), \eta'(S', A'))^p] \le \gamma^p\bar d_p(\eta, \eta')^p$. Since the Wasserstein distance is the minimum over couplings, $W_p(\mathcal T^\pi\eta(s, a), \mathcal T^\pi\eta'(s, a)) \le \gamma\bar d_p(\eta, \eta')$, and taking the supremum gives the result. The same argument fails for the optimality operator, because the maximizing action in the target can differ between $\eta$ and $\eta'$ even when their means are close, which is why control is less well behaved.
+
+The second result concerns the categorical projection.
+
+:::proposition{#prop:categorical title="the categorical projection preserves the mean (Rowland et al. 2018)"}
+Let $\Pi_C$ map a distribution with support in $[z_1, z_K]$ to the distribution on the grid $z_1, \dots, z_K$ that assigns each point mass at $x \in [z_k, z_{k+1}]$ to $z_k$ and $z_{k+1}$ with weights $(z_{k+1} - x)/\Delta z$ and $(x - z_k)/\Delta z$. Then $\Pi_C$ preserves the mean, and under Z3 the composition $\Pi_C\mathcal T^\pi$ is a contraction in the maximal Cramér distance with modulus $\sqrt\gamma$, so categorical dynamic programming converges to a unique fixed point whose mean equals the true expected return.
+:::
+
+The mean of the split mass is $z_k(z_{k+1} - x)/\Delta z + z_{k+1}(x - z_k)/\Delta z = x$, so the projection preserves the mean of each atom and hence of any mixture. The Cramér distance $\ell_2(\mu, \nu) = (\int(F_\mu - F_\nu)^2)^{1/2}$ is the norm of the difference of distribution functions in a Hilbert space in which $\Pi_C$ is an orthogonal projection, hence a non-expansion, and $\mathcal T^\pi$ contracts the Cramér distance by $\sqrt\gamma$, since scaling a random variable by $\gamma$ scales the squared distance by $\gamma$. The mean of the fixed point then satisfies the ordinary Bellman equation, because the projection preserves means and $\mathcal T^\pi$ maps means by the ordinary Bellman operator, which is why the categorical means in the store equal 17.606 exactly.
+
+The third result concerns the quantile projection.
+
+:::proposition{#prop:quantile title="the quantile projection is the best approximation in Wasserstein-1 (Dabney et al. 2018)"}
+Among distributions of the form $\frac1N\sum_{i=1}^N\delta_{\theta_i}$, the Wasserstein-1 distance to a distribution with continuous distribution function $F$ is minimized by $\theta_i = F^{-1}(\hat\tau_i)$ with $\hat\tau_i = (2i-1)/(2N)$, and each such quantile minimizes the expected quantile loss $E[\rho_{\hat\tau_i}(Z - \theta)]$, whose subgradient is $\hat\tau_i - \Pr(Z < \theta)$.
+:::
+
+The Wasserstein-1 distance between $F$ and a step function with jumps of $1/N$ at sorted locations $\theta_1 \le \dots \le \theta_N$ is $\sum_i\int_{(i-1)/N}^{i/N}|F^{-1}(u) - \theta_i|\,du$, and each term is minimized by the median of $F^{-1}(u)$ over its interval, which is $F^{-1}$ at the midpoint $\hat\tau_i$. The derivative of $E[\rho_\tau(Z - \theta)]$ with respect to $\theta$ is $\Pr(Z < \theta) - \tau$, so the quantile TD update is a stochastic gradient step with the bootstrapped target in place of $Z$. Since $F^{-1}$ evaluated at interval midpoints does not average to the mean of $F$ unless $F$ is symmetric within the intervals, the quantile representation does not preserve the mean, which matches the store.
+
+:::keyresult
+The distributional Bellman equation $Z(s, a) \overset{D}{=} R + \gamma Z(S', A')$ defines an operator that contracts in the Wasserstein metric for policy evaluation, so return distributions can be learned by iterating projected backups. Categorical representations preserve the mean and contract in the Cramér distance; quantile representations minimize the Wasserstein-1 error with adaptive atoms and are learned by quantile regression. The distribution reveals risks that the mean hides: in the store, the rule that maximizes expected profit is not the rule that does best in bad years, and a small sacrifice of mean buys a substantially better lower tail.
+:::
+
+## Computation {layer=B}
+
+The code simulates the benchmark distribution, runs categorical and quantile dynamic programming on the store's known model, calls a C program for sampled quantile TD from one trajectory of a million steps, and ranks the 45 restocking rules by their mean and tail. It runs in about 15 seconds.
+
+```python
+import numpy as np, subprocess, os, tempfile
+from scipy.stats import poisson
+here = os.path.dirname(os.path.abspath('code/IV-2-4.py'))
+
+# ---------- the store of I.3.1 (shelf 0..10, Poisson(3) demand), discount factor 0.9 ----------
+S, gam = 10, 0.9
+dd = np.arange(41); pd = poisson.pmf(dd, 3.0); pd[-1] += 1 - pd.sum()
+def outcomes(s, a):                                          # list of (probability, reward, next state) for state s and order a
+    y = s + a; sales = np.minimum(dd, y); left = y - sales; r = 2 * sales - 0.1 * left - a - (a > 0)
+    return pd, r, left
+def rule(lo, up): return np.array([up - s if s < lo else 0 for s in range(S + 1)])
+def mean_value(pol):
+    P = np.zeros((S + 1, S + 1)); rv = np.zeros(S + 1)
+    for s in range(S + 1):
+        p, r, n = outcomes(s, pol[s]); rv[s] = p @ r; np.add.at(P[s], n, p)
+    return np.linalg.solve(np.eye(S + 1) - gam * P, rv)
+pol37 = rule(3, 7); v37 = mean_value(pol37)
+print(f'(3, 7) rule: expected discounted profit from an empty shelf {v37[0]:.3f}')
+
+# ---------- 1. The distribution of discounted profit: Monte Carlo benchmark ----------
+def simulate(pol, M=400_000, H=160, seed=0):                # discounted profit from an empty shelf; gamma^160 = 5e-8
+    rng = np.random.default_rng(seed); s = np.zeros(M, int); G = np.zeros(M); disc = 1.0
+    for t in range(H):
+        a = pol[s]; y = s + a; D = rng.poisson(3.0, M); sales = np.minimum(D, y)
+        G += disc * (2 * sales - 0.1 * (y - sales) - a - (a > 0)); s = y - sales; disc *= gam
+    return np.sort(G)
+G = simulate(pol37); M = len(G)
+def var_cvar(sample_sorted, level=0.05):                      # value at risk and conditional value at risk of the lower tail
+    k = int(level * len(sample_sorted)); return sample_sorted[k], sample_sorted[:k].mean()
+mc_var, mc_cvar = var_cvar(G)
+print(f'Monte Carlo, {M:,} paths: mean {G.mean():.3f}, standard deviation {G.std():.3f}, 5% quantile {mc_var:.3f}, mean of the worst 5% {mc_cvar:.3f}')
+
+# ---------- 2. Categorical dynamic programming (the C51 projection) ----------
+def categorical(pol, K, lo, hi, iters=300):
+    z = np.linspace(lo, hi, K); dz = z[1] - z[0]; P = np.zeros((S + 1, K)); P[:, np.argmin(np.abs(z))] = 1
+    for _ in range(iters):
+        Pn = np.zeros_like(P)
+        for st in range(S + 1):
+            p, r, n = outcomes(st, pol[st])
+            for pr, rr, nn in zip(p, r, n):
+                if pr < 1e-12: continue
+                Tz = np.clip(rr + gam * z, lo, hi); b = (Tz - lo) / dz; l = np.floor(b).astype(int); u = np.minimum(l + 1, K - 1)
+                wl = (u - b) * (l != u) + (l == u); wu = b - l
+                np.add.at(Pn[st], l, pr * P[nn] * wl); np.add.at(Pn[st], u, pr * P[nn] * wu * (l != u))
+        if np.max(np.abs(Pn - P)) < 1e-12: P = Pn; break
+        P = Pn
+    return z, P
+def w1_to_mc(z, p):                                           # Wasserstein-1 distance between a discrete distribution and the Monte Carlo sample
+    grid = np.linspace(G[0], G[-1], 4000); Fmc = np.searchsorted(G, grid, side='right') / len(G)
+    Fd = np.array([p[z <= x].sum() for x in grid]); return np.trapezoid(np.abs(Fmc - Fd), grid)
+cat = {}
+for K in (11, 51, 201):
+    z, P = categorical(pol37, K, -5.0, 45.0); cat[K] = (z, P[0])
+    m = z @ P[0]; print(f'categorical, {K:3} atoms on [-5, 45]: mean {m:.3f}, Wasserstein-1 distance to Monte Carlo {w1_to_mc(z, P[0]):.3f}')
+
+# ---------- 3. Quantile dynamic programming (the QR-DQN projection) ----------
+def quantile_dp(pol, N, iters=200):
+    tau = (2 * np.arange(N) + 1) / (2 * N); th = np.zeros((S + 1, N))
+    for _ in range(iters):
+        thn = np.zeros_like(th)
+        for st in range(S + 1):
+            p, r, n = outcomes(st, pol[st]); keep = p > 1e-10
+            atoms = (r[keep][:, None] + gam * th[n[keep]]).ravel(); w = np.repeat(p[keep] / N, N)
+            o = np.argsort(atoms); cw = np.cumsum(w[o]); cw /= cw[-1]
+            thn[st] = atoms[o][np.minimum(np.searchsorted(cw, tau), len(o) - 1)]
+        if np.max(np.abs(thn - th)) < 1e-10: th = thn; break
+        th = thn
+    return th
+for N in (8, 32, 128):
+    th = quantile_dp(pol37, N)
+    print(f'quantile DP, {N:3} quantiles: mean {th[0].mean():.3f}, Wasserstein-1 distance to Monte Carlo {w1_to_mc(th[0], np.full(N, 1 / N)):.3f}')
+th32 = quantile_dp(pol37, 32); th128 = quantile_dp(pol37, 128)
+
+# ---------- 4. Sampled quantile TD from one trajectory (C for speed) ----------
+exe = os.path.join(tempfile.gettempdir(), 'rl_qtd'); subprocess.run(['gcc', '-O3', '-o', exe, os.path.join(here, 'IV-2-4-qtd.c'), '-lm'], check=True)
+qtd = {}
+for al in (0.05, 0.01):
+    rows = np.loadtxt(subprocess.run([exe, str(al)], capture_output=True, text=True, check=True).stdout.splitlines())
+    qtd[al] = rows
+    print(f'quantile TD, step {al}: mean of the 32 quantiles after 10^4 / 10^5 / 10^6 steps ' + ' / '.join(f'{r[1:].mean():.3f}' for r in rows)
+          + f'; largest gap to the quantile-DP fixed point after 10^6 steps {np.max(np.abs(np.sort(rows[-1, 1:]) - th32[0])):.3f}')
+
+# ---------- 5. Choosing a restocking rule for the mean or for the lower tail ----------
+rules = [(lo, up) for lo in range(1, 10) for up in range(lo + 1, 11)]
+tab = []
+for lo, up in rules:
+    th = quantile_dp(rule(lo, up), 100)[0]
+    tab.append((lo, up, th.mean(), th[:5].mean(), th.std()))      # the 5 lowest of 100 quantiles approximate the worst 5%
+tab = np.array(tab)
+best_mean, best_cvar = tab[np.argmax(tab[:, 2])], tab[np.argmax(tab[:, 3])]
+print(f'{len(rules)} (s, S) rules: highest mean ({int(best_mean[0])}, {int(best_mean[1])}) with mean {best_mean[2]:.3f}, worst-5% mean {best_mean[3]:.3f}, sd {best_mean[4]:.3f}; '
+      f'highest worst-5% mean ({int(best_cvar[0])}, {int(best_cvar[1])}) with mean {best_cvar[2]:.3f}, worst-5% mean {best_cvar[3]:.3f}, sd {best_cvar[4]:.3f}')
+for lo, up in ((3, 7), (int(best_cvar[0]), int(best_cvar[1]))):
+    Gr = simulate(rule(lo, up), seed=1); q, c = var_cvar(Gr)
+    print(f'Monte Carlo check, ({lo}, {up}) rule: mean {Gr.mean():.3f}, standard deviation {Gr.std():.3f}, 5% quantile {q:.3f}, mean of the worst 5% {c:.3f}')
+```
+
+```c
+/* Sampled quantile TD (tabular QR-TD) for the store of I.3.1 under the (3, 7) rule, gamma = 0.9.
+   Shelf 0..10, Poisson(3) demand, price 2, unit cost 1, fixed order cost 1, holding cost 0.1.
+   N = 32 quantiles per state, step size alpha; one trajectory of T steps.
+   Prints the 32 quantile estimates of the empty-shelf state after 10^4, 10^5 and 10^6 steps. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#define S 10
+#define N 32
+static unsigned long long st = 2024;
+static double rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (st >> 11) * (1.0 / 9007199254740992.0); }
+int main(int argc, char **argv) {
+    double alpha = argc > 1 ? atof(argv[1]) : 0.05; long T = 1000000;
+    double cdf[41], pk = exp(-3.0), acc = 0; for (int k = 0; k <= 40; k++) { acc += pk; cdf[k] = acc; pk *= 3.0 / (k + 1); }
+    static double th[S + 1][N]; double tau[N]; for (int i = 0; i < N; i++) tau[i] = (2.0 * i + 1) / (2.0 * N);
+    int s = 0;
+    for (long t = 1; t <= T; t++) {
+        int a = s < 3 ? 7 - s : 0, y = s + a; double u = rnd(); int D = 40; for (int k = 0; k < 40; k++) if (u < cdf[k]) { D = k; break; }
+        int sales = D < y ? D : y, s2 = y - sales; double R = 2.0 * sales - 0.1 * (y - sales) - a - (a > 0 ? 1.0 : 0.0);
+        double tgt[N]; for (int j = 0; j < N; j++) tgt[j] = R + 0.9 * th[s2][j];
+        double upd[N];
+        for (int i = 0; i < N; i++) { int below = 0; for (int j = 0; j < N; j++) below += tgt[j] < th[s][i]; upd[i] = tau[i] - (double)below / N; }
+        for (int i = 0; i < N; i++) th[s][i] += alpha * upd[i];
+        s = s2;
+        if (t == 10000 || t == 100000 || t == 1000000) { printf("%ld", t); for (int i = 0; i < N; i++) printf(" %.4f", th[0][i]); printf("\n"); }
+    }
+    return 0;
+}
+```
+
+The categorical means are 17.606 for 11, 51 and 201 atoms, against 17.542, 17.725 and 17.594 for 8, 32 and 128 quantiles. Quantile dynamic programming with 100 quantiles gives the (3, 7) rule a mean of 17.615 and a worst-5-percent average of 10.62, and the (2, 6) rule 17.477 and 11.17; the corresponding simulated values are 17.607 and 10.37, and 17.463 and 10.92, so the approximation overstates the tail average by about 0.25 for both rules while ranking them correctly.
+
+## Evidence and applications {layer=B}
+
+Bellemare, Dabney and Munos (2017) found that C51 outperformed DQN and double DQN on most Atari games, and in the Rainbow study distributional DQN was the strongest single extension, with a median human-normalized score of 164 percent [[IV.2.3]]. Dabney and coauthors (2018) introduced QR-DQN and implicit quantile networks, which allow the agent to act on distorted expectations such as the conditional value at risk, and Bellemare, Dabney and Rowland (2023) give a comprehensive treatment. In finance, the risk measures that distributional methods deliver are those of regulation and risk management: value at risk, and the expected shortfall that Artzner and coauthors (1999) showed to be a coherent risk measure and that Rockafellar and Uryasev (2000) made tractable to optimize, which distributional agents for hedging and portfolio choice target [[VIII.2.4]]. In neuroscience, Dabney and coauthors (2020) found that dopamine neurons differ systematically in their responses to better and worse outcomes than expected, as a population that encodes quantiles would.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Mean and variance of a coin-flip return"}
+For the return $Z = \sum_t\gamma^tR_t$ with independent payments $R_t \in \{0, 1\}$ of probability $p$, use the distributional Bellman equation to derive the mean and variance of $Z$.
+
+:::solution
+From $Z \overset{D}{=} R + \gamma Z'$ with $Z'$ independent of $R$ and distributed like $Z$, taking expectations gives $E[Z] = p + \gamma E[Z]$, so $E[Z] = p/(1-\gamma)$. Taking variances gives $\mathrm{Var}(Z) = p(1-p) + \gamma^2\mathrm{Var}(Z)$, so $\mathrm{Var}(Z) = p(1-p)/(1-\gamma^2)$. With $p = 1/2$ and $\gamma = 1/2$, this is $1/3$ with mean 1, the variance of the uniform distribution on $[0, 2]$, which is the distribution of $Z$ in that case.
+:::
+::::
+
+::::exercise{level=2 title="Mean preservation of the categorical projection"}
+A target atom at $x = 17.3$ falls between grid points 17 and 18. Find the probabilities assigned to the two grid points and verify that the mean is preserved, then explain what happens when the target lies above $V_{\max}$.
+
+:::solution
+The weights are $(18 - 17.3)/1 = 0.7$ on 17 and $(17.3 - 17)/1 = 0.3$ on 18, and $0.7 \times 17 + 0.3 \times 18 = 17.3$. A target above $V_{\max}$ is assigned entirely to the top atom, which lowers the mean and truncates the upper tail; repeated over iterations, the bias accumulates through the backups, so the support must be wide enough to contain the returns, as in assumption Z3.
+:::
+::::
+
+::::exercise{level=3 title="Why the optimality operator does not contract"}
+Construct a one-state example with two actions in which two collections of return distributions are close in $\bar d_1$ but their images under the distributional optimality operator, which follows the action with the highest mean, are far apart.
+
+:::solution
+Take one state with two actions whose next state is the same state, and let action 1 always return a distribution with mean $m$ concentrated at $m$, and action 2 a distribution with mean $m$ spread over $\{m - 1, m + 1\}$ with equal probabilities. Perturb the distributions by $\epsilon$ so that in $\eta$ action 1 has the slightly higher mean and in $\eta'$ action 2 does; the distance $\bar d_1(\eta, \eta')$ is of order $\epsilon$. The optimality operator continues with the action of highest mean, so $\mathcal T\eta$ bootstraps from the concentrated distribution and $\mathcal T\eta'$ from the spread one, and their images differ by a Wasserstein distance of order $\gamma$, not $\gamma\epsilon$, so no contraction modulus less than one can hold. The means, by contrast, differ by order $\epsilon$, which is why the mean values still converge.
+:::
+::::
+
+## History {layer=A}
+
+Sobel (1982) derived the Bellman equation for the variance of the return, and Morimura and coauthors (2010) learned return distributions nonparametrically. Bellemare, Dabney and Munos (2017) introduced the distributional perspective with C51 and the contraction result, Rowland and coauthors (2018) analysed categorical methods, and Dabney and coauthors (2018) introduced quantile regression and implicit quantile networks, building on the quantile regression of Koenker and Bassett (1978). Dabney and coauthors (2020) found evidence of distributional coding in dopamine neurons, and Bellemare, Dabney and Rowland (2023) wrote the textbook on the subject.

@@ -877,5 +877,40 @@
         return `s = <b>${fx(G[i], 2)}</b><br>true ${fx(TR[i], 2)}<br>single ${fx(q.ex.single[i], 2)} · double ${fx(q.ex.dbl[i], 2)}`; }
     });
   }
+  /* IV.2.4 The distribution of a discounted sum of coin-flip rewards, and its categorical (C51) approximation. */
+  {
+    const CE = 'var(--ink)', CC = 'var(--series2)';
+    let memo = {};
+    const solve = p => { const key = [p.g, p.p, p.K].join('|'); if (memo.key === key) return memo.v;
+      const vmax = 1 / (1 - p.g), B = 800, h = vmax / B; let f = new Float64Array(B + 1); f[0] = 1;
+      for (let it = 0; it < 200; it++) { const nf = new Float64Array(B + 1);     /* Z = R + gamma Z', R in {0, 1} */
+        for (let i = 0; i <= B; i++) { if (f[i] < 1e-15) continue; for (const [r, pr] of [[0, 1 - p.p], [1, p.p]]) {
+          const x = (r + p.g * i * h) / h, l = Math.floor(x), u = Math.min(l + 1, B), w = x - l; nf[Math.min(l, B)] += pr * f[i] * (1 - w); if (u !== l) nf[u] += pr * f[i] * w; } }
+        f = nf; }
+      const K = p.K, z = Array.from({ length: K }, (_, k) => vmax * k / (K - 1)), dz = z[1] - z[0]; let q = new Float64Array(K); q[0] = 1;
+      for (let it = 0; it < 300; it++) { const nq = new Float64Array(K);
+        for (let k = 0; k < K; k++) { if (q[k] < 1e-15) continue; for (const [r, pr] of [[0, 1 - p.p], [1, p.p]]) {
+          const b = Math.min(r + p.g * z[k], vmax) / dz, l = Math.floor(b), u = Math.min(l + 1, K - 1), w = b - l; nq[l] += pr * q[k] * (l === u ? 1 : 1 - w); if (u !== l) nq[u] += pr * q[k] * w; } }
+        q = nq; }
+      let c = 0; const exact = []; for (let i = 0; i <= B; i++) { c += f[i]; exact.push([i * h, c]); }
+      let cc = 0; const cat = []; for (let k = 0; k < K; k++) { cat.push([z[k], cc]); cc += q[k]; cat.push([z[k], cc]); } cat.push([vmax, 1]);
+      let w1 = 0, ci = 0; for (let i = 0; i <= B; i++) { const x = i * h; let Fc = 0; for (let k = 0; k < K; k++) if (z[k] <= x + 1e-12) Fc += q[k]; ci += f[i]; w1 += Math.abs(ci - Fc) * h; }
+      const sd = Math.sqrt(p.p * (1 - p.p) / (1 - p.g * p.g));
+      memo = { key, v: { exact, cat, w1, vmax, mean: p.p / (1 - p.g), sd } }; return memo.v; };
+    W['rl-dist'] = W.__line({
+      prefix: 'rl-dist',
+      title: 'One mean, many distributions',
+      sub: 'Each period pays 1 with probability $p$ and 0 otherwise, and the return is the discounted sum $Z = \\sum_t\\gamma^t R_t$, which satisfies $Z \\overset{D}{=} R + \\gamma Z\'$. Its mean is $p/(1-\\gamma)$, but its distribution changes shape with $\\gamma$: for $\\gamma < 1/2$ it lives on a Cantor-like set, for $\\gamma = 1/2$ and $p = 1/2$ it is uniform. The categorical approximation with $K$ atoms is the fixed point of the projected distributional Bellman operator.',
+      legend: [['Exact distribution (CDF)', CE], ['Categorical, K atoms', CC]],
+      sliders: [{ id: 'rl-dist-g', key: 'g', label: 'Discount factor γ', min: 0.2, max: 0.95, step: 0.01, value: 0.4, fmt: v => v.toFixed(2) },
+                { id: 'rl-dist-p', key: 'p', label: 'Probability of a payment p', min: 0.1, max: 0.9, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-dist-K', key: 'K', label: 'Atoms K', min: 3, max: 101, step: 2, value: 21, fmt: v => v.toFixed(0) }],
+      x: p => [0, 1 / (1 - p.g)], xl: 'Discounted return', yl: 'Cumulative probability', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, 1.02],
+      series: p => { const q = solve(p); return [{ pts: q.exact, color: CE, width: 2.2 }, { pts: q.cat, color: CC, width: 1.6 }]; },
+      marks: p => [],
+      readout: p => { const q = solve(p); return [['Mean p/(1 − γ)', fx(q.mean, 3), true], ['Standard deviation', fx(q.sd, 3)], ['Wasserstein-1 error of K atoms', fx(q.w1, 3)]]; },
+      tip: (p, x) => { const q = solve(p); let i = Math.round(x / q.vmax * 800); i = Math.max(0, Math.min(800, i)); return `return ≤ <b>${fx(x, 2)}</b><br>probability ${fx(q.exact[i][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
