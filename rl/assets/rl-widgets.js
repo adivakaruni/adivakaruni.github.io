@@ -1497,5 +1497,59 @@
       tip: (p, x) => { const r = sim(p.a, p.b, p.d, p.s), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 50) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>firm 1 ${fx(r.pts1[i][1], 3)}<br>firm 2 ${fx(r.pts2[i][1], 3)}` : ''; }
     });
   }
+  /* VII.2.2 Design choices in the pricing experiment: memory and counterfactual updating. */
+  {
+    const C1 = 'var(--series2)', C2 = 'var(--series1)', M = 15, S = M * M, memo = {};
+    const dem = (p1, p2) => { const e1 = Math.exp((2 - p1) / 0.25), e2 = Math.exp((2 - p2) / 0.25), d = e1 + e2 + 1; return [e1 / d, e2 / d]; };
+    const pN = 1.47293, pM = 1.92497, piN = (pN - 1) * dem(pN, pN)[0], piM = (pM - 1) * dem(pM, pM)[0];
+    const price = Array.from({ length: M }, (_, k) => pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1));
+    const PF = [new Float64Array(M * M), new Float64Array(M * M)];      /* PF[i][own * M + other] */
+    for (let x = 0; x < M; x++) for (let y = 0; y < M; y++) { const q = dem(price[x], price[y]); PF[0][x * M + y] = (price[x] - 1) * q[0]; PF[1][x * M + y] = (price[x] - 1) * q[0]; }
+    const sim = (mem, cf, de, be, seed) => {
+      const key = [mem, cf, de, be, seed].join('|'); if (memo[key]) return memo[key];
+      const ns = mem ? S : 1, Q = [new Float64Array(ns * M), new Float64Array(ns * M)], g = [new Int32Array(ns), new Int32Array(ns)], mx = [new Float64Array(ns), new Float64Array(ns)];
+      const am = (i, s) => { let b = 0, o = s * M; for (let k = 1; k < M; k++) if (Q[i][o + k] > Q[i][o + b]) b = k; g[i][s] = b; mx[i][s] = Q[i][o + b]; };
+      for (let x = 0; x < M; x++) { let v = 0; for (let y = 0; y < M; y++) v += PF[0][x * M + y]; for (let s = 0; s < ns; s++) { Q[0][s * M + x] = Q[1][s * M + x] = v / ((1 - de) * M); } }
+      for (let s = 0; s < ns; s++) { am(0, s); am(1, s); }
+      const rnd = rng(seed * 4241 + 17), block = 10000, pts1 = [], pts2 = [], beta = be * 1e-5;
+      let s = mem ? Math.floor(rnd() * S) : 0, t = 0, stable = 0, sum1 = 0, sum2 = 0, conv = false;
+      while (t < 6e6) {
+        const eps = Math.exp(-beta * t), a = [rnd() < eps ? Math.floor(rnd() * M) : g[0][s], rnd() < eps ? Math.floor(rnd() * M) : g[1][s]];
+        const s2 = mem ? a[0] * M + a[1] : 0; let changed = false;
+        for (let i = 0; i < 2; i++) {
+          const o = g[i][s], j = a[1 - i];
+          if (cf) for (let x = 0; x < M; x++) { const nx = mem ? (i === 0 ? x * M + j : j * M + x) : 0; Q[i][s * M + x] += 0.15 * (PF[0][x * M + j] + de * mx[i][nx] - Q[i][s * M + x]); }
+          else Q[i][s * M + a[i]] += 0.15 * (PF[0][a[i] * M + j] + de * mx[i][s2] - Q[i][s * M + a[i]]);
+          am(i, s); if (g[i][s] !== o) changed = true;
+        }
+        stable = changed ? 0 : stable + 1; sum1 += price[a[0]]; sum2 += price[a[1]]; s = s2; t++;
+        if (t % block === 0) { pts1.push([t / 1e6, sum1 / block]); pts2.push([t / 1e6, sum2 / block]); sum1 = sum2 = 0; }
+        if (stable >= 100000) { conv = true; break; }
+      }
+      let pr = 0, lp = 0, L = 1;
+      if (!mem) { const x = g[0][0], y = g[1][0]; pr = (PF[0][x * M + y] + PF[0][y * M + x]) / 2; lp = (price[x] + price[y]) / 2; }
+      else { const seen = new Map(), path = []; let st = s; while (!seen.has(st)) { seen.set(st, path.length); path.push(st); st = g[0][st] * M + g[1][st]; }
+        const cyc = path.slice(seen.get(st)); L = cyc.length; for (const z of cyc) { const x = g[0][z], y = g[1][z]; pr += (PF[0][x * M + y] + PF[0][y * M + x]) / 2 / L; lp += (price[x] + price[y]) / 2 / L; } }
+      return (memo[key] = { pts1, pts2, t, conv, gain: (pr - piN) / (piM - piN), lp, L });
+    };
+    W['rl-design'] = W.__line({
+      prefix: 'rl-design',
+      title: 'Which design choices make pricing algorithms collude?',
+      sub: 'The duopoly of the previous entry, with learning rate 0.15. Memory lets each firm condition its price on last period\'s prices; counterfactual updating revises the value of every price, using the profit it would have earned against the rival\'s actual price, instead of only the price charged. Dotted lines: static Nash and monopoly prices.',
+      legend: [['Firm 1', C1], ['Firm 2', C2]],
+      sliders: [{ id: 'rl-design-m', key: 'm', label: 'Memory of last period\'s prices', min: 0, max: 1, step: 1, value: 0, fmt: v => v ? 'yes' : 'no' },
+                { id: 'rl-design-c', key: 'c', label: 'Updating', min: 0, max: 1, step: 1, value: 0, fmt: v => v ? 'counterfactual' : 'from experience' },
+                { id: 'rl-design-d', key: 'd', label: 'Discount factor δ', min: 0, max: 0.95, step: 0.05, value: 0.95, fmt: v => v.toFixed(2) },
+                { id: 'rl-design-b', key: 'b', label: 'Exploration decay β (×10⁻⁵)', min: 0.4, max: 4, step: 0.2, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-design-s', key: 's', label: 'Session (random seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.max(0.3, sim(p.m, p.c, p.d, p.b, p.s).t / 1e6)], xl: 'Period (millions)', yl: 'Average price', xf: v => v.toFixed(2), yf: v => v.toFixed(2), ylim: p => [1.4, 2.0],
+      series: p => { const r = sim(p.m, p.c, p.d, p.b, p.s), X = Math.max(0.3, r.t / 1e6), hl = y => ({ pts: [[0, y], [X, y]], color: 'var(--ink2)', width: 1.2, dash: '3 3' });
+        return [hl(pN), hl(pM), { pts: r.pts1, color: C1, width: 1.8 }, { pts: r.pts2, color: C2, width: 1.8 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.m, p.c, p.d, p.b, p.s); return [['Profit gain of the learned prices', fx(r.gain, 2), true], ['Average learned price', fx(r.lp, 3)],
+        [r.conv ? 'Converged after' : 'Stopped after', `${fx(r.t / 1e6, 2)} million periods`]]; },
+      tip: (p, x) => { const r = sim(p.m, p.c, p.d, p.b, p.s), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 100) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>firm 1 ${fx(r.pts1[i][1], 3)}<br>firm 2 ${fx(r.pts2[i][1], 3)}` : ''; }
+    });
+  }
   /* WIDGETS */
 }

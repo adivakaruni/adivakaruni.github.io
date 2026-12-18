@@ -1,0 +1,269 @@
+:::summary
+The previous entry showed that two Q-learning pricing algorithms reach prices far above the competitive level and punish deviations. This entry asks why, by changing one feature of their design at a time in 200 sessions each. Removing memory, so that the algorithms cannot punish at all, raises prices further, to a profit gain of 0.95, which shows that learned punishment is not what produces most of the high prices. What matters most is how the algorithms learn: when each firm updates the value of every price with the profit it would have earned against its rival's actual price, rather than only the price it charged, the profit gain falls to 0.35 with memory and to the static Nash level without it. Myopic algorithms earn a profit gain of only about 0.2, and an algorithm facing a rival with a fixed price simply best-responds. Two mechanisms explain the rest: algorithms that learn only from experience stop exploring before they can discover that undercutting pays, and their estimates move together, so that memoryless firms raise and cut prices in lockstep, a phenomenon Banchio and Mantegazza call spontaneous coupling.
+:::
+
+## Motivation {layer=A}
+
+The experiment of [[VII.2.1]] admits several explanations, with different implications for policy. On the collusion explanation, the algorithms learn reward-and-punishment strategies, as firms in a cartel would, so that high prices are an equilibrium of the repeated game that the algorithms have found; the impulse responses and the role of patience in [[VII.2.1]] support it. On the learning-failure explanation, the algorithms stop experimenting before they discover that undercutting pays, so that high prices are a mistake that more exploration would correct; that the learned strategies are not best responses to each other supports it. A third explanation, due to Banchio and Mantegazza (2022), is that independent learners' estimates are statistically linked because both learn from the same joint history, so that they raise and lower their prices together without any strategy of punishment. A fourth points to design: Asker, Fershtman and Pakes (2022) argued that what matters is whether an algorithm learns only from the prices it charged, as Q-learning does, or also from the prices it could have charged.
+
+These explanations can be separated by experiment, since each implies that a different design change should matter. If high prices come from punishment, they should vanish when the algorithms have no memory, since strategies that cannot condition on the past cannot punish. If they come from too little exploration, more exploration should lower them. If they come from learning only from experience, counterfactual updating should lower them. And if they require two learners adapting to each other, an algorithm facing a fixed rival should simply best-respond. We run all these experiments in the market of [[VII.2.1]], 200 sessions each, and also let the firms set prices in turn, as Klein (2021) did.
+
+## One change at a time {layer=A}
+
+@fig:designs summarizes the results. The baseline, with one period of memory and learning from experience, reproduces [[VII.2.1]] with a mean profit gain of 0.85. Removing memory raises the gain to 0.95, with a mean price of 1.858 and 80 percent of sessions between 0.87 and 1.00: algorithms that cannot condition on the past, and therefore cannot punish, charge prices closer to the monopoly level than algorithms that can. Since a strategy that ignores history has no way to make undercutting costly, these prices cannot be sustained by the logic of repeated games, @prop:nopunish, and must come from the way the algorithms learn.
+
+:::figure{src="VII-2-2-designs" #fig:designs}
+Profit gains of Q-learning duopolists under nine designs, 200 sessions each: dots are means and bars the 10 to 90 percent ranges; 0 is the static Nash profit and 1 the monopoly profit. Designs in blue keep learning from experience with patience; designs in orange use counterfactual updating, myopic learners ($\delta = 0$) or a rival whose price is fixed, in which case the gain shown is the learner's own and exceeds 1 because it undercuts a rival that stays at the monopoly price.
+:::
+
+Updating is the decisive feature. With counterfactual updating, each firm, after observing its rival's price, revises the value of all 15 prices using the profits they would have earned against that price, as an algorithm with a model of demand could do. The profit gain then falls to 0.35 with memory, and without memory to $-0.02$: almost every session ends at a grid price of 1.466, the grid neighbour of the static Nash price, as @prop:cf predicts. Patience matters as before, since myopic learners, with a discount factor of zero, earn gains of 0.21 with memory and 0.23 without. A learner facing a rival whose price is fixed learns the best response, the grid price nearest the Nash price against a Nash-pricing rival and an undercut to 1.661 against a rival at the monopoly price, which it then exploits, earning a profit gain of 1.67 for itself. High prices therefore require two firms that learn from experience at the same time.
+
+Timing matters less than one might expect. When the firms set prices in turn, each conditioning on its rival's current price, as in Klein (2021) and in the dynamic oligopoly model of Maskin and Tirole (1988), the profit gain is 0.88, and in this market the learners settle on constant focal prices rather than the Edgeworth cycles, in which prices are undercut step by step and then reset, that Klein also observed for other price grids.
+
+## Exploration and coupling {layer=A}
+
+The left panel of @fig:paths varies how fast exploration decays. With memory, the profit gain rises from 0.74 to 0.87 as exploration decay increases from $10^{-6}$ to $8 \times 10^{-6}$ and falls to 0.72 at $6.4 \times 10^{-5}$: too little exploration prevents the algorithms from learning the punishments that sustain high prices, while long exploration lets them discover more of their profitable deviations. Without memory, the gain stays at 0.95 or 0.96 for every rate, and with counterfactual updating it stays between 0.32 and 0.48. Exploration therefore cannot be the whole story, since prolonging it by a factor of 60 leaves the memoryless gain unchanged; what keeps memoryless learners at high prices is that a learner that values prices only by its own experience needs many explorations of an undercut before its value overtakes the value of the current price, @prop:discover, and the two firms' explorations happen against a rival who is itself moving.
+
+:::figure{src="VII-2-2-paths" #fig:paths}
+Left: mean profit gain by exploration decay, 60 sessions per point, for learners with memory (black), without memory (blue) and with counterfactual updating (orange). Right: one session without memory (blue) and one with counterfactual updating (orange): average prices over blocks of 5,000 periods for firm 1 (solid) and firm 2 (dashed); without memory, the two firms' prices move in lockstep, with a correlation of 1.00, and climb towards the monopoly price; dotted lines are the static Nash and monopoly prices.
+:::
+
+The right panel of @fig:paths shows why. In the memoryless session, both firms' prices first fall as the firms experiment, and then climb together towards the monopoly price, with a correlation between the two firms' block-average prices of 1.00 and a mean gap of 0.002 after the first million periods. This is spontaneous coupling (Banchio and Mantegazza 2022). Each firm's estimate of the value of its current price is updated only with the profits it earns against its rival's current price, so the two firms' estimates rise and fall together: when both charge high prices, both value their high prices highly, and when one undercuts, the other's estimate of its current price falls at once and it moves too. Prices that were last tried during a price war carry low values, and prices last tried when both firms priced high carry high values, so after each disturbance both firms return to high prices, and the price war is remembered as a bad experience for the low prices rather than as evidence that the rival's price matters. With counterfactual updating, every price's value is updated against the rival's current price, so no stale optimism survives and the firms settle near competitive prices.
+
+The widget lets you switch memory and counterfactual updating on and off, together with patience and the speed of exploration, and run a session in your browser.
+
+:::widget{type=rl-design}
+:::
+
+## Environment {layer=B}
+
+The market is that of [[VII.2.1]]: two firms, logit demand, 15 prices, Q-learning with learning rate $\alpha = 0.15$, exploration probability $e^{-\beta t}$ and discount factor $\delta$. The designs differ in what each firm's value table is indexed by and how it is updated.
+
+:::assumptions
+- **DS1 (Memory).** With memory, the state is last period's price pair, 225 states; without memory there is a single state, and a firm's values $Q_i(p)$ describe prices only.
+- **DS2 (Updating).** Learning from experience updates only the price charged, $Q_i(s, p_i) \leftarrow (1-\alpha)Q_i(s, p_i) + \alpha[\pi_i(p_i, p_j) + \delta\max_x Q_i(s', x)]$; counterfactual updating applies the same rule to every price $x$, with $\pi_i(x, p_j)$ and the state $s'(x)$ that $x$ would have produced.
+- **DS3 (Timing).** Prices are set simultaneously, or in turn with each firm's state being its rival's current price and each price held for two periods.
+:::
+
+Counterfactual updating requires a firm to know its profit function, at least locally, which a firm with a demand model can estimate; it does not require knowing the rival's strategy, since it uses only the rival's observed price. The comparison in DS2 is therefore between a model-free learner and a learner with a model of its own demand, the distinction of [[VI.1.2]].
+
+## Derivations and results {layer=B}
+
+The first result shows that the memoryless outcomes cannot be collusion in the repeated-game sense.
+
+:::proposition{#prop:nopunish title="no punishment without memory"}
+If both firms use strategies that do not depend on history, a pair of such strategies is a subgame-perfect equilibrium of the repeated game only if each period's prices form a Nash equilibrium of the stage game. Hence any memoryless limit with prices above the static Nash equilibrium leaves each firm a profitable deviation.
+:::
+
+If the rival's price does not depend on history, a firm's current price has no effect on future play, so its continuation payoff is the same whatever it charges today and it maximizes its current profit, which is a static best response; both firms doing so is a stage-game Nash equilibrium. At the memoryless limits of @fig:designs, with prices around 1.86, each firm could raise its profit by undercutting to about 1.62, which its rival would never punish; the firm does not do so because its value for 1.62 is wrong, not because undercutting would be punished.
+
+The second result shows why counterfactual updating removes the high prices.
+
+:::proposition{#prop:cf title="counterfactual updating finds the static equilibrium"}
+Without memory and with counterfactual updating, if the greedy prices of both firms converge to $(p_1^*, p_2^*)$ and each firm's values converge, then each $p_i^*$ maximizes $\pi_i(x, p_j^*)$ over the grid, so $(p_1^*, p_2^*)$ is a Nash equilibrium of the stage game on the grid. With memory, the same argument applies to the one-period comparison at each state visited infinitely often.
+:::
+
+With a single state, counterfactual updating moves every value towards $\pi_i(x, p_j) + \delta\max_y Q_i(y)$, and once the rival's price is constant at $p_j^*$ the values converge to $Q_i(x) = \pi_i(x, p_j^*) + \delta\max_y Q_i(y)$. The second term is the same for every price, so the ranking of prices is the ranking of their current profits against $p_j^*$, and the greedy price is the static best response. This is fictitious play with a constant step size, the belief learning of [[VII.1.1]] and [[VII.1.5]], whose rest points are static Nash equilibria; on our grid the symmetric one is 1.466, where almost every counterfactual memoryless session ends.
+
+The third result quantifies the problem of learning from experience.
+
+:::proposition{#prop:discover title="discovering an undercut takes many explorations"}
+Suppose that both firms charge price $p$, that firm $i$'s value of $p$ has converged to $Q_c = \pi_i(p, p)/(1 - \delta)$, and that its value of an undercut $x$ is $Q_0$, with $\pi_i(x, p) > \pi_i(p, p)$. Each exploration of $x$ against a rival at $p$ moves its value a fraction $\alpha$ towards $T = \pi_i(x, p) + \delta Q_c$, so the undercut's value overtakes $Q_c$ after
+$$n^* = \frac{\ln\left[(T - Q_0)/(T - Q_c)\right]}{-\ln(1 - \alpha)}$$
+explorations, where $T - Q_c = \pi_i(x, p) - \pi_i(p, p)$ is the per-period gain from undercutting. Since $Q_c - Q_0$ scales with $1/(1 - \delta)$ while the per-period gain does not, $n^*$ rises with patience.
+:::
+
+After $n$ explorations, $Q_n(x) = T - (1 - \alpha)^n(T - Q_0)$, which exceeds $Q_c$ when $(1 - \alpha)^n < (T - Q_c)/(T - Q_0)$, giving the formula. At the common price 1.854 the best undercut, to 1.621, gains 0.051 per period, and starting from its initial value it needs 2, 4, 10 and 14 explorations at discount factors 0, 0.5, 0.9 and 0.95. A firm exploring uniformly over 15 prices with probability $e^{-\beta t}$ makes about $e^{-\beta t}/(15\beta)$ further explorations of each price after period $t$; with $\beta = 4 \times 10^{-6}$ this falls below 14 after about 1.8 million periods and below 2 only after 2.3 million, so patient learners stop discovering undercuts earlier, roughly when the sessions converge. The argument ignores that the rival also explores and that values may have moved from their initial levels, but it shows why learning from experience leaves high prices in place: per-period temptations are small relative to discounted values, and only repeated experimentation against a steady rival reveals them.
+
+:::keyresult
+Q-learning pricing algorithms reach high prices mainly because of how they learn, not because they learn to punish: removing memory, which makes punishment impossible, raises prices further, while counterfactual updating, which values every price against the rival's actual price, brings them down to 0.35 of the way to monopoly with memory and to the static Nash price without it. High prices need two learners that learn from experience at the same time and are patient; independent learners' estimates move together, so that they raise and cut prices in lockstep, and discovering a profitable undercut takes more experimentation than decaying exploration provides.
+:::
+
+## Computation {layer=B}
+
+The C program generalizes the simulator of [[VII.2.1]] to the nine designs; the Python code runs 200 sessions of each, 60 sessions at each of seven exploration rates for three designs, and two recorded learning paths, and computes the exploration counts of @prop:discover. It runs in about four minutes.
+
+```c
+/* Variants of the Calvano et al. (2020) pricing experiment: memory, updating, timing and the rival.
+   Usage: variants alpha beta delta sessions seed mode
+   mode 0: memory of last period's prices (baseline); 1: no memory; 2: counterfactual (synchronous) updating with memory;
+   3: counterfactual updating without memory; 4: sequential pricing, state = rival's current price (Klein 2021);
+   5: firm 1 learns against a rival fixed at the grid price nearest the static Nash price; 6: against the monopoly price.
+   Prints per session: converged periods cycle_length mean_price_1 mean_price_2 profit_gain price_range_on_cycle.
+   With a seventh argument, writes the first session's prices, averaged over blocks of 5,000 periods, to that file. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#define M 15
+#define S (M * M)
+static double a = 2, a0 = 0, mu = 0.25, c = 1, price[M], prof[2][M][M], piN, piM, pN, pM;
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+static void demand(double p1, double p2, double *q1, double *q2) {
+  double e1 = exp((a - p1) / mu), e2 = exp((a - p2) / mu), e0 = exp(a0 / mu), d = e1 + e2 + e0; *q1 = e1 / d; *q2 = e2 / d; }
+static double Q[2][S][M], mx[2][S];
+static int g[2][S];
+static void argmax(int i, int s) { int b = 0; for (int k = 1; k < M; k++) if (Q[i][s][k] > Q[i][s][b]) b = k; g[i][s] = b; mx[i][s] = Q[i][s][b]; }
+static inline double pf(int i, int own, int other) { return i == 0 ? prof[0][own][other] : prof[1][other][own]; }   /* profit of firm i */
+int main(int argc, char **argv) {
+  double alpha = atof(argv[1]), beta = atof(argv[2]), delta = atof(argv[3]); int sessions = atoi(argv[4]), mode = atoi(argv[6]); rs = strtoull(argv[5], 0, 10);
+  double p = 1.5, q1, q2; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - q1)); } pN = p; piN = (p - c) * q1;
+  p = 1.5; for (int k = 0; k < 2000; k++) { demand(p, p, &q1, &q2); p = 0.5 * p + 0.5 * (c + mu / (1 - 2 * q1)); } pM = p; piM = (p - c) * q1;
+  for (int k = 0; k < M; k++) price[k] = pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1);
+  for (int x = 0; x < M; x++) for (int y = 0; y < M; y++) { demand(price[x], price[y], &q1, &q2); prof[0][x][y] = (price[x] - c) * q1; prof[1][x][y] = (price[y] - c) * q2; }
+  int kN = 0, kM = 0; for (int k = 0; k < M; k++) { if (fabs(price[k] - pN) < fabs(price[kN] - pN)) kN = k; if (fabs(price[k] - pM) < fabs(price[kM] - pM)) kM = k; }
+  int nomem = mode == 1 || mode == 3, cf = mode == 2 || mode == 3, seq = mode == 4, fixed = mode >= 5, kfix = mode == 5 ? kN : kM;
+  int ns = seq ? M : (nomem ? 1 : S);
+  for (int ses = 0; ses < sessions; ses++) {
+    for (int i = 0; i < 2; i++) for (int s = 0; s < ns; s++) { for (int x = 0; x < M; x++) { double v = 0; for (int y = 0; y < M; y++) v += pf(i, x, y);
+          Q[i][s][x] = v / ((1 - delta) * M); } argmax(i, s); }
+    long t = 0, stable = 0, maxT = 50000000L; int conv = 0;
+    if (!seq) {
+      int s = nomem ? 0 : (int)(unif() * S); FILE *pf_ = (argc > 7 && ses == 0) ? fopen(argv[7], "w") : 0; double b0 = 0, b1 = 0;
+      while (t < maxT) {
+        double eps = exp(-beta * t); int act[2];
+        for (int i = 0; i < 2; i++) act[i] = unif() < eps ? (int)(unif() * M) : g[i][s];
+        if (fixed) act[1] = kfix;
+        int s2 = nomem ? 0 : act[0] * M + act[1], changed = 0;
+        for (int i = 0; i < (fixed ? 1 : 2); i++) {
+          int old = g[i][s];
+          if (cf) for (int x = 0; x < M; x++) {          /* update every price with the profit it would have earned against the rival's actual price */
+              int nx = nomem ? 0 : (i == 0 ? x * M + act[1] : act[0] * M + x);
+              Q[i][s][x] = (1 - alpha) * Q[i][s][x] + alpha * (pf(i, x, act[1 - i]) + delta * mx[i][nx]); }
+          else Q[i][s][act[i]] = (1 - alpha) * Q[i][s][act[i]] + alpha * (pf(i, act[i], act[1 - i]) + delta * mx[i][s2]);
+          argmax(i, s); if (g[i][s] != old) changed = 1;
+        }
+        stable = changed ? 0 : stable + 1; s = s2; t++;
+        if (pf_) { b0 += price[act[0]]; b1 += price[act[1]]; if (t % 5000 == 0) { fprintf(pf_, "%ld %.4f %.4f\n", t, b0 / 5000, b1 / 5000); b0 = b1 = 0; } }
+        if (stable >= 100000) { conv = 1; break; }
+      }
+      if (pf_) fclose(pf_);
+      int seen[S]; memset(seen, -1, sizeof seen); int path[S + 1], n = 0, st = s;
+      while (seen[st] < 0) { seen[st] = n; path[n++] = st; int x = g[0][st], y = fixed ? kfix : g[1][st]; st = nomem ? 0 : x * M + y; if (nomem) break; }
+      int c0 = nomem ? 0 : seen[st], L = nomem ? 1 : n - c0; double pr = 0, pp[2] = {0, 0}, lo = 9, hi = 0;
+      for (int k = c0; k < c0 + L; k++) { int x = g[0][path[k]], y = fixed ? kfix : g[1][path[k]]; pr += (prof[0][x][y] + prof[1][x][y]) / 2;
+        pp[0] += price[x]; pp[1] += price[y]; if (price[x] < lo) lo = price[x]; if (price[x] > hi) hi = price[x]; }
+      if (fixed) { int x = g[0][path[c0]]; pr = prof[0][x][kfix] * L; }       /* report the learner's own profit */
+      printf("%d %ld %d %.5f %.5f %.5f %.5f\n", conv, t, L, pp[0] / L, pp[1] / L, (pr / L - piN) / (piM - piN), hi - lo);
+    } else {
+      /* sequential: firm t % 2 moves; its state is the rival's current price; it is paid this period and the next */
+      int pc[2] = {(int)(unif() * M), (int)(unif() * M)}, ps[2] = {0, 0}, pa[2] = {0, 0}, pend[2] = {0, 0}; double r1[2] = {0, 0}, r2[2] = {0, 0};
+      while (t < maxT) {
+        int i = t % 2, j = 1 - i, s = pc[j], changed = 0;
+        if (pend[i]) { int old = g[i][ps[i]];
+          Q[i][ps[i]][pa[i]] = (1 - alpha) * Q[i][ps[i]][pa[i]] + alpha * (r1[i] + delta * r2[i] + delta * delta * mx[i][s]); argmax(i, ps[i]);
+          if (g[i][ps[i]] != old) changed = 1; }
+        double eps = exp(-beta * t); int x = unif() < eps ? (int)(unif() * M) : g[i][s]; pc[i] = x;
+        r1[i] = pf(i, pc[i], pc[j]); ps[i] = s; pa[i] = x; pend[i] = 1; r2[j] = pf(j, pc[j], pc[i]);
+        stable = changed ? 0 : stable + 1; t++;
+        if (stable >= 100000) { conv = 1; break; }
+      }
+      /* limit path: alternate greedy moves until the (prices, mover) state repeats */
+      static int seen[2 * S]; memset(seen, -1, sizeof seen); int n = 0, mv = t % 2, q[2] = {pc[0], pc[1]};
+      static double hist0[2 * S + 2], histp[2 * S + 2]; static double hp0[2 * S + 2];
+      int key = (q[0] * M + q[1]) * 2 + mv;
+      while (seen[key] < 0) { seen[key] = n; int i = mv; q[i] = g[i][q[1 - i]];
+        hist0[n] = (prof[0][q[0]][q[1]] + prof[1][q[0]][q[1]]) / 2; histp[n] = (price[q[0]] + price[q[1]]) / 2; hp0[n] = price[q[0]]; n++;
+        mv = 1 - mv; key = (q[0] * M + q[1]) * 2 + mv; }
+      int c0 = seen[key], L = n - c0; double pr = 0, pp = 0, lo = 9, hi = 0;
+      for (int k = c0; k < n; k++) { pr += hist0[k]; pp += histp[k]; if (hp0[k] < lo) lo = hp0[k]; if (hp0[k] > hi) hi = hp0[k]; }
+      printf("%d %ld %d %.5f %.5f %.5f %.5f\n", conv, t, L, pp / L, pp / L, (pr / L - piN) / (piM - piN), hi - lo);
+    }
+    fflush(stdout);
+  }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+
+# Why do Q-learning pricing algorithms charge high prices? We vary one design feature at a time in the duopoly of VII.2.1:
+# memory, how action values are updated, the timing of moves, patience, exploration and whether the rival learns.
+here = os.path.dirname(os.path.abspath('code/VII-2-2.py')); exe = '/tmp/VII-2-2-variants'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'VII-2-2-variants.c'), '-lm'], check=True)
+cols = ['converged', 'periods', 'cycle', 'p1', 'p2', 'gain', 'range']
+def sessions(mode, n, seed, alpha=0.15, beta=4e-6, delta=0.95, workers=2):
+    ks = [n // workers + (w < n % workers) for w in range(workers)]
+    procs = [subprocess.Popen([exe, str(alpha), str(beta), str(delta), str(k), str(seed * 1000 + w), str(mode)], stdout=subprocess.PIPE, text=True)
+             for w, k in enumerate(ks) if k > 0]
+    rows = np.array([list(map(float, l.split())) for p in procs for l in p.communicate()[0].splitlines()])
+    return {c: rows[:, i] for i, c in enumerate(cols)}
+
+# ---------- 1. One design feature at a time (200 sessions each) ----------
+designs = {'baseline: memory, learning from experience': (0, 0.95), 'no memory': (1, 0.95), 'counterfactual updating': (2, 0.95),
+           'counterfactual updating, no memory': (3, 0.95), 'sequential moves': (4, 0.95), 'myopic (discount factor 0)': (0, 0.0),
+           'myopic, no memory': (1, 0.0), 'rival fixed at the Nash price': (5, 0.95), 'rival fixed at the monopoly price': (6, 0.95)}
+res = {}
+for k, (name, (mode, delta)) in enumerate(designs.items()):
+    r = sessions(mode, 200, 10 + k, delta=delta); res[name] = r
+    print(f"{name:>36}: profit gain mean {r['gain'].mean():+.3f} (10-90% {np.quantile(r['gain'], 0.1):+.2f} to {np.quantile(r['gain'], 0.9):+.2f}); "
+          f"mean price {np.mean((r['p1'] + r['p2']) / 2):.3f}; {r['periods'].mean() / 1e6:.2f} million periods; price range on the limit path {r['range'].mean():.3f}")
+
+# ---------- 2. Exploration: how fast exploration decays ----------
+betas = [1e-6, 2e-6, 4e-6, 8e-6, 1.6e-5, 3.2e-5, 6.4e-5]
+by_beta = {m: [sessions(m, 60, 50 + 7 * m + j, beta=b)['gain'].mean() for j, b in enumerate(betas)] for m in (0, 1, 2)}
+for m, name in ((0, 'memory'), (1, 'no memory'), (2, 'counterfactual')):
+    print(f"{name:>15}: profit gain by exploration decay " + ', '.join(f'{b:.0e}: {v:.2f}' for b, v in zip(betas, by_beta[m])))
+
+# ---------- 3. Learning paths: one session of each kind, prices averaged over blocks of 5,000 periods ----------
+paths = {}
+for mode in (0, 1, 2):
+    subprocess.run([exe, '0.15', '4e-6', '0.95', '1', '11', str(mode), f'/tmp/path{mode}.txt'], capture_output=True, check=True)
+    paths[mode] = np.loadtxt(f'/tmp/path{mode}.txt')
+    d = paths[mode]; late = d[d[:, 0] > 1e6]
+    print(f"path, mode {mode}: correlation of the two firms' block prices {np.corrcoef(d[:, 1], d[:, 2])[0, 1]:.2f}; "
+          f"mean absolute gap between them after 1 million periods {np.abs(late[:, 1] - late[:, 2]).mean():.3f}")
+
+# ---------- 4. How many explorations it takes to discover a profitable undercut ----------
+pN, pM = 1.47293, 1.92497; grid = pN - 0.1 * (pM - pN) + np.arange(15) * 1.2 * (pM - pN) / 14
+def profit(p1, p2):
+    e1, e2 = np.exp((2 - p1) / 0.25), np.exp((2 - p2) / 0.25); return (p1 - 1) * e1 / (e1 + e2 + 1)
+P = np.array([[profit(x, y) for y in grid] for x in grid])
+kc = 11; kx = int(np.argmax(P[:, kc]))                     # a high common price and the best undercut against it
+for delta in (0.0, 0.5, 0.9, 0.95):
+    Qc = P[kc, kc] / (1 - delta); T = P[kx, kc] + delta * Qc; Q0 = P[kx].mean() / (1 - delta)
+    n = np.log((T - Q0) / (T - Qc)) / -np.log(1 - 0.15)
+    print(f"delta {delta}: at the common price {grid[kc]:.3f} the undercut to {grid[kx]:.3f} gains {P[kx, kc] - P[kc, kc]:.4f} per period; "
+          f"its value starts at {Q0:.2f} against {Qc:.2f} and needs {n:.0f} explorations to overtake")
+```
+
+The mean prices of the nine designs are 1.790 for the baseline, 1.858 without memory, 1.578 with counterfactual updating, 1.467 with counterfactual updating and no memory, 1.812 with sequential moves, 1.536 and 1.540 for myopic learners with and without memory, and, for the learner facing a fixed rival, 1.466 against the Nash price and 1.661 against the monopoly price. Without memory, sessions converge after 1.95 million periods on average, against 2.80 million with counterfactual updating and no memory.
+
+## Evidence and applications {layer=B}
+
+The design results of this entry agree with the literature. Asker, Fershtman and Pakes (2022) found that algorithms that update the values of prices not charged compete much more than Q-learners; Banchio and Mantegazza (2022) showed that memoryless Q-learners coordinate through spontaneous coupling and that careful exploration or counterfactual modelling removes it; Abada and Lambin (2023) found that seemingly collusive outcomes among battery operators stem from imperfect exploration and that a regulator can discipline the market by intervening during learning; and den Boer, Meylahn and Schinkel (2022) argued that the synchronization Q-learning collusion requires is implausible among independent firms. Calvano and coauthors (2020) themselves showed that high prices survive many changes in the environment, which [[VII.2.1]] confirms, and the impulse responses there show that the learned strategies do respond to deviations; the results here show that the responses are not needed for the high prices.
+
+For practice, the lesson is that whether pricing algorithms raise prices depends on their design, and in particular on whether they learn from a model of demand or only from experience. Many commercial pricing systems are built around demand models and frequent re-estimation, closer to counterfactual updating than to tabular Q-learning; the empirical evidence of [[VII.2.4]] points to other mechanisms, such as differences in pricing speed and commitment, and the policy proposals of [[VII.2.5]] focus on what algorithms condition on and how they are trained. The deep and language-model pricing agents of [[VII.2.3]] raise the same questions in a new form.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The static best response on the grid"}
+Explain why sessions with counterfactual updating and no memory end at the grid price 1.466 rather than at the continuous Nash price 1.473, and why its profit gain is slightly negative.
+
+:::solution
+By @prop:cf the limit is a Nash equilibrium of the game played on the grid. The grid prices near the Nash price are 1.466 and 1.505, and the best response to a rival at 1.466 is 1.466, since the continuous best response to 1.466 is close to 1.47, nearer 1.466 than 1.505; so both firms at 1.466 is a grid equilibrium. Its profit is slightly below the continuous Nash profit because the price is slightly below the Nash price, and the profit gain, measured against the continuous Nash profit, is therefore $-0.02$.
+:::
+::::
+
+::::exercise{level=2 title="Explorations needed to undercut"}
+Using @prop:discover with $\alpha = 0.15$, a per-period undercutting gain of 0.051 and a value gap $Q_c - Q_0 = 0.44$, compute $n^*$. How does $n^*$ change if the learning rate is halved, and what does this imply for the effect of the learning rate on prices?
+
+:::solution
+$T - Q_c = 0.051$ and $T - Q_0 = 0.051 + 0.44 = 0.491$, so $n^* = \ln(0.491/0.051)/(-\ln 0.85) = 2.26/0.1625 \approx 14$. With $\alpha = 0.075$, $-\ln(0.925) = 0.078$, so $n^* \approx 29$: twice as many explorations are needed, so a slower learner discovers undercuts later, which would tend to keep prices high. But a slower learner also learns punishments and values more slowly and its exploration interacts with its rival's, so the net effect on prices is ambiguous, consistent with the non-monotone pattern of the learning-rate dimension in [[VII.2.1]].
+:::
+::::
+
+::::exercise{level=3 title="Designing an algorithm that does not collude"}
+A regulator wants to require pricing algorithms that cannot learn to sustain supra-competitive prices. Using the results of this entry, compare three rules: banning memory of rivals' past prices, requiring counterfactual updating with a demand model, and requiring permanent exploration. Which would work, and at what cost?
+
+:::solution
+Banning memory removes punishment, but @fig:designs shows that memoryless learners from experience charge even higher prices, so the ban alone would not work and would also prevent legitimate responses to rivals' prices. Requiring counterfactual updating, that is learning from a model of one's own demand, removes the stale optimism of experience-based values and leads to static Nash prices without memory and much lower prices with it, at the cost of requiring firms to model demand and of being hard to verify in practice. Permanent exploration would keep discovering undercuts and so push prices down, but it costs profits through random prices and still leaves room for coupling; the left panel of @fig:paths also shows that more exploration does not lower memoryless prices within the range tried. A rule on how algorithms learn, combined with audits of their behaviour in simulated markets, is closer to what [[VII.2.5]] discusses than a rule on what they observe.
+:::
+::::
+
+## History {layer=A}
+
+Maskin and Tirole (1988) analysed price competition with alternating moves, and Calvano, Calzolari, Denicolò and Pastorello (2020) showed that Q-learners learn supra-competitive prices. Klein (2021) studied sequential pricing, Asker, Fershtman and Pakes (2022) the role of updating, Banchio and Mantegazza (2022) spontaneous coupling, Abada and Lambin (2023) imperfect exploration and den Boer, Meylahn and Schinkel (2022) the practical relevance of the result.
