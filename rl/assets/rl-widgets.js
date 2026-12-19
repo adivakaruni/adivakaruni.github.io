@@ -2816,5 +2816,55 @@
       tip: (p, x) => { const q = sim(p), k = Math.max(0, Math.min(NPR - 1, Math.round((x - 10) / 85 * (NPR - 1)))); return `price ${fx(q.tru[k][0], 0)}<br>true ${fx(q.tru[k][1], 3)}<br>model ${fx(q.mod[k][1], 3)}<br>interval ${fx(q.lo[k][1], 3)}–${fx(q.up[k][1], 3)}`; }
     });
   }
+  /* X.1.4 Targeted testing at a border. */
+  {
+    const KB = 40, DB = 150, SEEDS = 4, memo = {};
+    const COLB = { random: 'var(--ink2)', pub: 'var(--series3)', greedy: 'var(--series2)', ts: 'var(--series1)', oracle: 'var(--ink)' };
+    const mk = seed => { const r = rng(seed); const nrm = () => { const u = r() + 1e-12, v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      const pois = m => { if (m > 30) return Math.max(0, Math.round(m + Math.sqrt(m) * nrm())); let L = Math.exp(-m), k = 0, q = 1; do { k++; q *= r(); } while (q > L); return k - 1; };
+      const gam = a => { if (a < 1) return gam(a + 1) * Math.pow(r(), 1 / a); const d = a - 1 / 3, c = 1 / Math.sqrt(9 * d); for (;;) { let x, v; do { x = nrm(); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = r(); if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; } };
+      return { r, nrm, pois, beta: (a, b) => { const x = gam(a), y = gam(b); return x / (x + y); }, binom: (n, p) => pois(n * p) }; };
+    const expit = x => 1 / (1 + Math.exp(-x)), lgt = p => Math.log(p / (1 - p));
+    const world = (seed, pb) => { const R = mk(seed), lam = [], a = [], bias = []; let tot = 0;
+      for (let k = 0; k < KB; k++) { lam.push(Math.exp(Math.log(80) + 0.8 * R.nrm())); tot += lam[k]; a.push(lgt(0.004) + R.nrm()); bias.push(R.nrm()); }
+      for (let k = 0; k < KB; k++) lam[k] *= 4000 / tot;
+      const P = [], ARR = []; const u = new Array(KB).fill(0);
+      for (let t = 0; t < DB; t++) { if (t > 0) for (let k = 0; k < KB; k++) u[k] = 0.98 * u[k] + 0.12 * R.nrm(); P.push(u.map((v, k) => expit(a[k] + v))); ARR.push(lam.map(m => R.pois(m))); }
+      return { P, ARR, bias: bias.map(b => b * pb) }; };
+    const fill = (score, arr, budget) => { const ord = score.map((v, k) => k).sort((i, j) => score[j] - score[i]), tests = new Array(KB).fill(0); let left = budget;
+      for (const k of ord) { const t = Math.min(arr[k], left); tests[k] = t; left -= t; if (left <= 0) break; } return tests; };
+    const run = (pol, W_, seed, share, delay) => { const R = mk(seed * 7 + 3), s = new Array(KB).fill(0), f = new Array(KB).fill(0), pend = [], out = [];
+      for (let t = 0; t < DB; t++) { const arr = W_.ARR[t], P = W_.P[t], tot = arr.reduce((x, y) => x + y, 0), budget = Math.floor(share * tot); let tests;
+        if (pol === 'random') tests = arr.map(n => Math.round(share * n));
+        else { let score;
+          if (pol === 'oracle') score = P; else if (pol === 'pub') score = W_.P[Math.max(t - 7, 0)].map((p, k) => expit(lgt(p) + W_.bias[k]));
+          else score = s.map((x, k) => pol === 'greedy' ? (1 + x) / (252 + x + f[k]) : R.beta(1 + x, 251 + f[k]));
+          tests = fill(score, arr, budget); }
+        let found = 0, inf = 0; const pos = tests.map((n, k) => { const z = R.binom(n, P[k]); found += z; inf += arr[k] * P[k]; return z; });
+        out.push(100 * found / Math.max(inf, 1e-9)); pend.push([t + delay, tests, pos]);
+        for (let k = 0; k < KB; k++) { s[k] *= 0.9; f[k] *= 0.9; }
+        for (const [due, tt, pp] of pend) if (due === t) for (let k = 0; k < KB; k++) { s[k] += pp[k]; f[k] += tt[k] - pp[k]; }
+        while (pend.length && pend[0][0] <= t) pend.shift(); }
+      return out; };
+    const sim = p => { const key = [p.share, p.pb, p.delay].join('|'); if (memo[key]) return memo[key];
+      const pols = ['random', 'pub', 'greedy', 'ts', 'oracle'], acc = {}, tot = {}; pols.forEach(q => { acc[q] = new Array(DB).fill(0); tot[q] = 0; });
+      for (let sd = 1; sd <= SEEDS; sd++) { const W_ = world(sd * 101, p.pb); for (const q of pols) { const o = run(q, W_, sd, p.share, p.delay); o.forEach((v, t) => { acc[q][t] += v / SEEDS; tot[q] += v; }); } }
+      const sm = q => { const o = []; for (let t = 6; t < DB; t++) { let m = 0; for (let j = t - 6; j <= t; j++) m += acc[q][j]; o.push([t + 1, m / 7]); } return o; };
+      const res = {}; pols.forEach(q => res[q] = sm(q)); res.tot = tot; return (memo[key] = res); };
+    W['rl-border'] = W.__line({
+      prefix: 'rl-border',
+      title: 'Where to test travellers',
+      sub: 'Forty types of traveller arrive each day with infection rates that drift up and down; a share of arrivals can be tested, and results return after a delay. The border tests at random, ranks types by public case data (a week late and biased by country), or ranks them by its own past results, greedily or by Thompson sampling. Lines show the share of infected arrivals found, smoothed over a week and averaged over four simulated seasons.',
+      legend: [['Random', COLB.random], ['Public data', COLB.pub], ['Own data, greedy', COLB.greedy], ['Own data, Thompson', COLB.ts], ['True prevalence', COLB.oracle]],
+      sliders: [{ id: 'rl-border-s', key: 'share', label: 'Share of arrivals tested', min: 0.025, max: 0.4, step: 0.025, value: 0.1, fmt: v => (100 * v).toFixed(1) + '%' },
+                { id: 'rl-border-b', key: 'pb', label: 'Bias of public data (sd, logit)', min: 0, max: 2, step: 0.1, value: 1.2, fmt: v => v.toFixed(1) },
+                { id: 'rl-border-d', key: 'delay', label: 'Days until results return', min: 0, max: 10, step: 1, value: 2, fmt: v => v.toFixed(0) }],
+      x: p => [7, DB], xl: 'Day', yl: '% of infected arrivals found', xf: v => v.toFixed(0), yf: v => v.toFixed(0), ylim: p => [0, 80],
+      series: p => { const q = sim(p); return [{ pts: q.oracle, color: COLB.oracle, width: 1.2, dash: '3 3' }, { pts: q.random, color: COLB.random, width: 1.4 }, { pts: q.pub, color: COLB.pub, width: 1.8 }, { pts: q.greedy, color: COLB.greedy, width: 1.8 }, { pts: q.ts, color: COLB.ts, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Thompson sampling ÷ random', fx(q.tot.ts / q.tot.random, 2), true], ['Public data ÷ random', fx(q.tot.pub / q.tot.random, 2)], ['Greedy ÷ random', fx(q.tot.greedy / q.tot.random, 2)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(q.ts.length - 1, Math.round(x) - 7)); return `day ${q.ts[i][0]}<br>Thompson ${fx(q.ts[i][1], 1)}%<br>public ${fx(q.pub[i][1], 1)}%<br>greedy ${fx(q.greedy[i][1], 1)}%<br>random ${fx(q.random[i][1], 1)}%`; }
+    });
+  }
   /* WIDGETS */
 }

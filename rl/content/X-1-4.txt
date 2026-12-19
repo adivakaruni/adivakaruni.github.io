@@ -1,0 +1,217 @@
+:::summary
+Reinforcement learning's famous successes are in games, where a simulator is free, the rules are exact and mistakes cost nothing. This entry asks where it has worked outside games and what the successful deployments had in common. They fall into a few groups: control problems with a faithful simulator, such as shaping the plasma in a fusion reactor, steering stratospheric balloons and racing drones; control from abundant logged data behind safety constraints, such as cooling Google's data centres; searches for algorithms that can be scored exactly, such as faster sorting routines; and allocation problems on platforms and in public agencies, where a policy learns from live feedback. We study the last group in detail through a simulation modelled on Eva, the system that allocated Greece's COVID-19 border tests in 2020. With tests for 10% of arrivals, testing at random finds 10% of infected travellers; ranking traveller types by public case data finds 27%, ranking them by the border's own results greedily finds 24%, and Thompson sampling, which keeps testing types whose prevalence is uncertain, finds 30%, against 40% for a planner who knew every type's true prevalence. The greedy rule falls behind because it stops testing types it believes safe and so never learns when they become dangerous, and Thompson sampling's advantage grows as tests become scarcer or results arrive later. Across the deployments, what mattered was less the learning algorithm than a reliable simulator or feedback loop, a reward that measured what the operator cared about, and constraints that kept exploration safe.
+:::
+
+## Motivation {layer=A}
+
+Most of the methods in this book were demonstrated first on games, from backgammon to Go, Atari and StarCraft, and for good reason: a game supplies an exact simulator, a clear reward and unlimited trials at no cost. Real problems rarely do. Dulac-Arnold et al. (2021) list the obstacles that separate them: data are limited and expensive, actions must satisfy safety constraints, rewards are delayed and partly unobserved, the system changes over time, several objectives compete, and decisions must be explained to the people responsible for them. An economist will recognize most of these as the conditions of any policy decision, and the question for this entry is which real problems reinforcement learning has solved despite them, and how.
+
+The record is now substantial and uneven. Some deployments are clear successes with published evidence; some are claims that independent researchers could not reproduce; and some, especially in medicine, have shown how a policy learned from observational data can look good on paper and be untested in practice. This entry organizes the record by what made each success possible and studies one application in depth: the allocation of COVID-19 tests at the Greek border by Bastani et al. (2021), which is the closest of the major deployments to a problem in economics, a scarce resource allocated under uncertainty with an explicit trade-off between using and gathering information.
+
+## A case study: testing travellers at a border {layer=A}
+
+In the summer of 2020, Greece reopened to tourists while testing a fraction of arriving travellers for COVID-19. Each traveller submitted a form stating, among other things, the country and region of origin, and the system Eva decided which travellers to test, using the results of tests on earlier travellers from the same origin, which arrived about two days later. The goal was to find as many infected travellers as possible with a limited number of tests, and at the same time to keep estimates of prevalence for every origin up to date, since these informed border policy. Bastani et al. (2021) estimate that Eva found 1.85 times as many infected, asymptomatic travellers as random testing would have, and 1.25 to 1.45 times as many as policies based on published epidemiological data.
+
+We simulate a version of this problem. Forty types of traveller arrive daily, about 4,000 people in total, and each type's infection rate drifts up and down over a 150-day season, around a typical rate of 0.4% that differs widely across types. The border tests 10% of arrivals, and results return after two days. We compare five policies: testing at random; ranking types by public case data, which report each type's prevalence a week late and with a persistent bias standing for differences in national testing and reporting; ranking types by the posterior mean of prevalence estimated from the border's own past results, discounted to track the drift, which is a greedy rule; ranking them by a draw from that posterior, which is Thompson sampling [[I.2.3]]; and ranking them by the true prevalence, which no real policy could do.
+
+The left panel of @fig:border shows the share of infected arrivals that each policy finds. Random testing finds 10%, as it must. Public data find 27%, and do well from the first day because they require no learning. The greedy rule starts at the prior, learns, and finds 24% over the season, while Thompson sampling learns faster and finds 30%, more than the public data after about three weeks, and 76% of what the planner who knows the true prevalence finds. Thompson sampling finds 2.98 times as many infected travellers as random testing and 1.12 times as many as the public data, ratios close in spirit to those Bastani et al. (2021) report from the field.
+
+:::figure{src="X-1-4-border" #fig:border}
+Left: share of infected arrivals found each day, smoothed over a week, when 10% of 4,000 daily arrivals are tested and results return after two days, for random testing, ranking by public case data (a week late and biased), ranking by the border's own results greedily or by Thompson sampling, and ranking by the true prevalence; averages over 40 simulated seasons. Right: infections found relative to random testing as the share of arrivals tested varies, averaged over 20 seasons.
+:::
+
+The greedy rule falls behind for a reason familiar from [[IX.1.5]] and [[VIII.3.1]]. A type whose estimated prevalence falls below the level of the types being tested receives no tests, so its estimate is never updated and the rule never learns that an outbreak has begun there; with discounting, the estimate eventually drifts back to the prior and the type is tested again, but only after the outbreak has had time to grow. Thompson sampling tests such a type with a probability equal to the posterior probability that it belongs among the most infected, so it notices outbreaks sooner. The same mechanism makes Thompson sampling the better surveillance system: weighted by arrivals, its estimates of prevalence miss by 0.39 percentage points on average, against 0.46 for the greedy rule, and for the worst-tracked type by 2.7 against 3.4 points.
+
+The right panel of @fig:border shows that targeting matters most when tests are scarce. With tests for 2.5% of arrivals, Thompson sampling finds 3.0 times as many infections as random testing and the planner with perfect information 5.1 times, while with tests for 40% of arrivals every targeted policy finds less than twice as many, because most infected travellers are tested anyway. Delays in reporting results hurt the greedy rule more than Thompson sampling: as the delay rises from zero to ten days, the greedy rule's advantage over random testing falls from 2.60 to 1.84, and Thompson sampling's only from 2.83 to 2.58, because its randomization keeps spreading tests while the evidence is in transit. The widget lets one vary the testing budget, the quality of the public data and the delay.
+
+:::widget{type=rl-border}
+:::
+
+## What successful deployments share {layer=A}
+
+The deployments with published evidence fall into four groups, summarized in the table, and the groups differ in where the agent gets its experience. The first group learns in a simulator and transfers the policy to the real system: Degrave et al. (2022) trained a controller for all the magnetic coils of the TCV tokamak in a simulation of the plasma and ran it on the real machine without further training; Bellemare et al. (2020) trained a controller for Loon's stratospheric balloons on simulated winds with realistic forecast errors and flew it for 39 days over the Pacific; and Kaufmann et al. (2023) trained a racing drone in a simulator corrected with real flight data, which won races against human world champions. The second group learns from abundant logged data and acts behind safety constraints: Google's data-centre cooling system predicted the effect of settings from years of sensor data, cut the energy used for cooling by up to 40% as a recommendation system, and later took direct control with its actions checked against operators' constraints (Evans and Gao 2016).
+
+| Application | Source of experience | What made it work | Reported result |
+| --- | --- | --- | --- |
+| Tokamak plasma control | Simulator, zero-shot transfer | Accurate physics simulator | Diverse plasma shapes on TCV |
+| Stratospheric balloons | Simulated winds with forecast errors | Uncertainty built into the simulator | 39-day flight over the Pacific |
+| Drone racing | Simulator corrected with real data | Modelling the gap to reality | Won races against world champions |
+| Data-centre cooling | Logged sensor data, then live control | Safety constraints and operator override | Cooling energy cut by up to 40% |
+| Sorting routines | A game over machine instructions | Exact checker of correctness and speed | Added to the LLVM C++ library |
+| Video recommendation | Logged user responses | Off-policy corrections at scale | Viewing time up 0.85% |
+| Ride-hailing dispatch | Historical trips, temporal differences | Values combined with an assignment solver | 0.5% to 2% in A/B tests |
+| Border testing | Live test results | A simple model and explicit exploration | 1.85 times random testing |
+
+The third group treats the discovery of an algorithm as a game with an exact score: Mankowitz et al. (2023) trained AlphaDev to write sorting routines in assembly language, scoring each program by correctness and speed, and its routines for sorting short sequences were added to the LLVM C++ standard library, while AlphaTensor (Fawzi et al. 2022) found new algorithms for multiplying matrices. The fourth group, the closest to economics, learns allocation policies from live or logged feedback on platforms and in public agencies: video recommendation at YouTube and dispatching at DiDi [[IX.3.8]], adaptive experiments [[IX.3.6]], and border testing. In each successful case someone could either simulate the system faithfully or let the policy act on the real system at low cost, the reward measured what the operator cared about, and constraints or human oversight kept the policy's mistakes tolerable.
+
+## Environment {layer=B}
+
+The simulation uses the following design.
+
+:::assumptions
+- **BT1 (Travellers).** 40 types; daily arrivals Poisson with means drawn from a lognormal distribution (median 80, log sd 0.8) and scaled to 4,000 in total; prevalence $p_{kt} = \sigma(a_k + u_{kt})$ with $a_k \sim N(\mathrm{logit}\,0.004, 1)$ and $u_{kt} = 0.98u_{k,t-1} + N(0, 0.12^2)$; 150 days.
+- **BT2 (Policies).** A share of arrivals (10% unless varied) is tested each day; results return after 2 days unless varied. Public data report $\sigma(\mathrm{logit}\,p_{k,t-7} + b_k)$ with $b_k \sim N(0, 1.2^2)$ fixed per type. Own-data policies use a Beta(1, 251) prior and counts of positives and negatives discounted by 0.9 per day; the greedy rule ranks by the posterior mean and Thompson sampling by one posterior draw per type per day; tests go to the highest-ranked types until the budget is spent.
+:::
+
+BT1 abstracts from features that mattered in the field: travellers' declared information, group testing in pools of five, and limits on the testing capacity of each port of entry. Bastani et al. (2021) estimated prevalence with an empirical Bayes model that shared information across related types and allocated tests with their own bandit rule, which differs in detail from Thompson sampling, but the mechanisms that drive the comparison, scarce tests, delayed results and drifting prevalence, are the same.
+
+## Derivations and results {layer=B}
+
+The first result says how much targeting can gain.
+
+:::proposition{#prop:target title="the value of targeting"}
+If a share $s$ of arrivals can be tested and prevalence is known, the best policy tests the arrivals with the highest prevalence, and the number of infections it finds relative to random testing is $\mathbb E[p \mid p \ge q_{1-s}]/\mathbb E[p]$, where $q_{1-s}$ is the $(1-s)$ quantile of prevalence across arrivals. The ratio is decreasing in $s$, equals 1 at $s = 1$, and approaches $\max p/\mathbb E[p]$ as $s \to 0$.
+:::
+
+Random testing finds $s\,\mathbb E[p]$ infections per arrival and the best policy finds $s\,\mathbb E[p \mid p \ge q_{1-s}]$, and the conditional mean of the top share falls as the share widens. In BT1 the planner's ratio falls from 5.1 at $s = 0.025$ to 2.0 at $s = 0.4$, and learning policies capture a share of this gain that depends on how well they know which types are worst, which is why the value of learning, like the value of targeting, is highest when tests are scarce.
+
+The second result explains why the greedy rule stops learning.
+
+:::proposition{#prop:stuck title="greedy testing stops monitoring safe-looking types"}
+Under the greedy rule, a type that receives no tests keeps its counts, discounted by $\rho$ per day, so its posterior mean moves toward the prior mean $m_0$ and its information decays at rate $\rho$. If the lowest posterior mean among tested types stays above $m_0$, the type is never tested again, whatever its current prevalence. Under Thompson sampling it is tested on any day with probability equal to the posterior probability that its draw exceeds the cutoff, which is positive.
+:::
+
+With no new data, the counts $s_k$ and $f_k$ shrink geometrically, and the posterior mean $(1 + s_k)/(252 + s_k + f_k)$ tends to $1/252 = m_0$. A type that looked safe therefore re-enters the tested set only if $m_0$ exceeds the estimates of tested types, which in a season with many high-prevalence types may not happen, so the greedy rule monitors exactly the types it already believes to be dangerous. This is the self-confirming outcome of [[IX.1.5]] in an allocation problem: the policy's beliefs about untested types are never contradicted because they are never tested. Thompson sampling's posterior draws are wider for types with less recent data, so it returns to them as their information decays, which is the reason Bastani et al. (2021) emphasize that exploration served surveillance as well as detection.
+
+The third result says how much history the estimates should use.
+
+:::proposition{#prop:memory title="how far back to look"}
+If a type's prevalence follows a random walk with daily variance $q$ and each day's tests give an unbiased estimate with variance $v$, the exponentially weighted estimate $\hat p_t = \rho\hat p_{t-1} + (1 - \rho)y_t$ has steady-state mean squared error $\big(\rho^2 q + (1 - \rho)^2 v\big)/(1 - \rho^2)$, which is minimized by the steady-state Kalman gain; the effective memory is $1/(1 - \rho)$ days.
+:::
+
+The error $e_t = \hat p_t - p_t$ satisfies $e_t = \rho(e_{t-1} - w_t) + (1 - \rho)\varepsilon_t$, where $w_t$ is the drift and $\varepsilon_t$ the sampling error, and squaring and taking expectations in the steady state gives the formula. Forgetting faster tracks the drift but uses fewer tests, so the best discount rises with the number of tests per type and falls with the speed of drift, the trade-off of constant-gain learning in [[I.2.1]]. Our discount of 0.9 gives a memory of 10 days; types that receive few tests would be better served by sharing information with related types, as Eva's empirical Bayes model did.
+
+:::keyresult
+In an allocation problem with scarce tests, delayed results and drifting prevalence, a learning policy that explores beat both random testing and ranking by public data: with tests for 10% of arrivals, Thompson sampling found 30% of infected travellers, against 10% for random testing, 27% for public data and 24% for a greedy learner, which stopped testing types it believed safe. Across real deployments, reinforcement learning succeeded where experience was cheap, either in a faithful simulator or through feedback from the real system, where the reward measured what mattered, and where constraints kept exploration safe; the choice of algorithm mattered less than these conditions.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the border, the five testing policies, the effect of the testing budget and of reporting delays, and the accuracy of each policy's prevalence estimates. It runs in about five seconds.
+
+```python
+import numpy as np
+from scipy.special import expit, logit
+
+# Targeted testing at a border, in the spirit of Greece's Eva system (Bastani et al. 2021). Travellers belong to 40 types
+# (country and region of origin, say). Each day, type k sends a Poisson number of travellers with mean lam_k (about 4,000 in
+# total), of whom a share p_k(t) is infected; the logit of p_k drifts as a random walk, so that outbreaks rise and fade. The
+# border can test a fixed share of arrivals each day, and results come back after a delay of two days. The goal is to find as
+# many infected travellers as possible. (The drift is mean-reverting: logit deviations follow an AR(1) with coefficient 0.98.)
+# Policies:
+#   random   - test arrivals at random;
+#   public   - rank types by public case data, which report each type's prevalence a week late and with a persistent bias
+#              (sd 1.2 on the logit scale, standing for differences in testing and reporting across countries);
+#   greedy   - rank types by the posterior mean of prevalence estimated from the border's own past test results;
+#   thompson - rank types by a draw from that posterior, which explores types whose prevalence is uncertain;
+#   oracle   - rank types by the true prevalence.
+# Own-data estimates discount old results (weight 0.9 per day) so that they track drifting prevalence.
+K, DAYS = 40, 150
+def world(seed, drift=0.12):
+    g = np.random.default_rng(seed); lam = np.exp(g.normal(np.log(80), 0.8, K)); lam *= 4000 / lam.sum()
+    a = g.normal(logit(0.004), 1.0, K); e = g.normal(0, drift, (DAYS, K)); u = np.zeros((DAYS, K))
+    for t in range(1, DAYS): u[t] = 0.98 * u[t - 1] + e[t]
+    P = expit(a + u); bias = g.normal(0, 1.2, K); ARR = g.poisson(lam, (DAYS, K))
+    return g, lam, P, bias, ARR
+def allocate(score, arrivals, budget):
+    tests = np.zeros(K, int); left = budget
+    for k in np.argsort(-score):
+        t = min(arrivals[k], left); tests[k] = t; left -= t
+        if left == 0: break
+    return tests
+def run(policy, seed, share=0.10, delay=2, drift=0.12, disc=0.9, floor=0.0):
+    g, lam, P, bias, ARR = world(seed, drift); rng = np.random.default_rng(seed + 1000)
+    s = np.zeros(K); f = np.zeros(K); pending = []; found = []; infected = []
+    for t in range(DAYS):
+        arr = ARR[t]; budget = int(share * arr.sum())
+        if policy == 'random':
+            tests = rng.multivariate_hypergeometric(arr, budget)
+        else:
+            if policy == 'oracle': score = P[t]
+            elif policy == 'public': score = expit(logit(P[max(t - 7, 0)]) + bias)
+            else:
+                A, B = 1 + s, 1 + 250 * 1 + f                                     # Beta prior with mean about 0.4%
+                score = A / (A + B) if policy == 'greedy' else rng.beta(A, B)
+            base = np.zeros(K, int)
+            if floor > 0: base = np.minimum(arr, rng.binomial(arr, floor));
+            tests = base + allocate(score, arr - base, budget - base.sum())
+        pos = rng.binomial(tests, P[t]); found.append(pos.sum()); infected.append((arr * P[t]).sum())
+        pending.append((t + delay, tests, pos))
+        s *= disc; f *= disc
+        for (due, tt, pp) in [x for x in pending if x[0] == t]: s += pp; f += tt - pp
+        pending = [x for x in pending if x[0] > t]
+    return np.array(found), np.array(infected)
+POL = ['random', 'public', 'greedy', 'thompson', 'oracle']; R = 40
+RES = {p: np.array([run(p, sd)[0] for sd in range(R)]) for p in POL}; INF = np.array([run('random', sd)[1] for sd in range(R)])
+for p in POL:
+    tot = RES[p].sum(1); print(f"{p:8s}: infected travellers found per day {RES[p].mean():.2f}; relative to random {tot.mean() / RES['random'].sum(1).mean():.2f};"
+                               f" share of oracle {tot.mean() / RES['oracle'].sum(1).mean():.2f}; days 1-30 vs random {RES[p][:, :30].sum() / RES['random'][:, :30].sum():.2f}")
+print(f"infected arrivals per day {INF.mean():.1f}; tested share 10%; share of infected arrivals found: " + ', '.join(f"{p} {RES[p].sum() / INF.sum():.3f}" for p in POL))
+# Sensitivity to the testing budget and to the reporting delay.
+SHARES = [0.025, 0.05, 0.10, 0.20, 0.40]; BUD = {p: [] for p in POL}
+for sh in SHARES:
+    rnd = np.mean([run('random', sd, share=sh)[0].sum() for sd in range(20)])
+    for p in POL: BUD[p].append(np.mean([run(p, sd, share=sh)[0].sum() for sd in range(20)]) / rnd)
+print('ratio to random by test share: ' + '; '.join(f"{sh}: " + ', '.join(f"{p} {BUD[p][i]:.2f}" for p in POL[1:]) for i, sh in enumerate(SHARES)))
+DELAYS = [0, 2, 5, 10]; DEL = {p: [] for p in ('greedy', 'thompson')}
+for d in DELAYS:
+    rnd = np.mean([run('random', sd)[0].sum() for sd in range(20)])
+    for p in DEL: DEL[p].append(np.mean([run(p, sd, delay=d)[0].sum() for sd in range(20)]) / rnd)
+print('ratio to random by reporting delay: ' + '; '.join(f"{d} days: greedy {DEL['greedy'][i]:.2f}, thompson {DEL['thompson'][i]:.2f}" for i, d in enumerate(DELAYS)))
+# Surveillance: how well each policy's own data track the prevalence of every type (mean absolute error of the discounted
+# posterior mean against the truth, in percentage points, averaged over days 31-150).
+def tracking(policy, seed):
+    g, lam, P, bias, ARR = world(seed); rng = np.random.default_rng(seed + 1000); s = np.zeros(K); f = np.zeros(K); pending = []; err = []
+    for t in range(DAYS):
+        arr = ARR[t]; budget = int(0.1 * arr.sum()); A, B = 1 + s, 251 + f
+        if policy == 'random': tests = rng.multivariate_hypergeometric(arr, budget)
+        else: tests = allocate(A / (A + B) if policy == 'greedy' else rng.beta(A, B), arr, budget)
+        pos = rng.binomial(tests, P[t]); pending.append((t + 2, tests, pos)); s *= 0.9; f *= 0.9
+        for (due, tt, pp) in [x for x in pending if x[0] == t]: s += pp; f += tt - pp
+        pending = [x for x in pending if x[0] > t]
+        if t >= 30: err.append(np.abs(A / (A + B) - P[t]))
+    err = np.array(err); w = lam / lam.sum()
+    return 100 * (err @ w).mean(), 100 * err.max(1).mean()
+TRACK = {p: np.mean([tracking(p, sd) for sd in range(20)], 0) for p in ('random', 'greedy', 'thompson')}
+print('prevalence tracking error, traveller-weighted mean / worst type (pp): ' + '; '.join(f"{p} {v[0]:.3f} / {v[1]:.2f}" for p, v in TRACK.items()))
+```
+
+A deployed system needs two features the simulation omits. Bastani et al. (2021) gave weight to surveillance as well as detection when allocating tests, so that estimates for every country stayed current, and they evaluated the system by modelling the counterfactual of other policies, since only Eva's choices were observed; that evaluation is an off-policy problem of the kind treated in [[VI.2.1]].
+
+## Evidence and applications {layer=B}
+
+The successes in control rest on simulators. The tokamak controller of Degrave et al. (2022) was trained entirely in a model of the plasma and ran zero-shot on the TCV machine, producing elongated, negative-triangularity and snowflake shapes and even two separate plasma droplets at once. Bellemare et al. (2020) trained Loon's balloon controller on simulated winds perturbed to mimic forecast errors, and Kaufmann et al. (2023) corrected their drone simulator with data from real flights before their system, Swift, won races against three human champions and set the fastest race time. In each case the simulator was the product of years of physical modelling, and the reinforcement learning was the last step. Google's data-centre cooling (Evans and Gao 2016) took the other route, learning from logged sensor data and moving to direct control only with uncertainty estimates, two layers of safety checks and an operator who could take over at any time.
+
+Algorithm discovery works when the score can be computed exactly. Mankowitz et al. (2023) scored sorting programs by their correctness on all inputs and their measured speed, and the resulting routines for sorting three, four and five elements now run in the LLVM C++ standard library; Fawzi et al. (2022) found matrix multiplication algorithms that improve on the best known for some sizes. The more contested case is chip design, where Mirhoseini et al. (2021) reported that reinforcement learning produced floorplans comparable to or better than human ones in hours, a claim that independent attempts to reproduce the results disputed, which illustrates how hard it is to evaluate a learned policy against strong baselines in a domain without public benchmarks.
+
+Medicine shows the risks of learning policies from observational data. Komorowski et al. (2018) learned a policy for treating sepsis from intensive-care records and estimated, by off-policy evaluation, that it would lower mortality, but Gottesman et al. (2019) explain why such estimates can mislead when the data were generated by clinicians who used information not in the records, when the learned policy recommends actions rarely taken, and when the evaluation has high variance, the problems of [[VI.2.1]] and [[VI.2.2]]. In mobile health, by contrast, the HeartSteps trials (Liao et al. 2020) used randomized, adaptive allocation of activity suggestions, which keeps the propensities known and the evaluation valid. For economics, the lesson of the case studies is that reinforcement learning is a tool for decision problems with cheap experience, an accurate reward and tolerable mistakes, and that most of the work in a successful application goes into supplying those conditions.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The value of targeting with two types"}
+Half of arrivals come from a type with prevalence 1% and half from a type with prevalence 0.2%. Using @prop:target, compute the number of infections found relative to random testing by the best policy when 10%, 50% and 80% of arrivals are tested.
+
+:::solution
+The average prevalence is 0.6%. With a 10% or 50% budget, all tests go to the high type, whose prevalence is 1%, so the ratio is $1/0.6 = 1.67$. With an 80% budget, the policy tests all of the high type and 30% of arrivals from the low type, finding $0.5 \times 1\% + 0.3 \times 0.2\% = 0.56\%$ per arrival against random testing's $0.8 \times 0.6\% = 0.48\%$, a ratio of 1.17. The gain from targeting is capped by how different the types are and shrinks once the budget exceeds the size of the riskiest group.
+:::
+::::
+
+::::exercise{level=2 title="Choosing the memory"}
+In @prop:memory, suppose the daily drift variance is $q = 10^{-6}$ (a standard deviation of 0.1 percentage points) and each day's tests give an estimate with variance $v = 2 \times 10^{-5}$. Compare the mean squared errors for $\rho = 0.8$, 0.9 and 0.95, and explain how the best choice changes if the type receives four times as many tests.
+
+:::solution
+The formula $\big(\rho^2q + (1 - \rho)^2v\big)/(1 - \rho^2)$ gives, for $\rho = 0.8$: $(0.64 \times 10^{-6} + 0.04 \times 2 \times 10^{-5})/0.36 = (0.64 + 0.8) \times 10^{-6}/0.36 = 4.0 \times 10^{-6}$; for $\rho = 0.9$: $(0.81 + 0.2) \times 10^{-6}/0.19 = 5.3 \times 10^{-6}$; for $\rho = 0.95$: $(0.9025 + 0.05) \times 10^{-6}/0.0975 = 9.8 \times 10^{-6}$. With these numbers the drift dominates and short memory is best. With four times as many tests, $v$ falls to $5 \times 10^{-6}$ and the errors become $2.3$, $4.5$ and $9.4 \times 10^{-6}$, so shorter memory remains best; more tests per day make each day's estimate more reliable, which reduces the need to average over many days.
+:::
+::::
+
+::::exercise{level=3 title="Deploying a learning policy in a public agency"}
+A tax authority considers using a learning policy, like Eva, to choose which returns to audit, with the goal of maximizing recovered revenue. Using the case studies and @prop:stuck, discuss the design choices it faces and the safeguards it would need.
+
+:::solution
+The problem shares Eva's structure: scarce audits, delayed results, characteristics of returns as types, and drift as taxpayers adapt. A greedy policy would audit the types it believes most likely to evade and stop auditing others, so it would never learn when evasion shifts, and taxpayers who notice that some types are never audited would shift toward them, which makes exploration necessary for deterrence as well as learning. The authority needs a guaranteed share of random audits, both to keep surveillance and to provide unbiased data for evaluating the policy off-policy; constraints that prevent the policy from targeting protected characteristics or proxies for them; a reward that includes deterrence rather than only revenue recovered from audited returns; and human review of the policy's rules, since auditing decisions must be explainable and contestable. Its evaluation should rely on the random audits, which keep propensities known, rather than on the policy's own estimates.
+:::
+::::
+
+## History {layer=A}
+
+Applications of reinforcement learning beyond games began with elevator dispatching (Crites and Barto 1996) and helicopter control, but the large deployments came after deep reinforcement learning: data-centre cooling in 2016, stratospheric balloons in 2020, sorting algorithms and drone racing in 2023, and tokamak control in 2022, alongside the platform deployments of [[IX.3.8]]. In economics and public policy, adaptive experiments [[IX.3.6]] and Eva's border testing (Bastani et al. 2021) brought bandit methods to allocation problems, and Dulac-Arnold et al. (2021) systematized the obstacles that real deployments face. The final entry turns to these obstacles in general: the limits, pitfalls and open problems of reinforcement learning [[X.1.5]].
