@@ -1,0 +1,189 @@
+:::summary
+A general equilibrium is a state in which every agent optimizes and every market clears, and economists have long asked whether decentralized adjustment can find it without anyone computing it. This entry treats the question as one of multi-agent learning. Walras's tâtonnement, in which the price of each good rises with its excess demand, never reaches the unique equilibrium of Scarf's (1960) three-good economy. With continuous adjustment, relative prices circle it forever, the share of the first good in the price level swinging between 0.22 and 0.46 every 14 time units. With discrete steps they spiral away. In a Fisher market, buyers who learn how to split their budgets by multiplicative weights on utility per dollar, the proportional response rule when the learning rate is 1, reach the competitive equilibrium without knowing anyone else's preferences. In a market with eight buyers and six goods, the price error falls below 10⁻⁶ within 1,000 rounds for learning rates between 0.12 and 4.5. Faster learners overshoot and cycle, and best responses never settle. Proportional response is mirror descent on a convex program whose solution is the equilibrium, so the learning rate plays the role of a step size, and convergence is guaranteed up to 1. The same ideas underlie the learning algorithms used for heterogeneous-agent macroeconomics, from the forecasting rules of Krusell and Smith (1998) to multi-agent deep reinforcement learning.
+:::
+
+## Motivation {layer=A}
+
+The existence of a competitive equilibrium was settled in the 1950s; how an economy reaches it was not. Walras imagined an auctioneer who raises the price of goods in excess demand and lowers the price of goods in excess supply until markets clear, and Arrow and Hurwicz (1958) proved that this tâtonnement converges when all goods are gross substitutes. Scarf (1960) then showed that it need not converge in general, with a three-good economy in which prices circle the equilibrium forever, and Saari and Simon (1978) later showed that no price adjustment rule using only excess demands can be guaranteed to converge. The puzzle of how markets find equilibria, if they do, remained.
+
+Multi-agent learning offers a different view. Instead of an auctioneer, agents adjust their own behaviour in response to the outcomes they experience, as the learners of Part VII did in games, and an equilibrium is a rest point of their joint learning. Computer scientists found that in an important class of markets, simple learning rules converge where tâtonnement does not need to, and that the convergence can be explained by recognizing the learning rule as an optimization algorithm on a hidden convex program. In macroeconomics, the same perspective organizes the algorithms that solve heterogeneous-agent models by simulating agents who learn how aggregates evolve, and the recent work that trains households, firms and governments simultaneously with deep reinforcement learning. This entry presents a failure and a success of decentralized adjustment and connects them to those methods.
+
+## Scarf's instability {layer=A}
+
+In Scarf's economy, three consumers each own one unit of a different good; consumer $i$ cares only about goods $i$ and $i + 1$ (counting modulo three), which it consumes in fixed proportions, so its demand for each is its wealth $p_i$ divided by $p_i + p_{i+1}$. The unique equilibrium has equal prices. Under continuous tâtonnement, $\dot p = z(p)$ with $z$ the vector of excess demands, the sum of squared prices and the product of prices both stay constant, so prices move along a closed curve around the equilibrium and never approach it, @prop:scarf. The left panel of @fig:scarf follows the price shares from a starting point near the equilibrium: each good's share of the price level oscillates between 0.22 and 0.46 with a period of about 14 time units, and the sum of squares and the product remain at 3.000000 and 0.827315 throughout. The right panel shows the orbit on the simplex of relative prices, together with a discrete version that adjusts prices by 0.1 times excess demand each period; the discrete steps add a little to the sum of squares each time, so the discrete process spirals outward, and the smallest price falls from 0.66 to 0.53 within 400 steps.
+
+:::figure{src="IX-3-2-scarf" #fig:scarf}
+Left: shares of the three goods in the price level under continuous Walrasian tâtonnement in Scarf's economy, starting near the equilibrium of equal shares (dotted). Right: the same path on the simplex of relative prices, a closed orbit around the equilibrium, and the path of discrete tâtonnement with step 0.1, which spirals outward.
+:::
+
+Scarf's example is not a curiosity of the auctioneer. The complementarity between goods makes demand respond to prices in a way that rotates rather than restores, and any learning process whose aggregate behaviour approximates tâtonnement inherits the rotation. In the language of [[VII.1.1]], it is the market analogue of Shapley's game, in which fictitious play cycles.
+
+## Learning to bid in a Fisher market {layer=A}
+
+A Fisher market has buyers with budgets and sellers with fixed supplies. Buyer $i$ has budget $B_i$ and linear utility $\sum_j u_{ij}x_{ij}$ over goods available in unit supply. Its equilibrium, in which each buyer spends only on goods with the highest utility per dollar and every good is sold, solves the convex program of Eisenberg and Gale (1959), which maximizes $\sum_i B_i \log u_i$. Consider a trading-post version: each round, buyer $i$ splits its budget into bids $b_{ij}$, the price of good $j$ is the sum of its bids, and each buyer receives a share of the good equal to its share of the bids. A buyer who learns by multiplicative weights updates its bids to $b_{ij} \propto b_{ij}(u_{ij}/p_j)^\eta$, shifting money toward goods that delivered more utility per dollar. With $\eta = 1$ the update is $b_{ij} \propto u_{ij}x_{ij}$: each buyer bids on each good in proportion to the utility the good gave it last round, the proportional response dynamics of Wu and Zhang (2007). Nobody needs to know anyone else's preferences, and nobody computes an equilibrium.
+
+```text
+Learning to bid in a Fisher market (multiplicative weights; η = 1 is proportional response)
+Each buyer i starts by splitting its budget B_i evenly across goods
+Each round:
+    Prices: p_j = Σ_i b_ij;  allocations: x_ij = b_ij / p_j
+    Each buyer i observes its utility per dollar u_ij / p_j on each good
+    New bids: b_ij ← B_i · b_ij (u_ij / p_j)^η / Σ_k b_ik (u_ik / p_k)^η
+```
+
+@fig:fisher simulates a market with eight buyers and six goods with random budgets and utilities. With $\eta = 1$, the relative price error falls from 0.043 after 10 rounds to $6.7 \times 10^{-4}$ after 100 and to machine precision after 1,000; with $\eta = 0.3$ it falls more slowly, and with $\eta = 3$ faster, reaching $9 \times 10^{-7}$ after 100 rounds. With $\eta = 8$, buyers overreact: money floods into goods that looked cheap, which makes them expensive, and the error stays near one, oscillating between 0.97 and 1.22. Best responses, in which each buyer spends its whole budget on the goods with the highest utility per dollar at last round's prices, are the limit as $\eta$ grows and cycle forever, with errors between 0.92 and 1.08. The right panel sweeps the learning rate: the error after 3,000 rounds is below $10^{-6}$ for every $\eta$ from 0.12 to 4.5 and jumps to about one beyond. The reason is that the learning rule is mirror descent on a convex function whose minimum is the equilibrium, @prop:pr, so the learning rate is a step size, and too large a step overshoots, as in the constant-gain learning of [[IX.1.4]].
+
+:::figure{src="IX-3-2-fisher" #fig:fisher}
+Left: relative distance of prices from the competitive equilibrium (log scale) in a Fisher market with eight buyers and six goods, when buyers update their bids by multiplicative weights on utility per dollar with learning rate η, or best-respond to last round's prices. Right: the average error over rounds 2,901 to 3,000 against the learning rate; proportional response (η = 1) lies inside the range of convergence.
+:::
+
+The widget runs the bidding dynamics for any learning rate and random market.
+
+:::widget{type=rl-fisher}
+:::
+
+## From markets to macroeconomics {layer=A}
+
+Heterogeneous-agent macroeconomic models raise the same question on a larger scale. In the model of Krusell and Smith (1998), households save in the face of idiosyncratic and aggregate risk, and to choose how much to save they must forecast the aggregate capital stock, which depends on the whole wealth distribution. Krusell and Smith proposed that households use a simple log-linear forecasting rule, solve their problem given the rule, simulate the economy, re-estimate the rule from the simulated data and repeat. The algorithm is a learning process for a perceived law of motion, and its fixed point is a self-confirming equilibrium in the sense of [[IX.1.5]]: the forecasting rule fits the data it generates, with an R² above 0.999 in their calibration, although it ignores everything about the distribution but its mean. The mean-field learning of [[VII.1.4]], in which households best respond to an interest rate that adjusts with aggregate capital, is a simpler version without aggregate risk, and it showed the same tension between fast adjustment, which overshoots, and slow adjustment, which converges.
+
+Deep reinforcement learning extends this approach to models without convenient structure. Hill, Bardoscia and Turrell (2021) and Curry, Trott, Phade, Bai and Zheng (2022) trained households, firms and governments simultaneously in simulated economies, each agent a neural network maximizing its own objective given the others' current behaviour, and checked the outcome by testing whether any agent could gain by deviating, the best-response test that defines an equilibrium. The Fisher market shows both the promise and the risk of such methods: when the learning dynamics descend a hidden potential, as proportional response does, decentralized learning finds the equilibrium reliably; when they do not, as in Scarf's economy or in games without potentials [[VII.1.3]], learning can cycle, and step sizes, averaging and verification by best-response tests become essential.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **GE1 (Scarf).** Consumers $i = 1, 2, 3$ own one unit of good $i$, have utility $\min(x_i, x_{i+1})$, and demand $p_i/(p_i + p_{i+1})$ of each of their goods; tâtonnement $\dot p = z(p)$ solved by fourth-order Runge–Kutta with step 0.01 from $p = (1.3, 0.9, 0.656)$; discrete tâtonnement $p_{t+1} = p_t + 0.1 z(p_t)$.
+- **GE2 (Fisher).** Eight buyers with budgets uniform on $[1, 2]$, six goods in unit supply, utilities uniform on $[0, 1]$ and zero with probability 0.3, plus 0.2 on one random good per buyer; initial bids split evenly; the equilibrium is computed by 200,000 rounds of proportional response and verified by the condition that every buyer spends only on goods of maximal utility per dollar.
+:::
+
+The trading-post mechanism of GE2 is a natural way to implement a Fisher market without an auctioneer: prices are determined by the bids themselves, and each buyer needs to observe only its own allocation and the prices.
+
+## Derivations and results {layer=B}
+
+The first result explains Scarf's cycle.
+
+:::proposition{#prop:scarf title="conserved quantities of tâtonnement in Scarf's economy (Scarf 1960)"}
+Under $\dot p = z(p)$, Walras's law $p \cdot z(p) = 0$ implies that $\sum_j p_j^2$ is constant; in Scarf's economy, $\prod_j p_j$ is also constant. The path therefore lies on the intersection of a sphere and a level set of the product, a closed curve around the equilibrium, and it never converges unless it starts there. Discrete tâtonnement with step $h$ increases $\sum_j p_j^2$ by $h^2|z(p)|^2$ each step and spirals away from the equilibrium.
+:::
+
+The time derivative of $\sum_j p_j^2$ is $2p \cdot \dot p = 2p \cdot z(p) = 0$ by Walras's law, which holds because each consumer spends exactly the value of its endowment. For the product, the time derivative of $\log\prod_j p_j$ is $\sum_j z_j/p_j$, and with the demands of Scarf's economy this sum vanishes identically, as one can verify by writing $z_j$ as the demand of consumers $j$ and $j - 1$ for good $j$ minus its supply; our simulation confirms it to six decimals over 200 time units. Since the equilibrium is the point where the product is largest on the sphere, every other level set of the product on the sphere is a closed curve that excludes it. For the discrete version, $|p + hz|^2 = |p|^2 + 2h\,p \cdot z + h^2|z|^2 = |p|^2 + h^2|z|^2$.
+
+The second result explains the success of proportional response.
+
+:::proposition{#prop:pr title="bidding by multiplicative weights is mirror descent (Birnbaum, Devanur and Xiao 2011)"}
+The bids of the Fisher-market equilibrium minimize $\Phi(b) = \sum_j p_j\log p_j - \sum_{i,j} b_{ij}\log u_{ij}$, with $p_j = \sum_i b_{ij}$, subject to $\sum_j b_{ij} = B_i$ and $b \ge 0$, a convex program. The multiplicative-weights update $b_{ij} \leftarrow B_i\,b_{ij}(u_{ij}/p_j)^\eta/\sum_k b_{ik}(u_{ik}/p_k)^\eta$ is mirror descent on $\Phi$ with the entropy as mirror map and step size $\eta$. Because $\Phi$ is 1-smooth relative to the Kullback–Leibler divergence, the update converges to the equilibrium for every $\eta \le 1$, with $\Phi(b_t) - \Phi^* = O(1/t)$, and proportional response, $\eta = 1$, is the largest step for which this guarantee holds.
+:::
+
+The partial derivative of $\Phi$ with respect to $b_{ij}$ is $\log p_j + 1 - \log u_{ij}$, so an entropic mirror-descent step on buyer $i$'s scaled simplex multiplies $b_{ij}$ by $\exp(-\eta(\log p_j + 1 - \log u_{ij}))$, which after normalization is $(u_{ij}/p_j)^\eta$. The first-order conditions of the program say that buyer $i$ bids positively only on goods where $\log(u_{ij}/p_j)$ is maximal, which is the equilibrium condition that each buyer spends only on goods with the highest utility per dollar, and market clearing holds by construction since prices are defined by the bids. Relative smoothness with constant one means that $\Phi(b') \le \Phi(b) + \nabla\Phi(b)\cdot(b' - b) + \text{KL}(b' \| b)$, which is what the standard convergence proof of mirror descent needs with step $1/L = 1$. Beyond $\eta = 1$ the guarantee lapses; in our market, convergence continued up to $\eta = 4.5$ because near the equilibrium the function is better behaved than its global constant suggests, and it failed beyond. As $\eta \to \infty$, the update becomes best response, which jumps between vertices of the buyers' simplices and cycles. Tâtonnement, by contrast, is gradient descent on the convex dual of the Eisenberg–Gale program, which is why it converges in Fisher markets with gross substitutes (Cole and Fleischer 2008) but has no such structure to rely on in Scarf's economy.
+
+:::keyresult
+Decentralized adjustment finds general equilibria when it descends a hidden potential and not otherwise. Walrasian tâtonnement conserves the sum of squared prices in every exchange economy and, in Scarf's economy, the product of prices as well, so prices circle the unique equilibrium forever and discrete adjustment spirals away from it. In Fisher markets, buyers who reallocate their budgets by multiplicative weights on utility per dollar perform mirror descent on a convex program whose solution is the equilibrium, so they reach it without knowing anyone's preferences, with convergence guaranteed for learning rates up to one, the proportional response rule, and observed in our market up to 4.5, while faster learners and best responders cycle.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates Scarf's economy and the Fisher market, including the sweep over learning rates. It runs in a few seconds.
+
+```python
+import numpy as np
+
+# A. Scarf's (1960) economy: three consumers, three goods; consumer i owns one unit of good i and wants goods i and i+1 in fixed
+# proportions, utility min(x_i, x_{i+1}). The unique equilibrium has equal prices. Walrasian tatonnement dp/dt = z(p) moves prices
+# in the direction of excess demand; Walras' law keeps sum p^2 constant and this economy also keeps p1 p2 p3 constant, so prices circle.
+def excess(p):
+    z = -np.ones(3)
+    for i in range(3):
+        q = p[i] / (p[i] + p[(i + 1) % 3]); z[i] += q; z[(i + 1) % 3] += q
+    return z
+def rk4(p, dt):
+    k1 = excess(p); k2 = excess(p + dt / 2 * k1); k3 = excess(p + dt / 2 * k2); k4 = excess(p + dt * k3)
+    return p + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+p = np.array([1.3, 0.9, np.sqrt(3 - 1.3 ** 2 - 0.9 ** 2)]); PATH = [p.copy()]
+for t in range(20000): p = rk4(p, 0.01); PATH.append(p.copy())
+PATH = np.array(PATH); share = PATH / PATH.sum(1, keepdims=True)
+print(f"Scarf tatonnement over 200 time units: sum of squared prices {np.sum(PATH[0] ** 2):.6f} -> {np.sum(PATH[-1] ** 2):.6f}, product {np.prod(PATH[0]):.6f} -> {np.prod(PATH[-1]):.6f};"
+      f" price share of good 1 ranges from {share[:, 0].min():.3f} to {share[:, 0].max():.3f} (equilibrium 0.333)")
+cross = np.where((share[1:, 0] - 1 / 3) * (share[:-1, 0] - 1 / 3) < 0)[0]; print(f"period of the cycle about {2 * np.mean(np.diff(cross)) * 0.01:.1f} time units")
+# Discrete tatonnement with a fixed step spirals outward: Euler steps add step^2 |z|^2 to sum p^2.
+pe = PATH[0].copy(); DISC = [pe.copy()]
+for t in range(400): pe = np.maximum(pe + 0.1 * excess(pe), 1e-9); DISC.append(pe.copy())
+DISC = np.array(DISC); print(f"discrete tatonnement with step 0.1: smallest price after 100/200/400 steps {DISC[100].min():.3f}/{DISC[200].min():.3f}/{DISC[400].min():.3f}")
+
+# B. A Fisher market: 8 buyers with budgets, 6 goods in unit supply, linear utilities. The equilibrium maximizes the Eisenberg-Gale
+# objective sum_i B_i log u_i. Each round, buyer i splits her budget across goods with bids b_ij; prices are p_j = sum_i b_ij and
+# she receives x_ij = b_ij / p_j. Learning rule: multiplicative weights on bang per buck, b_ij <- B_i b_ij (u_ij/p_j)^eta / normalizer.
+# eta = 1 is proportional response (Wu and Zhang 2007); eta -> infinity is best response.
+g = np.random.default_rng(4); NB, NG = 8, 6
+U = g.uniform(0, 1, (NB, NG)) * (g.random((NB, NG)) < 0.7); U[np.arange(NB), g.integers(NG, size=NB)] += 0.2
+Bud = g.uniform(1, 2, NB)
+def run(eta, T=3000, b0=None):
+    b = np.outer(Bud, np.ones(NG)) / NG if b0 is None else b0.copy(); P = []
+    for t in range(T):
+        p = b.sum(0); P.append(p.copy())
+        if np.isinf(eta):
+            bpb = U / np.maximum(p, 1e-9); nb = np.zeros_like(b)
+            for i in range(NB):
+                best = np.flatnonzero(bpb[i] >= bpb[i].max() - 1e-12); nb[i, best] = Bud[i] / len(best)
+            b = nb
+        else:
+            lw = np.where(U > 0, np.log(np.maximum(b, 1e-300)) + eta * np.log(np.maximum(U, 1e-300) / np.maximum(p, 1e-300)), -np.inf)
+            w = np.exp(lw - lw.max(1, keepdims=True)); b = Bud[:, None] * w / w.sum(1, keepdims=True)   # computed in logs to avoid overflow
+    return np.array(P), b
+Pref, bref = run(1.0, T=200000)
+pstar = Pref[-1]; xstar = bref / pstar; ustar = (U * xstar).sum(1)
+print("equilibrium prices " + ', '.join(f'{v:.4f}' for v in pstar) + f"; sum {pstar.sum():.4f} = total budget {Bud.sum():.4f}")
+# Check: every buyer spends only on goods with maximal bang per buck at p*.
+bpb = U / pstar; slack = max((bpb[i].max() - bpb[i][bref[i] > 1e-6]).max() for i in range(NB))
+print(f"equilibrium check: largest shortfall of a purchased good's bang per buck from the buyer's best {slack:.1e}")
+FIS, PP = {}, {}
+for eta in (0.3, 1.0, 3.0, 8.0, 20.0, np.inf):
+    P, b = run(eta); err = np.abs(P - pstar).sum(1) / pstar.sum(); FIS[eta] = err; PP[eta] = P[:60]
+    print(f"eta {eta}: relative price error after 10, 100, 1,000, 3,000 rounds " + ', '.join(f'{err[k - 1]:.2e}' for k in (10, 100, 1000, 3000)) +
+          f"; range over the last 100 rounds {err[-100:].min():.3f} to {err[-100:].max():.3f}")
+ETAS = np.geomspace(0.1, 30, 31); SWEEP = []
+for eta in ETAS:
+    P, b = run(eta, T=3000); SWEEP.append(np.mean(np.abs(P[-100:] - pstar).sum(1) / pstar.sum()))
+SWEEP = np.array(SWEEP); conv = ETAS[SWEEP < 1e-6]
+print(f"learning-rate sweep: price error below 1e-6 after 3,000 rounds for eta from {conv.min():.2f} to {conv.max():.2f}; mean error at eta = {ETAS[-1]:.0f}: {SWEEP[-1]:.3f}")
+EG = lambda b: np.sum(Bud * np.log((U * (b / b.sum(0))).sum(1)))
+print(f"Eisenberg-Gale objective at the equilibrium {EG(bref):.6f}")
+```
+
+The bidding update is computed in logarithms, since with large learning rates $(u_{ij}/p_j)^\eta$ overflows when a price is close to zero.
+
+## Evidence and applications {layer=B}
+
+Laboratory markets suggest that human traders find equilibria more reliably than tâtonnement theory would predict: in Smith's double-auction experiments [[VIII.1.5]], prices converge to competitive levels within a few periods, and Gode and Sunder's zero-intelligence traders show that much of this convergence comes from the market institution rather than from the traders' learning. Experiments designed after Scarf's example (Anderson, Plott, Shimomura and Granat 2004) found price cycles in laboratory markets with the same complementarities, close to those that tâtonnement predicts. Proportional response was first studied as a rule for trading bandwidth in peer-to-peer networks, where its convergence without central computation is an advantage.
+
+In macroeconomics, the Krusell–Smith algorithm remains the workhorse for models with aggregate risk, and its limits, a forecasting rule that may hide inaccuracies in states rarely visited, are those of self-confirming equilibria. Multi-agent reinforcement learning is still at an early stage there: Curry and coauthors (2022) found approximate equilibria of real-business-cycle models with many heterogeneous households, and stressed the need to verify them by best-response tests, since joint learning can stall in states that are not equilibria. Those verification ideas, and the connection between learning dynamics and potentials, carry over to the problem of designing policy for a learning economy, the subject of the next entry [[IX.3.3]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Excess demand in Scarf's economy"}
+Compute the excess demands in Scarf's economy at prices $(2, 1, 1)$ and verify Walras's law. In which direction does tâtonnement move the prices?
+
+:::solution
+Consumer 1 has wealth 2 and buys $2/(2 + 1) = 2/3$ of goods 1 and 2; consumer 2 has wealth 1 and buys $1/2$ of goods 2 and 3; consumer 3 has wealth 1 and buys $1/(1 + 2) = 1/3$ of goods 3 and 1. Excess demands are $z_1 = 2/3 + 1/3 - 1 = 0$, $z_2 = 2/3 + 1/2 - 1 = 1/6$, $z_3 = 1/2 + 1/3 - 1 = -1/6$. Walras's law: $2 \cdot 0 + 1 \cdot 1/6 - 1 \cdot 1/6 = 0$. Tâtonnement raises the price of good 2 and lowers that of good 3 while leaving good 1's price unchanged at first, a rotation rather than a move toward equal prices.
+:::
+::::
+
+::::exercise{level=2 title="Proportional response with one buyer type"}
+In a Fisher market where every buyer has the same utilities, show that proportional response reaches the equilibrium in one round.
+
+:::solution
+With identical utilities $u_j$ and initial bids $b_{ij} = B_i/m$, prices are $p_j = \sum_i B_i/m$ for every good and each buyer receives $x_{ij} = B_i/\sum_k B_k$ of every good. Proportional response sets $b_{ij} = B_i u_j x_{ij}/\sum_k u_k x_{ik} = B_i u_j/\sum_k u_k$, the same split for every buyer, so prices become $p_j = (\sum_i B_i) u_j/\sum_k u_k$, proportional to utilities. At these prices every good has the same utility per dollar, so every allocation of budgets is optimal, markets clear, and the bids stay put.
+:::
+::::
+
+::::exercise{level=3 title="A learning rule for Scarf's economy"}
+Could consumers in Scarf's economy, rather than an auctioneer, adjust in a way that converges? Discuss what information such a rule would need, in light of the result that no rule using only excess demands converges in general.
+
+:::solution
+Rules that use only current excess demands cannot be guaranteed to converge in every economy (Saari and Simon 1978), because demands in some economies rotate prices as in Scarf's example. A rule can converge if it uses more information, such as the derivatives of excess demand, as in Newton-type methods and Smale's global Newton method, which require knowing how demands respond to prices, or if agents learn from their own allocations in a way that descends a potential, as in Fisher markets. In Scarf's economy, consumers with Leontief preferences gain nothing from shifting spending between their two goods, which they need in fixed proportions, so multiplicative-weights bidding has no gradient to follow; convergence would require trading institutions that let consumers learn about the complementarity, for example by bidding for bundles, which changes the market rather than the learning rule.
+:::
+::::
+
+## History {layer=A}
+
+Walras proposed tâtonnement, Arrow and Hurwicz (1958) proved its convergence under gross substitutes, and Scarf (1960) found economies in which it cycles. Eisenberg and Gale (1959) characterized the Fisher-market equilibrium by a convex program, Wu and Zhang (2007) introduced proportional response dynamics, Birnbaum, Devanur and Xiao (2011) identified it as mirror descent, and Cole and Fleischer (2008) analysed discrete tâtonnement. Krusell and Smith (1998) introduced learned forecasting rules for heterogeneous-agent models, and Hill, Bardoscia and Turrell (2021) and Curry and coauthors (2022) solved general equilibrium models with multi-agent deep reinforcement learning.

@@ -2440,5 +2440,148 @@
       tip: (p, xv) => { const q = run(p), i = Math.max(1, Math.min(H, Math.round(xv))) - 1; return `step ${i + 1}<br>cloning ${fx(q.bc[i], 3)}<br>DAgger ${fx(q.dag[i], 3)}`; }
     });
   }
+  /* IX.3.1 Why a squared Euler residual needs two independent draws. */
+  {
+    const CN = 'var(--series2)', CA = 'var(--series1)';
+    const m1 = (th, sg) => Math.exp(th + sg * sg / 2), vr = (th, sg) => Math.exp(2 * th + sg * sg) * (Math.exp(sg * sg) - 1);
+    const naive = (th, p) => Math.pow(1 - m1(th, p.sg), 2) + vr(th, p.sg) / p.K, aio = (th, p) => Math.pow(1 - m1(th, p.sg), 2);
+    const argmin = (f, p, lo, hi) => { for (let it = 0; it < 80; it++) { const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (f(a, p) < f(b, p)) hi = b; else lo = a; } return (lo + hi) / 2; };
+    const rngTh = p => [-2.2 * p.sg * p.sg - 0.05, 0.6 * p.sg * p.sg + 0.05];
+    W['rl-aio'] = W.__line({
+      prefix: 'rl-aio',
+      title: 'Squared residuals and the all-in-one operator',
+      sub: 'An Euler-type residual r(θ, ε) = 1 − exp(θ + σε) has mean zero at θ* = −σ²/2. Minimizing the square of a residual averaged over K draws adds the variance of that average to the loss, which pulls the solution away from θ*; multiplying two residuals computed from independent draws (the all-in-one operator) estimates the squared mean without that term.',
+      legend: [['Squared residual, K draws', CN], ['All-in-one (two independent draws)', CA]],
+      sliders: [{ id: 'rl-aio-s', key: 'sg', label: 'Shock volatility σ', min: 0.05, max: 0.8, step: 0.05, value: 0.4, fmt: v => v.toFixed(2) },
+                { id: 'rl-aio-k', key: 'K', label: 'Draws averaged inside the square K', min: 1, max: 64, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => rngTh(p), xl: 'Parameter θ', yl: 'Expected loss', xf: v => v.toFixed(2), yf: v => v.toFixed(3),
+      ylim: p => { const [lo, hi] = rngTh(p); let mx = 0; for (let i = 0; i <= 50; i++) { const t = lo + (hi - lo) * i / 50; mx = Math.max(mx, Math.min(naive(t, p), 4 * naive(-p.sg * p.sg / 2, p) + 1e-3)); } return [0, mx * 1.05]; },
+      series: p => { const [lo, hi] = rngTh(p), a = [], b = []; for (let i = 0; i <= 200; i++) { const t = lo + (hi - lo) * i / 200; a.push([t, naive(t, p)]); b.push([t, aio(t, p)]); }
+        const ts = -p.sg * p.sg / 2; return [{ pts: a, color: CN, width: 2.2 }, { pts: b, color: CA, width: 2.2 }, { pts: [[ts, 0], [ts, naive(ts, p)]], color: 'var(--ink2)', width: 1.2, dash: '4 4' }]; },
+      marks: p => { const [lo, hi] = rngTh(p), tn = argmin(naive, p, lo, hi); return [{ x: tn, y: naive(tn, p), color: CN }, { x: -p.sg * p.sg / 2, y: 0, color: CA }]; },
+      readout: p => { const [lo, hi] = rngTh(p), tn = argmin(naive, p, lo, hi), ts = -p.sg * p.sg / 2;
+        return [['True solution θ*', fx(ts, 4), true], ['Minimizer with K draws', fx(tn, 4)], ['Bias in exp(θ), %', fx(100 * (Math.exp(tn - ts) - 1), 1)]]; },
+      tip: (p, x) => `θ ${fx(x, 3)}<br>K draws ${fx(naive(x, p), 4)}<br>all-in-one ${fx(aio(x, p), 4)}`
+    });
+  }
+  /* IX.3.2 Learning to bid in a Fisher market. */
+  {
+    const CE = 'var(--series1)', NB = 8, NG = 6, memo = {};
+    const market = seed => {
+      const r = rng(seed * 131 + 9), U = [], B = [];
+      for (let i = 0; i < NB; i++) { const row = []; for (let j = 0; j < NG; j++) row.push(r() < 0.7 ? r() : 0); row[Math.floor(r() * NG)] += 0.2; U.push(row); B.push(1 + r()); }
+      return { U, B };
+    };
+    const run = (mk, eta, T) => {
+      let b = mk.B.map(Bi => new Array(NG).fill(Bi / NG)); const prices = [];
+      for (let t = 0; t < T; t++) {
+        const p = new Array(NG).fill(0); for (let i = 0; i < NB; i++) for (let j = 0; j < NG; j++) p[j] += b[i][j]; prices.push(p);
+        b = b.map((row, i) => { const lw = row.map((v, j) => mk.U[i][j] > 0 ? Math.log(Math.max(v, 1e-300)) + eta * Math.log(mk.U[i][j] / Math.max(p[j], 1e-300)) : -Infinity);
+          const m = Math.max(...lw), w = lw.map(x => Math.exp(x - m)), sw = w.reduce((a, c) => a + c, 0); return w.map(x => mk.B[i] * x / sw); });
+      }
+      return prices;
+    };
+    const sim = p => {
+      const key = [p.eta, p.s].join('|'); if (memo[key]) return memo[key];
+      const mk = market(p.s), ref = run(mk, 1, 6000), ps = ref[ref.length - 1], tot = ps.reduce((a, c) => a + c, 0), P = run(mk, p.eta, 300);
+      const err = P.map(q => Math.max(1e-16, q.reduce((a, c, j) => a + Math.abs(c - ps[j]), 0) / tot));
+      return (memo[key] = { err, ps });
+    };
+    W['rl-fisher'] = W.__line({
+      prefix: 'rl-fisher',
+      title: 'Learning to bid in a Fisher market',
+      sub: 'Eight buyers with budgets split them across six goods; each good’s price is the sum of its bids and each buyer gets a share of the good proportional to her bid. Every round, each buyer reweights her bids by (utility per dollar)^η, a multiplicative-weights rule; η = 1 is proportional response. The line shows the distance of prices from the competitive equilibrium (log scale).',
+      legend: [['Relative price error', CE]],
+      sliders: [{ id: 'rl-fisher-e', key: 'eta', label: 'Learning rate η', min: 0.1, max: 12, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-fisher-s', key: 's', label: 'Market (random seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [1, 300], xl: 'Round', yl: 'log₁₀ price error', xf: v => v.toFixed(0), yf: v => v.toFixed(0), ylim: p => [-16, 1],
+      series: p => { const q = sim(p); return [{ pts: q.err.map((e, i) => [i + 1, Math.log10(e)]), color: CE, width: 2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p), last = q.err.slice(-50); return [['Error after 300 rounds', q.err[299].toExponential(1), true], ['Largest error in the last 50 rounds', Math.max(...last).toExponential(1)],
+        ['Highest and lowest equilibrium price', fx(Math.max(...q.ps), 2) + ' / ' + fx(Math.min(...q.ps), 2)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(1, Math.min(300, Math.round(x))) - 1; return `round ${i + 1}<br>error ${q.err[i].toExponential(2)}`; }
+    });
+  }
+  /* IX.3.3 A planner that learns faster than the workers it taxes. */
+  {
+    const CT = 'var(--series1)', N = 400, memo = {};
+    const SK = []; { const inv = q => { /* inverse standard normal (Acklam) */
+      const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924], b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857], c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878], d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+      if (q < 0.02425) { const t = Math.sqrt(-2 * Math.log(q)); return (((((c[0] * t + c[1]) * t + c[2]) * t + c[3]) * t + c[4]) * t + c[5]) / ((((d[0] * t + d[1]) * t + d[2]) * t + d[3]) * t + 1); }
+      if (q > 1 - 0.02425) return -inv(1 - q);
+      const t = q - 0.5, r = t * t; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * t / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
+      for (let i = 0; i < N; i++) SK.push(Math.exp(0.6 * inv((i + 0.5) / N))); }
+    const welfare = (tau, l, e) => { const k = 1 / e; let zs = 0; for (let i = 0; i < N; i++) zs += SK[i] * l[i]; const R = tau * zs / N; let s = 0;
+      for (let i = 0; i < N; i++) { const u = (1 - tau) * SK[i] * l[i] + R - Math.pow(l[i], 1 + k) / (1 + k); if (u <= 0) return NaN; s += Math.log(u); } return s / N; };
+    const br = (tau, e) => SK.map(w => Math.pow(w * (1 - tau), e));
+    const run = p => {
+      const key = [p.K, p.a, p.e].join('|'); if (memo[key]) return memo[key];
+      let best = -1e9, ts = 0; for (let t = 0; t <= 0.95; t += 0.005) { const v = welfare(t, br(t, p.e), p.e); if (v > best) { best = v; ts = t; } }
+      const k = 1 / p.e; let tau = 0.2, l = br(0.2, p.e); const path = [];
+      const epochs = Math.max(1, Math.floor(8000 / (2 * p.K)));
+      for (let ep = 0; ep < epochs; ep++) {
+        const ws = [];
+        for (const sg of [1, -1]) { const tt = tau + sg * 0.02;
+          for (let s = 0; s < p.K; s++) for (let i = 0; i < N; i++) l[i] = Math.max(1e-6, l[i] + p.a * (SK[i] * (1 - tt) - Math.pow(l[i], k)));
+          ws.push(welfare(tt, l, p.e)); }
+        const g = (ws[0] - ws[1]) / 0.04; if (isFinite(g)) tau = Math.min(0.95, Math.max(0, tau + 0.02 * g)); path.push([(ep + 1) * 2 * p.K, tau]);
+      }
+      return (memo[key] = { path, ts, best, wl: welfare(tau, br(tau, p.e), p.e), w0: welfare(0, br(0, p.e), p.e) });
+    };
+    W['rl-taxlearn'] = W.__line({
+      prefix: 'rl-taxlearn',
+      title: 'A planner that learns faster than workers adjust',
+      sub: 'Workers with lognormal skills supply labour l = (w(1 − τ))^e when fully adjusted, but they adjust by gradient steps on their own utility. The planner holds each trial tax for K periods, tries τ ± 0.02 in turn and moves τ along the measured difference in welfare (mean log utility, revenue returned lump sum). When K is short, the planner sees workers before they react and taxes too much.',
+      legend: [['Tax rate set by the planner', CT], ['Optimal flat tax', 'var(--ink2)']],
+      sliders: [{ id: 'rl-taxlearn-k', key: 'K', label: 'Periods each trial tax is held K', min: 1, max: 100, step: 1, value: 3, fmt: v => v.toFixed(0) },
+                { id: 'rl-taxlearn-a', key: 'a', label: 'Workers’ adjustment speed', min: 0.01, max: 0.2, step: 0.01, value: 0.05, fmt: v => v.toFixed(2) },
+                { id: 'rl-taxlearn-e', key: 'e', label: 'Labour supply elasticity e', min: 0.2, max: 1, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) }],
+      x: p => [0, 8000], xl: 'Periods', yl: 'Tax rate', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = run(p); return [{ pts: [[0, q.ts], [8000, q.ts]], color: 'var(--ink2)', width: 1.4, dash: '5 4' }, { pts: [[0, 0.2]].concat(q.path), color: CT, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = run(p), t = q.path[q.path.length - 1][1]; return [['Learned tax', fx(t, 3), true], ['Optimal flat tax', fx(q.ts, 3)],
+        ['Welfare at the learned tax', isFinite(q.wl) ? fx(q.wl, 3) : '–'], ['Welfare: optimal / no tax', fx(q.best, 3) + ' / ' + fx(q.w0, 3)]]; },
+      tip: (p, x) => { const q = run(p); let b = q.path[0]; for (const pt of q.path) if (Math.abs(pt[0] - x) < Math.abs(b[0] - x)) b = pt; return `period ${b[0]}<br>tax ${fx(b[1], 3)}`; }
+    });
+  }
+  /* IX.3.4 Interest-rate rules in a backward-looking model. */
+  {
+    const CP = 'var(--series1)', CY = 'var(--series2)', B_ = 0.8, LAM = 0.5, NU = 0.1;
+    const loss = (fp, fy, a, c, sc) => {
+      const M = [[1, a], [c * (1 - fp), B_ - c * fy]], D = [[0, 0], [1 - fp, -fy]];
+      const tr = M[0][0] + M[1][1], det = M[0][0] * M[1][1] - M[0][1] * M[1][0], disc = tr * tr - 4 * det;
+      const rad = disc >= 0 ? Math.max(Math.abs((tr + Math.sqrt(disc)) / 2), Math.abs((tr - Math.sqrt(disc)) / 2)) : Math.sqrt(det);
+      if (rad >= 0.999) return Infinity;
+      let S = [[1, 0], [0, 1]];
+      const mul = (X, Y) => [[X[0][0] * Y[0][0] + X[0][1] * Y[1][0], X[0][0] * Y[0][1] + X[0][1] * Y[1][1]], [X[1][0] * Y[0][0] + X[1][1] * Y[1][0], X[1][0] * Y[0][1] + X[1][1] * Y[1][1]]];
+      const tp = X => [[X[0][0], X[1][0]], [X[0][1], X[1][1]]];
+      for (let it = 0; it < 20000; it++) {
+        const A1 = mul(mul(M, S), tp(M)), A2 = mul(mul(D, S), tp(D)), Sn = [[A1[0][0] + sc * sc * A2[0][0] + 1, A1[0][1] + sc * sc * A2[0][1]], [A1[1][0] + sc * sc * A2[1][0], A1[1][1] + sc * sc * A2[1][1] + 1]];
+        const d = Math.abs(Sn[0][0] - S[0][0]) + Math.abs(Sn[1][1] - S[1][1]); S = Sn; if (!isFinite(S[0][0]) || S[0][0] > 1e8) return Infinity; if (d < 1e-10) break;
+      }
+      return S[0][0] + LAM * S[1][1] + NU * (fp * fp * S[0][0] + 2 * fp * fy * S[0][1] + fy * fy * S[1][1]);
+    };
+    const best = (a, c, sc) => { let b = [2, 1], bl = loss(2, 1, a, c, sc);
+      for (const step of [0.5, 0.2, 0.05, 0.01]) { let moved = true; while (moved) { moved = false;
+        for (const [dx, dy] of [[step, 0], [-step, 0], [0, step], [0, -step]]) { const l = loss(b[0] + dx, b[1] + dy, a, c, sc); if (l < bl) { bl = l; b = [b[0] + dx, b[1] + dy]; moved = true; } } } }
+      return { f: b, l: bl }; };
+    const irf = (fp, fy, a, c) => { let x = [1, 0]; const P = [], Y = []; for (let t = 0; t <= 20; t++) { P.push([t, x[0]]); Y.push([t, x[1]]); const i = fp * x[0] + fy * x[1]; x = [x[0] + a * x[1], B_ * x[1] - c * (i - x[0])]; } return { P, Y }; };
+    W['rl-taylor'] = W.__line({
+      prefix: 'rl-taylor',
+      title: 'Interest-rate rules in a backward-looking economy',
+      sub: 'Inflation responds to the output gap with a lag (slope a) and the output gap to the real interest rate (multiplier c, which may vary randomly each quarter). The rule sets i = f_π π + f_y y. Lines show the responses of inflation and the output gap to a one-point inflation shock; the readout compares the rule’s average loss E[π² + 0.5y² + 0.1i²] with the best rule for the same economy.',
+      legend: [['Inflation', CP], ['Output gap', CY]],
+      sliders: [{ id: 'rl-taylor-p', key: 'fp', label: 'Response to inflation f_π', min: 0.8, max: 4, step: 0.05, value: 1.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-taylor-y', key: 'fy', label: 'Response to the output gap f_y', min: -0.5, max: 3, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-taylor-a', key: 'a', label: 'Phillips-curve slope a', min: 0.1, max: 0.6, step: 0.05, value: 0.3, fmt: v => v.toFixed(2) },
+                { id: 'rl-taylor-c', key: 'sc', label: 'Uncertainty in the multiplier (sd)', min: 0, max: 0.4, step: 0.05, value: 0, fmt: v => v.toFixed(2) }],
+      x: p => [0, 20], xl: 'Quarters after the shock', yl: 'Deviation', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [-1.5, 1.6],
+      series: p => { const q = irf(p.fp, p.fy, p.a, 0.5); return [{ pts: q.P.map(([t, v]) => [t, Math.max(-1.5, Math.min(1.6, v))]), color: CP, width: 2.2 }, { pts: q.Y.map(([t, v]) => [t, Math.max(-1.5, Math.min(1.6, v))]), color: CY, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const l = loss(p.fp, p.fy, p.a, 0.5, p.sc), b = best(p.a, 0.5, p.sc);
+        return [['Average loss of this rule', isFinite(l) ? fx(l, 3) : 'explosive', true], ['Best rule for this economy', '(' + fx(b.f[0], 2) + ', ' + fx(b.f[1], 2) + ')'], ['Its average loss', fx(b.l, 3)]]; },
+      tip: (p, x) => { const q = irf(p.fp, p.fy, p.a, 0.5), i = Math.max(0, Math.min(20, Math.round(x))); return `quarter ${i}<br>inflation ${fx(q.P[i][1], 3)}<br>output gap ${fx(q.Y[i][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

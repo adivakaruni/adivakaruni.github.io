@@ -1,0 +1,186 @@
+:::summary
+The AI Economist of Zheng, Trott, Srinivasa, Parkes and Socher (2022) designs tax policy by letting a reinforcement learning planner experiment on a simulated economy whose workers are reinforcement learners themselves. This entry isolates the central difficulty of such two-level learning in an economy where the optimal policy is known. Workers with lognormal skills choose labour supply, a planner sets a flat tax and returns the revenue as a lump sum, and the welfare-maximizing tax is 0.373, which the optimal-tax formula of Piketty and Saez (2013) reproduces exactly. If workers adjust gradually and the planner judges each trial tax before they have finished adjusting, it measures a smaller behavioural response than the true one and taxes too much. Holding each trial tax for one period, it settles at 0.865 and lowers welfare below that of no tax at all. Holding it for 3, 10, 30 and 100 periods, it settles at 0.730, 0.514, 0.391 and 0.366. The planner must learn more slowly than the economy responds, the two-timescale condition of stochastic approximation and the learning counterpart of the Lucas critique. With fully adjusted workers, an evolution-strategies planner finds the optimal five-bracket schedule. That schedule differs from the best flat tax by at most about four percentage points in any bracket and improves welfare only slightly, because the main gains come from the level of taxation rather than its shape.
+:::
+
+## Motivation {layer=A}
+
+Optimal tax theory, from Mirrlees (1971) to Saez (2001), derives the best tax schedule from a model of how people respond to taxes, summarized by elasticities, the distribution of skills and the weights society places on different people. Its results depend on assumptions that are hard to verify: that people optimize, that their responses are captured by a few elasticities, and that the economy has settled into its new equilibrium after a change. Zheng and coauthors proposed a complementary approach. They built a simulated economy in which agents gather resources, trade and build houses, trained the agents by deep reinforcement learning, and trained a planner, also by reinforcement learning, to choose marginal tax rates for seven brackets so as to maximize a product of equality and productivity. The learned schedules improved that objective relative to the US schedule and the Saez formula in their economy, and similar schedules performed well with human participants.
+
+Two-level learning raises a problem that does not arise in either level alone. The planner learns from the economy's response to its policies, but the economy is itself learning, and its response at any moment is a response to past policies as well as the current one. If the planner changes policy faster than the agents adapt, it learns about short-run responses, which are smaller than long-run responses, and it chooses policies that look good only until the agents catch up. Zheng and coauthors dealt with this by a curriculum, training agents first without taxes and introducing taxes gradually, and by annealing the planner's learning; this entry shows in a transparent economy why such devices are needed and what goes wrong without them.
+
+## The economy and its optimal flat tax {layer=A}
+
+We consider 2,000 workers whose skills $w$ are lognormal with log standard deviation 0.6. A worker who works $l$ earns $z = wl$, pays a flat tax $\tau z$, receives an equal share $R$ of the revenue, and has quasi-linear utility $u = (1 - \tau)z + R - l^{1 + 1/e}/(1 + 1/e)$, so that its best response is $l = (w(1 - \tau))^e$; we set the elasticity $e$ to 0.5. The planner maximizes the average of $\log u$, which values a unit of consumption more for workers who are worse off. The left panel of @fig:planner shows welfare against the tax rate when workers are fully adjusted: it is $-0.431$ without taxes and peaks at $-0.195$ at a tax of 0.373. The formula of Piketty and Saez (2013), $\tau^* = (1 - \bar g)/(1 - \bar g + e)$, with $\bar g = 0.702$ measuring how much less society values a dollar given to the average earner, weighted by earnings, than a dollar given to everyone equally, gives the same 0.373, @prop:linear. The AI Economist's objective, equality measured by one minus the Gini coefficient of post-tax income times average pre-tax income, values equality differently and is maximized at a flat tax of 0.291.
+
+The dashed curve shows welfare as a planner would perceive it if workers did not react, with labour held at the levels chosen under the optimal tax. Without behavioural responses, taxation is pure redistribution, and the perceived optimum rises to 0.791. Any learning planner that sees less than the full response perceives a curve between the two.
+
+:::figure{src="IX-3-3-planner" #fig:planner}
+Left: welfare (mean log utility) against a flat tax whose revenue is returned lump sum, when workers are fully adjusted, and when their labour is held at the levels chosen under the optimal tax of 0.373; the dots mark the maxima. Right: the tax rate set by a planner that holds each trial tax for K periods, compares welfare at τ + 0.02 and τ − 0.02, and moves along the difference, while workers adjust labour by gradient steps on their own utility, closing about 8% of the gap to their best response each period.
+:::
+
+## Learning on two timescales {layer=A}
+
+We now let both levels learn. Workers adjust their labour by gradient steps on their own utility, which for the median worker closes about 8% of the gap to the best response each period. The planner holds a trial tax $\tau + 0.02$ for $K$ periods, records welfare, holds $\tau - 0.02$ for $K$ periods, records welfare again, and moves $\tau$ along the difference, a two-point policy gradient. The right panel of @fig:planner shows the result. When each trial tax is held for one period, workers barely react before welfare is measured, the planner perceives almost the dashed curve, and it raises the tax to 0.865; once workers have adjusted to that tax, welfare is $-0.681$, worse than without any tax. Holding each trial tax for 3, 10, 30 and 100 periods, the planner settles at 0.730, 0.514, 0.391 and 0.366, with long-run welfare of $-0.393$, $-0.221$, $-0.1953$ and $-0.1950$, approaching the optimum of $-0.1949$. The planner converges to the right policy only when its own learning is slow relative to the workers' adjustment, @prop:twotime.
+
+```text
+Two-level learning of a flat tax
+Workers: each period, l_i ← l_i + α ∂u_i/∂l_i at the current tax
+Planner: start at τ
+Repeat:
+    Hold τ + δ for K periods; record welfare W+
+    Hold τ − δ for K periods; record welfare W−
+    τ ← τ + η (W+ − W−) / (2δ)
+```
+
+The widget lets one vary the holding period, the workers' adjustment speed and the elasticity.
+
+:::widget{type=rl-taxlearn}
+:::
+
+The same logic applies to any planner that learns from an economy of adaptive agents, including real governments that evaluate policies by their early effects: early responses to tax changes are typically smaller than later ones, as people adjust hours, careers and reporting gradually, so evaluations based on early data favour higher taxes than the long-run evidence would. Lucas (1976) argued that relationships estimated under one policy cannot be used to evaluate another; the two-timescale problem is the dynamic version of that critique, in which the relationships the planner learns are not yet those of any policy's equilibrium.
+
+## Shaping the schedule {layer=A}
+
+Once workers are fully adjusted, the planner's problem is an ordinary optimization, and reinforcement learning methods can search over richer policies. We let the planner choose five marginal rates, with brackets at the quartiles and the 95th percentile of untaxed income, with workers best-responding to each schedule, including choosing to locate at a kink between brackets. Evolution strategies, which perturb the rates with Gaussian noise in antithetic pairs and move them along the perturbations that raised welfare (Salimans and coauthors 2017), reach rates of 0.361, 0.393, 0.385, 0.371 and 0.325, while direct numerical optimization gives 0.360, 0.395, 0.387, 0.376 and 0.331. The optimal schedule is mildly progressive in the middle and lower at the top, consistent with the Saez formula, which predicts falling top rates when the upper tail of skills is thinner than a Pareto tail, since then high top rates collect little revenue relative to the distortion they cause. Its welfare gain over the best flat tax is small, $-0.19444$ against $-0.19492$, which shows that in this economy the main value of taxation lies in its level, which determines how much is redistributed, rather than its shape.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **TX1 (Economy).** 2,000 workers with $\log w \sim N(0, 0.6^2)$, utility $u = c - l^{1+1/e}/(1 + 1/e)$ with $e = 0.5$, consumption $c = z - T(z) + R$ with $R$ the average tax paid; welfare $\frac1N\sum_i \log u_i$.
+- **TX2 (Two-level learning).** Workers start at their best response to $\tau = 0.2$ and update $l \leftarrow l + 0.05\,\partial u/\partial l$ each period; the planner starts at $\tau = 0.2$, uses $\delta = 0.02$ and step $\eta = 0.02$, and runs for 12,000 periods.
+- **TX3 (Brackets).** Thresholds at the 25th, 50th, 75th and 95th percentiles of untaxed income; workers choose the best point on each bracket, including its endpoints; evolution strategies with 8 antithetic pairs, perturbation 0.03 and step 0.02 for 1,500 iterations from rates of 0.2.
+:::
+
+The quasi-linear utility removes income effects, so labour responds only to the marginal tax rate and the elasticity of average income with respect to the net-of-tax rate is exactly $e$, which is what makes the optimal flat tax available in closed form for checking.
+
+## Derivations and results {layer=B}
+
+The first result is the optimal linear tax.
+
+:::proposition{#prop:linear title="the optimal linear tax (Piketty and Saez 2013)"}
+With a flat tax $\tau$ whose revenue is returned lump sum, welfare $W = \frac1N\sum_i G(u_i)$ is maximized at $\tau^* = (1 - \bar g)/(1 - \bar g + e)$, where $e$ is the elasticity of average income $\bar z$ with respect to $1 - \tau$ and $\bar g = \mathbb{E}[G'(u)z]/(\mathbb{E}[G'(u)]\,\bar z)$ is the welfare weight of income, the average marginal social value of a dollar given in proportion to earnings relative to a dollar given equally.
+:::
+
+By the envelope theorem, the effect of a tax change on each worker's utility, holding labour at its optimum, is the change in its net income: $du_i/d\tau = -z_i + \bar z + \tau\,d\bar z/d\tau$. Setting $\mathbb{E}[G'(u_i)\,du_i/d\tau] = 0$ and using $d\bar z/d\tau = -e\bar z/(1 - \tau)$ gives $\mathbb{E}[G'(u)](\bar z - \tau e\bar z/(1 - \tau)) = \mathbb{E}[G'(u)z]$, so $1 - \bar g = \tau e/(1 - \tau)$, which rearranges to the formula. In our economy, $\bar g = 0.702$ at the optimum and the formula gives 0.373, matching the numerical optimum.
+
+The second result explains the two-level failure.
+
+:::proposition{#prop:twotime title="the planner must learn on the slower timescale"}
+Suppose workers adjust toward their best response geometrically, closing a fraction $\kappa$ of the gap each period, and the planner measures welfare after holding each trial tax for $K$ periods. Near a steady state, the planner's two-point estimate is the derivative of welfare computed with a short-run elasticity $e_K < e$ that rises toward $e$ as $K$ grows, so the planner converges to $\tau_K$ solving $\tau_K = (1 - \bar g_K)/(1 - \bar g_K + e_K)$, which exceeds $\tau^*$. If the planner's step size is small relative to the workers' adjustment rate, its updates track the gradient of long-run welfare, and $\tau \to \tau^*$, as two-timescale stochastic approximation (Borkar 1997) guarantees.
+:::
+
+When the tax moves from $\tau - \delta$ to $\tau + \delta$, labour moves toward its new target by a fraction $1 - (1 - \kappa)^K$ within the holding period, which reduces the measured response of average income and hence the measured elasticity, while the mechanical effect of the tax change on revenue is seen in full. Replacing $e$ with $e_K$ in the first-order condition of @prop:linear gives the biased fixed point; with $e_K$ close to zero, the planner perceives taxation as costless redistribution and drives the tax toward the maximum that keeps measured welfare defined, which is what the one-period planner did. In two-timescale stochastic approximation, the fast variable, here labour, sees the slow one, here the tax, as fixed and converges to its equilibrium given it, while the slow variable follows the gradient evaluated at the fast variable's equilibrium; the condition is that the ratio of the slow step size to the fast one goes to zero. Holding each tax for many periods implements the same separation with constant steps.
+
+:::keyresult
+A planner that learns policy by experimenting on an economy of adaptive agents converges to the optimal policy only if it learns more slowly than the economy adjusts. Judging each trial tax before workers have responded, it measures short-run elasticities, perceives redistribution as cheap, and in our economy raised a flat tax to 0.865 against an optimum of 0.373, leaving welfare below that of no tax; holding each trial tax long enough for workers to adjust, it recovered the optimum, which the Piketty–Saez formula confirms. With adjusted workers, evolution strategies find the optimal five-bracket schedule, which in this economy adds little to the best flat tax.
+:::
+
+## Computation {layer=B}
+
+The Python code computes the optimal flat tax and the Piketty–Saez formula, runs the two-level learning for five holding periods, and optimizes the five-bracket schedule by evolution strategies and by direct search. It runs in about 15 seconds.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+
+# An economy of 2,000 workers with lognormal skills w (log sd 0.6) and quasi-linear utility u = c - l^(1+1/e)/(1+1/e), e = 0.5, so a
+# worker facing a flat tax tau supplies l = (w (1 - tau))^e. Revenue is returned as an equal lump-sum transfer. The planner maximizes
+# the average of log utility.
+g = np.random.default_rng(0); NW = 2000; W = np.exp(g.normal(0, 0.6, NW)); EPS = 0.5; KK = 1 / EPS
+def labor(tau): return (W * (1 - tau)) ** EPS
+def outcomes(tau, l=None):
+    l = labor(tau) if l is None else l; z = W * l; R = tau * z.mean(); u = (1 - tau) * z + R - l ** (1 + KK) / (1 + KK)
+    return (np.mean(np.log(u)) if np.all(u > 0) else np.nan), z, (1 - tau) * z + R
+TAUS = np.linspace(0, 0.95, 951); WLR = np.array([outcomes(t)[0] for t in TAUS]); TSTAR = TAUS[np.argmax(WLR)]
+print(f"optimal flat tax {TSTAR:.3f}, welfare {WLR.max():.4f}; laissez-faire welfare {WLR[0]:.4f}")
+# The optimal linear tax formula tau = (1 - gbar) / (1 - gbar + e), gbar = E[G'(u) z] / (E[G'(u)] E[z]) (Piketty and Saez 2013).
+_, z, _ = outcomes(TSTAR); u = (1 - TSTAR) * z + TSTAR * z.mean() - labor(TSTAR) ** (1 + KK) / (1 + KK); gp = 1 / u
+gbar = np.mean(gp * z) / (np.mean(gp) * np.mean(z)); print(f"at the optimum gbar = {gbar:.3f}; formula gives {(1 - gbar) / (1 - gbar + EPS):.3f}")
+# Short-run welfare: labour held at the responses to the optimal tax, as if workers did not react.
+L0 = labor(TSTAR); WSR = np.array([outcomes(t, L0)[0] for t in TAUS])
+print(f"short-run welfare (labour fixed at the optimum's responses) peaks at tau {TAUS[np.nanargmax(WSR)]:.3f}; defined up to tau {TAUS[np.isfinite(WSR)].max():.3f}")
+# AI Economist objective: equality (1 - Gini of post-tax income) times productivity (mean pre-tax income).
+def gini(x): x = np.sort(x); n = len(x); return (2 * np.arange(1, n + 1) - n - 1) @ x / (n * x.sum())
+EP = np.array([(1 - gini(outcomes(t)[2])) * outcomes(t)[1].mean() for t in TAUS])
+print(f"equality-times-productivity objective: optimal flat tax {TAUS[np.argmax(EP)]:.3f}")
+
+# Two-level learning (Zheng et al. 2022). Workers adjust labour by gradient ascent on their own utility, l <- l + 0.05 dU/dl, once a
+# period. The planner holds each trial tax for K periods, tries tau + delta and tau - delta in turn, and moves tau along the measured
+# welfare difference. With small K the planner sees workers before they have adjusted.
+def learn(K, periods=12000, alpha=0.05, eta=0.02, delta=0.02, tau0=0.2):
+    tau = tau0; l = labor(tau0); path = []
+    for e in range(max(1, periods // (2 * K))):
+        Ws = []
+        for sgn in (1, -1):
+            tt = tau + sgn * delta
+            for k in range(K): l = np.maximum(l + alpha * (W * (1 - tt) - l ** KK), 1e-6)
+            Ws.append(outcomes(tt, l)[0])
+        tau = float(np.clip(tau + eta * (Ws[0] - Ws[1]) / (2 * delta), 0, 0.95)); path.append(tau)
+    return np.array(path)
+TWO = {}
+for K in (1, 3, 10, 30, 100):
+    p = learn(K); TWO[K] = p; wl = outcomes(p[-1])[0]
+    print(f"planner holds each tax for {K} periods: learned tax {p[-1]:.3f}; long-run welfare {wl:.4f} (optimum {WLR.max():.4f}, laissez-faire {WLR[0]:.4f})")
+print(f"workers' adjustment: each period closes about {100 * 0.05 * KK * np.median(labor(TSTAR)) ** (KK - 1):.0f}% of the gap to their best response for the median worker")
+
+# A five-bracket schedule (thresholds at quartiles and the 95th percentile of laissez-faire income), workers best-responding, learned
+# by evolution strategies (antithetic Gaussian perturbations) and checked against direct optimization.
+z0 = W ** (1 + EPS); TH = np.r_[0, np.quantile(z0, [0.25, 0.5, 0.75, 0.95]), np.inf]
+def T_of(z, r):
+    return sum(r[j] * np.clip(z - TH[j], 0, TH[j + 1] - TH[j]) for j in range(len(r)))
+def best_z(r):
+    C = np.stack([np.clip(W ** (1 + EPS) * (1 - r[j]) ** EPS, TH[j], TH[j + 1]) for j in range(len(r))])
+    U = C - np.stack([T_of(c, r) for c in C]) - (C / W) ** (1 + KK) / (1 + KK); return C[np.argmax(U, 0), np.arange(NW)]
+def welfare_nl(r):
+    r = np.clip(r, 0, 0.98); z = best_z(r); T = T_of(z, r); u = z - T + T.mean() - (z / W) ** (1 + KK) / (1 + KK)
+    return np.mean(np.log(np.maximum(u, 1e-9)))
+opt = min((minimize(lambda x: -welfare_nl(x), x0, method='Nelder-Mead', options=dict(xatol=1e-4, fatol=1e-8, maxiter=4000))
+           for x0 in ([0.4] * 5, [0.6, 0.4, 0.3, 0.3, 0.3])), key=lambda r: r.fun)
+rs = np.random.default_rng(1); th = np.full(5, 0.2); ES = []
+for it in range(1500):
+    E = rs.standard_normal((8, 5)); gr = sum((welfare_nl(th + 0.03 * e) - welfare_nl(th - 0.03 * e)) * e for e in E)
+    th = np.clip(th + 0.02 * gr / (2 * 0.03 * 8), 0, 0.95); ES.append(th.copy())
+ES = np.array(ES)
+print("five brackets: optimal marginal rates " + ', '.join(f'{v:.3f}' for v in np.clip(opt.x, 0, .98)) + f" (welfare {-opt.fun:.5f});"
+      " learned by evolution strategies " + ', '.join(f'{v:.3f}' for v in th) + f" (welfare {welfare_nl(th):.5f}); best flat tax {WLR.max():.5f}")
+```
+
+The two-point gradient estimate uses the same population of workers in both trials, a form of common random numbers that keeps the estimate's variance low; in a stochastic economy, the planner would need many more trials, which lengthens its timescale further.
+
+## Evidence and applications {layer=B}
+
+Zheng and coauthors (2022) found that their learned schedules raised the product of equality and productivity by about 16% relative to the Saez formula in their simulated economy, and that schedules learned in simulation also performed well when people played the game; they emphasized that the planner and agents had to be trained with a curriculum and entropy regularization to avoid exactly the instabilities this entry illustrates. Koster and coauthors (2022) used deep reinforcement learning to design a redistribution mechanism for a public-goods game that human players then preferred by majority vote, an approach that replaces a social welfare function with human judgment as the planner's reward. These studies show that reinforcement learning can explore policy spaces that analytical methods cannot, but the policies they find are optimal for the simulated agents, and their value depends on how well those agents' learning and responses resemble people's.
+
+The two-timescale lesson applies beyond taxation. Monetary policy rules evaluated over short horizons, platform fees tuned by online experiments, and regulations adjusted after early results all face economies whose responses take time, and the empirical literature on taxable income often finds that long-run responses exceed short-run ones. The monetary policy problem, in which the central bank and the public learn about each other, is the subject of the next entry [[IX.3.4]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The linear tax formula"}
+If society values income equally regardless of who receives it, so that $G$ is linear, what is the optimal flat tax? What if $\bar g = 0.5$ and $e = 0.25$?
+
+:::solution
+With linear $G$, $G'$ is constant and $\bar g = 1$, so $\tau^* = 0$: redistribution has no value and taxation only distorts. With $\bar g = 0.5$ and $e = 0.25$, $\tau^* = 0.5/0.75 = 2/3$: a low elasticity and a strong preference for redistribution justify a high tax.
+:::
+::::
+
+::::exercise{level=2 title="The perceived elasticity"}
+Workers close a fraction $\kappa = 0.08$ of the gap to their best response each period. What fraction of the long-run response has occurred after $K = 1$, 10 and 30 periods? Use the formula of @prop:linear with $\bar g = 0.70$ to find the tax a planner would choose if it treated these fractions of $e = 0.5$ as the elasticity.
+
+:::solution
+The fractions are $1 - 0.92^K$: 0.08, 0.57 and 0.92. The perceived elasticities are 0.04, 0.28 and 0.46, and the formula gives $0.30/0.34 = 0.88$, $0.30/0.58 = 0.52$ and $0.30/0.76 = 0.39$, close to the simulated 0.865, 0.514 and 0.391. The approximation treats the response within the holding period as if it were the whole response and ignores the change in $\bar g$, which is why it is not exact.
+:::
+::::
+
+::::exercise{level=3 title="Designing a curriculum"}
+Propose a schedule for the planner's and workers' learning rates that guarantees convergence to the optimal tax while letting the planner learn reasonably fast early on, and explain how it relates to the curriculum of Zheng and coauthors.
+
+:::solution
+Let the workers learn with a constant or slowly decreasing step and the planner with a step that decreases faster, such as $\eta_t = \eta_0/(1 + t/t_0)$ against a worker step $\alpha_t = \alpha_0/(1 + t/t_0)^{0.6}$, so that $\eta_t/\alpha_t \to 0$ as in two-timescale stochastic approximation; equivalently, lengthen the holding period over time. Early on, the planner can move quickly toward the right region, accepting some bias from short-run responses; later, as its step shrinks relative to the workers', its estimates reflect long-run responses and the bias disappears. Zheng and coauthors trained the agents first in an economy without taxes, then introduced the planner with taxes phased in and its exploration annealed, which similarly lets the agents' behaviour stabilize before the planner's choices depend on it.
+:::
+::::
+
+## History {layer=A}
+
+Mirrlees (1971) founded optimal income taxation, Saez (2001) expressed optimal rates through elasticities, and Piketty and Saez (2013) surveyed the sufficient-statistics approach. Lucas (1976) criticized policy evaluation that ignores behavioural responses, Borkar (1997) analysed two-timescale stochastic approximation, Salimans and coauthors (2017) popularized evolution strategies for reinforcement learning, Zheng and coauthors (2022) introduced the AI Economist, and Koster and coauthors (2022) designed mechanisms with human votes as rewards.

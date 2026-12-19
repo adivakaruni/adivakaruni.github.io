@@ -1,0 +1,230 @@
+:::summary
+Economists have adopted deep learning to solve dynamic models whose state spaces are too large for grids, and the methods they use are reinforcement learning by another name: networks trained to minimize Euler-equation residuals are close relatives of the Bellman-residual methods of [[IV.1.3]], and networks trained to maximize simulated lifetime utility are pathwise policy gradients [[V.1.1]]. This entry compares the two on a consumption–savings problem with a borrowing constraint, in which income depends on d separate components but only through their sum. That makes an exact benchmark available while the network sees all d inputs. Squaring a residual computed from one random draw of next period's shocks yields consumption errors of about 50% and welfare losses of over 50% of consumption, because it penalizes the variance of the residual along with its mean. The all-in-one operator of Maliar, Maliar and Winant (2021), which multiplies residuals from two independent draws, cuts the error to about 7%, and what remains comes from applying the nonlinear treatment of the constraint draw by draw. Maximizing lifetime utility directly reaches errors of 0.18%, 0.44% and 0.48% for d = 1, 8 and 32, with welfare losses of at most 0.01% of consumption. A tensor grid with 31 points per income component would need 8.5 × 10¹¹ points for d = 8.
+:::
+
+## Motivation {layer=A}
+
+The dynamic programming methods of Part II solve economic models on grids, and they work well up to three or four continuous state variables; beyond that, the number of grid points explodes, the curse of dimensionality that Bellman (1957) named and that [[II.2.2]] measured. Many questions in macroeconomics and finance involve more state variables than that: households with several assets and income components, overlapping generations with dozens of cohorts, heterogeneous-agent economies whose aggregate state includes a whole wealth distribution, firms with many products. Sparse grids and projection methods (Judd 1998; Brumm and Scheidegger 2017) push the frontier further, and since about 2018 deep neural networks have pushed it much further, following the success of deep reinforcement learning in problems with enormous state spaces.
+
+The economic literature organizes these methods by the equation the network is trained to satisfy. Maliar, Maliar and Winant (2021) distinguished three: minimizing the residuals of Euler equations, minimizing the residuals of Bellman equations, and maximizing lifetime reward by simulation. Azinovic, Gaegauf and Scheidegger (2022) solved overlapping-generations models with dozens of cohorts by training on equilibrium-condition residuals along simulated paths, Han, Yang and E (2021) solved heterogeneous-agent models with aggregate shocks by maximizing lifetime reward, and Fernández-Villaverde, Hurtado and Nuño (2023) used a network to represent how agents forecast aggregates in a model with a financial sector. This entry explains the three approaches in the language of this book, compares the Euler and lifetime-reward approaches on a problem with a known solution, and shows a trap in the residual approach that mirrors one in reinforcement learning.
+
+## Residuals and the all-in-one operator {layer=A}
+
+An Euler equation states that an expectation is zero: for a household that can save at gross return $R$, $u'(c) = \beta R\,\mathbb{E}[u'(c')]$ unless it is borrowing-constrained. A network $c_\theta(s)$ is trained by minimizing a measure of how far this fails at sampled states. The expectation over next period's shocks is usually unavailable in closed form, especially with many shocks, and the tempting shortcut is to replace it with a single simulated draw and square the result. This minimizes $\mathbb{E}[r(\varepsilon)^2] = (\mathbb{E} r)^2 + \text{Var}(r)$, which adds the variance of the residual to the squared mean and pulls the solution toward policies with low residual variance rather than zero mean residual, @prop:aio. It is the same problem as minimizing the squared Bellman residual with one sample of the next state, which [[IV.1.3]] called the double-sampling problem. The cure is also the same: draw two independent next-period shocks, compute the residual for each, and minimize the average of their product, which estimates $(\mathbb{E} r)^2$ without bias. Maliar, Maliar and Winant call this the all-in-one expectation operator.
+
+We test the methods on a household with CRRA utility (risk aversion 2), discount factor 0.95, gross interest rate 1.03 and no borrowing. Income is $e^z$, where $z$ is the scaled sum of $d$ independent AR(1) components, each with persistence 0.9 and innovation standard deviation 0.1, scaled so that $z$ itself follows the same AR(1) whatever $d$ is. The true consumption function therefore depends only on cash on hand $m$ and the aggregate $z$, which the method of endogenous grid points [[II.2.2]] solves exactly on a two-dimensional grid; the borrowing constraint binds in 8% of the states the household visits. The network sees the logarithm of cash on hand and all $d$ income components, has two hidden layers of 64 units, and outputs the share of cash on hand consumed, which keeps consumption between zero and $m$. The constraint enters the residual through the Fischer–Burmeister function, $\psi = s + r - \sqrt{s^2 + r^2}$, where $s$ is the share of cash on hand saved and $r = 1 - \beta R (c'/c)^{-\gamma}$ is the Euler residual; $\psi = 0$ exactly when either the household saves and the Euler equation holds or it saves nothing and would like to borrow.
+
+```text
+Training a policy network on Euler residuals (all-in-one operator)
+Initialize the network c_θ(m, z_1..z_d) = m · sigmoid(f_θ(log m, z))
+Repeat:
+    Sample a batch of states (m_i, z_i)
+    For each state draw two independent shock vectors ε_i¹, ε_i²
+    For j = 1, 2: next state from (m_i − c_θ(m_i, z_i), ε_iʲ); residual ψ_iʲ from the Euler equation and the constraint
+    Loss: mean over i of ψ_i¹ · ψ_i²            (naive version: mean of (ψ_i¹)²)
+    Take an Adam step on θ
+```
+
+## Lifetime reward {layer=A}
+
+The third approach skips equilibrium conditions altogether: simulate many households for many periods under the current policy, compute the average discounted utility, and adjust the network's parameters along the gradient of that average, which automatic differentiation computes through the whole simulated path. This is the pathwise policy gradient of [[V.1.1]], the method with which that entry trained a consumption rule, scaled up to networks; Han, Yang and E (2021) and Maliar and coauthors use it for heterogeneous-agent models. Its gradient is unbiased for the truncated objective, so it has no counterpart of the double-sampling problem, and the borrowing constraint needs no special treatment, since the policy's parameterization already respects it and lifetime utility penalizes any violation of optimality. Its costs are computational: each step simulates 120 periods, so a step takes about ten times longer than an Euler step, and the gradients are noisier.
+
+## Results {layer=A}
+
+@fig:solution compares the three methods. The left panel shows the consumption function at average income for $d = 8$. The naive Euler method consumes far too little, about 0.5 whatever its cash on hand: by squaring single-draw residuals it rewards policies whose residuals vary little across shocks, and saving almost everything makes next period's consumption, and hence the residual, insensitive to the income shock. Its mean absolute consumption error on the ergodic distribution is 52% and its welfare loss 57% of consumption. The all-in-one network is close to the truth but consumes systematically too little, with errors of 6.9% to 7.1% for every $d$ and welfare losses of 0.5% to 0.6%. The lifetime-reward network is indistinguishable from the truth at this scale: its errors are 0.18%, 0.44% and 0.48% for $d = 1$, 8 and 32, and its welfare losses 0.003%, 0.010% and 0.009% of consumption.
+
+:::figure{src="IX-3-1-solution" #fig:solution}
+Left: consumption at average income as a function of cash on hand, exact (endogenous grid points on cash on hand and aggregate income) and from networks that see eight income components, trained for 20,000 Adam steps on squared single-draw Euler residuals, on all-in-one Euler residuals, or on simulated lifetime utility. Right: mean absolute percentage error of consumption over the ergodic distribution for 1, 8 and 32 income components (log scale).
+:::
+
+Two features of these results deserve emphasis. First, the remaining error of the all-in-one network does not shrink with more training or depend on $d$; it comes from the Fischer–Burmeister function, which we apply draw by draw, as is common, although the complementarity condition concerns the expected residual. Because the function is concave in the residual, the average of $\psi$ over draws is zero at a policy whose expected residual is not, @prop:aio. Second, the networks found the aggregation: with 32 income components, the network must learn that only their scaled sum matters, and the lifetime-reward network did so with an error barely above that for one component, @prop:sym. A tensor grid with 31 points per component would need $31^8 = 8.5 \times 10^{11}$ points for $d = 8$ and $5.3 \times 10^{47}$ for $d = 32$, whereas each network has between 4,900 and 6,400 parameters.
+
+The widget shows the variance bias of squared residuals in a one-parameter example, and how it shrinks as more draws are averaged inside the square.
+
+:::widget{type=rl-aio}
+:::
+
+## Environment {layer=B}
+
+The experiment uses the following design.
+
+:::assumptions
+- **DL1 (Household).** $u(c) = c^{1-\gamma}/(1 - \gamma)$ with $\gamma = 2$; $\beta = 0.95$, $R = 1.03$; $m' = R(m - c) + e^{z'}$ with $c \le m$; $z = d^{-1/2}\sum_k z_k$, $z_k' = 0.9 z_k + 0.1\varepsilon_k$, so $z' = 0.9z + 0.1\varepsilon$ for every $d$.
+- **DL2 (Benchmark).** Endogenous grid points on 121 savings points and 31 values of $z$ within four standard deviations, Gauss–Hermite quadrature with 9 nodes, linear interpolation; errors measured on 3,000 states drawn from the ergodic distribution of the exact policy.
+- **DL3 (Networks).** Inputs $\log m$ and $z_k/\text{sd}(z_k)$; two hidden layers of 64 tanh units; output $c = m\,\sigma(\cdot)$; training states with $\log m$ uniform on $[\log 0.3, \log 12]$ and $z_k$ from their stationary distribution; 20,000 Adam steps with the step size decaying from $10^{-3}$ by a factor of 100; Euler batches of 512 states, lifetime batches of 128 paths of 120 periods.
+:::
+
+The welfare loss is the fraction of consumption, in every period and state, that would make a household following the exact policy as well off as one following the network, computed from 2,000 paths of 250 periods with common shocks.
+
+## Derivations and results {layer=B}
+
+The first result explains the failure of squared residuals and the partial success of the all-in-one operator.
+
+:::proposition{#prop:aio title="the all-in-one operator and its limits (Maliar, Maliar and Winant 2021)"}
+Let $r(\theta, \varepsilon)$ be a residual whose mean must vanish. With independent draws $\varepsilon^1, \varepsilon^2$, $\mathbb{E}[r(\theta, \varepsilon^1) r(\theta, \varepsilon^2)] = (\mathbb{E} r(\theta, \varepsilon))^2$, whereas $\mathbb{E}[r(\theta, \varepsilon)^2] = (\mathbb{E} r)^2 + \text{Var}(r)$, whose minimizer differs from the root of $\mathbb{E} r$ whenever the variance depends on $\theta$. For $r = 1 - e^{\theta + \sigma\varepsilon}$ with $\varepsilon \sim N(0, 1)$, the root is $\theta^* = -\sigma^2/2$ and the minimizer of the squared residual is $-3\sigma^2/2$. If the condition to be imposed is $\phi(\mathbb{E} r) = 0$ for a nonlinear $\phi$, the operator applied to $\phi(r)$ imposes $\mathbb{E}\phi(r) = 0$ instead, which differs by Jensen's inequality.
+:::
+
+Independence gives $\mathbb{E}[r^1 r^2] = \mathbb{E}r^1\,\mathbb{E}r^2$, and the decomposition of the second moment is standard. In the example, $\mathbb{E}r = 1 - e^{\theta + \sigma^2/2}$ and $\mathbb{E}r^2 = 1 - 2e^{\theta + \sigma^2/2} + e^{2\theta + 2\sigma^2}$, whose derivative vanishes at $e^{\theta + 3\sigma^2/2} = 1$. In the household problem, the Fischer–Burmeister function $\phi(r) = s + r - \sqrt{s^2 + r^2}$ is concave in $r$, so $\mathbb{E}\phi(r) \le \phi(\mathbb{E}r)$; at a policy with $\mathbb{E}\phi(r) = 0$, the expected Euler residual is therefore positive in states where the household saves, so that marginal utility today exceeds its discounted expected value tomorrow, and the trained policy consumes too little, as @fig:solution shows. Averaging many draws inside $\phi$ reduces the gap at a cost proportional to the number of draws, and with $K$ draws inside a square, the variance term falls to $\text{Var}(r)/K$.
+
+The second result explains why lifetime reward has no such problem.
+
+:::proposition{#prop:life title="lifetime reward is an unbiased policy gradient"}
+Let $J_T(\theta) = \mathbb{E}\sum_{t=0}^{T-1}\beta^t u(c_\theta(s_t))$ over initial states and shocks drawn independently of $\theta$. The gradient of the simulated average with respect to $\theta$, computed by differentiating through the simulated path, is an unbiased estimate of $\nabla J_T(\theta)$, and every local maximum of $J_T$ over a policy class that contains the optimal policy at which the constraint is respected is a policy that satisfies the Euler conditions on the states visited, up to the truncation at $T$, whose weight $\beta^T$ is 0.002 for $T = 120$.
+:::
+
+Because the shocks do not depend on $\theta$, the derivative of the expectation is the expectation of the pathwise derivative, which automatic differentiation computes exactly along each path, as in [[V.1.1]]. The first-order condition of $J_T$ with respect to consumption in a state, holding later behaviour fixed, is the Euler equation, as one sees by perturbing consumption in one period and saving the difference until the next. The only biases come from truncation and from the finite capacity of the network, which is why the lifetime-reward errors are an order of magnitude smaller than the all-in-one errors in our experiment.
+
+The third result explains why the networks cope with many income components.
+
+:::proposition{#prop:sym title="sufficient statistics and symmetry"}
+In DL1, the value function and the optimal policy depend on $(m, z_1, \ldots, z_d)$ only through $(m, z)$ with $z = d^{-1/2}\sum_k z_k$, and they are invariant to permutations of the components. A grid on the $d + 1$ raw inputs grows exponentially in $d$, while a network needs only to learn one linear combination of the inputs in its first layer, which it can do from the same data whatever $d$ is.
+:::
+
+Income next period depends only on $z'$, and $z' = 0.9z + 0.1\varepsilon$ given the components, so the conditional distribution of everything that matters for the future depends on the components only through $z$; the Bellman equation on $(m, z)$ therefore has a solution that is also a solution on the full state. A network whose first layer computes linear combinations of its inputs can represent the aggregation exactly, and gradient descent finds it because every training state confirms it. Kahou, Fernández-Villaverde, Perla and Sood (2021) build the symmetry into the architecture, which helps when the aggregation is a less simple function of many agents' states, as in heterogeneous-agent models where the aggregate state is a distribution.
+
+:::keyresult
+Deep learning solves dynamic economic models with many state variables by training a policy network either on the residuals of equilibrium conditions or on simulated lifetime reward, the economic counterparts of Bellman-residual minimization and policy gradients. Squaring a residual computed from one random draw minimizes the wrong objective, adding the residual's variance to its squared mean, and gave consumption errors of about 50% in our test; multiplying residuals from two independent draws removes that bias, but a constraint imposed draw by draw through a nonlinear function leaves an error of about 7%. Maximizing simulated lifetime utility, a pathwise policy gradient, reached errors below 0.5% and welfare losses of 0.01% even with 32 income components, a problem far beyond any grid.
+:::
+
+## Computation {layer=B}
+
+The Python code computes the exact benchmark by endogenous grid points and trains the three networks for $d = 1$, 8 and 32 with JAX, which supplies automatic differentiation; it takes about 20 minutes, almost all of it for the lifetime-reward networks.
+
+```python
+import numpy as np, jax, jax.numpy as jnp, time
+# Requires JAX (pip install jax) for automatic differentiation.
+
+# A consumption-savings problem (CRRA 2, beta 0.95, R 1.03, no borrowing) in which income is exp(z) and z is the scaled sum of d
+# independent AR(1) components: z = (z_1 + ... + z_d) / sqrt(d), each with persistence 0.9 and innovation sd 0.1. The aggregate z
+# follows the same AR(1) whatever d is, so the true policy depends only on cash on hand m and z, and endogenous grid points on
+# (m, z) give the exact benchmark, while a neural network sees all d components and must find the aggregation itself.
+G, BETA, R, RHO, SIG = 2.0, 0.95, 1.03, 0.9, 0.1; SDZ = SIG / np.sqrt(1 - RHO ** 2)
+zg = np.linspace(-4 * SDZ, 4 * SDZ, 31); ag = np.r_[0, np.geomspace(1e-3, 30, 120)]
+ghx, ghw = np.polynomial.hermite_e.hermegauss(9); ghw = ghw / ghw.sum()
+def egm(tol=1e-9):
+    M = np.zeros((len(ag) + 1, len(zg))); C = np.zeros_like(M); M[1:] = ag[:, None] + 1.0; C[1:] = M[1:]
+    for it in range(5000):
+        Mn, Cn = np.zeros_like(M), np.zeros_like(C)
+        for j, z in enumerate(zg):
+            Emu = np.zeros(len(ag))
+            for q, zq in enumerate(RHO * z + SIG * ghx):
+                mp = R * ag + np.exp(zq); jj = int(np.clip(np.searchsorted(zg, zq) - 1, 0, len(zg) - 2)); w = np.clip((zq - zg[jj]) / (zg[jj + 1] - zg[jj]), 0, 1)
+                cs = []
+                for k in (jj, jj + 1):
+                    c = np.interp(mp, M[:, k], C[:, k]); hi = mp > M[-1, k]
+                    c[hi] = C[-1, k] + (mp[hi] - M[-1, k]) * (C[-1, k] - C[-2, k]) / (M[-1, k] - M[-2, k]); cs.append(c)
+                Emu += ghw[q] * ((1 - w) * cs[0] + w * cs[1]) ** (-G)
+            c = (BETA * R * Emu) ** (-1 / G); Mn[1:, j] = ag + c; Cn[1:, j] = c
+        d_ = np.abs(Cn - C).max(); M, C = Mn, Cn
+        if d_ < tol: break
+    return M, C
+M_, C_ = egm()
+def c_true(m, z):
+    jj = np.clip(np.searchsorted(zg, z) - 1, 0, len(zg) - 2); w = np.clip((z - zg[jj]) / (zg[jj + 1] - zg[jj]), 0, 1); out = np.empty_like(m)
+    for i in range(len(m)): out[i] = (1 - w[i]) * np.interp(m[i], M_[:, jj[i]], C_[:, jj[i]]) + w[i] * np.interp(m[i], M_[:, jj[i] + 1], C_[:, jj[i] + 1])
+    return out
+g0 = np.random.default_rng(0); mE = np.ones(3000); zE = g0.normal(0, SDZ, 3000)
+for t in range(300): cc = c_true(mE, zE); zE = RHO * zE + SIG * g0.standard_normal(3000); mE = R * (mE - cc) + np.exp(zE)
+cE = c_true(mE, zE); CONS = cE >= mE - 1e-9
+print(f"benchmark: ergodic cash on hand median {np.median(mE):.2f}, 99th percentile {np.quantile(mE, 0.99):.2f}; borrowing constraint binds in {CONS.mean():.3f} of states")
+
+# The network: c = m * sigmoid(f(log m, z_1/sd, ..., z_d/sd)), two hidden layers of 64 tanh units, so 0 < c < m always.
+def init(key, din, h=64):
+    k1, k2, k3 = jax.random.split(key, 3)
+    return [(jax.random.normal(k1, (din, h)) / np.sqrt(din), jnp.zeros(h)), (jax.random.normal(k2, (h, h)) / np.sqrt(h), jnp.zeros(h)), (jax.random.normal(k3, (h, 1)) * 0.01, jnp.zeros(1))]
+def pol(p, m, Z):
+    x = jnp.concatenate([jnp.log(m)[:, None], Z / SDZ], 1)
+    for W, b in p[:-1]: x = jnp.tanh(x @ W + b)
+    return m * jax.nn.sigmoid((x @ p[-1][0] + p[-1][1])[:, 0])
+def states(key, n, d):
+    k1, k2 = jax.random.split(key)
+    return jnp.exp(jax.random.uniform(k1, (n,), minval=np.log(0.3), maxval=np.log(12.0))), SDZ * jax.random.normal(k2, (n, d))
+# Euler residual with the Fischer-Burmeister function for the borrowing constraint, one shock draw at a time:
+# psi = s + r - sqrt(s^2 + r^2), s = saving share, r = 1 - beta R (c'/c)^(-gamma).
+def euler_loss(p, key, d, n, aio):
+    k1, k3, k4 = jax.random.split(key, 3); m, Z = states(k1, n, d); c = pol(p, m, Z); a = m - c; s = a / m
+    def psi(k):
+        Zp = RHO * Z + SIG * jax.random.normal(k, (n, d)); cp = pol(p, R * a + jnp.exp(Zp.sum(1) / np.sqrt(d)), Zp)
+        r = 1 - BETA * R * (cp / c) ** (-G); return s + r - jnp.sqrt(s ** 2 + r ** 2)
+    p1 = psi(k3)
+    return jnp.mean(p1 * psi(k4)) if aio else jnp.mean(p1 ** 2)      # all-in-one: two independent draws; naive: one draw squared
+# Lifetime reward: simulate 120 periods and maximize the average discounted utility (a pathwise policy gradient, V.1.1).
+def life_loss(p, key, d, n, T=120):
+    k1, k3 = jax.random.split(key); m0, Z0 = states(k1, n, d); eps = jax.random.normal(k3, (T, n, d))
+    def step(carry, e):
+        m, Z, disc = carry; c = pol(p, m, Z); Zp = RHO * Z + SIG * e
+        return (R * (m - c) + jnp.exp(Zp.sum(1) / np.sqrt(d)), Zp, disc * BETA), disc * c ** (1 - G) / (1 - G)
+    _, us = jax.lax.scan(step, (m0, Z0, 1.0), eps)
+    return -jnp.mean(us.sum(0))
+def train(method, d, steps=20000, lr0=1e-3, seed=0):
+    key = jax.random.PRNGKey(seed); p = init(key, 1 + d)
+    lf = {'all-in-one Euler': lambda p, k: euler_loss(p, k, d, 512, True), 'naive Euler': lambda p, k: euler_loss(p, k, d, 512, False),
+          'lifetime reward': lambda p, k: life_loss(p, k, d, 128)}[method]
+    gfun = jax.jit(jax.value_and_grad(lf)); mo = jax.tree_util.tree_map(jnp.zeros_like, p); vo = jax.tree_util.tree_map(jnp.zeros_like, p)
+    @jax.jit
+    def upd(p, mo, vo, g, t, lr):
+        mo = jax.tree_util.tree_map(lambda a, b: 0.9 * a + 0.1 * b, mo, g); vo = jax.tree_util.tree_map(lambda a, b: 0.999 * a + 0.001 * b * b, vo, g)
+        return jax.tree_util.tree_map(lambda w, a, b: w - lr * (a / (1 - 0.9 ** t)) / (jnp.sqrt(b / (1 - 0.999 ** t)) + 1e-8), p, mo, vo), mo, vo
+    for t in range(1, steps + 1):
+        key, sk = jax.random.split(key); _, g = gfun(p, sk); p, mo, vo = upd(p, mo, vo, g, t, lr0 * 0.01 ** (t / steps))   # Adam, step decaying 100-fold
+    return p
+def components(z, d, seed=1):
+    g = np.random.default_rng(seed); Z = g.normal(0, SDZ, (len(z), d)); return Z + ((z - Z.sum(1) / np.sqrt(d)) / np.sqrt(d))[:, None]
+def net_c(p, m, Z): return np.array(pol(p, jnp.array(m, dtype=jnp.float32), jnp.array(Z, dtype=jnp.float32)))
+def welfare_loss(p, d, n=2000, T=250, seed=2):
+    g = np.random.default_rng(seed); idx = g.integers(len(mE), size=n); m1 = mE[idx].copy(); m2 = m1.copy(); z = zE[idx].copy(); Z = components(z, d, seed)
+    V1 = V2 = 0.0
+    for t in range(T):
+        c1 = c_true(m1, z); c2 = net_c(p, m2, Z); V1 += BETA ** t * np.mean(c1 ** (1 - G) / (1 - G)); V2 += BETA ** t * np.mean(c2 ** (1 - G) / (1 - G))
+        e = g.standard_normal((n, d)); Z = RHO * Z + SIG * e; z = Z.sum(1) / np.sqrt(d); m1 = R * (m1 - c1) + np.exp(z); m2 = R * (m2 - c2) + np.exp(z)
+    return 1 - V1 / V2                                                  # with CRRA 2, the consumption-equivalent loss
+RES, POL = {}, {}
+for d in (1, 8, 32):
+    for meth in ('naive Euler', 'all-in-one Euler', 'lifetime reward'):
+        t0 = time.time(); p = train(meth, d); c = net_c(p, mE, components(zE, d)); e = np.abs(c / cE - 1)
+        RES[(meth, d)] = dict(err=e.mean(), err_int=e[~CONS].mean(), err_con=e[CONS].mean(), welfare=welfare_loss(p, d), secs=time.time() - t0)
+        mm = np.geomspace(0.3, 8, 60); POL[(meth, d)] = net_c(p, mm, components(np.zeros(60), d))
+        r = RES[(meth, d)]
+        print(f"d = {d}, {meth}: mean absolute consumption error {100 * r['err']:.2f}% (unconstrained states {100 * r['err_int']:.2f}%, constrained {100 * r['err_con']:.2f}%);"
+              f" welfare loss {100 * r['welfare']:.3f}% of consumption; {r['secs']:.0f} s", flush=True)
+MM = np.geomspace(0.3, 8, 60); C0 = c_true(MM, np.zeros(60))
+print(f"a tensor grid with 31 points per income component would need 31^d points: {31 ** 8:.1e} for d = 8 and {31.0 ** 32:.1e} for d = 32")
+```
+
+The all-in-one and naive networks train in about 25 seconds each and the lifetime-reward networks in four to eight minutes, because each of their steps simulates 120 periods; in practice the two are often combined, using residual methods to get close quickly and lifetime reward or long simulations to finish.
+
+## Evidence and applications {layer=B}
+
+Neural-network solution methods are now used across macroeconomics and finance. Maliar, Maliar and Winant (2021) solved a Krusell–Smith economy with 1,000 agents by treating the agents' states as inputs; Azinovic, Gaegauf and Scheidegger (2022) solved overlapping-generations models with 72 cohorts and aggregate shocks; Fernández-Villaverde, Hurtado and Nuño (2023) found that a model with a financial sector has two stochastic steady states, a feature that linearized solutions cannot capture; and Han, Yang and E (2021) represented the wealth distribution by learned generalized moments. The accuracy checks these papers report, Euler-equation errors on simulated paths, are the same diagnostics that [[II.2.2]] used for grid methods, and the lesson of this entry is that they should be computed with accurate expectations, since a network trained on a biased residual can look accurate on that residual while being far from the solution.
+
+These methods also connect to the next entries. Solving for an equilibrium with many agents is a multi-agent learning problem when agents learn simultaneously [[IX.3.2]], and once a model can be solved quickly, it can be embedded in an outer loop that optimizes policy, as in the AI Economist's search for tax schedules [[IX.3.3]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Bias of the squared residual"}
+For the residual $r = 1 - e^{\theta + \sigma\varepsilon}$ with $\sigma = 0.4$, compute the true root, the minimizer of the squared single-draw residual, and the resulting error in $e^\theta$.
+
+:::solution
+The root is $\theta^* = -\sigma^2/2 = -0.08$ and the minimizer of $\mathbb{E}r^2$ is $-3\sigma^2/2 = -0.24$, so $e^\theta$ is too low by $1 - e^{-0.16} = 14.8\%$. In an Euler equation, $e^\theta$ plays the role of $\beta R$ times the expected ratio of marginal utilities, so an error of this size is a large error in the consumption policy.
+:::
+::::
+
+::::exercise{level=2 title="Averaging draws inside the square"}
+With $K$ draws averaged inside the square, the expected loss is $(1 - e^{\theta + \sigma^2/2})^2 + e^{2\theta + \sigma^2}(e^{\sigma^2} - 1)/K$. Show that its minimizer approaches $\theta^*$ as $K$ grows, and find the first-order bias for large $K$.
+
+:::solution
+Let $x = e^{\theta + \sigma^2/2}$, so the loss is $(1 - x)^2 + x^2 v/K$ with $v = e^{\sigma^2} - 1$. Its minimizer in $x$ solves $-2(1 - x) + 2xv/K = 0$, giving $x = 1/(1 + v/K)$, which tends to 1, that is $\theta \to \theta^*$. For large $K$, $\theta - \theta^* = -\ln(1 + v/K) \approx -v/K$, so the bias falls like $1/K$; with $\sigma = 0.4$, $v = 0.174$ and the bias is $-0.0058$ for $K = 30$, while the all-in-one operator removes it with two draws.
+:::
+::::
+
+::::exercise{level=3 title="Imposing a constraint without bias"}
+Propose a way to impose the borrowing constraint in residual training that avoids the Jensen bias of applying the Fischer–Burmeister function draw by draw, and discuss its costs.
+
+:::solution
+One option is to estimate the expected residual with many draws, $\bar r = K^{-1}\sum_j r(\varepsilon^j)$, and apply the Fischer–Burmeister function to $\bar r$; the bias then falls with $K$, at a cost proportional to $K$ network evaluations per state. A second option keeps two draws but changes the parameterization: train a network for the Lagrange multiplier $\mu(s) \ge 0$ of the constraint jointly with the policy, impose the Euler equation with the multiplier, $u'(c) - \mu = \beta R\,\mathbb{E}[u'(c')]$, which is linear in the expectation so the all-in-one operator applies exactly, and add a residual for complementary slackness, $\mu \cdot s = 0$, which involves no expectation. The cost is a second network and a harder optimization problem, since the multiplier is zero in most states and positive only where the constraint binds.
+:::
+::::
+
+## History {layer=A}
+
+Bellman (1957) identified the curse of dimensionality, Judd (1992, 1998) developed projection methods, and Carroll (2006) the method of endogenous grid points. Maliar, Maliar and Winant (2021) organized deep learning methods for economic models and introduced the all-in-one operator, Azinovic, Gaegauf and Scheidegger (2022) introduced deep equilibrium nets, Han, Yang and E (2021) and Fernández-Villaverde, Hurtado and Nuño (2023) extended these methods to heterogeneous-agent models with aggregate shocks, and Kahou and coauthors (2021) exploited symmetry.
