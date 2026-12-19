@@ -2382,5 +2382,63 @@
       tip: (p, xv) => { const m = model(p), i = Math.max(0, Math.min(40, Math.round(xv))); return `bin ${i}<br>true ${fx(m.cf_t[i], 3)}<br>shaped ${fx(m.cf_s[i], 3)}`; }
     });
   }
+  /* IX.2.2 Behavioural cloning and DAgger. */
+  {
+    const CB = 'var(--series2)', CD = 'var(--series1)', K = 6, H = 400, memo = {};
+    const ex = s => (s > 0 ? -1 : s < 0 ? 1 : 0);
+    const evaluate = (lab, eps, pg) => {
+      let d = new Array(2 * K + 2).fill(0); d[K] = 1; const crash = [];
+      for (let t = 0; t < H; t++) {
+        const nd = new Array(2 * K + 2).fill(0); nd[2 * K + 1] = d[2 * K + 1];
+        for (let i = 0; i <= 2 * K; i++) {
+          if (!d[i]) continue; const s = i - K, a0 = lab.has(s) ? lab.get(s) : null;
+          for (const a of [-1, 0, 1]) {
+            const pa = a0 === null ? 1 / 3 : (a === a0 ? 1 - eps : 0) + eps / 3; if (!pa) continue;
+            for (const [w, pw] of [[-1, pg], [0, 1 - 2 * pg], [1, pg]]) { const s2 = s + a + w, m = d[i] * pa * pw; if (Math.abs(s2) > K) nd[2 * K + 1] += m; else nd[s2 + K] += m; }
+          }
+        }
+        d = nd; crash.push(d[2 * K + 1]);
+      }
+      return crash;
+    };
+    const roll = (lab, r, eps, pg, learner) => {
+      let s = 0; const vis = [];
+      for (let t = 0; t < 100; t++) {
+        vis.push(s); let a;
+        if (!learner) a = ex(s); else { a = lab.has(s) ? lab.get(s) : null; if (a === null || r() < eps) a = Math.floor(r() * 3) - 1; }
+        const u = r(); s += a + (u < pg ? -1 : u < 2 * pg ? 1 : 0); if (Math.abs(s) > K) break;
+      }
+      return vis;
+    };
+    const run = p => {
+      const key = [p.eps, p.pg, p.n].join('|'); if (memo[key]) return memo[key];
+      const bc = new Map(), all = new Map(); for (let s = -K; s <= K; s++) all.set(s, ex(s));
+      const r0 = rng(7); for (let i = 0; i < 40; i++) for (const s of roll(bc, r0, p.eps, p.pg, false)) bc.set(s, ex(s));
+      const dag = new Array(H).fill(0); let nst = 0; const seeds = 10;
+      for (let k = 0; k < seeds; k++) {
+        const r = rng(100 + k), lab = new Map(), q = Math.max(1, Math.floor(p.n / 4));
+        for (let i = 0; i < q; i++) for (const s of roll(lab, r, p.eps, p.pg, false)) lab.set(s, ex(s));
+        for (let i = q; i < p.n; i++) { const cur = new Map(lab); for (const s of roll(cur, r, p.eps, p.pg, true)) lab.set(s, ex(s)); }
+        const c = evaluate(lab, p.eps, p.pg); for (let t = 0; t < H; t++) dag[t] += c[t] / seeds; nst += lab.size / seeds;
+      }
+      return (memo[key] = { bc: evaluate(bc, p.eps, p.pg), dag, full: evaluate(all, p.eps, p.pg), nbc: bc.size, nst });
+    };
+    W['rl-dagger'] = W.__line({
+      prefix: 'rl-dagger',
+      title: 'Cloning the expert or asking the expert',
+      sub: 'A car keeps its lateral offset between −6 and 6; gusts push it one step sideways and the learner executes its intended steering with some noise. Behavioural cloning copies the expert in the states the expert visits and steers at random elsewhere; DAgger lets the learner drive and asks the expert to label the states it reaches. Lines show the probability of having left the road (exact, averaged over 10 DAgger runs).',
+      legend: [['Behavioural cloning', CB], ['DAgger', CD], ['Expert labels everywhere', 'var(--ink2)']],
+      sliders: [{ id: 'rl-dagger-e', key: 'eps', label: 'Execution noise', min: 0, max: 0.2, step: 0.01, value: 0.05, fmt: v => v.toFixed(2) },
+                { id: 'rl-dagger-g', key: 'pg', label: 'Gust probability (each side)', min: 0.005, max: 0.1, step: 0.005, value: 0.02, fmt: v => v.toFixed(3) },
+                { id: 'rl-dagger-n', key: 'n', label: 'DAgger rollouts labelled', min: 1, max: 60, step: 1, value: 40, fmt: v => v.toFixed(0) }],
+      x: p => [0, H], xl: 'Steps', yl: 'Probability of having left the road', xf: v => v.toFixed(0), yf: v => v.toFixed(2),
+      ylim: p => { const q = run(p); return [0, Math.max(0.02, 1.1 * Math.max(q.bc[H - 1], q.dag[H - 1]))]; },
+      series: p => { const q = run(p), f = a => a.map((v, i) => [i + 1, v]); return [{ pts: f(q.full), color: 'var(--ink2)', width: 1.4, dash: '5 4' }, { pts: f(q.bc), color: CB, width: 2.2 }, { pts: f(q.dag), color: CD, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = run(p); return [['Left the road by step 400: cloning', fx(q.bc[H - 1], 3), true], ['DAgger', fx(q.dag[H - 1], 3)],
+        ['States with labels: cloning / DAgger', q.nbc + ' / ' + fx(q.nst, 1)]]; },
+      tip: (p, xv) => { const q = run(p), i = Math.max(1, Math.min(H, Math.round(xv))) - 1; return `step ${i + 1}<br>cloning ${fx(q.bc[i], 3)}<br>DAgger ${fx(q.dag[i], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

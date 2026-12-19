@@ -1,0 +1,262 @@
+:::summary
+Learning from demonstrations can skip the reward altogether: behavioural cloning fits the expert's choices directly, adversarial methods make simulated behaviour indistinguishable from real behaviour, and game-playing programs learn from expert games much as econometricians estimate structural models. This entry examines each through the lens of economics. Cloning a driver who keeps a car centred on a road copies the expert perfectly in the three states the expert ever visits, but a learner whose steering is slightly noisy drifts to states with no data and leaves the road with probability 0.11 within 400 steps, and its extra time off-centre grows roughly with the square of the horizon. More demonstrations do not help, since the expert never visits those states. DAgger, which lets the learner drive and asks the expert to label the states it reaches, cuts the probability of leaving the road to 0.006 with the same labelling budget. In the bus-engine model, an adversarial estimator, which chooses parameters so that a logistic discriminator cannot tell simulated from real decisions, has a root-mean-square error of 0.0045 for the maintenance cost. That is close to maximum likelihood's 0.0035 and half that of a simulated method of moments with binned replacement rates. With a logistic discriminator, the adversarial estimator is a method-of-moments estimator in disguise. Igami (2020) showed that the same steps, estimating choice probabilities and values from expert play, are what AlphaGo and its predecessors did.
+:::
+
+## Motivation {layer=A}
+
+The previous entry asked what observed decisions reveal about preferences. Often the goal is more modest: to reproduce the decisions, either to automate them, as when a system learns to drive from a human, or to simulate them, as when an economist builds a model that behaves like the data. Behavioural cloning, the oldest approach, treats imitation as supervised learning: fit a classifier from states to the expert's actions. Its weakness, recognized since Pomerleau (1989) trained a neural network to steer a van, is that the learner's own small errors take it to states the expert never visited, where the classifier has nothing to go on. Ross and Bagnell (2010) showed that the resulting errors compound quadratically with the horizon, and Ross, Gordon and Bagnell (2011) fixed the problem by letting the learner act and asking the expert to label the states it actually visits.
+
+Economists face the same problem in a different form. A structural model is a simulator of behaviour, and estimating it means choosing parameters so that simulated behaviour resembles real behaviour; simulated method of moments (McFadden 1989) and indirect inference (Gouriéroux, Monfort and Renault 1993) choose which features of behaviour to match. Kaji, Manresa and Pouliot (2023) proposed letting a classifier choose: the parameters are those at which the best discriminator cannot tell simulated from real data, the logic of generative adversarial networks (Goodfellow and coauthors 2014) and of generative adversarial imitation learning (Ho and Ermon 2016). And Igami (2020) observed that the programs that learned to play chess, shogi and Go from expert games were doing structural estimation all along. This entry develops these three connections.
+
+## Copying behaviour and compounding errors {layer=A}
+
+We model a car whose lateral offset from the centre of the road takes values from −6 to 6. Each step, the driver steers left, straight or right, and a gust pushes the car one step to either side with probability 0.02 each; an offset beyond 6 means leaving the road. The expert steers back toward the centre, which keeps the car at offsets −1, 0 and 1 forever, off-centre 4% of the time. The learner executes its intended action with probability 0.95 and steers at random otherwise, a stand-in for the imperfections of any learned controller. With the expert's labels in every state, such a learner would be off-centre 7.3% of the time and never leave the road.
+
+Behavioural cloning gives the learner the expert's labels where the expert has been, which is only three states, whether it watches 10 demonstrations or 400. In those states it copies the expert exactly, but an execution error at offset 1 can push it to offset 2, where it has no label and steers at random, which can push it further. The left panel of @fig:imitation shows the result: relative to the benchmark with labels everywhere, the cloned learner spends 0.5 extra steps off-centre in the first 50 steps, 1.9 in 100, 6.5 in 200 and 23.7 in 400, roughly quadrupling with each doubling of the horizon, and it leaves the road with probability 0.025 by step 100 and 0.110 by step 400. DAgger spends a quarter of its labelling budget on expert demonstrations and the rest on rollouts of its current policy, with the expert labelling every state the learner reaches. With 40 rollouts it labels 7.4 states on average, its extra time off-centre is 1.3 steps by step 400, and it leaves the road with probability 0.006, @prop:compound. The right panel shows why: the cloned learner's distribution after 400 steps puts far more mass on distant offsets and off the road.
+
+```text
+DAgger (Ross, Gordon and Bagnell 2011)
+Collect expert demonstrations; train policy π_1 on them
+For i = 1, 2, ..., n:
+    Run π_i (the learner's own policy) to collect states s_1, ..., s_T
+    Ask the expert for its action a*(s_t) in each visited state
+    Add the pairs (s_t, a*(s_t)) to the data set
+    Train π_{i+1} on all data collected so far
+Return the best π_i on validation
+```
+
+:::figure{src="IX-2-2-imitation" #fig:imitation}
+Left: extra steps off the centre of the road, relative to a learner with the expert's labels in every state, for behavioural cloning (the same with 10, 40 or 400 demonstrations) and DAgger with 10 or 40 labelled rollouts, averaged over 50 data sets; the learner executes its intended action with probability 0.95. Right: the distribution of the lateral offset after 400 steps (log scale), including the probability of having left the road.
+:::
+
+The lesson carries over to economics whenever estimated policy functions are used to simulate behaviour outside the data, as in the two-step estimators of [[V.2.2]], which first estimate choice probabilities and then simulate forward: choice probabilities estimated where the data are thin, and extrapolated where there are none, compound into errors in simulated values. The widget varies the execution noise, the gust probability and the DAgger budget.
+
+:::widget{type=rl-dagger}
+:::
+
+## Adversarial estimation {layer=A}
+
+Kaji, Manresa and Pouliot (2023) estimate the parameters $\theta$ of a simulator by solving $\min_\theta \max_D$ of the classification log-likelihood of a discriminator $D$ that tries to tell real observations from observations simulated at $\theta$. With a perfectly flexible discriminator, the inner maximum is the Jensen–Shannon divergence between the two distributions, and the estimator is consistent and, as the discriminator approaches the true likelihood ratio, efficient. With a restricted discriminator, it matches the features the discriminator can see.
+
+We estimate the bus-engine model of [[V.2.2]], with maintenance cost 0.06 per mileage bin and replacement cost 8, from 40 samples of 200 buses observed for 50 periods, by three methods. Maximum likelihood is the efficient benchmark. The adversarial estimator uses a logistic discriminator on the mileage, its square, the replacement decision and the decision interacted with the mileage, its square and its cube, and simulates 400 buses with common random numbers at every candidate parameter on a grid. A simulated method of moments matches the replacement rates in five mileage bands and the mean mileage, with equal weights. The left panel of @fig:adversarial shows how much the best discriminator gains over guessing, for one sample, across the parameter grid: it gains least along a ridge through the true parameters, because a higher maintenance cost and a higher replacement cost produce similar replacement patterns. Across the 40 samples, the root-mean-square errors of the maintenance cost are 0.0035 for maximum likelihood, 0.0045 for the adversarial estimator and 0.0092 for simulated moments, and those of the replacement cost are 0.34, 0.42 and 0.92. The right panel shows that all three estimators spread along the same ridge, the adversarial one barely more than maximum likelihood.
+
+:::figure{src="IX-2-2-adversarial" #fig:adversarial}
+Left: the gain of the best logistic discriminator over guessing (log scale), when it tries to tell 10,000 real bus-period observations from 20,000 simulated at each parameter on the grid, for one sample; the gain is smallest along a ridge through the true parameter. Right: estimates from 40 samples of 200 buses over 50 periods by simulated method of moments, the adversarial estimator and maximum likelihood.
+:::
+
+The reason the adversarial estimator does well is that a logistic discriminator is a method-of-moments estimator that chooses its own weights: near the solution, the best discriminator's gain is a quadratic form in the differences between the real and simulated means of its features, weighted by the inverse of their second-moment matrix, @prop:adv. Richer discriminators, such as neural networks, match more features and approach maximum likelihood; Kaji and coauthors show that they remain useful when the likelihood is intractable, which is the usual situation for the large simulation models of macroeconomics and industrial organization.
+
+## AI as structural estimation {layer=A}
+
+Igami (2020) reinterpreted the history of game-playing programs as a history of structural estimation. Deep Blue, which beat Kasparov in 1997, evaluated chess positions with a function designed largely by hand and searched ahead, much as an economist calibrates a dynamic programming model and solves it. Bonanza, which reached professional strength in shogi in 2006, estimated the weights of its evaluation function from tens of thousands of professional games by making the moves chosen in those games score higher than the alternatives, a discrete choice estimator of the kind Rust (1987) used. AlphaGo trained a policy network to predict professional moves, which is the first step of the conditional choice probability estimators of Hotz and Miller (1993); it trained a value network on positions from self-play, which estimates the value function; and it combined them with Monte Carlo tree search [[VI.1.1]], which simulates forward as the estimators of Hotz, Miller, Sanders and Smith (1994) do. AlphaGo Zero then dropped human data altogether and generated its own by self-play, the move from estimating a model of observed behaviour to solving for optimal behaviour.
+
+The analogy cuts both ways. For the AI programs, it explains why imitation of human play was a good start but a poor finish: estimated policies inherit human mistakes and extrapolate badly to positions humans never reach, which is the distribution shift of the driving example. For economics, it suggests that flexible function approximators can serve as first-stage estimators of choice probabilities and values in large models, and that prediction benchmarks can measure what structural models miss: Fudenberg, Kleinberg, Liang and Mullainathan (2022) proposed measuring a theory's completeness by how much of the predictable variation, as captured by a flexible machine-learning model, it explains, and Peterson and coauthors (2021) trained neural networks on 13,000 risky choice problems to find where prospect theory falls short.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **IM1 (Driving).** Offsets $-6, \ldots, 6$; steering $-1, 0, 1$; gusts $\pm 1$ with probability 0.02 each; leaving the road is absorbing. Expert: steer toward the centre. Learner: the expert's label in labelled states, uniform elsewhere, executed with probability 0.95. Demonstrations and rollouts of 100 steps; DAgger uses a quarter of its rollouts for expert demonstrations; outcomes computed exactly from the state distribution over 400 steps and averaged over 50 data sets.
+- **IM2 (Estimation).** The bus-engine model of [[V.2.2]] with $\theta = 0.06$, $RC = 8$, $\beta = 0.95$; samples of 200 buses starting new, 50 periods each; the adversarial estimator and simulated method of moments search a grid with steps of 0.003 in $\theta$ and 0.2 in $RC$, simulating 400 buses with common random numbers; the discriminator is a logistic regression with balanced weights on $(1, z, z^2, d, dz, dz^2, dz^3)$ with $z$ the mileage divided by 10; maximum likelihood by Nelder–Mead.
+:::
+
+The grid adds a discretization error of about 0.001 to the adversarial and moment estimates of $\theta$ and 0.06 to those of $RC$, small relative to their sampling errors.
+
+## Derivations and results {layer=B}
+
+The first result is the compounding-error bound.
+
+:::proposition{#prop:compound title="compounding errors in imitation (Ross and Bagnell 2010; Ross, Gordon and Bagnell 2011)"}
+Let per-step costs lie in $[0, 1]$, and let a cloned policy disagree with the expert with probability at most $\varepsilon$ under the expert's state distribution. Its expected cost over $T$ steps exceeds the expert's by at most $\varepsilon T^2$, and the bound is attained up to constants when errors lead to states from which the learner cannot recover. If instead the policy is trained by DAgger, which reduces imitation to no-regret online learning on the learner's own state distribution, its expected cost exceeds the expert's by at most $u\,\varepsilon_N T$ plus terms that vanish with the number of iterations $N$, where $\varepsilon_N$ is the classification error on the aggregated data and $u$ bounds how much one wrong action can raise the expert's cost-to-go.
+:::
+
+For the cloned policy, the probability of a first disagreement at step $t$ is at most $\varepsilon$, and after a first disagreement the learner may be in states the expert never visits, where it can incur cost 1 at every remaining step; summing $\varepsilon(T - t)$ over $t$ gives a bound of order $\varepsilon T^2$. DAgger trains on the states the learner itself visits, so its classification error is measured where it matters, and the no-regret property ensures that the average error over iterations approaches that of the best policy in the class on the induced distributions; the recoverability constant $u$ converts each error into at most $u$ units of extra cost. In the driving example, the learner's execution errors play the role of $\varepsilon$, and the cloned policy's extra off-centre steps of 0.5, 1.9, 6.5 and 23.7 at horizons 50 to 400 grow by factors of 3.4 to 3.8 per doubling, close to quadratic, while DAgger's remain below 1.3.
+
+The second result explains the adversarial estimator.
+
+:::proposition{#prop:adv title="a logistic discriminator is a method of moments (Kaji, Manresa and Pouliot 2023)"}
+With balanced weights and an unrestricted discriminator, the maximized classification log-likelihood equals $\text{JSD}(p_{\text{real}}, p_\theta) - \log 2$, so the adversarial estimator minimizes the Jensen–Shannon divergence. With a logistic discriminator $D(x) = \sigma(w^\top\phi(x))$ whose features include a constant, the maximized log-likelihood satisfies, to second order in the difference $\Delta(\theta) = \bar\phi_{\text{real}} - \bar\phi_\theta$ between the real and simulated feature means,
+$$\max_w \ell(w) \approx \log\tfrac12 + \tfrac18\,\Delta(\theta)^\top M^{-1}\Delta(\theta),$$
+where $M$ is the pooled second-moment matrix of the features; the adversarial estimator is therefore asymptotically a simulated method of moments estimator with moments $\phi$ and weighting matrix $M^{-1}$.
+:::
+
+For the first claim, the optimal discriminator is $D^* = p_{\text{real}}/(p_{\text{real}} + p_\theta)$, and substituting it gives the Jensen–Shannon divergence up to the constant. For the second, expand $\log\sigma(z) \approx \log\frac12 + \frac z2 - \frac{z^2}8$ and $\log(1 - \sigma(z)) \approx \log\frac12 - \frac z2 - \frac{z^2}8$ around $w = 0$, where the discriminator cannot tell the samples apart. Averaging with weight one half on each sample gives $\ell(w) \approx \log\frac12 + \frac14 w^\top\Delta - \frac18 w^\top M w$, which is maximized at $w^* = M^{-1}\Delta$ with value $\log\frac12 + \frac18\Delta^\top M^{-1}\Delta$. The constant feature contributes nothing to $\Delta$, and the weighting by $M^{-1}$ approximates the efficient inverse-covariance weighting of the generalized method of moments, which is why the adversarial estimator beats our equally weighted moment estimator. In the bus sample of @fig:adversarial, the discriminator's log-likelihood is −0.69311 at the true parameters against $\log\frac12 = -0.69315$, and −0.69173 at $\theta = 0.045$, $RC = 7$.
+
+:::keyresult
+Imitation without a model of preferences can reproduce behaviour, but only where the data are: cloned policies are exact in the states the expert visits and arbitrary elsewhere, so small errors compound into large ones over long horizons, and collecting labels on the learner's own states, as DAgger does, rather than more expert demonstrations, removes the problem. Adversarial estimation makes structural models imitate data by fooling a discriminator; with a logistic discriminator it is a method of moments with data-driven weights and comes close to maximum likelihood, and with flexible discriminators it remains available when the likelihood is not. Game-playing AI followed the same path from estimating policies and values on expert data to solving for optimal play by simulation.
+:::
+
+## Computation {layer=B}
+
+The Python code evaluates cloning and DAgger exactly on the driving problem and runs the three estimators on 40 samples of the bus-engine model. It runs in about four minutes, mostly in the grid search of the adversarial estimator.
+
+```python
+import numpy as np
+from scipy.special import logsumexp, expit
+from scipy.optimize import minimize
+
+# A. Behavioural cloning and DAgger (Ross and Bagnell 2010; Ross, Gordon and Bagnell 2011). A car on a road keeps its lateral
+# offset s in -6..6; it steers -1, 0 or +1 and a gust moves it one step left or right with probability 0.02 each. Leaving the road
+# (|s| > 6) is absorbing. The expert steers back toward the centre. The learner copies the expert's label in states it has data
+# for and steers at random elsewhere, and executes its intended action with probability 0.95 (random otherwise).
+K = 6; S = np.arange(-K, K + 1); nS = len(S); ACT = np.array([-1, 0, 1]); GW = np.array([-1, 0, 1]); PG = np.array([0.02, 0.96, 0.02]); EPS = 0.05
+expert = lambda s: int(-np.sign(s))
+def evaluate(table, H=400, eps=EPS):
+    """Exact state distribution over H steps: cumulative off-centre steps and probability of having left the road."""
+    pol = np.zeros((nS, 3))
+    for i, s in enumerate(S):
+        a = table.get(s); pol[i] = 1 / 3 if a is None else (1 - eps) * (ACT == a) + eps / 3
+    d = np.zeros(nS + 1); d[K] = 1.0; off, crash = [], []
+    for t in range(H):
+        nd = np.zeros(nS + 1); nd[nS] = d[nS]
+        for i, s in enumerate(S):
+            if d[i] == 0: continue
+            for ai, a in enumerate(ACT):
+                for w, pw in zip(GW, PG):
+                    s2 = s + a + w; m = d[i] * pol[i, ai] * pw
+                    if abs(s2) > K: nd[nS] += m
+                    else: nd[s2 + K] += m
+        d = nd; off.append(1 - d[K]); crash.append(d[nS])
+    return np.cumsum(off), np.array(crash), d
+def rollout(table, g, T=100):
+    s, vis = 0, []
+    for t in range(T):
+        vis.append(s)
+        if table is None: a = expert(s)
+        else:
+            a = table.get(s); a = int(g.choice(ACT)) if (a is None or g.random() < EPS) else a
+        s += a + int(g.choice(GW, p=PG))
+        if abs(s) > K: break
+    return vis
+def bc(n_demos, g):
+    lab = {}
+    for _ in range(n_demos):
+        for s in rollout(None, g): lab[s] = expert(s)
+    return lab
+def dagger(n_rollouts, g):
+    lab = bc(max(1, n_rollouts // 4), g)                       # a quarter of the budget on expert demonstrations
+    for _ in range(n_rollouts - max(1, n_rollouts // 4)):
+        cur = dict(lab)
+        for s in rollout(cur, g): lab[s] = expert(s)         # the expert labels the states the learner visits
+    return lab
+H = 400; HS = [50, 100, 200, 400]
+off_e, crash_e, dist_e = evaluate({s: expert(s) for s in S}, eps=0.0)
+off_x, crash_x, dist_x = evaluate({s: expert(s) for s in S})     # the expert's labels everywhere, with the learner's execution noise
+print("expert: off-centre steps by step " + ', '.join(f'{h}: {off_e[h - 1]:.1f}' for h in HS) + f"; left the road by 400: {crash_e[-1]:.4f}")
+print("learner with expert labels in every state: off-centre steps " + ', '.join(f'{off_x[h - 1]:.1f}' for h in HS) + f"; left the road by 400: {crash_x[-1]:.4f}")
+RES = {}
+for name, fn, n in (('cloning, 10 demos', bc, 10), ('cloning, 40 demos', bc, 40), ('cloning, 400 demos', bc, 400), ('DAgger, 10 rollouts', dagger, 10), ('DAgger, 40 rollouts', dagger, 40)):
+    offs, crs, nst, dists = [], [], [], []
+    for rep in range(50):
+        lab = fn(n, np.random.default_rng(1000 * rep + n)); o, c, dd = evaluate(lab); offs.append(o); crs.append(c); nst.append(len(lab)); dists.append(dd)
+    RES[name] = dict(off=np.mean(offs, 0), crash=np.mean(crs, 0), states=np.mean(nst), dist=np.mean(dists, 0))
+    print(f"{name}: states labelled {np.mean(nst):.1f}; off-centre steps " + ', '.join(f'{RES[name]["off"][h - 1]:.1f}' for h in HS) +
+          "; left the road by step " + ', '.join(f'{h}: {RES[name]["crash"][h - 1]:.3f}' for h in (100, 200, 400)))
+
+# B. Adversarial estimation (Kaji, Manresa and Pouliot 2023) of the bus-engine model of V.2.2 (theta 0.06, RC 8), against maximum
+# likelihood and simulated method of moments. A discriminator tries to tell real (mileage, choice) pairs from pairs simulated at a
+# candidate parameter; the estimate is the parameter at which the best discriminator does worst.
+N, BETA = 90, 0.95; X = np.arange(N); STEP = np.array([0.35, 0.60, 0.05])
+P = np.zeros((2, N, N))
+for s in X:
+    for k, p in enumerate(STEP): P[0, s, min(s + k, N - 1)] += p; P[1, s, min(k, N - 1)] += p
+def ccp(theta, RC):
+    u = np.stack([-theta * X, -RC + 0.0 * X]); V = np.zeros(N)
+    for _ in range(5000):
+        Vn = logsumexp(u + BETA * P @ V, axis=0)
+        if np.abs(Vn - V).max() < 1e-10: V = Vn; break
+        V = Vn
+    return expit((u[1] + BETA * P[1] @ V) - (u[0] + BETA * P[0] @ V))
+def simulate(pr, n_bus, T, U, I):
+    """Panel with common random numbers: U decides replacement, I indexes mileage increments."""
+    s = np.zeros(n_bus, int); xs, ds = np.zeros((T, n_bus), int), np.zeros((T, n_bus), int)
+    for t in range(T):
+        d = (U[t] < pr[s]).astype(int); xs[t], ds[t] = s, d; s = np.minimum(np.where(d == 1, 0, s) + I[t], N - 1)
+    return xs.ravel(), ds.ravel()
+def feats(x, d):
+    z = x / 10.0; return np.stack([np.ones_like(z), z, z * z, d, d * z, d * z * z, d * z ** 3], 1)
+def logistic_fit(F, y, iters=25):
+    w = np.zeros(F.shape[1])
+    for _ in range(iters):
+        p = expit(F @ w); g = F.T @ (y - p); Hs = (F * (p * (1 - p))[:, None]).T @ F + 1e-6 * np.eye(F.shape[1])
+        w += np.linalg.solve(Hs, g)
+    p = np.clip(expit(F @ w), 1e-12, 1 - 1e-12); return np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+TH = np.round(np.arange(0.036, 0.0841, 0.003), 4); RCG = np.round(np.arange(6.4, 9.61, 0.2), 2)
+CCPS = {(a, b): ccp(a, b) for a in TH for b in RCG}
+NB, T_ = 200, 50; M_SIM = 2
+BINS = [(0, 5), (5, 10), (10, 15), (15, 20), (20, 90)]
+def moments(x, d): return np.array([d[(x >= lo) & (x < hi)].mean() if np.any((x >= lo) & (x < hi)) else 0 for lo, hi in BINS] + [x.mean() / 10])
+def estimate(seed):
+    g = np.random.default_rng(seed)
+    xr, dr = simulate(ccp(0.06, 8.0), NB, T_, g.random((T_, NB)), g.choice(3, size=(T_, NB), p=STEP))
+    def nll(par):
+        pr = np.clip(ccp(par[0], par[1]), 1e-12, 1 - 1e-12); return -np.sum(np.where(dr == 1, np.log(pr[xr]), np.log(1 - pr[xr])))
+    mle = minimize(nll, [0.05, 7.0], method='Nelder-Mead', options=dict(xatol=1e-5, fatol=1e-5)).x
+    U = g.random((T_, NB * M_SIM)); I = g.choice(3, size=(T_, NB * M_SIM), p=STEP); Fr = feats(xr, dr); mr = moments(xr, dr)
+    adv, smm = np.zeros((len(TH), len(RCG))), np.zeros((len(TH), len(RCG)))
+    for i, a in enumerate(TH):
+        for j, b in enumerate(RCG):
+            xs, ds = simulate(CCPS[(a, b)], NB * M_SIM, T_, U, I)
+            F = np.vstack([Fr, feats(xs, ds)]); y = np.r_[np.ones(len(xr)), np.zeros(len(xs))]
+            w_ = np.r_[np.full(len(xr), 0.5 / len(xr)), np.full(len(xs), 0.5 / len(xs))] * len(y)   # balance the two samples
+            adv[i, j] = logistic_fit_w(F, y, w_); smm[i, j] = np.sum((moments(xs, ds) - mr) ** 2)
+    ia = np.unravel_index(np.argmin(adv), adv.shape); isq = np.unravel_index(np.argmin(smm), smm.shape)
+    return mle, np.array([TH[ia[0]], RCG[ia[1]]]), np.array([TH[isq[0]], RCG[isq[1]]]), adv
+def logistic_fit_w(F, y, wt, iters=25):
+    w = np.zeros(F.shape[1])
+    for _ in range(iters):
+        p = expit(F @ w); g = F.T @ (wt * (y - p)); Hs = (F * (wt * p * (1 - p))[:, None]).T @ F + 1e-6 * np.eye(F.shape[1])
+        step = np.linalg.solve(Hs, g); w += step
+        if np.abs(step).max() < 1e-8: break
+    p = np.clip(expit(F @ w), 1e-12, 1 - 1e-12); return np.sum(wt * (y * np.log(p) + (1 - y) * np.log(1 - p))) / np.sum(wt)
+EST = {'maximum likelihood': [], 'adversarial': [], 'simulated moments': []}; SURF = None
+for rep in range(40):
+    mle, adv_e, smm_e, surf = estimate(rep)
+    EST['maximum likelihood'].append(mle); EST['adversarial'].append(adv_e); EST['simulated moments'].append(smm_e)
+    if rep == 0: SURF = surf
+for k in EST:
+    E = np.array(EST[k]); EST[k] = E
+    print(f"{k} over 40 samples of 200 buses x 50 periods: theta mean {E[:, 0].mean():.4f} sd {E[:, 0].std():.4f} RMSE {np.sqrt(np.mean((E[:, 0] - 0.06) ** 2)):.4f};"
+          f" RC mean {E[:, 1].mean():.2f} sd {E[:, 1].std():.2f} RMSE {np.sqrt(np.mean((E[:, 1] - 8) ** 2)):.2f}")
+print(f"adversarial loss of the best discriminator at the truth in sample 1: {SURF[np.argmin(np.abs(TH - 0.06)), np.argmin(np.abs(RCG - 8))]:.5f} (log 1/2 = {np.log(0.5):.5f});"
+      f" at theta 0.045, RC 7: {SURF[np.argmin(np.abs(TH - 0.045)), np.argmin(np.abs(RCG - 7))]:.5f}")
+```
+
+With common random numbers, the simulated data change discontinuously with the parameters, so a grid or a derivative-free search is needed; Kaji and coauthors smooth the simulator or use gradient-based training when the simulator is differentiable, which is what makes neural discriminators practical.
+
+## Evidence and applications {layer=B}
+
+Behavioural cloning remains the first step of most imitation systems, including the supervised fine-tuning of language models on human demonstrations [[X.1.1]], and distribution shift remains its main failure: models fine-tuned on demonstrations are improved by data from their own outputs, labelled or ranked by people, which is DAgger's idea at scale. Generative adversarial imitation learning (Ho and Ermon 2016) matches the expert's occupancy of states and actions rather than its choices state by state, which also reduces compounding errors. In economics, adversarial and other simulation-based estimators are increasingly used for agent-based and macroeconomic models whose likelihoods are unavailable.
+
+Machine learning has also become a benchmark for economic theory. Fudenberg, Kleinberg, Liang and Mullainathan (2022) found that leading economic models capture much, but not all, of the predictable variation in the experimental choices they studied, and Peterson and coauthors (2021) found that neural networks trained on a large set of gambles outperform classical theories, then used the networks to find which modifications of prospect theory matter. The view of AI as structural estimation (Igami 2020) is a reminder that a prediction model trained on behaviour is a reduced form: it predicts well in the environment it was trained in, and only a model of the decision problem, of the kind in [[IX.2.1]], can predict what happens when the environment changes.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="When does cloning suffice?"}
+In the driving example, suppose the learner executes its intended action without error. How often does the cloned learner leave the road, and why?
+
+:::solution
+Never, up to the gusts: with exact execution, the cloned learner steers exactly as the expert does in states −1, 0 and 1, and a gust from these states leads at most to an offset of 1 after the corrective action, which keeps the car in labelled states forever, exactly like the expert. Cloning fails only when the learner's own deviations from the expert take it to unlabelled states; with exact execution and a deterministic expert, there are none.
+:::
+::::
+
+::::exercise{level=2 title="The quadratic bound"}
+A cloned policy errs with probability $\varepsilon = 0.01$ per step and, after its first error, incurs cost 1 per step until the end of the episode. Compute its expected extra cost over horizons of 50, 100 and 200, and compare with $\varepsilon T^2/2$.
+
+:::solution
+The first error occurs at step $t$ with probability $\varepsilon(1 - \varepsilon)^{t-1}$, after which the cost is $T - t + 1$. The expected cost is $\sum_{t=1}^T \varepsilon(1 - \varepsilon)^{t-1}(T - t + 1) = T - (1 - \varepsilon)(1 - (1 - \varepsilon)^T)/\varepsilon$. For $T = 50$: $50 - 0.99 \times (1 - 0.605)/0.01 = 50 - 39.1 = 10.9$, against $\varepsilon T^2/2 = 12.5$. For $T = 100$: $100 - 99 \times 0.634 = 37.2$ against 50. For $T = 200$: $200 - 99 \times 0.866 = 114.3$ against 200. The cost grows quadratically while $\varepsilon T$ is small and linearly once an error has almost surely occurred, so the quadratic bound is tight for horizons up to about $1/\varepsilon$.
+:::
+::::
+
+::::exercise{level=3 title="Choosing the discriminator"}
+In the bus-engine example, the logistic discriminator sees the mileage and the replacement decision. Which features would you add to help it distinguish a model with unobserved heterogeneity in replacement costs, as in [[IX.2.1]], from one without, and why can a discriminator that sees only single bus-periods not do it?
+
+:::solution
+Heterogeneity shows up in the joint behaviour of the same bus over time: the number of replacements per bus and the correlation of successive engine lives. A discriminator that sees single bus-periods, the pair of mileage and decision, cannot detect it, because a homogeneous model can match the pooled distribution of that pair closely, as the heterogeneity figure of [[IX.2.1]] showed. The discriminator should instead see whole bus histories, or summaries of them, such as the number of replacements, the lengths of the first and second engine lives and their product; matching those features forces the simulator to reproduce the persistence that heterogeneity creates. This is the general point that the features of the discriminator, like the moments of the method of moments, determine which aspects of the model are disciplined by the data.
+:::
+::::
+
+## History {layer=A}
+
+Pomerleau (1989) introduced behavioural cloning for driving, Ross and Bagnell (2010) proved the quadratic bound, and Ross, Gordon and Bagnell (2011) introduced DAgger. McFadden (1989) introduced the simulated method of moments and Gouriéroux, Monfort and Renault (1993) indirect inference; Goodfellow and coauthors (2014) introduced adversarial training, Ho and Ermon (2016) applied it to imitation, and Kaji, Manresa and Pouliot (2023) to structural estimation. Igami (2020) interpreted Deep Blue, Bonanza and AlphaGo as structural estimators.
