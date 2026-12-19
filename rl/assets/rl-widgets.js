@@ -2656,5 +2656,37 @@
       tip: (p, x) => { const q = sim(p), b = Math.max(1, Math.min(20, Math.round(x))) - 1; return `batch ${b + 1}<br>weakest ${fx(q.share[0][b], 3)}<br>middle ${fx(q.share[1][b], 3)}<br>best ${fx(q.share[2][b], 3)}`; }
     });
   }
+  /* IX.3.7 Pricing while learning demand. */
+  {
+    const CG = 'var(--series2)', CP = 'var(--series1)', T = 5000, memo = {};
+    const run = (pert, p_) => {
+      const r = rng(p_.s * 7001 + (pert ? 13 : 0) + 1), g = () => { const u = r() + 1e-12, v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      let s11 = 0, s12 = 0, s22 = 0, y1 = 0, y2 = 0, reg = 0; const pts = [];
+      for (let t = 0; t < T; t++) {
+        let p;
+        if (t < 4) p = [3, 7, 3, 7][t];
+        else { const det = s11 * s22 - s12 * s12, a = (s22 * y1 - s12 * y2) / det, bn = (-s12 * y1 + s11 * y2) / det, b = -bn;
+          p = Math.min(10, Math.max(1, b > 0.05 ? a / (2 * b) : 10)); if (pert) p = Math.min(10, Math.max(1, p + p_.c * (t % 2 ? 1 : -1) * Math.pow(t, -0.25))); }
+        const d = 10 - p + p_.sd * g(); s11 += 1; s12 += p; s22 += p * p; y1 += d; y2 += p * d; reg += 25 - p * (10 - p);
+        if (t < 50 || t % 20 === 0) pts.push([t + 1, p]);
+      }
+      return { pts, reg };
+    };
+    const sim = p => { const key = [p.sd, p.c, p.s].join('|'); if (memo[key]) return memo[key]; return (memo[key] = { g: run(false, p), q: run(true, p) }); };
+    W['rl-pricing'] = W.__line({
+      prefix: 'rl-pricing',
+      title: 'Pricing while learning demand',
+      sub: 'Demand is 10 − p plus noise, so the best price is 5, but the seller must estimate the line from its own sales. The greedy seller charges the price that is optimal for its current least-squares estimates; the perturbed seller adds an alternating deviation of c·t^(−1/4). Lines show the prices charged over 5,000 periods.',
+      legend: [['Greedy', CG], ['Perturbed', CP], ['Best price', 'var(--ink2)']],
+      sliders: [{ id: 'rl-pricing-n', key: 'sd', label: 'Demand noise (sd)', min: 0.5, max: 6, step: 0.5, value: 3, fmt: v => v.toFixed(1) },
+                { id: 'rl-pricing-c', key: 'c', label: 'Perturbation scale c', min: 0, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-pricing-s', key: 's', label: 'Random seed', min: 1, max: 30, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [1, T], xl: 'Period', yl: 'Price', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [1, 10],
+      series: p => { const q = sim(p); return [{ pts: [[1, 5], [T, 5]], color: 'var(--ink2)', width: 1.2, dash: '5 4' }, { pts: q.q.pts, color: CP, width: 1.4 }, { pts: q.g.pts, color: CG, width: 2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Regret over 5,000 periods: greedy', fx(q.g.reg, 0), true], ['Perturbed', fx(q.q.reg, 0)], ['Final greedy price', fx(q.g.pts[q.g.pts.length - 1][1], 2)]]; },
+      tip: (p, x) => { const q = sim(p); let b = q.g.pts[0], c = q.q.pts[0]; for (const pt of q.g.pts) if (Math.abs(pt[0] - x) < Math.abs(b[0] - x)) b = pt; for (const pt of q.q.pts) if (Math.abs(pt[0] - x) < Math.abs(c[0] - x)) c = pt; return `period ${b[0]}<br>greedy ${fx(b[1], 2)}<br>perturbed ${fx(c[1], 2)}`; }
+    });
+  }
   /* WIDGETS */
 }

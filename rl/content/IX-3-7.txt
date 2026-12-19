@@ -1,0 +1,191 @@
+:::summary
+A seller who does not know its demand curve learns it from its own sales, but the prices it charges determine what it learns. This entry studies that problem. When demand is linear and the seller always charges the price that is optimal for its current least-squares estimates, the price converges, but in 65% of simulated runs to a price at least 0.5 away from the optimum of 5. Its regret, the revenue it loses relative to knowing demand, grows linearly, to 10,343 after 10,000 periods. The stuck prices are self-confirming: at the price the seller charges, its estimated line predicts average sales correctly, so its own data never reveal that the slope is wrong. Adding a small alternating price perturbation that shrinks like t^(−1/4), or pricing by Thompson sampling, keeps the slope identified and cuts regret to about 2,100, growing like the square root of time. Learning can even succeed with the wrong model. When true demand is exponential and the seller fits a straight line, the line fitted to a wide initial experiment leads it to charge 4.03 against an optimum of 3.33. A line fitted to the data that perturbed pricing collects near the current price approximates the curve's tangent there, and converges to 3.34. A local linear model, whatever its global errors, has the right slope where it matters, as Besbes and Zeevi (2015) showed.
+:::
+
+## Motivation {layer=A}
+
+Firms set prices without knowing exactly how customers will respond, and they learn about demand from the sales their prices generate. The problem is old in economics: Rothschild (1974) showed that a firm that learns optimally may never discover the best price, because experimenting with prices is costly and stops once the firm is confident enough [[I.2.5]]. It is now central to online retail, ride-hailing, airline and hotel pricing, where algorithms adjust prices constantly and learn from each sale, and the operations research literature on dynamic pricing with demand learning, surveyed by den Boer (2015), has worked out which learning rules work and how fast.
+
+Two lessons from that literature connect to this book's themes. The first is that the obvious rule, estimate demand and charge the best price for the estimate, can fail permanently, because the data it generates do not identify the demand curve; this is a self-confirming equilibrium [[IX.1.5]] in a single-agent problem, and the cure is the controlled exploration that bandit algorithms build in. The second is that a misspecified model need not lead to a wrong price, provided it is fitted where it matters; this is a Berk–Nash equilibrium that happens to coincide with the optimum. This entry shows both with simulations and explains them.
+
+## Learning a linear demand curve {layer=A}
+
+Suppose demand is $D = 10 - p + 3\varepsilon$ with standard normal noise, so that the revenue-maximizing price is 5 and expected revenue at that price is 25 per period. The seller knows that demand is linear but not its intercept or slope. After four exploratory prices, it estimates the line by least squares each period. The greedy seller then charges the price that maximizes revenue under its estimates; the perturbed seller charges that price plus an alternating deviation of $t^{-1/4}$; the Thompson-sampling seller draws coefficients from the posterior of the regression and charges the price that is optimal for the draw.
+
+The left panel of @fig:greedy shows six runs of the greedy seller over 10,000 periods. Each settles quickly, some between 4.3 and 4.5 and others between 3.1 and 3.3, and none moves again. Over 100 runs, 65% of greedy sellers end more than 0.5 away from the optimal price, with a median error of 0.71, and their regret grows linearly, reaching 10,343 after 10,000 periods; a seller stuck 0.5 away from the optimum loses 0.25 per period, or 2,500 over 10,000 periods, and some greedy sellers lose far more. The perturbed seller's regret is 2,110 and Thompson sampling's 2,073, both growing roughly with the square root of time, as the right panel shows, and their prices end within 0.5 of the optimum in 87% and 95% of runs.
+
+:::figure{src="IX-3-7-greedy" #fig:greedy}
+Left: prices charged by six greedy sellers, who charge the optimal price for their current least-squares estimates of a linear demand curve (true optimum 5, dashed), and by one perturbed seller (log time scale). Right: mean cumulative regret over 100 runs for greedy, perturbed and Thompson-sampling sellers, with reference lines of slope one half and one.
+:::
+
+The greedy seller gets stuck because its data stop being informative. Once its price settles, all its observations lie near one price, so the least-squares line pivots around the point of average sales at that price, and nothing in the data pins down its slope. A wrong slope implies a wrong optimal price, but the seller's prediction of sales at the price it actually charges is correct, so its data never contradict it: the stuck price is self-confirming, and every price in a wide interval can be self-confirming for some estimated line, @prop:stuck. The perturbed seller keeps varying its price just enough for the variation to accumulate, so the slope estimate keeps improving, at a cost per period that shrinks as the perturbation does, @prop:variance.
+
+```text
+Pricing with demand learning (linear model, least squares)
+Charge a few exploratory prices
+Each period t:
+    Estimate (a, b) in D = a − b p by least squares from all past (p, D)
+    Greedy:    p_t = â / (2 b̂)
+    Perturbed: p_t = â / (2 b̂) ± c · t^(−1/4), alternating signs
+    Thompson:  draw (a, b) from the posterior; p_t = a / (2 b)
+    Observe sales D_t
+```
+
+The widget shows greedy and perturbed pricing for different noise levels and perturbation sizes.
+
+:::widget{type=rl-pricing}
+:::
+
+## The right price from the wrong model {layer=A}
+
+Real demand curves are not linear, and a seller rarely knows their shape. Suppose true demand is exponential, $D = 10e^{-0.3p}$ plus noise, so the optimal price is $1/0.3 = 3.33$, while the seller still fits a straight line. A seller who first experiments with prices spread uniformly between 1 and 8 for 500 periods, fits one line and then commits to its optimum charges 4.03, the left panel of @fig:misspec shows why: the line that fits the whole curve best is flatter than the curve near the optimum, so it overstates how much demand survives a price increase. Its regret over 20,000 periods is 5,460.
+
+A seller who fits a line to the data that perturbed pricing generates ends near the right price: 3.36 on average over the last 1,000 of 20,000 periods when it uses all its data, and 3.34 when it discounts old data by 0.999 per period, with regrets of 819 and 855. The reason is that its data concentrate near its current price, so its fitted line approaches the tangent of the true demand curve there; in one run, the final fitted slope is −1.20 against the true slope of −1.10 at the optimum. A seller whose line is tangent to the true curve at its price charges a new price that is the true optimum only if the current price already satisfies the true first-order condition, so the only price at which it can rest is the optimum, @prop:local. Besbes and Zeevi (2015) proved that such learners achieve near-optimal regret, which they called the surprising sufficiency of linear models.
+
+:::figure{src="IX-3-7-misspec" #fig:misspec}
+Left: true exponential demand, the straight line fitted to 500 periods of prices spread uniformly between 1 and 8, with the price that is optimal for it (dot), and the line fitted near the learned price by a perturbed seller who discounts old data, nearly tangent at the optimum (star). Right: prices (200-period moving averages) of an explore-then-commit seller and two perturbed sellers who fit straight lines, against the optimum of 3.33 (dotted).
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **DP1 (Linear demand).** $D_t = 10 - p_t + 3\varepsilon_t$; prices clipped to $[1, 10]$; first four prices 3, 7, 3, 7; least squares on all data; Thompson sampling from $N(\hat\theta, 9(X^\top X)^{-1})$; perturbation $\pm t^{-1/4}$; 100 runs of 10,000 periods.
+- **DP2 (Exponential demand).** $D_t = 10e^{-0.3p_t} + \varepsilon_t$; prices in $[1, 8]$; explore-then-commit with 500 uniform prices; perturbed learners as in DP1 starting from prices 2, 5, 2, 5, with all data or with data discounted by 0.999 per period; 40 runs of 20,000 periods.
+:::
+
+The designs abstract from inventory, competitors and repeat customers. With limited inventory and a deadline, as in airline and hotel pricing, optimal prices also depend on remaining stock and time (Gallego and van Ryzin 1994), and learning must be combined with the revenue management of [[IV.1.4]].
+
+## Derivations and results {layer=B}
+
+The first result characterizes the stuck prices.
+
+:::proposition{#prop:stuck title="self-confirming prices under certainty-equivalent learning"}
+With true demand $a - bp$, an estimated line $(\hat a, \hat b)$ is self-confirming at price $p$ if it predicts expected sales at $p$ correctly, $\hat a - \hat b p = a - bp$, and the greedy seller charges $p$, $p = \hat a/(2\hat b)$. Every price $p \in (0, a/b)$ is self-confirming for the line with $\hat b = (a - bp)/p$ and $\hat a = 2(a - bp)$. If a greedy seller's prices converge to $p$ fast enough that their sample variance stays bounded, its estimates converge to such a line rather than to $(a, b)$.
+:::
+
+Substituting $\hat a = 2\hat b p$ into the prediction condition gives $\hat b p = a - bp$, so $\hat b = (a - bp)/p$, which is positive for $p < a/b$. In our example, a price of 4.5 is self-confirming with an estimated slope of 1.22 instead of 1, and a price of 3.1 with a slope of 2.23. Least squares fits the mean of sales at the prices charged, so if almost all prices are close to $p$, the fitted line must pass close to the point $(p, a - bp)$, but its slope is determined only by the variation in prices, which is too small to correct it. Den Boer and Zwart (2014) proved that greedy least-squares pricing converges to a suboptimal price with positive probability, which is what 65% of our runs did.
+
+The second result explains why small perturbations suffice.
+
+:::proposition{#prop:variance title="controlled variance pricing (den Boer and Zwart 2014; Keskin and Zeevi 2014)"}
+If the seller adds deviations of size $t^{-1/4}$, the cumulative price variation grows like $\sqrt t$, the slope estimate's error falls like $t^{-1/4}$, and the squared error of the charged price falls like $t^{-1/2}$. Since revenue loss is quadratic in the price error, both the loss from estimation error and the loss from the deviations themselves sum to order $\sqrt T$ over $T$ periods, which Keskin and Zeevi (2014) showed is the best possible order for this problem.
+:::
+
+The variance of the least-squares slope is the noise variance divided by $\sum_t(p_t - \bar p)^2$, which with deviations $t^{-1/4}$ is of order $\sum_t t^{-1/2} \approx 2\sqrt t$. The optimal price is a smooth function of the coefficients, so its error has the order of the slope error, $t^{-1/4}$, and the revenue loss, which is the curvature $b$ times the squared price error, is of order $t^{-1/2}$ per period. The deviations add $b\,t^{-1/2}$ per period. Summing gives $O(\sqrt T)$ for both, a balance that makes $t^{-1/4}$ the right rate: larger deviations cost more than they teach, and smaller ones leave the slope too uncertain.
+
+The third result explains why a linear model can find the optimum of a nonlinear demand curve.
+
+:::proposition{#prop:local title="local linear learning finds the optimal price (Besbes and Zeevi 2015)"}
+Let true demand $\lambda(p)$ be smooth and decreasing, with revenue $p\lambda(p)$ maximized at $p^*$, where $\lambda(p^*) + p^*\lambda'(p^*) = 0$. If the seller's fitted line equals the tangent of $\lambda$ at its current price $p$, its next price is $p' = \frac12\left(p + \lambda(p)/|\lambda'(p)|\right)$, and $p' = p$ if and only if $p = p^*$. For exponential demand $\lambda(p) = Ae^{-\beta p}$, $p' = \frac12(p + 1/\beta)$, which converges to $p^* = 1/\beta$ from any starting price.
+:::
+
+The tangent at $p$ has slope $\lambda'(p)$ and intercept $\lambda(p) - \lambda'(p)p$, so the optimal price for it is half the intercept divided by $|\lambda'(p)|$, which is $\frac12(\lambda(p)/|\lambda'(p)| + p)$. Setting $p' = p$ gives $p = \lambda(p)/|\lambda'(p)|$, which is the first-order condition for the true revenue maximum. In the language of [[IX.1.5]], the seller's misspecified model has a Berk–Nash equilibrium, a price at which the model fits the seller's own data best and the price is optimal for the model, and because the local fit matches the true slope at the seller's price, that equilibrium coincides with the true optimum. A line fitted to data spread over a wide range of prices has the average slope over that range, not the slope at the optimum, which is why the explore-then-commit seller is biased.
+
+:::keyresult
+A seller learning demand from its own prices must keep its prices varied: certainty-equivalent pricing settles on self-confirming prices at which its estimated demand predicts sales correctly but has the wrong slope, which left 65% of our sellers at least 0.5 from the optimal price and made regret grow linearly, while perturbations shrinking like t^(−1/4), or Thompson sampling, restored learning with regret growing like the square root of time. The model need not be right, only local: a straight line fitted near the current price approximates the tangent of the true demand curve, and the only price at which such a learner can rest is the true optimum.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the three pricing rules with linear demand and the three learners with exponential demand. It runs in about two minutes.
+
+```python
+import numpy as np
+
+# A. Learning demand while pricing. Demand is linear, D = 10 - p + 3 e, so the revenue-maximizing price is 5 and the best expected
+# revenue 25 per period, but the seller does not know the intercept or the slope. After four exploratory prices (3, 7, 3, 7) it
+# fits D on p by least squares each period and charges:
+#   greedy (certainty equivalence): the price that is optimal for the current estimates;
+#   perturbed: that price plus an alternating deviation of t^(-1/4) (controlled variance, den Boer and Zwart 2014; Keskin and Zeevi 2014);
+#   Thompson sampling: the optimal price for a draw from the Gaussian posterior of the coefficients.
+A0, B0, SD = 10.0, 1.0, 3.0; PSTAR, RSTAR = A0 / (2 * B0), A0 ** 2 / (4 * B0)
+def run_linear(policy, T=10000, seed=0, c=1.0):
+    g = np.random.default_rng(seed); P, reg = np.zeros(T), np.zeros(T); Sxx, Sxy = np.zeros((2, 2)), np.zeros(2)
+    for t in range(T):
+        if t < 4: p = [3.0, 7.0, 3.0, 7.0][t]
+        else:
+            coef = np.linalg.solve(Sxx, Sxy)
+            if policy == 'Thompson sampling': coef = g.multivariate_normal(coef, SD ** 2 * np.linalg.inv(Sxx))
+            a, b = coef[0], -coef[1]; p = float(np.clip(a / (2 * b) if b > 0.05 else 10.0, 1.0, 10.0))
+            if policy == 'perturbed': p = float(np.clip(p + c * (1 if t % 2 else -1) * t ** -0.25, 1.0, 10.0))
+        d = A0 - B0 * p + SD * g.standard_normal(); x = np.array([1.0, p]); Sxx += np.outer(x, x); Sxy += x * d
+        P[t] = p; reg[t] = RSTAR - p * (A0 - B0 * p)
+    return P, np.cumsum(reg)
+LIN = {}
+for pol in ('greedy', 'perturbed', 'Thompson sampling'):
+    R = [run_linear(pol, seed=s) for s in range(100)]; P = np.array([r[0] for r in R]); C = np.array([r[1] for r in R]); LIN[pol] = dict(P=P[:8], C=C.mean(0))
+    fin = P[:, -500:].mean(1)
+    print(f"{pol}: mean regret after 100, 1,000, 10,000 periods " + ', '.join(f'{C[:, k].mean():.0f}' for k in (99, 999, 9999)) +
+          f" (90th percentile at 10,000: {np.quantile(C[:, -1], 0.9):.0f}); average price over the last 500 periods off by more than 0.5 in {np.mean(np.abs(fin - PSTAR) > 0.5):.2f} of runs,"
+          f" median error {np.median(np.abs(fin - PSTAR)):.3f}")
+print(f"regret of a price off by 0.5 for 10,000 periods: {10000 * 0.25:.0f}")
+
+# B. A misspecified model (Besbes and Zeevi 2015). True demand is exponential, D = 10 exp(-0.3 p) + e, so the best price is 1/0.3 = 3.33,
+# but the seller fits a straight line. Explore-then-commit: 500 periods of random prices in [1, 8], one fit, then its optimal price.
+# Perturbed learning: as in A, with all data (global) or with data discounted by 0.999 per period (local).
+lam = lambda p: 10 * np.exp(-0.3 * p); PS2 = 1 / 0.3; RS2 = PS2 * lam(PS2)
+def run_mis(policy, T=20000, seed=0, disc=None):
+    g = np.random.default_rng(seed); P, reg = np.zeros(T), np.zeros(T); Sxx, Sxy = np.zeros((2, 2)), np.zeros(2); fixed = None; fit = None
+    for t in range(T):
+        if policy == 'explore then commit':
+            if t < 500: p = g.uniform(1, 8)
+            else:
+                if fixed is None: fit = np.linalg.solve(Sxx, Sxy); fixed = float(np.clip(fit[0] / (-2 * fit[1]), 1, 8))
+                p = fixed
+        else:
+            if t < 4: p = [2.0, 5.0, 2.0, 5.0][t]
+            else:
+                fit = np.linalg.solve(Sxx, Sxy); b = -fit[1]; p = float(np.clip(fit[0] / (2 * b) if b > 0.01 else 8, 1, 8))
+                p = float(np.clip(p + (1 if t % 2 else -1) * t ** -0.25, 1, 8))
+        d = lam(p) + g.standard_normal(); x = np.array([1.0, p])
+        if disc: Sxx *= disc; Sxy *= disc
+        Sxx += np.outer(x, x); Sxy += x * d; P[t] = p; reg[t] = RS2 - p * lam(p)
+    return P, np.cumsum(reg), fit
+MIS = {}
+for name, kw in (('explore then commit', dict(policy='explore then commit')), ('perturbed, all data', dict(policy='p')), ('perturbed, discounted data', dict(policy='p', disc=0.999))):
+    R = [run_mis(seed=s, **kw) for s in range(40)]; fin = np.array([r[0][-1000:].mean() for r in R]); C = np.array([r[1][-1] for r in R])
+    MIS[name] = dict(P=R[0][0], fit=R[0][2], fin=fin, C=C)
+    print(f"{name}: average price over the last 1,000 of 20,000 periods {fin.mean():.3f} (sd across runs {fin.std():.3f}; optimum {PS2:.3f}); mean regret {C.mean():.0f}")
+fit_l = MIS['perturbed, discounted data']['fit']
+print(f"final local fit: slope {fit_l[1]:.3f} vs true slope at the optimum {-0.3 * lam(PS2):.3f}; intercept {fit_l[0]:.3f} vs tangent intercept {lam(PS2) + 0.3 * lam(PS2) * PS2:.3f}")
+```
+
+The perturbation scale $c = 1$ is not tuned; Keskin and Zeevi show that any constant gives the right order of regret, while the constant affects the regret's level, a trade-off the widget lets one explore.
+
+## Evidence and applications {layer=B}
+
+Pricing algorithms that learn demand are widespread in online retail, and empirical studies find both the benefits and the risks studied here. Algorithmic pricing raises the frequency of price changes and the speed of response to demand, which can help sellers find better prices; but algorithms that learn only from their own sales can lock onto prices that their data cannot refute, which is why practitioners run deliberate price tests. When several sellers learn simultaneously, each seller's demand depends on the others' prices, and the learning problem becomes the game of Part VII, in which the same learning rules can produce supracompetitive prices [[VII.2.1]] [[VII.2.4]].
+
+The dynamic pricing literature in operations research has extended these results in many directions: nonparametric learning with inventory constraints (Besbes and Zeevi 2009), prices for products described by many features (Cohen, Lobel and Paes Leme 2020), and personalized prices that raise their own concerns about discrimination and consumer welfare. The final entry of this chapter turns to platforms that learn what to recommend rather than what to charge [[IX.3.8]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A self-confirming price"}
+With true demand $10 - p$, find the estimated line that makes a greedy seller content to charge 6. What does the seller believe about how sales would respond to a price of 5?
+
+:::solution
+From @prop:stuck, $\hat b = (10 - 6)/6 = 0.667$ and $\hat a = 2 \times 4 = 8$, so the seller believes demand is $8 - 0.667p$. It predicts sales of 4 at a price of 6, which is correct, and of 4.67 at a price of 5, while true sales would be 5: it underestimates how much demand rises when the price falls, so it sees no reason to cut the price.
+:::
+::::
+
+::::exercise{level=2 title="Iterating the tangent rule"}
+For demand $\lambda(p) = 20 - p^2$, compute the optimal price and iterate the map of @prop:local from $p = 1$ for three steps.
+
+:::solution
+Revenue $p(20 - p^2)$ is maximized where $20 - 3p^2 = 0$, at $p^* = \sqrt{20/3} = 2.582$. The map is $p' = \frac12(p + (20 - p^2)/(2p))$. From $p = 1$: $(20 - 1)/2 = 9.5$, so $p' = 5.25$; then $(20 - 27.56)/10.5 = -0.72$, so $p' = 2.265$; then $(20 - 5.13)/4.53 = 3.28$, so $p' = 2.773$. The iteration oscillates around 2.58 and converges, slowly at first, which is why real learners average over many observations rather than jumping to each tangent's optimum.
+:::
+::::
+
+::::exercise{level=3 title="Price experiments and consumer welfare"}
+A regulator worries that algorithmic price experiments treat customers unequally, since customers who arrive in the same week may pay different prices. Discuss the trade-off between the regulator's concern and the seller's need for price variation, and propose a design that preserves learning while limiting unequal treatment.
+
+:::solution
+Without price variation the seller's demand estimates can get stuck, which harms customers too if the stuck price is too high, so forbidding experiments can raise average prices. Variation that is small and shrinking, as in controlled variance pricing, limits unequal treatment to deviations of order $t^{-1/4}$, which become negligible; variation across time rather than across customers at the same time, such as alternating prices by day, avoids simultaneous discrimination; and publishing the experimental design, or committing to refund price differences above a threshold, limits the welfare cost to any one customer. The design should also ensure that experiments do not condition on customers' characteristics, which would turn learning into personalized pricing, a separate policy question.
+:::
+::::
+
+## History {layer=A}
+
+Rothschild (1974) showed that a learning firm may never find the best price. Gallego and van Ryzin (1994) studied dynamic pricing with inventory, Besbes and Zeevi (2009) introduced nonparametric pricing with demand learning, den Boer and Zwart (2014) and Keskin and Zeevi (2014) showed that myopic least-squares pricing can fail and that controlled price variation restores optimal regret, Besbes and Zeevi (2015) proved the sufficiency of linear models, and den Boer (2015) surveyed the field.
