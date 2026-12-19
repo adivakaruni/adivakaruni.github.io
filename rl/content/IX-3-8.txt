@@ -1,0 +1,267 @@
+:::summary
+A recommender system chooses what each user sees, and a matching platform chooses who trades with whom; in both, what the platform does now changes what it can do later. This entry studies three consequences. In a model where engaging but shallow content earns more clicks today and wears down the user's satisfaction, a platform that maximizes each session's clicks shows shallow content to everyone and collects 2.97 lifetime clicks per user, while a platform that maximizes lifetime clicks shows substantive content and collects 6.59, because its users stay more than three times as long; a bandit trained on clicks learns the first policy and Q-learning on lifetime clicks learns the second. The second consequence is that a recommender trained on its own recommendations can lock in. With 500 items and 100,000 users, a recommender that always shows the item with the highest estimated click rate ever shows only 5% of the items, settles on one whose click rate is 0.21 although the best item's is 0.37, and never collects the data that would reveal its mistake; Thompson sampling finds the best item in every run. The third consequence concerns matching markets: when agents arrive and leave over time, a platform that matches each arrival at once loses 7.6% of agents in a market where each agent has eight potential partners, while a platform that waits until agents are about to leave loses 0.9%, because waiting keeps the market thick. The entry then connects these results to the reinforcement-learning recommenders deployed at YouTube and the value-based dispatching deployed at DiDi, to the economics of incentivized exploration, and to the evidence that engagement and user welfare can diverge.
+:::
+
+## Motivation {layer=A}
+
+Recommender systems decide much of what people watch, read, buy and listen to, and most of them are trained to predict and maximize an immediate response, such as a click, a play or a purchase. The contextual bandits of [[I.2.4]] are the standard framework for this task, and they have worked well: Li, Chu, Langford and Schapire (2010) raised clicks on Yahoo!'s front page by 12.5 percent with a contextual bandit. A bandit, however, assumes that a recommendation affects only the reward it earns, whereas in practice a recommendation also changes the user, through what she learns, how satisfied she is and whether she returns, and it changes the platform's data, since the platform observes responses only to what it chose to show.
+
+Both effects turn recommendation into a reinforcement-learning problem, and matching platforms, which pair riders with drivers or patients with donors as both arrive and leave, face the same problem in another form. This entry studies each with a simulation. The first section shows that a platform which maximizes immediate clicks can drive users away, which is the gap between short-term and long-term engagement that motivated YouTube's reinforcement-learning recommenders (Chen et al. 2019; Ie et al. 2019) and Google's long-term ad experiments (Hohnhold, O'Brien and Tang 2015). The second shows that a platform which learns greedily from its own recommendations settles on items its data can never discredit, a version of the self-confirming equilibria of [[IX.1.5]] and [[IX.3.7]] that the recommender-systems literature calls algorithmic confounding (Chaney, Stewart and Engelhardt 2018). The third shows that in a dynamic matching market the myopic rule of matching whenever possible wastes the value of a thick market (Akbarpour, Li and Oveis Gharan 2020). The economics of these problems, from incentivized exploration to the welfare effects of engagement-maximizing platforms, occupies the rest of the entry.
+
+## Clicks today or users tomorrow {layer=A}
+
+Consider a platform whose user has a satisfaction level $s$ between 0 and 4, starting at 2. In each session the platform shows one of two kinds of content. Engaging but shallow content is clicked with probability 0.6 and lowers satisfaction by one step with probability one half; substantive content is clicked with probability $0.25 + 0.05s$ and raises satisfaction by one step with probability one half. After each session, the user leaves the platform for good with probability $0.25 - 0.05s$, so that satisfied users stay longer. The platform earns one unit per click, and we compare a myopic platform, which maximizes the click probability in each session, with a far-sighted platform, which maximizes the expected number of clicks over the user's lifetime on the platform.
+
+Because shallow content earns more clicks in every state, the myopic platform shows it to every user, whereas the far-sighted platform shows substantive content to every user. The left panel of @fig:platform shows the consequence. Under the myopic policy only 8.4% of users remain after 10 sessions and almost none after 30, while under the far-sighted policy 43.7% remain after 10 sessions and 15.6% after 30. The myopic platform earns 0.600 clicks per session against 0.434, but its users stay for 4.9 sessions on average against 15.2, so it earns 2.97 clicks per user over their lifetime against 6.59. Measured by clicks per session, which is what a short A/B test would record, the myopic policy wins by 38%, and measured by what the platform cares about, it loses by more than half.
+
+:::figure{src="IX-3-8-platform" #fig:platform}
+Left: share of users still active after each session when the platform shows engaging but shallow content (myopic) or substantive content (far-sighted), starting from satisfaction 2. Right: share of the 100,000 impressions each of 500 items receives, with items ranked by their true click rates; greedy recommendation shows about 25 items, most of them once, and gives virtually all impressions to one, while Thompson sampling shows every item and concentrates on the best.
+:::
+
+Both policies can be learned from interaction rather than computed from a known model. We simulated 100,000 users and two learners that explore with probability 0.2: a click bandit, which estimates each content type's immediate click rate in each satisfaction state, and Q-learning, which estimates the lifetime clicks that follow each choice. The bandit learns the myopic policy and Q-learning learns the far-sighted one, and the policies they learn earn exactly 2.97 and 6.59 lifetime clicks per user. Neither learner was told about satisfaction's effect on retention; Q-learning discovered it because its target, the click plus the value of the next state, includes the user's departure, whereas the bandit's target does not.
+
+How much the platform weights the future matters as much as whether it does. If the platform discounts each future session's clicks by a factor $\gamma$ in addition to the risk of departure, the optimal policy stays myopic for all $\gamma$ below 0.85, switches to substantive content first for users at satisfaction 3, and shows it to everyone only for $\gamma$ of 0.98 or more. The widget lets one vary the platform's patience, the click advantage of shallow content and the harm it does.
+
+:::widget{type=rl-engage}
+:::
+
+## Feedback loops in what gets recommended {layer=A}
+
+The second problem arises even when the platform's objective is right. Suppose a platform has 500 items whose click rates it does not know, drawn from a Beta(2, 18) distribution with mean 0.1, and that it shows one item to each of 100,000 users in turn. A greedy recommender shows the item with the highest estimated click rate, estimating each rate as the posterior mean under a Beta(1, 9) prior, while a Thompson-sampling recommender draws a click rate from each item's posterior and shows the item with the highest draw, as in [[I.2.2]].
+
+The right panel of @fig:platform shows where the impressions go. The greedy recommender tries items in turn until one is clicked, and once an item's estimated click rate rises above the prior mean of 0.1, every untried item looks worse, so the recommender shows that item to everyone. Across ten simulated markets it showed only 5.1% of the items, gave virtually all impressions to its five most-shown items, and settled on an item whose click rate averaged 0.214, while the best item's rate averaged 0.371; it collected 0.213 clicks per user. Thompson sampling showed every item, still gave 83% of impressions to five items, but these were the best ones: its most-shown item was the best item in all ten markets, and it collected 0.330 clicks per user.
+
+The greedy outcome is self-confirming in the sense of [[IX.1.5]]. The recommender's estimate for the item it shows is accurate, because that item generates abundant data, and its estimates for the items it never shows are wrong but never tested, so nothing in its data suggests that it should change. Chaney, Stewart and Engelhardt (2018) call this algorithmic confounding: a recommender trained and evaluated on data generated by recommendations can homogenize what users consume without raising their utility, and evaluating a new recommender on such data favours recommenders that resemble the old one. The comparison also shows that concentration is not itself the problem. Thompson sampling concentrates impressions almost as much as greedy recommendation, but on items it has learned are good, which is the distinction between popularity driven by quality and popularity driven by early luck that Salganik, Dodds and Watts (2006) documented experimentally.
+
+## Matching when the future matters {layer=A}
+
+Platforms that match people face the same choice between acting now and preserving future options. Consider a market in which agents arrive at a rate of 200 per unit of time, each stays for an exponentially distributed time with mean one before she must leave, and each pair of agents can trade with probability $d/200$, so that an agent can expect $d$ potential partners among the agents who arrive during her stay. The market might be a kidney exchange, where incompatible patient–donor pairs arrive and some patients' health deteriorates, or a ride-hailing platform, where requests and drivers arrive and requests are abandoned. A greedy platform matches each arriving agent at once with a compatible agent if one is waiting, and a patient platform waits and matches an agent only when she is about to leave.
+
+The left panel of @fig:matching shows that waiting pays. With eight potential partners per agent, the greedy platform loses 7.6% of agents, who leave without a match, while the patient platform loses 0.9%, and the gap widens as the market grows thicker: the greedy platform's loss falls roughly like $1/(2d + 1)$, while the patient platform's falls exponentially, closely following $\tfrac12e^{-d/2}$. Greedy matching keeps the pool of waiting agents small, because any agent who could trade is matched at once, so an agent who must leave rarely finds a partner, whereas patient matching lets the pool grow, so a departing agent can almost always be matched. The right panel shows the price: matched agents wait about half a unit of time under the patient platform against a tenth under the greedy one.
+
+:::figure{src="IX-3-8-matching" #fig:matching}
+Left: share of agents who leave unmatched in a dynamic matching market with 200 arrivals per unit of time, as a function of the expected number of trading partners per agent; dashed lines show the approximations of Akbarpour, Li and Oveis Gharan (2020). Right: mean waiting time of matched agents, in units of the mean stay. Each point averages four simulations of 120 units of time.
+:::
+
+The patient platform needs to know when agents are about to leave, and Akbarpour, Li and Oveis Gharan (2020) show that this information is worth as much as the ability to wait: without it, no rule does much better than greedy matching. The same logic underlies value-based dispatching on ride-hailing platforms, which, as discussed below, rejects the greedy rule of assigning each driver the nearest request in favour of an assignment that accounts for where drivers will be and what they will be worth there.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **RS1 (Engagement and retention).** Satisfaction $s \in \{0, \dots, 4\}$, starting at 2. Shallow content: click probability 0.6, satisfaction falls by one with probability 0.5 (not below 0). Substantive content: click probability $0.25 + 0.05s$, satisfaction rises by one with probability 0.5 (not above 4). Departure probability after each session $0.25 - 0.05s$. Policies evaluated exactly by solving the linear equations for lifetime clicks; learners explore with probability 0.2, use step sizes $n^{-0.6}$ per state–action pair and run over 100,000 users.
+- **RS2 (Recommendation feedback).** 500 items with click rates drawn from Beta(2, 18); 100,000 users, one impression each; greedy selection by posterior mean under a Beta(1, 9) prior, or Thompson sampling from the Beta posteriors; ten markets per method.
+- **RS3 (Dynamic matching).** Poisson arrivals at rate $m = 200$; exponential stays with mean 1; each pair compatible independently with probability $d/m$; Greedy matches an arrival with a uniformly chosen compatible waiting agent if any, Patient matches an agent who becomes critical with a uniformly chosen compatible waiting agent if any; losses and waits computed after a burn-in of 20 units over 120 units of time, four simulations per value of $d$.
+:::
+
+Both designs abstract from much of what makes real recommenders hard: users differ and are described by thousands of features, items arrive and age, and a page shows a slate of items rather than one. The methods discussed below were developed to handle these features, and the designs isolate the two mechanisms that remain when they are stripped away.
+
+## Derivations and results {layer=B}
+
+The first result states when a myopic recommender is optimal.
+
+:::proposition{#prop:myopic title="myopic and long-run recommendation"}
+Let $r(s, a)$ be the click probability of content $a$ in user state $s$, $\sigma(s)$ the probability that the user returns, and $P(s' \mid s, a)$ the transition of the user's state. The lifetime value of the optimal policy solves $V(s) = \max_a Q(s, a)$ with $Q(s, a) = r(s, a) + \sigma(s)\sum_{s'}P(s' \mid s, a)V(s')$. The myopic choice $a_m(s) = \arg\max_a r(s, a)$ is optimal in state $s$ if and only if, for every alternative $a$, its click advantage covers its loss in continuation value: $r(s, a_m) - r(s, a) \ge \sigma(s)\left(\mathbb E[V(s') \mid s, a] - \mathbb E[V(s') \mid s, a_m]\right)$.
+:::
+
+The condition is the Bellman optimality condition of [[III.1.1]] rewritten as a comparison of two prices. In RS1, consider the most satisfied user. If the platform always shows substantive content, $V(4) = 0.45 + 0.95V(4)$, so $V(4) = 9.0$, and $V(3) = 0.40 + 0.90\left(\tfrac12 V(4) + \tfrac12 V(3)\right)$, so $V(3) = 8.09$. Showing shallow content once to this user gains $0.60 - 0.45 = 0.15$ clicks now and lowers the continuation value from $V(4) = 9.0$ to $\tfrac12 V(3) + \tfrac12 V(4) = 8.55$, a loss of $0.95 \times 0.45 = 0.43$ clicks, so substantive content is optimal even where shallow content's click advantage is smallest. The myopic platform ignores the right-hand side of the condition, and it does so even when, as here, the platform's own revenue depends on it.
+
+Deployed recommenders show slates of items, which makes the action space combinatorial; the second result makes value-based learning tractable for slates.
+
+:::proposition{#prop:slateq title="slate decomposition (Ie et al. 2019)"}
+Suppose the user consumes at most one item from a slate $A$, choosing item $i$ with probability $P(i \mid s, A)$, and that the reward and the transition depend only on the item consumed. Then the value of the slate is $Q(s, A) = \sum_{i \in A}P(i \mid s, A)\,\bar Q(s, i)$, where $\bar Q(s, i) = R(s, i) + \gamma\sum_{s'}P(s' \mid s, i)V(s')$ is the long-term value of consuming item $i$.
+:::
+
+The proof conditions on the item consumed: given that the user consumes $i$, the reward and next state are those of $i$ regardless of the other items in the slate, so the slate's value is the choice-weighted average of item values. The decomposition means that a platform can learn item-level long-term values by temporal differences, as a myopic recommender learns item-level click rates, and choose slates by combining these values with a choice model; with a conditional logit choice model, the best slate solves a fractional linear program. Ie et al. (2019) tested this approach in a live experiment on YouTube.
+
+The third result explains how a policy-gradient recommender learns from data logged under earlier policies.
+
+:::proposition{#prop:topk title="off-policy and top-K corrections (Chen et al. 2019)"}
+Let a logged recommendation $a$ in state $s$ have been chosen by a behaviour policy $\beta(a \mid s)$ and be followed by return $R$. An unbiased estimate of the policy gradient of $\pi_\theta$ is $\frac{\pi_\theta(a \mid s)}{\beta(a \mid s)}R\,\nabla_\theta\log\pi_\theta(a \mid s)$. If the recommender shows $K$ items drawn independently from $\pi_\theta$, item $a$ appears with probability $\alpha(a \mid s) = 1 - (1 - \pi_\theta(a \mid s))^K$, and the gradient for the top-$K$ objective multiplies the single-item gradient by $\lambda_K(s, a) = K(1 - \pi_\theta(a \mid s))^{K-1}$.
+:::
+
+The first part is importance sampling as in [[VI.2.1]]: the ratio $\pi_\theta/\beta$ reweights the logged data to look as if it had been generated by $\pi_\theta$. The second follows from $\nabla\alpha = K(1 - \pi_\theta)^{K-1}\nabla\pi_\theta = \lambda_K\pi_\theta\nabla\log\pi_\theta$. The multiplier is close to $K$ when $\pi_\theta(a \mid s)$ is small and close to zero when it is large, so the gradient stops pushing items that already appear in almost every slate and pushes probability toward items that could join them. Chen et al. (2019) applied both corrections to a REINFORCE recommender choosing among millions of YouTube videos.
+
+The last result describes the lock-in of greedy recommendation.
+
+:::proposition{#prop:lockin title="lock-in of greedy recommendation"}
+Suppose every item starts with the same prior mean $m_0$ and the recommender shows the item with the highest posterior mean. Untried items keep posterior mean $m_0$, so an item whose posterior mean exceeds $m_0$ is shown until its mean falls below $m_0$. If its true click rate $q$ exceeds $m_0$, its posterior mean converges to $q$, and with positive probability it never falls below $m_0$; on that event the recommender shows it forever and never tries the items that have not yet been shown, whatever their click rates.
+:::
+
+The event has positive probability because the posterior mean of an item with $q > m_0$ converges to $q$ by the law of large numbers, and a random walk with positive drift started above a barrier stays above it with positive probability. In RS2 the prior mean is 0.1, about 40% of items have click rates above 0.1, and the recommender settles on the first such item to be clicked early, which is why it settled on an item that was better than average but far from the best. Thompson sampling avoids lock-in because an untried item's posterior always has some probability of producing a draw above the leader's, so every item is tried, and items are tried less often as the evidence against them accumulates, which gives the logarithmic regret of [[I.2.2]].
+
+:::proposition{#prop:thick title="thickness and waiting (Akbarpour, Li and Oveis Gharan 2020)"}
+In RS3 with large $m$, the fraction of agents who leave unmatched under Greedy is at least approximately $1/(2d + 1)$, while under Patient it is at most approximately $\tfrac12 e^{-d/2}$.
+:::
+
+The two bounds follow from the size of the pool each rule sustains. Under Greedy, no two waiting agents can trade with each other, since they would have been matched, so agents leave a pool of $n$ either by perishing, at rate $n$, or by being matched to an arrival, which finds a partner with probability about $1 - e^{-dn/m}$. Balancing entries and exits gives $me^{-dn/m} = n + m(1 - e^{-dn/m})$, and since the loss is $L = n/m$, it satisfies $L = 2e^{-dL} - 1 \ge 1 - 2dL$, which gives $L \ge 1/(2d + 1)$; at $d = 8$ the equation gives a loss of 0.077, close to the simulated 0.076. Under Patient, agents leave the pool only when they become critical, and each critical event removes the critical agent and, almost always, a partner, so the pool holds about $m/2$ agents. A critical agent finds no partner among them with probability $(1 - d/m)^{m/2} \approx e^{-d/2}$, and since critical events occur at rate $m/2$, the share of arrivals that perish is about $\tfrac12e^{-d/2}$. The comparison is between a myopic rule and one that values the option of matching later, as in @prop:myopic, and its lesson is that in matching markets the option value of waiting can be large.
+
+:::keyresult
+A recommender changes both its users and its data. When recommendations change users' satisfaction and retention, maximizing each session's clicks can lose more than half of lifetime engagement, as the myopic platform's 2.97 lifetime clicks per user against the far-sighted platform's 6.59 show, and only a learner whose target includes the future, such as Q-learning, finds the better policy from interaction. When a recommender learns from its own recommendations, greedy choice locks in on the first item that looks better than the prior and never collects the data that would reveal better items, whereas a recommender that keeps exploring, such as Thompson sampling, finds the best item. In dynamic matching, matching every agent as soon as possible keeps the market thin, and waiting until agents are about to leave cut losses from 7.6% to 0.9% in a market with eight potential partners per agent.
+:::
+
+## Computation {layer=B}
+
+The Python code computes the myopic and far-sighted policies and their lifetime values exactly, trains the click bandit and Q-learning on simulated users, simulates greedy and Thompson-sampling recommendation, and simulates greedy and patient matching. It runs in about three minutes.
+
+```python
+import numpy as np
+
+# A. Engagement now or engagement later. A user's satisfaction s takes values 0..4. Each session the platform shows either
+# sensational content, clicked with probability 0.6 but lowering satisfaction by one step with probability 0.5, or substantive
+# content, clicked with probability 0.25 + 0.05 s and raising satisfaction by one step with probability 0.5. After each session the
+# user leaves for good with probability 0.25 - 0.05 s. The platform's reward is clicks; a myopic recommender maximizes the
+# click probability in each session, a far-sighted one the expected clicks over the user's lifetime.
+NS = 5; S = np.arange(NS)
+click = lambda s, a: 0.6 if a == 0 else 0.25 + 0.05 * s
+stay = lambda s: 1 - (0.25 - 0.05 * s)
+def trans(s, a):
+    if a == 0: return {max(s - 1, 0): 0.5, s: 0.5} if s > 0 else {0: 1.0}
+    return {min(s + 1, NS - 1): 0.5, s: 0.5} if s < NS - 1 else {s: 1.0}
+def evaluate(policy, H=None):
+    """Expected lifetime clicks and expected number of sessions from each starting state (exact, by solving linear equations)."""
+    M = np.zeros((NS, NS)); c = np.zeros(NS)
+    for s in S:
+        a = policy[s]; c[s] = click(s, a)
+        for s2, pr in trans(s, a).items(): M[s, s2] += pr * stay(s)
+    clicks = np.linalg.solve(np.eye(NS) - M, c); sessions = np.linalg.solve(np.eye(NS) - M, np.ones(NS))
+    return clicks, sessions, M
+def solve_optimal():
+    V = np.zeros(NS)
+    for _ in range(10000):
+        Q = np.array([[click(s, a) + stay(s) * sum(pr * V[s2] for s2, pr in trans(s, a).items()) for a in (0, 1)] for s in S])
+        Vn = Q.max(1)
+        if np.abs(Vn - V).max() < 1e-12: break
+        V = Vn
+    return Q.argmax(1), Q
+myopic = np.array([0 if click(s, 0) >= click(s, 1) else 1 for s in S]); OPTP, QOPT = solve_optimal()
+Cm, Sm, Mm = evaluate(myopic); Co, So, Mo = evaluate(OPTP)
+print("myopic policy (0 sensational, 1 substantive) by satisfaction 0-4:", myopic, "; far-sighted:", OPTP)
+print(f"starting at satisfaction 2: myopic expected lifetime clicks {Cm[2]:.2f} over {Sm[2]:.2f} sessions ({Cm[2] / Sm[2]:.3f} per session);"
+      f" far-sighted {Co[2]:.2f} over {So[2]:.2f} sessions ({Co[2] / So[2]:.3f} per session)")
+def survival(M, s0=2, T=40):
+    d = np.zeros(NS); d[s0] = 1; out = [1.0]; sat = [s0]
+    for t in range(T): d = d @ M; out.append(d.sum()); sat.append((d @ S) / max(d.sum(), 1e-12))
+    return np.array(out), np.array(sat)
+SURV_M, SAT_M = survival(Mm); SURV_O, SAT_O = survival(Mo)
+print(f"share of users still active after 10 and 30 sessions: myopic {SURV_M[10]:.3f}, {SURV_M[30]:.3f}; far-sighted {SURV_O[10]:.3f}, {SURV_O[30]:.3f}")
+# Learning from interaction: a bandit that maximizes immediate clicks versus Q-learning on lifetime clicks, both exploring with
+# probability 0.2 and using step sizes n^(-0.6) for each (satisfaction, content) pair, over 100,000 simulated users.
+def learn(longterm, users=100000, seed=0, eps=0.2):
+    g = np.random.default_rng(seed); Q = np.zeros((NS, 2)); n = np.zeros((NS, 2)); tot_last = 0.0
+    for u in range(users):
+        s = 2
+        while True:
+            a = int(g.integers(2)) if g.random() < eps else int(np.argmax(Q[s] + 1e-9 * g.random(2)))
+            r = float(g.random() < click(s, a)); tot_last += r if u >= users - 20000 else 0
+            s2, u_, acc = s, g.random(), 0.0
+            for k, pr in trans(s, a).items():
+                acc += pr
+                if u_ < acc: s2 = k; break
+            alive = g.random() < stay(s); n[s, a] += 1
+            Q[s, a] += n[s, a] ** -0.6 * (r + (Q[s2].max() if (longterm and alive) else 0.0) - Q[s, a])   # the bandit ignores the future
+            if not alive: break
+            s = s2
+    return Q.argmax(1), tot_last / 20000
+LP = {}
+for name, lt in (('click bandit', False), ('Q-learning on lifetime clicks', True)):
+    pol, per_user = learn(lt); LP[name] = (pol, per_user)
+    print(f"{name}: learned policy {pol}; clicks per user over the last 20,000 of 100,000 users {per_user:.2f} (with exploration);"
+          f" exact lifetime clicks of the learned policy from satisfaction 2: {evaluate(pol)[0][2]:.2f}")
+
+# B. Feedback loops in popularity-based recommendation (Chaney, Stewart and Engelhardt 2018). 500 items with click rates drawn
+# from Beta(2, 18) (mean 0.1); each period one user is shown the item with the highest estimated click rate. Greedy estimates
+# are click shares with a common prior; Thompson sampling draws from each item's Beta posterior.
+NI, TT = 500, 100000
+def recommend(method, seed=0):
+    g = np.random.default_rng(seed); q = g.beta(2, 18, NI); a = np.ones(NI); b = np.full(NI, 9.0); shown = np.zeros(NI); clicks = 0.0
+    for t in range(TT):
+        if method == 'greedy': i = int(np.argmax(a / (a + b) + 1e-12 * g.random(NI)))
+        else: i = int(np.argmax(g.beta(a, b)))
+        c = g.random() < q[i]; clicks += c; a[i] += c; b[i] += 1 - c; shown[i] += 1
+    top = np.argsort(q)[::-1]; share_sorted = np.sort(shown)[::-1] / TT
+    return dict(ctr=clicks / TT, best=q.max(), top10_found=np.mean(shown[top[:10]] > 100), conc=share_sorted[:5].sum(), shown_items=np.mean(shown > 0),
+                quality_of_most_shown=q[np.argmax(shown)], q=q, shown=shown)
+REC = {}
+for m in ('greedy', 'Thompson sampling'):
+    rs = [recommend(m, seed=s) for s in range(10)]; REC[m] = rs[0]
+    print(f"{m}: click rate {np.mean([r['ctr'] for r in rs]):.4f} (best item {np.mean([r['best'] for r in rs]):.4f}); share of impressions on the 5 most-shown items {np.mean([r['conc'] for r in rs]):.3f};"
+          f" items ever shown {np.mean([r['shown_items'] for r in rs]):.3f}; of the 10 best items, shown more than 100 times {np.mean([r['top10_found'] for r in rs]):.2f};"
+          f" click rate of the most-shown item {np.mean([r['quality_of_most_shown'] for r in rs]):.4f}")
+
+# C. Dynamic matching (Akbarpour, Li and Oveis Gharan 2020). Agents arrive at rate m = 200 per unit of time and stay for an
+# exponential time with mean 1, after which they become critical and leave; each pair can trade with probability d/m. Greedy
+# matches each arrival at once if it can; Patient waits and matches an agent only when she becomes critical.
+import heapq
+def matching(d, patient, m=200, T=120, burn=20, seed=0):
+    g = np.random.default_rng(seed); p = d / m; pool = set(); arrive = {}; ev = []; t = 0.0; k = 0
+    lost = arrived = 0; waits = []
+    heapq.heappush(ev, (g.exponential(1 / m), 0, -1))
+    while ev:
+        t, kind, a = heapq.heappop(ev)
+        if t > T: break
+        if kind == 0:                                   # arrival of agent k
+            a = k; k += 1; arrive[a] = t; heapq.heappush(ev, (t + g.exponential(1.0), 1, a)); heapq.heappush(ev, (t + g.exponential(1 / m), 0, -1))
+            if t > burn: arrived += 1
+            if not patient and pool and g.random() < 1 - (1 - p) ** len(pool):
+                b = list(pool)[g.integers(len(pool))]; pool.discard(b)
+                if t > burn: waits += [0.0, t - arrive[b]]
+            else: pool.add(a)
+        elif a in pool:                                 # agent a becomes critical
+            pool.discard(a)
+            if patient and pool and g.random() < 1 - (1 - p) ** len(pool):
+                b = list(pool)[g.integers(len(pool))]; pool.discard(b)
+                if arrive[a] > burn: waits += [t - arrive[a], t - arrive[b]]
+            elif arrive[a] > burn: lost += 1
+    return lost / arrived, np.mean(waits)
+DS = np.array([0.5, 1, 2, 3, 4, 6, 8, 10]); MATCH = {}
+for name, pat in (('Greedy', False), ('Patient', True)):
+    res = np.array([[matching(d, pat, seed=s) for s in range(4)] for d in DS]).mean(1); MATCH[name] = res
+    print(name + ': ' + '; '.join(f"d={d:g}: loss {l:.4f}, wait {w:.2f}" for d, (l, w) in zip(DS, res)))
+print('bounds: ' + '; '.join(f"d={d:g}: 1/(2d+1) {1 / (2 * d + 1):.4f}, exp(-d/2)/2 {np.exp(-d / 2) / 2:.5f}" for d in DS))
+```
+
+The Q-learner needs many users because the states it must learn about are rarely reached under its early, mostly myopic choices: satisfied users are rare when the platform has not yet learned to satisfy them. A platform that starts from a myopic recommender faces the same problem, which is one reason that deployed systems learn long-term values from logged data with the corrections of @prop:topk rather than from scratch.
+
+## Evidence and applications {layer=B}
+
+The largest deployments of reinforcement learning in recommendation are at YouTube. Chen et al. (2019) trained a REINFORCE policy over an action space of millions of videos from logged data and reported live experiments in which the off-policy correction did not significantly change viewing time but raised the number of videos viewed by 0.53% and nearly tripled the share of recommendations drawn from outside the historically most-recommended videos, while the top-$K$ correction raised viewing time by 0.85%. Ie et al. (2019) validated the slate decomposition in a live YouTube experiment. These are small effects on a system that was already heavily optimized, and they were measured as component changes against evolving controls, so they show that long-term objectives can be learned at scale rather than how large the gains from doing so are.
+
+The clearest evidence that short-term metrics mislead comes from Google's long-running ad experiments. Hohnhold, O'Brien and Tang (2015) held groups of users in treatments for about three months and found that users learn to ignore ads when the ads they see are of low quality, an effect that short experiments cannot detect; on the basis of such measurements Google reduced the ad load on mobile search by about 50% over two years and changed its ad-auction ranking to weight users' satisfaction after clicks. Netflix reports that its recommender's main value is retention, estimating that personalization and recommendations save it more than one billion dollars a year by lowering subscriber churn (Gomez-Uribe and Hunt 2015), which is the channel of @prop:myopic.
+
+Ride-hailing dispatching is the clearest deployment of reinforcement learning in matching. DiDi, which matches tens of millions of trip requests a day, replaced a dispatcher that maximized the immediate value of each round of assignments with one that scores each driver–request pair by the fare plus the discounted value of the trip's destination minus the value of the driver's current location, and then solves an assignment problem over the scores (Qin et al. 2020). The values are learned offline by temporal differences from a month of drivers' historical trajectories, so the dispatcher prefers sending a driver toward places where demand will be high. The tabular version runs in more than 20 major Chinese cities, and a neural-network version improved drivers' total income, the share of requests answered and the share of trips completed by 0.5% to 2% in A/B tests. The design applies @prop:myopic to matching: the score of an assignment is its immediate reward plus the change in the continuation value it causes.
+
+Whether long-term engagement is good for users is a separate question. In RS1, users leave when they are dissatisfied, so lifetime engagement and user satisfaction move together, but Kleinberg, Mullainathan and Raghavan (2024) show that when users' momentary choices differ from their reflective preferences, a platform that maximizes engagement can raise use while lowering utility. Allcott, Gentzkow and Song (2022) estimate from a field experiment that self-control problems cause about 31% of social media use, and Allcott, Braghieri, Eichmeyer and Gentzkow (2020) find that paying people to deactivate Facebook for four weeks raised their subjective well-being. On the other hand, Guess et al. (2023), who moved users of Facebook and Instagram to chronological feeds during the 2020 US election, found that the change sharply reduced time on the platforms but did not measurably change political attitudes over three months, so the effects of ranking on what users believe are harder to establish than its effects on how much they use the platform.
+
+Economic theory adds an incentive problem to the statistical one. Users who follow a recommender's advice want the best-known item, not an experimental one, so a recommender that is transparent about what it knows cannot get users to explore new items. Kremer, Mansour and Perry (2014) show that a planner who controls what sequentially arriving users learn can induce exploration by withholding information, and Che and Hörner (2018) show that the optimal recommender over-recommends a new product to a fraction of users, rarely at first and more often over time, and stops when it becomes pessimistic; Mansour, Slivkins and Syrgkanis (2020) turn bandit algorithms into recommendation policies that users are willing to follow. The exploration that Thompson sampling performs in @fig:platform is thus something a platform must persuade its users to accept, and the design of recommenders is also a problem of information design.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Is shallow content ever worth showing?"}
+In RS1 with a far-sighted platform, compute the value of showing substantive content forever to a user at satisfaction 4 and at satisfaction 3, and check whether showing shallow content once to a user at satisfaction 3, and substantive content thereafter, raises lifetime clicks.
+
+:::solution
+From the text, $V(4) = 9.0$ and $V(3) = 8.09$. Under substantive content forever, $V(2)$ solves $V(2) = 0.35 + 0.85\left(\tfrac12 V(3) + \tfrac12 V(2)\right)$, so $V(2) = 6.59$. Showing shallow content once at satisfaction 3 earns $0.60$ now and a continuation of $0.90\left(\tfrac12 V(2) + \tfrac12 V(3)\right) = 0.90 \times 7.34 = 6.61$, a total of 7.21, below $V(3) = 8.09$. Substantive content's own continuation is $0.90\left(\tfrac12 V(4) + \tfrac12 V(3)\right) = 7.69$, so the click gain of 0.20 is outweighed by a loss of 1.09 clicks of continuation value, and substantive content is optimal by 0.88 clicks.
+:::
+::::
+
+::::exercise{level=2 title="The top-K multiplier"}
+For a slate of $K = 10$ items, compute the multiplier $\lambda_K$ of @prop:topk for items with $\pi_\theta(a \mid s)$ equal to 0.01, 0.1 and 0.5, and explain what the multiplier does to the policy's learning.
+
+:::solution
+$\lambda_{10} = 10(1 - \pi)^9$ gives $10 \times 0.99^9 = 9.14$, $10 \times 0.9^9 = 3.87$ and $10 \times 0.5^9 = 0.02$. An item with probability 0.5 already appears in almost every slate of ten, since $1 - 0.5^{10} = 0.999$, so raising its probability further does not change what users see, and the multiplier nearly removes its gradient. An item with probability 0.01 appears in only 9.6% of slates, and raising its probability raises its appearance almost ten times as fast, so its gradient is scaled up. The correction therefore spreads probability across the items that should fill the slate instead of concentrating it on the single best item, as the uncorrected single-item gradient would.
+:::
+::::
+
+::::exercise{level=3 title="What should a platform maximize?"}
+A regulator proposes that platforms be required to maximize user welfare rather than engagement. Using @prop:myopic and the evidence above, discuss when lifetime engagement is a good proxy for welfare, when it is not, and what a platform could measure instead.
+
+:::solution
+Lifetime engagement tracks welfare when users stay because they benefit and leave when they do not, as in RS1, where retention penalizes content that wears users down and a far-sighted platform serves users better than a myopic one; moving platforms from immediate to long-term metrics is then a gain for users as well as for the platform. The proxy fails when users' engagement does not reflect their reflective preferences, as with the self-control problems that Allcott, Gentzkow and Song (2022) estimate drive about a third of social media use, since a platform can then raise lifetime engagement with content users would rather not consume, which is the case analysed by Kleinberg, Mullainathan and Raghavan (2024). A platform could instead combine behavioural signals with stated ones, such as surveys of satisfaction after sessions, measure long-term outcomes in holdout groups as Hohnhold, O'Brien and Tang (2015) did, and let users set limits or choose objectives. A regulation that names welfare without a measurement would be hard to enforce, while one that requires long-run holdout experiments and reporting of their results would be feasible.
+:::
+::::
+
+## History {layer=A}
+
+Recommender systems began with collaborative filtering in the 1990s and grew with e-commerce and the Netflix Prize of 2006 to 2009, which made predicting ratings the field's benchmark problem. Shani, Heckerman and Brafman (2005) first modelled recommendation as a Markov decision process, and Li, Chu, Langford and Schapire (2010) brought contextual bandits to news recommendation. Fleder and Hosanagar (2009) and Chaney, Stewart and Engelhardt (2018) analysed how recommenders trained on their own data shape what people consume, and Salganik, Dodds and Watts (2006) showed experimentally how social feedback makes success unequal and unpredictable. Hohnhold, O'Brien and Tang (2015) measured long-term user learning in online experiments, Chen et al. (2019) and Ie et al. (2019) deployed reinforcement-learning recommenders at YouTube, and Qin et al. (2020) deployed value-based dispatching at DiDi, while Akbarpour, Li and Oveis Gharan (2020) showed why waiting is valuable in dynamic matching markets. In economics, Kremer, Mansour and Perry (2014) and Che and Hörner (2018) studied how recommenders can induce users to explore, and Allcott, Gentzkow and Song (2022) and Kleinberg, Mullainathan and Raghavan (2024) asked whether engagement-maximizing platforms serve their users. The next part of the book turns from platforms that learn about users to language models that learn from them [[X.1.1]].

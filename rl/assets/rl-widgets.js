@@ -2688,5 +2688,41 @@
       tip: (p, x) => { const q = sim(p); let b = q.g.pts[0], c = q.q.pts[0]; for (const pt of q.g.pts) if (Math.abs(pt[0] - x) < Math.abs(b[0] - x)) b = pt; for (const pt of q.q.pts) if (Math.abs(pt[0] - x) < Math.abs(c[0] - x)) c = pt; return `period ${b[0]}<br>greedy ${fx(b[1], 2)}<br>perturbed ${fx(c[1], 2)}`; }
     });
   }
+  /* IX.3.8 Engagement now or users later. */
+  {
+    const CM = 'var(--series2)', CF = 'var(--series1)', NSAT = 5, TS = 40, memo = {};
+    const clk = (s, a, q) => a === 0 ? q.cs : 0.25 + 0.05 * s, stay = s => 0.75 + 0.05 * s;
+    const nxt = (s, a, q) => a === 0 ? (s > 0 ? [[s - 1, q.h], [s, 1 - q.h]] : [[0, 1]]) : (s < NSAT - 1 ? [[s + 1, 0.5], [s, 0.5]] : [[s, 1]]);
+    const plan = (g, q) => { let V = new Array(NSAT).fill(0), pol = new Array(NSAT).fill(0);
+      for (let it = 0; it < 3000; it++) { const Vn = [];
+        for (let s = 0; s < NSAT; s++) { const Q = [0, 1].map(a => clk(s, a, q) + g * stay(s) * nxt(s, a, q).reduce((z, [k, pr]) => z + pr * V[k], 0));
+          pol[s] = Q[1] > Q[0] + 1e-12 ? 1 : 0; Vn.push(Math.max(Q[0], Q[1])); }
+        let d = 0; for (let s = 0; s < NSAT; s++) d = Math.max(d, Math.abs(Vn[s] - V[s])); V = Vn; if (d < 1e-10) break; }
+      return pol; };
+    const life = (pol, q) => { let d = [0, 0, 1, 0, 0], clicks = 0, sess = 0; const surv = [[0, 1]];
+      for (let t = 0; t < 400; t++) { const dn = new Array(NSAT).fill(0);
+        for (let s = 0; s < NSAT; s++) { if (!d[s]) continue; clicks += d[s] * clk(s, pol[s], q); sess += d[s];
+          for (const [k, pr] of nxt(s, pol[s], q)) dn[k] += d[s] * stay(s) * pr; }
+        d = dn; if (t < TS) surv.push([t + 1, d.reduce((a, b) => a + b, 0)]); }
+      return { clicks, sess, surv }; };
+    const sim = p => { const key = [p.g, p.cs, p.h].join('|'); if (memo[key]) return memo[key];
+      const q = { cs: p.cs, h: p.h }, pm = plan(0, q), pg = plan(p.g, q);
+      return (memo[key] = { pm, pg, m: life(pm, q), f: life(pg, q) }); };
+    const show = pol => pol.map(a => a ? 'S' : 'E').join(' ');
+    W['rl-engage'] = W.__line({
+      prefix: 'rl-engage',
+      title: 'Clicks today or users tomorrow',
+      sub: 'A user’s satisfaction runs from 0 to 4, starting at 2. Engaging-but-shallow content (E) is clicked with the probability set below and lowers satisfaction by one step with the harm probability; substantive content (S) is clicked with probability 0.25 + 0.05 × satisfaction and raises it by one step half the time. After each session the user leaves for good with probability 0.25 − 0.05 × satisfaction. The platform values future clicks with weight γ per session; γ = 0 is the myopic click maximizer. Lines show the share of users still active.',
+      legend: [['Platform with patience γ', CF], ['Myopic platform (γ = 0)', CM]],
+      sliders: [{ id: 'rl-engage-g', key: 'g', label: 'Platform patience γ', min: 0, max: 1, step: 0.01, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-engage-c', key: 'cs', label: 'Click rate of engaging content', min: 0.3, max: 0.9, step: 0.01, value: 0.6, fmt: v => v.toFixed(2) },
+                { id: 'rl-engage-h', key: 'h', label: 'Harm probability of engaging content', min: 0, max: 1, step: 0.05, value: 0.5, fmt: v => v.toFixed(2) }],
+      x: p => [0, TS], xl: 'Session', yl: 'Share of users still active', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [{ pts: q.m.surv, color: CM, width: 1.6, dash: '5 4' }, { pts: q.f.surv, color: CF, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Lifetime clicks per user: patient platform', fx(q.f.clicks, 2), true], ['Myopic platform', fx(q.m.clicks, 2)], ['Patient policy by satisfaction 0–4', show(q.pg)]]; },
+      tip: (p, x) => { const q = sim(p), t = Math.max(0, Math.min(TS, Math.round(x))); return `session ${t}<br>patient ${fx(q.f.surv[t][1], 3)}<br>myopic ${fx(q.m.surv[t][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
