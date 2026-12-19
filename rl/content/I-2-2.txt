@@ -1,5 +1,5 @@
 :::summary
-A bandit is the simplest reinforcement learning problem: there is one state, the decision maker repeatedly chooses among actions with unknown payoff distributions, and every choice both earns a payoff and reveals information. The difficulty is the trade-off between exploiting the action that looks best and exploring others that might be better. Performance is measured by regret, the payoff lost relative to always choosing the best action. A greedy rule can lock onto a bad action forever and so has regret that grows in proportion to time; no rule can do better than regret growing with the logarithm of time (Lai and Robbins 1985); and the upper-confidence-bound rule and Thompson sampling attain that logarithmic rate. Economists met the problem in Rothschild's (1974) monopolist, who experiments with prices to learn demand and may rationally stop learning before finding the best price, an outcome the Gittins index makes precise.
+A bandit is the simplest reinforcement learning problem: there is one state, the decision maker repeatedly chooses among actions with unknown payoff distributions, and every choice both earns a payoff and reveals information. The difficulty is the trade-off between exploiting the action that looks best and exploring others that might be better. Performance is measured by regret, the payoff lost relative to always choosing the best action. A greedy rule can lock onto a bad action forever and so has regret that grows in proportion to time; no rule can do better than regret growing with the logarithm of time (Lai and Robbins 1985); and the upper-confidence-bound rule, which adds to each arm's average a bonus that shrinks as the arm is tried, attains that logarithmic rate. On ten arms with small gaps, however, its regret after 10,000 periods is four times that of Thompson sampling, a reminder that asymptotic rates and finite-sample performance can rank rules differently. Thompson sampling is developed in [[I.2.3]] and the economist's discounted version of the problem, with the Gittins index and Rothschild's monopolist, in [[I.2.5]].
 :::
 
 ## Motivation {layer=A}
@@ -30,11 +30,7 @@ Cumulative regret on a ten-armed Bernoulli bandit with success probabilities 0.6
 
 The ranking of UCB1 deserves comment. Its regret grows only with $\log t$, so it must eventually overtake the ε-greedy rule, but the guarantee in @prop:ucb allows a large constant, and with gaps as small as 0.05 UCB1 explores so cautiously that at 10,000 periods it is still behind. Between 1,000 and 10,000 periods its regret rises by 191 for each unit of $\log t$, against 31 for Thompson sampling. Refinements that use the variance of the payoffs, such as KL-UCB, close most of the gap; the lesson is that asymptotic rates and finite-sample performance can rank rules differently.
 
-@fig:thompson shows Thompson sampling at work in one run. After 50 periods the posteriors are wide and overlapping, and samples from any of them can be the largest. After 2,000 periods the posterior of the [best arm]{.blue} is concentrated near 0.60 and the arm has been pulled 1,379 times; the [second-best arm]{.teal}, at 0.55, has been pulled 311 times because it is hard to tell apart from the best, while the [fifth]{.orange} and [worst]{.pink} arms, clearly inferior after a few pulls, have been pulled 12 and 6 times.
-
-:::figure{src="I-1-2-thompson" #fig:thompson}
-Posterior distributions of four arms' success probabilities under Thompson sampling in one run: the [best arm, 0.60]{.blue}, the [second, 0.55]{.teal}, the [fifth, 0.45]{.orange} and the [worst, 0.30]{.pink}, with the true values dotted. Arms that are confidently worse stop being pulled; arms that might be best keep being tried.
-:::
+Why Thompson sampling performs so well here, and how its posterior draws allocate pulls between arms that are hard to tell apart, is the subject of [[I.2.3]].
 
 :::widget{type="rl-bandit"}
 :::
@@ -43,24 +39,16 @@ Posterior distributions of four arms' success probabilities under Thompson sampl
 
 How fast can regret grow at best? Lai and Robbins (1985) showed that any rule that is reasonable across all problems must pull each inferior arm at least $\log T / \mathrm{KL}(\mu_k, \mu^*)$ times, where $\mathrm{KL}$ is the Kullback–Leibler divergence between the arm's payoff distribution and the best one (@prop:lr). The divergence measures how many observations it takes to tell the two arms apart, so arms that look like the best must be pulled more. For the ten arms above the bound says regret must grow at least as $34.6 \log T$. Exploration is not a weakness of particular rules; it is a cost of not knowing, and the bound prices it.
 
-## The economist's bandit: Gittins and Rothschild {layer=A}
+## Two traditions {layer=A}
 
-Economists usually pose the bandit as a Bayesian problem with discounting: maximize the expected discounted payoff given a prior over the arms. Gittins (1979) proved that the optimal rule has a strikingly simple form. Each arm gets an index that depends only on its own posterior, the constant payoff that would make the decision maker indifferent between that payoff forever and the arm with the option to quit it later, and the optimal policy pulls the arm with the highest index. A fresh arm with a uniform prior on its success probability has index 0.70 when $\gamma = 0.9$ and 0.87 when $\gamma = 0.99$, well above its expected payoff of 0.5, because a patient decision maker values the option to learn.
-
-Rothschild (1974) used the discounted bandit to model a monopolist that does not know its demand and learns it by charging prices. His central result is that the monopolist may rationally stop experimenting and charge the wrong price forever: once one price has done well enough, the value of information from trying the other no longer justifies the revenue it would cost. Learning is incomplete even though it is optimal. @fig:stuck shows this in a two-price version, where the better price sells with probability 0.50 and the worse with 0.40, both unknown. A myopic seller who always charges the price with the higher expected revenue is charging the worse price after 1,000 periods in 28.5 percent of markets. Optimal sellers, following the Gittins index, do so in 23.7 percent of markets when $\gamma = 0.8$ and in 8.4 percent when $\gamma = 0.99$: patience buys more experimentation, but never enough to guarantee learning. Thompson sampling, which never stops exploring entirely, charges the worse price in 4.3 percent of markets in period 1,000, and the share keeps falling.
-
-:::figure{src="I-1-2-stuck" #fig:stuck}
-Share of 4,000 simulated markets in which the seller charges the worse of two prices in period 1,000. Sale probabilities are 0.50 and 0.40, unknown to the seller, with uniform priors. The [myopic seller]{.pink} maximizes expected revenue each period; [Gittins sellers]{.gold} maximize expected discounted revenue at discount factor γ; [Thompson sampling]{.blue} samples from the posterior.
-:::
-
-The difference between the two traditions is one of objective. The machine learning literature asks for low regret over a long horizon and treats exploration as an investment that must eventually pay off in every problem. The economic tradition asks what a rational agent with a prior and a discount rate would do, and finds that such an agent may choose to stay ignorant. Both views appear later in this material: the collusion results of [[VII.2.1]] depend on how much and how long pricing algorithms explore, and the self-confirming bias that Dou, Goldstein and Ji (2025) find among AI traders ([[VIII.1.1]]) is a form of incomplete learning.
+Economists usually pose the bandit differently, as a Bayesian problem with discounting: maximize the expected discounted payoff given a prior over the arms. Its solution, the Gittins index, and Rothschild's (1974) result that a monopolist learning its demand may rationally stop experimenting before finding the best price, are developed in [[I.2.5]]. The difference between the two traditions is one of objective. The machine learning literature asks for low regret over a long horizon and treats exploration as an investment that must eventually pay off in every problem. The economic tradition asks what a rational agent with a prior and a discount rate would do, and finds that such an agent may choose to stay ignorant. Both views appear later in this material: the collusion results of [[VII.2.1]] depend on how much and how long pricing algorithms explore, and the self-confirming bias that Dou, Goldstein and Ji (2025) find among AI traders ([[VIII.1.1]]) is a form of incomplete learning.
 
 ## Environment {layer=B}
 
 :::assumptions
 - **B1 (Arms).** Each arm's payoffs are independent draws from a fixed distribution with mean $\mu_k$, bounded in $[0, 1]$.
 - **B2 (Feedback).** Only the payoff of the pulled arm is observed.
-- **B3 (Objective).** Either minimize regret @eq:regret over $T$ periods for every configuration of arms, or, in the Bayesian version, maximize expected discounted payoff given a prior with independent arms.
+- **B3 (Objective).** Minimize regret @eq:regret over $T$ periods for every configuration of arms; the Bayesian version with discounting is treated in [[I.2.5]].
 :::
 
 ## Derivations and results {layer=B}
@@ -82,23 +70,13 @@ For any rule whose regret is $o(T^a)$ for every $a > 0$ in every problem, and ev
 $$\liminf_{T \to \infty} \frac{\mathbb E[n_k(T)]}{\log T} \ge \frac{1}{\mathrm{KL}(\mu_k, \mu^*)}, \qquad \text{so} \qquad \liminf_{T\to\infty} \frac{\mathcal R_T}{\log T} \ge \sum_{k: \Delta_k > 0} \frac{\Delta_k}{\mathrm{KL}(\mu_k, \mu^*)}.$$
 :::
 
-:::proposition{#prop:gittins title="the Gittins index theorem"}
-In the discounted Bayesian bandit with independent arms (B1–B3), define for an arm in posterior state $x$ the index
-$$g(x) = \sup_{\tau \ge 1} \frac{\mathbb{E}\big[\sum_{t=0}^{\tau-1} \gamma^t r_t \mid x\big]}{\mathbb{E}\big[\sum_{t=0}^{\tau-1} \gamma^t \mid x\big]},$$
-the largest expected discounted payoff per unit of discounted time that a stopping time $\tau$ can achieve on that arm alone. Pulling the arm with the largest index is optimal.
-:::
-
-:::derivation{title="calibration against a safe arm"}
-An equivalent definition, used in the code, compares the arm with a safe arm that pays $\lambda$ forever: $g(x)$ is the $\lambda$ at which the decision maker is indifferent in state $x$ between retiring to the safe arm and continuing with the risky arm while keeping the option to retire. For each $\lambda$ the retirement problem is a one-arm optimal stopping problem ([[II.2.1]]), solved by backward induction over posterior states; the index of each state is the largest $\lambda$ for which continuing is still optimal. The theorem itself rests on the independence of the arms: pulling one arm leaves the posteriors of the others unchanged, so the problem decomposes arm by arm.
-:::
-
 :::keyresult
-Exploration has an irreducible cost: any rule that learns in every problem has regret growing at least with the logarithm of time, at a rate set by how hard the arms are to tell apart. Greedy rules can lock onto inferior arms and have regret growing linearly; optimism (UCB) and posterior sampling (Thompson) attain the logarithmic rate. A discounting Bayesian decision maker follows the Gittins index and may rationally stop learning, as Rothschild's monopolist does.
+Exploration has an irreducible cost: any rule that learns in every problem has regret growing at least with the logarithm of time, at a rate set by how hard the arms are to tell apart. Greedy rules can lock onto inferior arms and have regret growing linearly; optimism (UCB) and posterior sampling (Thompson) attain the logarithmic rate, although in finite samples their constants differ greatly.
 :::
 
 ## Computation {layer=B}
 
-The first block runs the four rules on the ten-armed bandit and computes the Lai–Robbins constant.
+The code runs the four rules on the ten-armed bandit and computes the Lai–Robbins constant.
 
 ```python
 import numpy as np
@@ -148,52 +126,7 @@ for name in ('UCB1', 'Thompson sampling'):
     print(f'{name}: regret added per unit of log T between 1,000 and 10,000 periods: {slope:.1f}')
 ```
 
-After 10,000 periods the regrets are 611 for the greedy rule, 261 for ε-greedy, 550 for UCB1 and 135 for Thompson sampling, which pulls the best arm 87 percent of the time against 35 percent for the greedy rule. The Lai–Robbins constant is 34.6, and between 1,000 and 10,000 periods regret grows by 191 per unit of $\log t$ for UCB1 and 31 for Thompson sampling, roughly at the bound. The second block computes Gittins indices by calibration and simulates the two-price seller.
-
-```python
-import numpy as np
-
-# Rothschild's seller: two prices, each with an unknown sale probability and a Beta(1,1) prior.
-# A discounted Bayesian seller who maximizes expected discounted revenue plays the Gittins index.
-mu = np.array([0.50, 0.40])                 # the first price is truly better
-lam = np.linspace(0, 1, 1001)               # grid of retirement rewards
-
-def gittins(gamma, N=400):
-    """Gittins index of a Beta(a, b) arm, a + b <= N, by calibration against a safe arm."""
-    G = np.full((N + 1, N + 1), np.nan)
-    p = np.arange(1, N) / N
-    V = np.maximum(lam[:, None], p[None, :]) / (1 - gamma)   # approximation at the horizon
-    for n in range(N - 1, 1, -1):           # n = a + b, a = 1 .. n-1
-        a = np.arange(1, n); p = a / n
-        cont = p * (1 + gamma * V[:, a]) + (1 - p) * gamma * V[:, a - 1]
-        retire = lam[:, None] / (1 - gamma)
-        G[a, n - a] = lam[(cont >= retire).sum(0) - 1]
-        V = np.maximum(cont, retire)
-    return G
-
-def simulate(index, T=1000, M=4000, seed=2):
-    rng = np.random.default_rng(seed)
-    S, F = np.ones((M, 2), int), np.ones((M, 2), int)     # Beta parameters
-    rows = np.arange(M)
-    for t in range(T):
-        a = index(S, F, rng).argmax(1)
-        r = rng.random(M) < mu[a]
-        S[rows, a] += r; F[rows, a] += ~r
-    return (a == 1).mean()
-
-for gamma in (0.8, 0.9, 0.95, 0.99):
-    G = gittins(gamma)
-    def idx(S, F, rng, G=G):
-        ok = S + F <= G.shape[0] - 1
-        g = G[np.minimum(S, G.shape[0] - 1), np.minimum(F, G.shape[0] - 1)]
-        return np.where(ok, g, S / (S + F))
-    print(f'Gittins, discount {gamma}: index of a fresh arm {G[1, 1]:.3f}; '
-          f'share of sellers stuck on the worse price after 1,000 periods: {simulate(idx):.3f}')
-print(f'myopic seller (posterior mean): {simulate(lambda S, F, rng: S / (S + F)):.3f}')
-print(f'Thompson sampling: {simulate(lambda S, F, rng: rng.beta(S, F)):.3f}')
-```
-
-The index of a fresh arm is 0.641, 0.702, 0.761 and 0.869 for $\gamma = 0.8$, 0.9, 0.95 and 0.99, matching published tables. The share of sellers charging the worse price in period 1,000 is 28.5 percent for the myopic seller, 23.7, 21.1, 16.9 and 8.4 percent for Gittins sellers at those discount factors, and 4.3 percent for Thompson sampling.
+After 10,000 periods the regrets are 611 for the greedy rule, 261 for ε-greedy, 550 for UCB1 and 135 for Thompson sampling, which pulls the best arm 87 percent of the time against 35 percent for the greedy rule. The Lai–Robbins constant is 34.6, and between 1,000 and 10,000 periods regret grows by 191 per unit of $\log t$ for UCB1 and 31 for Thompson sampling, roughly at the bound.
 
 ## Evidence {layer=B}
 
@@ -208,9 +141,9 @@ Bandit algorithms run much of the experimentation on the internet. Chapelle and 
 | Assumption | Role | Without it | Discussed in |
 | --- | --- | --- | --- |
 | B1 Fixed distributions | Past payoffs predict future ones | Adversarial bandits (EXP3) or discounting old data | Extensions |
-| B1 Independent arms | Gittins index decomposes the problem | Correlated arms make the index rule suboptimal; learning one arm informs another | Extensions |
+| B1 Independent arms | Each arm is learned from its own pulls | Correlated arms let one arm's payoffs inform another | [[I.2.4]], [[I.2.5]] |
 | B2 Bandit feedback | Exploration is necessary | With full feedback, following the best arm so far has low regret | [[VII.1.3]] |
-| B3 Regret objective | Requires learning in every problem | A discounted Bayesian may stop learning | Rothschild (1974) |
+| B3 Regret objective | Requires learning in every problem | A discounted Bayesian may stop learning | [[I.2.5]] |
 
 ## Extensions {layer=C}
 
@@ -236,19 +169,19 @@ A random pull has expected gap 0.15, so exploration costs $0.1 \times 0.15 = 0.0
 :::
 ::::
 
-::::exercise{level=2 title="The value of information"}
-Why is the Gittins index of a fresh arm with a uniform prior above 0.5, and why does it rise with $\gamma$?
+::::exercise{level=2 title="Reading the UCB index"}
+At period $t = 1{,}000$, arm A has been pulled 20 times with average payoff 0.45 and arm B 200 times with average payoff 0.55. Which arm does UCB1 @eq:ucb pull, and why is this not a mistake?
 
 :::solution
-The index is the safe payoff that makes the decision maker indifferent to trying the arm. Trying it yields 0.5 in expectation plus information: if the arm turns out good it can be kept, if bad it can be dropped. That option is worth more the longer the future over which it can be used, so the index rises with $\gamma$, from 0.64 at 0.8 to 0.87 at 0.99.
+The bonuses are $\sqrt{2\log 1000/20} = \sqrt{0.691} = 0.831$ for A and $\sqrt{2\log 1000/200} = 0.263$ for B, so the indices are 1.281 and 0.813 and UCB1 pulls A. With only 20 pulls, A's average could easily be 0.15 below its mean, so A might still be the better arm, and the bonus is the price of ruling that out; as A is pulled more its bonus shrinks, and if its average stays near 0.45 it will soon fall below B's index and be pulled only occasionally, at a rate that grows with $\log t$.
 :::
 ::::
 
-::::exercise{level=3 title="Incomplete learning"}
-In Rothschild's model the seller charges the worse price forever with positive probability. Show why the myopic seller in @fig:stuck can get stuck: suppose its first sale at the better price fails and its first sale at the worse price succeeds.
+::::exercise{level=3 title="The Lai–Robbins bound for two arms"}
+Two Bernoulli arms pay 1 with probabilities 0.5 and 0.4. Using @prop:lr, how many times must any consistent rule pull the inferior arm by $T = 10{,}000$, and what regret does this imply? Compare with the UCB1 guarantee of @prop:ucb.
 
 :::solution
-With uniform priors, one failure gives the better price a posterior mean of 1/3 and one success gives the worse price 2/3. The myopic seller then charges the worse price, whose posterior mean converges to 0.40 as data accumulate. The better price's mean stays at 1/3 because it is never charged again, and 1/3 < 0.40, so the seller never returns to it.
+$\mathrm{KL}(0.4, 0.5) = 0.4\log(0.4/0.5) + 0.6\log(0.6/0.5) = -0.0893 + 0.1094 = 0.0201$, so the inferior arm must be pulled at least $\log T/0.0201 = 49.7\log T$ times, about 458 times by $T = 10{,}000$, for a regret of at least 45.8. The UCB1 guarantee allows up to $8\log T/\Delta^2 = 7{,}368$ pulls, sixteen times the bound, because Hoeffding's inequality ignores the variance of Bernoulli payoffs near 0.5; rules that use the Kullback–Leibler divergence directly, such as KL-UCB, attain the bound's constant.
 :::
 ::::
 
