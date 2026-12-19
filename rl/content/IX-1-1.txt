@@ -1,0 +1,199 @@
+:::summary
+Reinforcement learning began in psychology, and its central learning rule was discovered there before it was used by engineers. This entry traces the path from Thorndike's law of effect through the Rescorla–Wagner model of conditioning, whose error-correcting rule is the delta rule and the simplest form of temporal-difference learning, to the temporal-difference model of Sutton and Barto, and on to the distinction between habits and plans that dominates current research. In simulations, the Rescorla–Wagner rule reproduces blocking: a cue added to an already reliable predictor acquires no association, while the same cue added to a neutral one acquires half the available strength. Temporal-difference learning moves the prediction error from the time of the reward to the time of the cue that predicts it, and produces a negative error when an expected reward is omitted, the pattern that [[IX.1.2]] finds in dopamine neurons. In the two-step task of Daw and coauthors (2011), model-free learners repeat rewarded choices regardless of how the reward was reached, model-based learners condition on the transition, and a mixture of the two, which is what human subjects show, produces both signatures. For economists these are the foundations of the adaptive learning models used to explain behaviour in games, markets and household finance.
+:::
+
+## Motivation {layer=A}
+
+Economists usually model choice as the result of optimization given beliefs and preferences, and learning as the updating of beliefs. Psychologists, starting from experiments on animals, developed a different account: behaviour that is followed by good outcomes becomes more frequent, and stimuli that predict good outcomes acquire value, without any explicit model of the environment. Thorndike (1911) called this the law of effect. Over the twentieth century it was turned into quantitative learning rules, first by Bush and Mosteller (1955), whose linear operator model Cross (1973) brought into economics, and then by Rescorla and Wagner (1972), whose model of classical conditioning remains the most influential model in the psychology of learning. Sutton and Barto, who built modern reinforcement learning, started from these models, and their temporal-difference model of conditioning (Sutton and Barto 1990) made explicit that the psychologists' learning rules and the engineers' algorithms are the same.
+
+This history matters for economics in two ways. First, it supplies behavioural models of learning that fit data from many species and many tasks, and that have been used to explain behaviour in experimental games [[VII.1.5]], in investment and saving decisions [[IX.1.3]], and in macroeconomic expectations [[IX.1.4]]. Second, it shows that the distinction between learning from experience without a model and planning with a model, which Part VI drew for algorithms, is also a distinction between two systems in the brain, habits and goal-directed actions, with different strengths and failures. This entry presents the main models and experiments in a form that can be simulated.
+
+## From the law of effect to the delta rule {layer=A}
+
+In classical conditioning, an animal learns that a neutral cue, such as a tone, predicts an outcome, such as food. Rescorla and Wagner proposed that each cue $i$ has an associative strength $V_i$, that the animal's prediction on a trial is the sum of the strengths of the cues present, and that every present cue's strength changes in proportion to the prediction error:
+$$\Delta V_i = \alpha\left(\lambda - \sum_{j \text{ present}} V_j\right) \quad \text{for each present cue } i,$$
+where $\lambda$ is 1 if the outcome occurs and 0 if not. The model is a least-squares learning rule, the delta rule of Widrow and Hoff, and it is temporal-difference learning [[III.2.1]] for a one-step prediction with linear features, @prop:rw. Its key property is that learning is driven by surprise, not by the mere pairing of cue and outcome.
+
+Blocking, discovered by Kamin (1969), is the experiment that made the point. In a first stage, cue A is paired with food until the animal responds to it reliably; in a second stage, A and a new cue B are presented together, followed by food. B is then tested alone and elicits almost no response, although it was paired with food as often as A was in the second stage. The left panel of @fig:conditioning simulates the Rescorla–Wagner model with a learning rate of 0.2 over 40 trials per stage. A's strength reaches 1.000 in the first stage; in the second, the compound already predicts the food, so the prediction error is zero and B's strength stays at 0.000. In a control group in which the first-stage cue C was presented without food, so that it predicts nothing, the new cue D added in the second stage acquires 0.500 of the available strength, sharing it with C. The model also predicts overexpectation: if A and B are each trained to full strength separately and then presented together with the same food, their summed prediction of 2 exceeds the outcome, and both lose strength, from 1.000 to 0.500 each, although they are still always followed by food. Overexpectation was predicted by the model before it was observed, one of its most striking successes.
+
+:::figure{src="IX-1-1-conditioning" #fig:conditioning}
+Left: associative strengths under the Rescorla–Wagner rule (learning rate 0.2). In stage 1, cue A is paired with food; in stage 2, A and a new cue B are paired with food, and B acquires no strength (blocking). In a control, a neutral cue is followed by a compound with a new cue D, which acquires 0.5. Right: temporal-difference prediction errors within a trial in which a cue at step 3 predicts a reward at step 9, with a tapped-delay representation of time since the cue (learning rate 0.2, discount 0.98). On the first trial the error occurs at the reward; after training it occurs when the cue appears and is zero at the reward; when a trained reward is omitted, the error at the usual reward time is −1.
+:::
+
+## Learning within a trial {layer=A}
+
+The Rescorla–Wagner model treats each trial as a single prediction and says nothing about timing within the trial. Sutton and Barto's temporal-difference model replaces the trial-level prediction with a prediction, at every moment, of the discounted future reward, learned from the temporal-difference error $\delta_t = r_{t+1} + \gamma V(x_{t+1}) - V(x_t)$, where $x_t$ represents the time elapsed since the cue. The right panel of @fig:conditioning simulates a cue at step 3 followed by a reward at step 9. On the first trial the only error occurs at the reward, which is unexpected. As learning proceeds, the value of the states after the cue rises, and the error propagates backward: after 20 trials it is spread over the delay, and after 200 trials it is 0.89 at the moment the cue appears, $\gamma^6$ for a reward six steps away, and zero at the reward, which is now fully predicted. If the reward is then omitted, the error at the usual reward time is $-1$. The model also explains second-order conditioning, in which a cue that predicts a trained cue becomes valuable without ever being paired with food, since value propagates through the chain of predictions. These patterns, and in particular the transfer of the error from the reward to the cue and the dip at an omitted reward, are what Schultz and coauthors found in the firing of dopamine neurons, the subject of [[IX.1.2]].
+
+```text
+Two learning rules from psychology
+Rescorla–Wagner (one prediction per trial):
+    For each trial with present cues P and outcome λ:
+        δ ← λ − Σ_{j ∈ P} V_j
+        For each i ∈ P: V_i ← V_i + α δ
+Temporal-difference model of conditioning (predictions within a trial):
+    For each time step t of the trial, with feature vector x_t (time since each cue):
+        δ_t ← r_t+1 + γ wᵀx_t+1 − wᵀx_t
+        w ← w + α δ_t x_t
+```
+
+## Habits and plans {layer=A}
+
+Psychologists distinguished early between two kinds of instrumental behaviour. Goal-directed actions are chosen because of their expected consequences and adjust immediately when the value of a consequence changes; habits are triggered by stimuli and persist when their consequences are no longer wanted. Adams and Dickinson (1981) showed the difference with outcome devaluation: rats trained briefly to press a lever for food stopped pressing after the food was paired with illness, whereas rats trained extensively kept pressing. Daw, Niv and Dayan (2005) identified habits with model-free reinforcement learning, which caches values learned from experience, and goal-directed behaviour with model-based learning, which computes values by planning with a model of the environment, the distinction drawn in [[III.4.1]] and [[VI.1.2]].
+
+The two-step task of Daw, Gershman, Seymour, Dayan and Dolan (2011) separates the two in human choices. On each trial a subject chooses one of two options; one of them usually, with probability 0.7, leads to a second-stage state X and rarely to state Y, and the other the reverse. In the second stage the subject chooses between two options that pay a reward with probabilities that drift slowly. A model-free learner credits the first-stage choice with the reward that followed it, so after a reward it tends to repeat its choice, whether the transition was common or rare. A model-based learner knows the transition structure: if a reward came after a rare transition, the option that usually leads to the rewarding state is the other one, so it tends to switch. @fig:twostep shows the stay probabilities of simulated learners over 200,000 trials. The model-free learner repeats its choice with probability 0.80 after rewards and about 0.55 after non-rewards, with no dependence on the transition; the model-based learner repeats with probability 0.60 after a reward reached through a common transition and 0.47 after one reached through a rare transition, and the reverse after non-rewards, a pure interaction; the hybrid with equal weights shows both. Daw and coauthors found that human subjects behave like the hybrid, and that the prediction-error signals in their striatum reflected both model-free and model-based values.
+
+:::figure{src="IX-1-1-twostep" #fig:twostep}
+Simulated choices in the two-step task over 200,000 trials (learning rate 0.3, inverse temperature 5): the probability of repeating the first-stage choice, by whether the previous trial was rewarded and whether its transition was common or rare. A model-free learner shows a main effect of reward, a model-based learner an interaction between reward and transition, and a learner that weights the two equally shows both.
+:::
+
+The widget simulates the two-step task for any mixture of model-free and model-based control.
+
+:::widget{type=rl-twostep}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **PL1 (Conditioning).** Rescorla–Wagner with learning rate 0.2 and $\lambda \in \{0, 1\}$; blocking, control and overexpectation designs with 40 trials per stage. Temporal-difference learning with a tapped-delay representation of the steps since a cue presented at step 3, reward 1 at step 9, learning rate 0.2 and discount 0.98, for 200 trials, followed by one trial with the reward omitted.
+- **PL2 (Two-step task).** First-stage choice $a \in \{1, 2\}$ leads to second-stage state $a$ with probability 0.7; second-stage options pay 1 with probabilities following independent Gaussian random walks with standard deviation 0.025, reflected to $[0.25, 0.75]$.
+- **PL3 (Learners).** First-stage values $Q = w\,Q_{MB} + (1 - w)\,Q_{MF}$ with $Q_{MB}(a) = \sum_s P(s \mid a) \max_b Q_2(s, b)$, $Q_{MF}$ learned by SARSA with an eligibility trace of 1, and second-stage values learned by delta rules, all with learning rate 0.3; softmax choice with inverse temperature 5 at both stages.
+:::
+
+The tapped-delay representation, in which each time step after the cue has its own feature, is the simplest representation of elapsed time; real animals time intervals imprecisely, and models with more realistic representations of time, such as microstimuli, change the shape of the error signals but not their qualitative pattern.
+
+## Derivations and results {layer=B}
+
+The first result connects the psychological model to the algorithms of this book.
+
+:::proposition{#prop:rw title="Rescorla–Wagner is the delta rule"}
+With features $x_i = 1$ if cue $i$ is present and 0 otherwise, the Rescorla–Wagner rule is the stochastic gradient step $V \leftarrow V + \alpha(\lambda - V^\top x)x$ on the squared prediction error $\frac12(\lambda - V^\top x)^2$, the least-mean-squares rule of Widrow and Hoff. It is temporal-difference learning with $\gamma = 0$ and linear features, and with a constant learning rate it converges in mean to the least-squares projection of the outcome on the cues present.
+:::
+
+The gradient of $\frac12(\lambda - V^\top x)^2$ with respect to $V$ is $-(\lambda - V^\top x)x$, so a step of size $\alpha$ against it is the Rescorla–Wagner update, which changes only the strengths of present cues because absent cues have $x_i = 0$. Temporal-difference learning [[III.2.1]] with target $r + \gamma V(x')$ reduces to this when the episode ends after one step. The mean dynamics are $\dot V = \mathbb{E}[x(\lambda - x^\top V)]$, whose rest point solves the normal equations $\mathbb{E}[xx^\top]V = \mathbb{E}[x\lambda]$. In blocking, the second-stage compound always contains A, which already predicts food fully, so the error is zero and B never moves; the least-squares projection in the second stage alone is not unique, since A and B are perfectly collinear, and the history of training selects the solution with $V_B = 0$. In the control, C and D enter together with no history, and the minimum-norm solution of the second stage splits the strength equally, which is the 0.5 we observe.
+
+The second result describes the error signal of the temporal-difference model.
+
+:::proposition{#prop:tdcue title="the prediction error moves to the earliest reliable predictor"}
+In the design of PL1, with a cue whose onset is unpredictable, temporal-difference learning converges to $V(x_t) = \gamma^{9 - t - 1}$ for the steps between the cue and the reward and 0 before the cue. At convergence the error is zero at every step after the cue, equal to $\gamma^{5} \cdot \gamma = \gamma^6$ at the transition into the cue, and equal to $-1$ at the reward time if the reward is omitted.
+:::
+
+At the fixed point, each step's value equals the discounted value of the next, ending with the reward, so the value $k$ steps before the reward is $\gamma^{k-1}$ in the timing convention where the reward arrives on the transition out of the last state. The step before the cue cannot predict it, since the cue's onset is random, so its value stays at 0, and the error on entering the cue state is $\gamma$ times the cue state's value, which is $\gamma^6 = 0.886$ for six steps with $\gamma = 0.98$, as in the simulation. When the reward is omitted, the error on the last transition is $0 - V = -1$. These are the three properties of dopamine responses reported by Schultz, Dayan and Montague (1997).
+
+The third result interprets the two-step signatures.
+
+:::proposition{#prop:twostep title="signatures of model-free and model-based control"}
+For a model-free learner with an eligibility trace of 1, the change in first-stage values after a trial depends on the reward but not on whether the transition was common or rare, so the probability of staying depends on reward only. For a model-based learner, a reward in state $s$ raises $\max_b Q_2(s, b)$ and therefore raises most the value of the first-stage option that leads to $s$ with probability 0.7, so after a rare transition the reward raises the value of the other option, and the stay probability depends on the interaction of reward and transition.
+:::
+
+The model-free update moves the chosen option's value toward the reward through the trace, whatever state was visited. The model-based value of each option is a transition-weighted average of the second-stage values, and a reward in state $s$ increases $Q_{MB}(a)$ by $0.7$ times the increase in $s$'s value if $a$ commonly leads to $s$ and by $0.3$ times if rarely, so after a rewarded rare transition the unchosen option gains more than the chosen one. The two effects add in a hybrid, which is why the stay probabilities of @fig:twostep can be decomposed into a reward effect, 0.246 for the model-free learner, and an interaction, 0.130 for the model-based learner, and why fitting the weight $w$ to data measures the balance between habits and plans.
+
+:::keyresult
+The learning rules of reinforcement learning were discovered in psychology: the Rescorla–Wagner model of conditioning is the delta rule, it explains blocking and predicted overexpectation, and its temporal extension moves the prediction error from rewards to the cues that predict them, as dopamine neurons do. Human choices in the two-step task mix model-free learning, which repeats what was rewarded, and model-based planning, which uses knowledge of the environment, so the distinction between habits and plans that the brain draws is the distinction between the two families of algorithms in this book.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the Rescorla–Wagner designs, the temporal-difference model of conditioning and the two-step task for three weights on model-based control. It runs in about 15 seconds.
+
+```python
+import numpy as np
+
+# A. Rescorla-Wagner (1972): on each trial the associative strength of every cue present moves by alpha (lambda - V_total),
+# where V_total sums the strengths of the cues present and lambda is 1 if the outcome follows and 0 otherwise.
+def rw(trials, cues, alpha=0.2):
+    V = np.zeros(len(cues)); hist = []
+    for present, outcome in trials:
+        x = np.array([c in present for c in cues], float); err = outcome - V @ x; V = V + alpha * err * x; hist.append(V.copy())
+    return np.array(hist)
+cues = ['A', 'B', 'C', 'D']
+blocking = [('A', 1)] * 40 + [('AB', 1)] * 40                    # stage 1: A predicts food; stage 2: A and B together
+control = [('C', 0)] * 40 + [('CD', 1)] * 40                      # control: C neutral in stage 1, CD then predicts food
+hb, hc = rw(blocking, cues), rw(control, cues)
+print(f"blocking: after stage 2, V(A) {hb[-1, 0]:.3f}, V(B) {hb[-1, 1]:.3f}; control cue D {hc[-1, 3]:.3f}")
+over = [('A', 1), ('B', 1)] * 40 + [('AB', 1)] * 40                # overexpectation: A and B each trained alone, then together
+ho = rw(over, cues)
+print(f"overexpectation: before compound V(A) {ho[79, 0]:.3f}, V(B) {ho[79, 1]:.3f}; after V(A) {ho[-1, 0]:.3f}, V(B) {ho[-1, 1]:.3f}")
+ext = [('A', 1)] * 30 + [('A', 0)] * 30; he = rw(ext, cues)
+print(f"acquisition then extinction: V(A) after 30 rewarded trials {he[29, 0]:.3f}, after 30 unrewarded {he[-1, 0]:.3f}")
+
+# B. Temporal-difference learning of a cue that precedes a reward by 6 steps (Sutton and Barto 1990; Schultz, Dayan and
+# Montague 1997): a tapped-delay-line representation of time since the cue; the TD error moves from the reward to the cue.
+T, CUE, REW = 15, 3, 9
+def td_trials(n=200, alpha=0.2, gamma=0.98, omit=None):
+    w = np.zeros(T); errs = []
+    for k in range(n):
+        x = np.zeros((T + 1, T)); 
+        for t in range(CUE, T): x[t, t - CUE] = 1.0                    # feature: steps since the cue
+        r = np.zeros(T + 1); r[REW] = 0.0 if (omit is not None and k == omit) else 1.0
+        V = x @ w; delta = np.zeros(T)
+        for t in range(T):
+            delta[t] = r[t + 1] + gamma * V[t + 1] - V[t]; w += alpha * delta[t] * x[t]
+            V = x @ w
+        errs.append(delta.copy())
+    return np.array(errs)
+E = td_trials(); Eo = td_trials(n=201, omit=200)
+print("TD error at the reward on trials 1, 20, 200: " + ', '.join(f'{E[k, REW - 1]:.2f}' for k in (0, 19, 199)) +
+      "; at the cue (step before it is shown) on trials 1, 20, 200: " + ', '.join(f'{E[k, CUE - 1]:.2f}' for k in (0, 19, 199)))
+print(f"omitted reward after training: TD error at the usual reward time {Eo[-1, REW - 1]:.2f}")
+
+# C. The two-step task (Daw, Gershman, Seymour, Dayan and Dolan 2011). A first-stage choice leads with probability 0.7 to one
+# second-stage state and 0.3 to the other; each second-stage option pays 1 with a probability that drifts between 0.25 and
+# 0.75. A model-free learner (SARSA(lambda = 1)) repeats first-stage choices that were rewarded, whatever the transition; a
+# model-based learner plans with the known transitions, so after a reward reached through a rare transition it switches.
+def two_step(w, n_trials=200000, alpha=0.3, beta=5.0, lam=1.0, seed=0):
+    rng = np.random.default_rng(seed); p = rng.uniform(0.25, 0.75, (2, 2)); q1 = np.zeros(2); q2 = np.zeros((2, 2)); stay = np.zeros((2, 2)); cnt = np.zeros((2, 2)); prev = None
+    for k in range(n_trials):
+        mb = np.array([0.7 * q2[0].max() + 0.3 * q2[1].max(), 0.3 * q2[0].max() + 0.7 * q2[1].max()])
+        qnet = w * mb + (1 - w) * q1; pr = np.exp(beta * qnet - (beta * qnet).max()); pr /= pr.sum(); a = rng.choice(2, p=pr)
+        common = rng.random() < 0.7; s = a if common else 1 - a
+        pr2 = np.exp(beta * q2[s] - (beta * q2[s]).max()); pr2 /= pr2.sum(); b = rng.choice(2, p=pr2); r = float(rng.random() < p[s, b])
+        if prev is not None:
+            pa, pr_, pc = prev; stay[int(1 - pr_), int(not pc)] += (a == pa); cnt[int(1 - pr_), int(not pc)] += 1
+        d1 = q2[s, b] - q1[a]; q1[a] += alpha * d1; d2 = r - q2[s, b]; q2[s, b] += alpha * d2; q1[a] += alpha * lam * d2
+        p = np.clip(p + rng.normal(0, 0.025, (2, 2)), 0.25, 0.75); prev = (a, r, common)
+    return stay / cnt                                           # rows: rewarded, unrewarded; columns: common, rare
+stays = {w: two_step(w) for w in (0.0, 0.5, 1.0)}
+for w, sp in stays.items():
+    print(f"two-step, model-based weight {w}: stay probability rewarded/common {sp[0, 0]:.3f}, rewarded/rare {sp[0, 1]:.3f}, unrewarded/common {sp[1, 0]:.3f}, unrewarded/rare {sp[1, 1]:.3f};"
+          f" reward effect {0.5 * (sp[0, 0] + sp[0, 1] - sp[1, 0] - sp[1, 1]):+.3f}, interaction {0.5 * (sp[0, 0] - sp[0, 1] - sp[1, 0] + sp[1, 1]):+.3f}")
+```
+
+The two-step simulation uses 200,000 trials so that the stay probabilities are estimated precisely; human experiments use about 200 trials per subject, which is why their analyses pool subjects in hierarchical logistic regressions of staying on reward, transition and their interaction.
+
+## Evidence and applications {layer=B}
+
+The Rescorla–Wagner model accounts for acquisition, extinction, blocking, conditioned inhibition and overexpectation, and its failures, such as the recovery of extinguished responses with the passage of time and the effects of prior exposure to a cue, motivated models with attention, uncertainty and latent causes; Miller, Barnet and Grahame (1995) review its record. Herrnstein's (1961) matching law, the finding that animals allocate responses across options in proportion to the rewards they earn, is another regularity that simple reinforcement learners reproduce under some conditions. Daw and coauthors (2011) found that human behaviour in the two-step task reflects both model-free and model-based control, and later work found that the model-based weight falls under cognitive load and stress and varies across individuals and psychiatric conditions, consistent with the view that planning is costly and used when its benefits justify it.
+
+For economists, these models underpin the reinforcement learning models of experimental games of Erev and Roth (1998) and Camerer and Ho (1999) in [[VII.1.5]], the evidence that investors repeat strategies that paid off in the past in [[IX.1.3]], and the adaptive expectations and constant-gain learning of macroeconomics in [[IX.1.4]], which use the same error-correcting rule as Rescorla and Wagner. The habit–plan distinction gives a mechanism for phenomena that economists have described as habit formation, inertia and default effects: behaviour that was reinforced in the past persists even when its consequences change, until slower model-free values catch up.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Blocking by hand"}
+With learning rate 0.5, compute the Rescorla–Wagner strengths of A and B over four trials: two trials of A followed by food and then two trials of AB followed by food, starting from zero. How much does B learn?
+
+:::solution
+Trial 1: $\delta = 1$, $V_A = 0.5$. Trial 2: $\delta = 0.5$, $V_A = 0.75$. Trial 3 (AB): $\delta = 1 - 0.75 = 0.25$, so $V_A = 0.875$ and $V_B = 0.125$. Trial 4: $\delta = 1 - 1.0 = 0$, so nothing changes. B learns 0.125, only because A was not yet at full strength when B was introduced; with A fully trained, B would learn nothing.
+:::
+::::
+
+::::exercise{level=2 title="Overexpectation"}
+Cues A and B have each been trained to strength 1. They are then presented together and followed by the same food, with learning rate $\alpha$. Derive the strengths after $n$ compound trials and their limit.
+
+:::solution
+On each compound trial both cues change by $\alpha(1 - V_A - V_B)$, so their sum $S = V_A + V_B$ follows $S_{n+1} = S_n + 2\alpha(1 - S_n)$, or $1 - S_{n+1} = (1 - 2\alpha)(1 - S_n)$, with $S_0 = 2$. Hence $S_n = 1 + (1 - 2\alpha)^n$, and since the two strengths change equally from equal starting values, each is $V_n = \frac12 + \frac12(1 - 2\alpha)^n$, converging to 0.5. Each cue loses half its strength although every compound trial is followed by food, because the summed prediction exceeded the outcome.
+:::
+::::
+
+::::exercise{level=3 title="Habits in household finance"}
+Describe a household financial decision in which model-free and model-based learning would predict different behaviour after a change in the environment, and design an observational or experimental test that distinguishes them, in the spirit of the two-step task.
+
+:::solution
+Consider saving into a retirement account with an employer match. A household that learned to contribute through the experience of a match it valued would, under model-free learning, keep contributing at the old rate for a while after the employer cuts the match, because its cached value of contributing changes only as new experiences accumulate; a model-based household that understands the match's role would adjust immediately. A test is a change in the match announced in advance and affecting some employees but not others: model-based behaviour shows an immediate change at the date of the change, model-free behaviour a gradual one driven by realized experience, and the analogue of the rare transition is a group for whom the same experience (for example, a good return in the account) has different implications for future returns, which a model-based saver would take into account and a model-free saver would not.
+:::
+::::
+
+## History {layer=A}
+
+Thorndike (1911) stated the law of effect, Bush and Mosteller (1955) formalized stochastic learning, Kamin (1969) discovered blocking, and Rescorla and Wagner (1972) proposed their model of conditioning. Sutton and Barto (1990) extended it to the temporal-difference model, Adams and Dickinson (1981) distinguished habits from goal-directed actions experimentally, Daw, Niv and Dayan (2005) identified them with model-free and model-based learning, and Daw and coauthors (2011) introduced the two-step task.

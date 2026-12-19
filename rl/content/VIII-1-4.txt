@@ -1,0 +1,332 @@
+:::summary
+A trader who must sell a large position faces a trade-off between selling fast, which moves the price against it, and selling slowly, which leaves it exposed to price risk. Almgren and Chriss (2000) solved this trade-off when liquidity is constant: the optimal schedule is fixed in advance and front-loaded in proportion to risk aversion. When liquidity comes and goes, the schedule must respond to the state of the market, and reinforcement learning offers a way to learn such a response without a model of price impact. This entry builds an execution problem with a liquid and an illiquid regime. The optimal policy sells 4 of 10 lots at once when the market is liquid and 2 when it is illiquid, and a schedule that ignores liquidity costs 14 percent more on a risk-adjusted basis. Tabular Q-learning learns the optimal policy exactly when the mean-zero noise from price moves is removed from its reward, but learning from the realized shortfall leaves it 1.8 percent above the optimum after two million episodes and biases it toward selling too fast, because noise makes patience look worse than it is.
+:::
+
+## Motivation {layer=A}
+
+Institutional investors trade in sizes that the market cannot absorb at once. A pension fund that decides to sell a few days of a stock's average volume will move the price if it sells immediately, so it hands the order to a broker's execution algorithm, which splits it into many small trades over hours or days. Splitting the order reduces the price impact of each trade but prolongs the time during which the unsold shares are exposed to price moves, and the trade-off between impact and risk is the central problem of optimal execution. The stakes are large: execution costs can absorb a substantial share of the returns of active strategies, and brokers compete, and in many jurisdictions are legally required to compete, on the quality of their execution.
+
+The classical solution, due to Bertsimas and Lo (1998) and Almgren and Chriss (2000), is a dynamic program with a model of price impact. When impact and volatility are constant, the solution has a remarkable property: the optimal schedule can be fixed at the start, because nothing the trader learns along the way changes the trade-off. Real markets do not cooperate. Liquidity varies within the day and across days, spreads widen and depth vanishes, and the cost of selling a given quantity depends on the state of the order book at the moment of the trade. A schedule fixed in advance cannot respond, and a model that captures every source of variation in liquidity is hard to write down.
+
+This is where reinforcement learning enters. Nevmyvaka, Feng and Kearns (2006) showed that a tabular learner trained on historical order-book data could learn execution policies that respond to the state of the book, and later work used deep Q-learning [[IV.2.2]] for the same purpose. This entry examines what such learning can and cannot do in a setting simple enough to solve exactly. Liquidity switches between two regimes, so the optimal policy can be computed by backward induction [[II.1.2]] and every learned policy can be compared with it. The comparison shows that the learner recovers the value of responding to liquidity, but also that the noise of price moves, which dominates the reward of an execution algorithm, slows learning and biases the learned schedule in a predictable direction.
+
+## The execution problem {layer=A}
+
+A trader must sell $X = 10$ lots over $N = 10$ periods. In each period it sells $a_k$ lots, and the price it receives falls short of the prevailing price by an amount proportional to the quantity sold, so that selling $a$ lots costs $\eta a^2$ in temporary impact. Between periods the price moves by a random amount with standard deviation $\sigma = 1$ per lot held, so that holding $x_{k+1}$ lots into the next period exposes the trader to a price risk with variance $\sigma^2 x_{k+1}^2$. The trader's implementation shortfall, the difference between the value of the position at the initial price and the revenue it eventually receives, is the sum of the impact costs and the price moves on the lots it still holds. We call the trader's objective its risk-adjusted cost: the expected impact cost plus $\lambda$ times the variance of the price risk, where $\lambda$ measures risk aversion.
+
+A risk-neutral trader with $\lambda = 0$ only cares about impact, and since the impact cost is convex in the quantity sold, it spreads the order evenly, selling one lot per period. This schedule is known as TWAP, for time-weighted average price, and it is the benchmark against which execution algorithms are usually judged. A risk-averse trader front-loads its sales, accepting more impact in exchange for less exposure, and Almgren and Chriss showed that its holdings decay like a hyperbolic sine, @prop:ac. The left panel of @fig:frontier plots their schedule with the average impact of our market, $\eta = 0.25$: with $\lambda = 0.02$ the trader holds 7.5 lots after one period and 4.2 after three, and with $\lambda = 0.1$ it holds 5.4 and 1.6. The decay rate $\kappa$ rises with risk aversion and with volatility and falls with impact.
+
+:::figure{src="VIII-1-4-frontier" #fig:frontier}
+Left: Almgren–Chriss schedules with constant impact $\eta = 0.25$ and price volatility $\sigma = 1$ per period, for four levels of risk aversion; holdings decay at the rate $\kappa$ of @prop:ac, and the risk-neutral schedule is the straight line of TWAP. Right: the expected impact cost against the standard deviation of the price risk, as risk aversion varies from 0 to 0.3, for integer schedules that ignore the regime and use the average impact (black) and schedules that observe it (blue); larger dots mark $\lambda = 0$, 0.02, 0.1 and 0.3. Observing liquidity shifts the frontier down: at $\lambda = 0.02$ it cuts the expected impact cost from 4.50 to 3.43 while the price risk rises only from 10.2 to 10.8.
+:::
+
+Varying risk aversion traces out an efficient frontier of expected cost against risk, the execution counterpart of the mean-variance frontier of portfolio choice. The right panel of @fig:frontier shows it for our market. Moving from TWAP toward faster schedules reduces the price risk from 16.9 to below 6, at the cost of an expected impact that rises from 2.5 to 9. Where on the frontier a trader should operate depends on its risk aversion, which for a broker is often set by the client through an urgency parameter.
+
+## When liquidity comes and goes {layer=A}
+
+The schedules above assume that the cost of trading is the same in every period. Suppose instead that the market alternates between a liquid regime, in which selling $a$ lots costs $0.1 a^2$, and an illiquid one, in which it costs $0.4 a^2$, and that each regime persists from one period to the next with probability 0.8. The trader observes the current regime before it trades. Its decision now depends on three variables, the period, the lots it still holds and the regime, and the optimal policy is a table that can be computed by backward induction from the last period, in which it must sell whatever remains. To keep the problem small, the trader sells at most 5 lots in any period before the last.
+
+The policy that results is intuitive. When the market is liquid the trader sells more, because liquidity is cheap and may not last; when it is illiquid it sells less and waits, because liquidity is likely to return. With $\lambda = 0.02$ the trader sells 4 lots at once if the market starts liquid and 2 if it starts illiquid, and the left panel of @fig:execution shows how the expected holdings diverge: after four periods the trader that started in the liquid regime holds 1.5 lots on average and the one that started in the illiquid regime 3.9. @prop:linear shows that this ordering holds generally: without the integer grid and the cap on sales, the optimal sale is a fixed fraction of the remaining inventory, and the fraction is larger in the liquid regime at every date. In our market the fraction is about 40 percent when liquid and 17 percent when illiquid for most of the horizon.
+
+:::figure{src="VIII-1-4-execution" #fig:execution}
+Selling 10 lots over 10 periods when impact is 0.1 (liquid) or 0.4 (illiquid), each regime persisting with probability 0.8, and risk aversion $\lambda = 0.02$. Left: expected holdings under the optimal policy when the market starts liquid or illiquid, the schedule that uses the average impact, and TWAP. Middle: the risk-adjusted cost of Q-learning policies above the optimum against the number of training episodes, mean and range over 8 seeds, for learners whose reward is the realized shortfall and learners whose reward omits the mean-zero price moves. Right: expected holdings under the optimal policy and the learned policies after 2 million episodes; the learner trained on the realized shortfall sells too fast.
+:::
+
+The value of responding to liquidity is measured by comparing the optimal policy with the best schedule that ignores the regime, which is the integer Almgren–Chriss schedule with the average impact of 0.25. With $\lambda = 0.02$ its risk-adjusted cost is 6.58 against 5.76 for the optimal policy, 14.2 percent more, and TWAP costs 8.20, 42 percent more. The gap from ignoring liquidity is smallest for a risk-neutral trader, 1.9 percent, because such a trader sells slowly in any case and averages over the regimes, and it is 7.6 percent for $\lambda = 0.1$. Almgren (2012) derived the corresponding continuous-time result: when liquidity and volatility vary randomly, the optimal rate of trading responds to their current values, and the gain from adapting is largest when they vary a lot and persistently. The widget lets you vary risk aversion, the gap between the regimes and their persistence.
+
+:::widget{type=rl-exec}
+:::
+
+## Learning the schedule {layer=A}
+
+A trader who knew the two impact coefficients and the transition probabilities would simply compute the optimal policy. The case for learning arises when it does not, because the impact of its trades depends on the behaviour of other market participants and cannot be measured without trading. A reinforcement learner treats each order as an episode, observes the state at each step, chooses how many lots to sell, and receives as reward the negative of that step's cost. The algorithm below is Q-learning [[III.2.2]] in a finite-horizon problem: the value of a state depends on the period, the last period has no continuation, and there is no discounting.
+
+```text
+Q-learning for optimal execution
+Parameters: exploration probability ε_e decaying with the episode e; step size α = n^(-0.6) for the n-th update of a pair
+Initialize: Q(k, x, r, a) = 0 for every period k, inventory x, regime r and sale a ≤ min(x, 5)
+Loop for each episode (one order of X lots):
+    x ← X; observe the regime r
+    Loop for k = 0, ..., N − 1:
+        If k = N − 1: a ← x                    (the remainder must be sold)
+        Else: with probability ε_e choose a at random, otherwise a ← argmax_a Q(k, x, r, a)
+        Sell a lots; observe the next regime r' and the price move ΔP
+        R ← −η_r a² − λσ²(x − a)² + ΔP · (x − a)   (reward with the realized price move)
+        Target ← R + max_a' Q(k + 1, x − a, r', a') if k < N − 1, otherwise R
+        Q(k, x, r, a) ← Q(k, x, r, a) + α [Target − Q(k, x, r, a)]
+        x ← x − a; r ← r'
+```
+
+The learner does not know $\eta$ but it does observe its impact cost, because it sees the prices at which it sold, and it observes the price move on the lots it still holds. The last term of the reward, the price move times the inventory carried, is the gain or loss on the unsold position. Under our assumptions its expected value is zero, so it does not change which policy is best, but its standard deviation is $\sigma$ times the inventory, up to 10 per step, whereas the difference in expected cost between selling one lot more or less is a few tenths or less. An execution algorithm learning from realized outcomes therefore faces a signal that is mostly noise.
+
+The middle panel of @fig:execution shows how much this matters. We train learners for budgets from 20,000 to 6 million episodes, eight seeds each, and compute the exact risk-adjusted cost of each greedy policy. A learner whose reward omits the price-move term, which is legitimate because its mean is known to be zero, @prop:noise, is about 0.1 percent above the optimum after 20,000 episodes, within 0.01 percent from 600,000 on, and exactly optimal in every seed at 2 million. A learner trained on the realized shortfall is 10 percent above the optimum after 20,000 episodes, 3.9 percent after 200,000, 1.8 percent after 2 million and still 0.7 percent after 6 million. The same comparison at other levels of risk aversion gives 4.3 percent for $\lambda = 0$ and 0.3 percent for $\lambda = 0.1$ after 2 million episodes, against exactly zero without the noise: the noise matters most when the trader holds inventory for long and when the cost differences between schedules are small.
+
+The error is not random. The right panel of @fig:execution shows that the learner trained on the realized shortfall sells too fast: after four periods it holds 1.9 lots on average against 2.7 under the optimal policy, and after eight periods 0.06 against 0.39. Its impact cost is 3.89 against 3.43, and the standard deviation of its shortfall 9.96 against 10.81, so it behaves as if it were more risk-averse than its objective. The cause is the hot-stove effect of [[VIII.1.1]] and [[VIII.1.3]]. Selling fewer lots leaves more inventory exposed and makes the reward noisier; after an unlucky price move, the estimated value of patience falls below that of selling, the greedy learner stops choosing it, and since only rare exploration brings it back, the low estimate persists. Our code confirms this directly: in states where the learner's choice differs from the optimal action, the optimal action's estimate is too low by 1.18 on average and has been updated a median of 72 times, whereas where the learner chooses it the estimate is accurate to 0.04 after a median of 19,024 updates. Along the path of the optimal policy, the learner sells more than optimal in 2.1 of the 9 decision periods on average and less in 0.03.
+
+## Environment {layer=B}
+
+The model is the discrete-time Almgren–Chriss model with temporary impact only and a Markov regime for liquidity.
+
+:::assumptions
+- **EX1 (Order and horizon).** The trader holds $x_0 = X = 10$ lots and must hold none after period $N = 10$. In period $k$ it sells $a_k \in \{0, 1, \dots, \min(x_k, 5)\}$ lots for $k < N - 1$ and $a_{N-1} = x_{N-1}$, and $x_{k+1} = x_k - a_k$.
+- **EX2 (Impact and prices).** Selling $a$ lots in regime $r$ costs $\eta_r a^2$, with $\eta_L = 0.1$ and $\eta_I = 0.4$; impact is temporary, so it does not affect later prices. The price follows a random walk with independent increments of mean zero and standard deviation $\sigma = 1$.
+- **EX3 (Regimes).** The regime is observed before each trade, is equally likely to be liquid or illiquid in the first period, and persists to the next period with probability $P = 0.8$, independently of the trader's sales.
+- **EX4 (Objective).** The trader minimizes the risk-adjusted cost $\mathbb{E}\left[\sum_{k=0}^{N-1} \left(\eta_{r_k} a_k^2 + \lambda \sigma^2 x_{k+1}^2\right)\right]$.
+:::
+
+EX4 penalizes in each period the conditional variance of the next price move on the lots carried, which equals the variance of the shortfall in the Almgren–Chriss model whenever the schedule is deterministic, and which keeps the problem recursive when the schedule adapts to the regime. A mean-variance objective on the total shortfall would also count the variance of the impact cost across regime paths and would not be time-consistent, which is why the reinforcement-learning literature on execution typically uses per-period penalties of this kind. EX2 omits permanent impact, which with linear impact adds a cost that does not depend on the schedule, and the transient impact of Obizhaeva and Wang (2013), in which the order book recovers gradually after each trade; with transient impact the state must also include the trader's recent sales.
+
+## Derivations and results {layer=B}
+
+The first result is the Almgren–Chriss schedule, here in the discrete form of our model with constant impact $\eta$ and continuous holdings.
+
+:::proposition{#prop:ac title="the Almgren–Chriss schedule"}
+With constant impact $\eta$, no cap on sales and holdings allowed to take any real value, the schedule that minimizes $\sum_{k=0}^{N-1} \left(\eta (x_k - x_{k+1})^2 + \lambda\sigma^2 x_{k+1}^2\right)$ with $x_0 = X$ and $x_N = 0$ is
+$$x_k = X\, \frac{\sinh\left(\kappa (N - k)\right)}{\sinh(\kappa N)}, \qquad \cosh\kappa = 1 + \frac{\lambda\sigma^2}{2\eta}.$$
+As $\lambda \to 0$ the schedule tends to $x_k = X(N - k)/N$, which is TWAP. Since the cost of any adaptive schedule depends on the price path only through the mean-zero price moves, no schedule that responds to prices does better, and the optimal schedule can be fixed in advance.
+:::
+
+The objective is a strictly convex quadratic function of the holdings $x_1, \dots, x_{N-1}$. Setting its derivative with respect to $x_k$ to zero gives $-2\eta(x_{k-1} - x_k) + 2\eta(x_k - x_{k+1}) + 2\lambda\sigma^2 x_k = 0$, or
+$$x_{k+1} - 2\left(1 + \frac{\lambda\sigma^2}{2\eta}\right) x_k + x_{k-1} = 0,$$
+a linear difference equation whose characteristic roots are $e^{\pm\kappa}$ with $\cosh\kappa = 1 + \lambda\sigma^2/(2\eta)$. Its solutions are combinations of $\sinh(\kappa k)$ and $\cosh(\kappa k)$, and the two boundary conditions select the one in the proposition. When $\lambda = 0$ the difference equation says that holdings fall by the same amount each period, which gives TWAP. With $\eta = 0.25$, $\sigma = 1$ and $\lambda = 0.02$ we get $\cosh\kappa = 1.04$ and $\kappa = 0.282$, so the trader holds $10 \sinh(2.54)/\sinh(2.82) = 7.52$ lots after the first period, as in @fig:frontier. The last claim of the proposition follows because the objective in EX4 does not involve the realized price moves, so the problem is a deterministic control problem; Schied, Schöneborn and Tehranchi (2010) proved the stronger result that deterministic strategies are optimal for traders with exponential utility in a general class of impact models.
+
+The second result describes the optimal policy when liquidity varies, again for continuous holdings and no cap.
+
+:::proposition{#prop:linear title="trading more when liquidity is cheap"}
+Under EX2 to EX4 with continuous holdings and no cap on sales, the minimal cost from period $k$ with inventory $x$ in regime $r$ is $c_k(r)\, x^2$, and the optimal sale is $a_k = \phi_k(r)\, x$, where
+$$m_k(r) = \lambda\sigma^2 + P\, c_{k+1}(r) + (1 - P)\, c_{k+1}(r'), \qquad \phi_k(r) = \frac{m_k(r)}{\eta_r + m_k(r)}, \qquad c_k(r) = \frac{\eta_r\, m_k(r)}{\eta_r + m_k(r)},$$
+$r'$ denotes the other regime, and $c_{N-1}(r) = \eta_r$. If $\eta_L < \eta_I$ and $P \ge \frac12$, and either $\lambda > 0$ or $P < 1$, then $\phi_k(L) > \phi_k(I)$ for every $k < N - 1$: the trader sells a larger fraction of its inventory when the market is liquid.
+:::
+
+The value function is quadratic by induction. In the last period the trader must sell $x$ at a cost of $\eta_r x^2$. If the minimal cost from period $k + 1$ is $c_{k+1}(r) x^2$, then in period $k$ the trader chooses $a$ to minimize $\eta_r a^2 + m_k(r) (x - a)^2$, where $m_k(r)$ collects the risk penalty and the expected cost of continuing with $x - a$ lots, given that the regime persists with probability $P$. The first-order condition gives $a = m_k(r) x / (\eta_r + m_k(r))$, and substituting back gives $c_k(r)$. The fraction sold balances the cost of selling now, $\eta_r$, against the cost of carrying a lot, $m_k(r)$, so it is larger when impact is low or when carrying is expensive. The comparison between regimes is not immediate, because the liquid regime also makes continuing cheaper, which lowers $m_k(L)$. Since $\phi_k(r) = 1/(1 + \eta_r/m_k(r))$, the claim is that $\eta_L/m_k(L) < \eta_I/m_k(I)$, or $m_k(I)/m_k(L) < \eta_I/\eta_L$. Writing $1/c_k(r) = 1/\eta_r + 1/m_k(r)$ shows that $c_k(I)/c_k(L) < \eta_I/\eta_L$ exactly when $\eta_L/m_k(L) < \eta_I/m_k(I)$; it also shows that $c$ increases with both $\eta_r$ and $m_k(r)$, so that, since $m_k(I) \ge m_k(L)$ whenever $c_{k+1}(I) \ge c_{k+1}(L)$ and $P \ge \frac12$, induction gives $c_k(I) > c_k(L)$ at every date. With $P \ge \frac12$, $m_k(I) \le \lambda\sigma^2 + c_{k+1}(I)$ and $m_k(L) \ge \lambda\sigma^2 + c_{k+1}(L)$, so
+$$\frac{m_k(I)}{m_k(L)} \le \frac{\lambda\sigma^2 + c_{k+1}(I)}{\lambda\sigma^2 + c_{k+1}(L)} \le \frac{c_{k+1}(I)}{c_{k+1}(L)} \le \frac{\eta_I}{\eta_L},$$
+where the last inequality holds with equality in the last period and strictly before it by the induction, and the first two inequalities are strict when $P < 1$ or $\lambda > 0$, respectively. In our market, the recursion gives fractions of 0.40 when liquid and 0.17 when illiquid in the first period, rising to 0.64 and 0.47 two periods before the end; with 10 lots, the continuous policy sells 4.0 and 1.7, which the integer policy rounds to 4 and 2.
+
+The third result concerns what the learner should use as its reward.
+
+:::proposition{#prop:noise title="removing mean-zero noise from the reward"}
+Let the reward in period $k$ be $R_k = -\eta_{r_k} a_k^2 - \lambda\sigma^2 x_{k+1}^2 + \sigma \varepsilon_{k+1} x_{k+1}$, where $\varepsilon_{k+1}$ has mean zero and is independent of the state, the action and the next regime. Then the optimal action values $q_*$ are the same with and without the last term, and Q-learning with the reward $\tilde R_k = R_k - \sigma\varepsilon_{k+1}x_{k+1}$ has the same fixed point as with $R_k$. Each update with $R_k$ has additional conditional variance $\sigma^2 x_{k+1}^2$. With greedy action selection and slowly declining step sizes, actions whose rewards carry more noise are undervalued after unlucky draws and tried too rarely to recover, so a learner trained on $R_k$ undervalues actions that carry more inventory and sells faster than optimal.
+:::
+
+The optimal action values satisfy $q_*(s, a) = \mathbb{E}[R_k + \max_{a'} q_*(s', a') \mid s, a]$, and the price-move term contributes $\sigma x_{k+1} \mathbb{E}[\varepsilon_{k+1}] = 0$ to the expectation because $x_{k+1}$ is determined by the state and action, so the Bellman equation is unchanged. Q-learning is a stochastic approximation to this fixed point [[III.2.4]], and adding a term with conditional mean zero leaves the mean of each update unchanged and adds its variance. The last statement is the mechanism of Denrell and March (2001), which [[VIII.1.1]] studies in detail: an estimate that is updated only when its action is chosen stops being corrected once a run of bad draws pushes it below the alternatives, so its error is one-sided. The maximization in the target works in the opposite direction, since the maximum of noisy estimates overstates the value of states whose estimates are noisy [[III.2.3]]; in our market the first effect dominates. Removing the price-move term is legitimate only because prices are a martingale under EX2. If the trader's information predicts price moves, as order-book imbalances do at short horizons, the term has a non-zero conditional mean that the learner must learn, and the noise cannot be removed without a model of that mean, although it can be reduced by subtracting a prediction of it.
+
+:::keyresult
+When liquidity is constant, the optimal execution schedule is fixed in advance and front-loaded according to risk aversion. When liquidity switches between regimes, the optimal policy sells a larger fraction of the remaining order when the market is liquid, and ignoring liquidity raises the risk-adjusted cost by 14 percent for moderate risk aversion in our market. Q-learning recovers the optimal policy exactly when its reward omits the mean-zero price moves, but learning from the realized shortfall is slow and biased toward selling too fast, because noise makes patience look costly.
+:::
+
+## Computation {layer=B}
+
+The C program trains one Q-learner and prints its greedy policy, and with a fifth argument its action values and the number of updates of each. The Python code computes the optimal and average-liquidity policies by backward induction, evaluates every policy exactly by the same recursion and by simulation, traces the efficient frontier, trains eight learners per setting, computes the learning curves and runs the diagnostic of the hot-stove effect. It runs in about two minutes.
+
+```c
+/* Q-learning an execution schedule: sell X = 10 lots over N = 10 periods when liquidity switches between a liquid regime
+   (temporary impact 0.1 per lot squared) and an illiquid one (0.4), each persisting with probability 0.8. Each period the
+   trader observes the period, its remaining inventory and the regime, and sells 0 to 5 lots (all that remains in the last
+   period). Cost of selling n lots: impact * n^2; risk: lambda * sigma^2 * x^2 for inventory x held into the next period;
+   with noise = 1, the reward also includes the price move times the inventory held, which has mean zero.
+   Usage: exec lambda episodes seed noise [dump]  -> prints the greedy number of lots for each (period, inventory, regime);
+   with dump, also each action's estimated value and number of updates */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#define N 10
+#define X 10
+#define A 6
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+static double gauss(void) { double u = unif() + 1e-300, v = unif(); return sqrt(-2 * log(u)) * cos(6.283185307179586 * v); }
+int main(int argc, char **argv) {
+  double lam = atof(argv[1]); long E = atol(argv[2]); rs = strtoull(argv[3], 0, 10); int noise = atoi(argv[4]);
+  double eta[2] = {0.1, 0.4}, sigma = 1.0;
+  static double Q[N][X + 1][2][A]; static long cnt[N][X + 1][2][A];
+  for (int k = 0; k < N; k++) for (int x = 0; x <= X; x++) for (int r = 0; r < 2; r++) for (int a = 0; a < A; a++) Q[k][x][r][a] = 0;
+  for (long e = 0; e < E; e++) {
+    double eps = 0.02 + 0.3 * exp(-(double)e / (E / 6.0)); int x = X, reg = unif() < 0.5;
+    for (int k = 0; k < N; k++) {
+      int amax = k == N - 1 ? x : (x < A - 1 ? x : A - 1), a;
+      if (k == N - 1) a = x;
+      else if (unif() < eps) a = (int)(unif() * (amax + 1));
+      else { a = 0; for (int b = 1; b <= amax; b++) if (Q[k][x][reg][b] > Q[k][x][reg][a]) a = b; }
+      int x2 = x - a; int reg2 = unif() < 0.8 ? reg : 1 - reg;
+      double r = -eta[reg] * a * a - lam * sigma * sigma * x2 * x2 + (noise ? sigma * gauss() * x2 : 0);
+      double cont = 0;
+      if (k < N - 1) { int am2 = k + 1 == N - 1 ? x2 : (x2 < A - 1 ? x2 : A - 1);
+        if (k + 1 == N - 1) cont = Q[k + 1][x2][reg2][x2 < A ? x2 : A - 1];
+        else { cont = Q[k + 1][x2][reg2][0]; for (int b = 1; b <= am2; b++) if (Q[k + 1][x2][reg2][b] > cont) cont = Q[k + 1][x2][reg2][b]; } }
+      int ai = a < A ? a : A - 1; cnt[k][x][reg][ai]++; double al = pow((double)cnt[k][x][reg][ai], -0.6);
+      Q[k][x][reg][ai] += al * (r + cont - Q[k][x][reg][ai]);
+      x = x2; reg = reg2;
+    }
+  }
+  for (int k = 0; k < N; k++) for (int x = 0; x <= X; x++) for (int r = 0; r < 2; r++) {
+    int amax = k == N - 1 ? x : (x < A - 1 ? x : A - 1), a = 0;
+    if (k == N - 1) a = x; else for (int b = 1; b <= amax; b++) if (Q[k][x][r][b] > Q[k][x][r][a]) a = b;
+    if (argc > 5) for (int b = 0; b <= amax && b < A; b++) printf("%d %d %d %d %d %.6f %ld\n", k, x, r, a, b, Q[k][x][r][b], cnt[k][x][r][b]);
+    else printf("%d %d %d %d\n", k, x, r, a); }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+from concurrent.futures import ThreadPoolExecutor
+
+# Optimal execution with liquidity that switches between regimes. Sell X = 10 lots in N = 10 periods; selling n lots costs
+# eta * n^2 in temporary impact, with eta = 0.1 in the liquid regime and 0.4 in the illiquid one, each persisting with
+# probability 0.8; holding x lots into the next period adds the variance penalty lambda * sigma^2 * x^2 with sigma = 1;
+# at most 5 lots per period except in the last, when the remainder must be sold. The regime is equally likely at the start.
+N, X, Amax, sigma, P = 10, 10, 5, 1.0, 0.8
+eta = np.array([0.1, 0.4])
+def acts(k, x): return [x] if k == N - 1 else range(min(x, Amax) + 1)
+def dp(lam, eta_used):
+    """Optimal schedule by backward induction when the trader believes the impact in regime r is eta_used[r]."""
+    V = np.zeros((N + 1, X + 1, 2)); pol = np.zeros((N, X + 1, 2), int)
+    for k in range(N - 1, -1, -1):
+        for x in range(X + 1):
+            for r in range(2):
+                best, ba = np.inf, 0
+                for a in acts(k, x):
+                    x2 = x - a; c = eta_used[r] * a * a + lam * sigma ** 2 * x2 ** 2 + P * V[k + 1, x2, r] + (1 - P) * V[k + 1, x2, 1 - r]
+                    if c < best - 1e-12: best, ba = c, a
+                V[k, x, r], pol[k, x, r] = best, ba
+    return pol
+def J(pol, lam):
+    """Exact risk-adjusted cost of a schedule: expected impact cost plus lambda sigma^2 times expected sum of squared holdings."""
+    V = np.zeros((N + 1, X + 1, 2))
+    for k in range(N - 1, -1, -1):
+        for x in range(X + 1):
+            for r in range(2):
+                a = pol[k, x, r]; x2 = x - a
+                V[k, x, r] = eta[r] * a * a + lam * sigma ** 2 * x2 ** 2 + P * V[k + 1, x2, r] + (1 - P) * V[k + 1, x2, 1 - r]
+    return 0.5 * (V[0, X, 0] + V[0, X, 1])
+def simulate(pol, n=200000, seed=1):
+    """Implementation shortfall: impact cost plus the price moves (sd sigma per period) on the lots still held."""
+    rng = np.random.default_rng(seed); x = np.full(n, X); r = (rng.random(n) < 0.5).astype(int); cost = np.zeros(n); imp = np.zeros(n); sq = np.zeros(n)
+    for k in range(N):
+        a = pol[k, x, r]; x2 = x - a; imp += eta[r] * a * a; cost += eta[r] * a * a + sigma * rng.standard_normal(n) * x2; sq += x2 ** 2
+        r = np.where(rng.random(n) < P, r, 1 - r); x = x2
+    return imp.mean(), cost.std(), sigma * np.sqrt(sq.mean())       # the last is the standard deviation of the price-risk part
+def mean_path(pol, start=None, n=40000, seed=3):
+    rng = np.random.default_rng(seed); x = np.full(n, X)
+    r = (rng.random(n) < 0.5).astype(int) if start is None else np.full(n, start); path = [float(X)]
+    for k in range(N): x = x - pol[k, x, r]; r = np.where(rng.random(n) < P, r, 1 - r); path.append(x.mean())
+    return np.array(path)
+twap = np.zeros((N, X + 1, 2), int)
+for k in range(N):
+    for x in range(X + 1): twap[k, x, :] = x if k == N - 1 else min(x, 1)
+
+# the static Almgren-Chriss schedule (continuous holdings, average impact) for comparison with the integer schedule
+for lam in (0.02, 0.1):
+    kap = np.arccosh(1 + lam * sigma ** 2 / (2 * eta.mean())); xs = X * np.sinh(kap * (N - np.arange(N + 1))) / np.sinh(kap * N)
+    print(f"Almgren-Chriss holdings, lambda {lam} (kappa {kap:.3f}): " + ' '.join(f'{v:.2f}' for v in xs))
+
+# the efficient frontier: expected impact cost against the standard deviation of the price risk, for schedules that ignore
+# liquidity (average impact) and schedules that observe it, as risk aversion varies
+lams = np.unique(np.r_[0, np.geomspace(0.002, 0.3, 20), 0.02, 0.1]); frontier = {}
+for name, e in (('average', np.full(2, eta.mean())), ('observes', eta)):
+    frontier[name] = np.array([simulate(dp(l, e), n=100000) for l in lams])
+for i in [int(np.argmin(abs(lams - l))) for l in (0, 0.02, 0.1, 0.3)]:
+    print(f"frontier at lambda {lams[i]:.3f}: ignores liquidity impact {frontier['average'][i, 0]:.2f}, price risk {frontier['average'][i, 2]:.2f};"
+          f" observes liquidity impact {frontier['observes'][i, 0]:.2f}, price risk {frontier['observes'][i, 2]:.2f}")
+here = os.path.dirname(os.path.abspath('code/VIII-1-4.py')); exe = '/tmp/VIII-1-4-exec'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'VIII-1-4-exec.c'), '-lm'], check=True)
+def qlearn(args):
+    lam, noise, seed, episodes = args
+    out = np.array([list(map(int, l.split())) for l in subprocess.run([exe, str(lam), str(episodes), str(seed), str(noise)], capture_output=True, text=True).stdout.splitlines()])
+    pol = np.zeros((N, X + 1, 2), int); pol[out[:, 0], out[:, 1], out[:, 2]] = out[:, 3]; return pol
+pool = ThreadPoolExecutor(2)
+seeds = range(1, 9)
+res, paths = {}, {}
+for lam in (0.0, 0.02, 0.1):
+    opt = dp(lam, eta); Jopt = J(opt, lam)
+    qn = list(pool.map(qlearn, [(lam, 1, s, 2_000_000) for s in seeds])); qc = list(pool.map(qlearn, [(lam, 0, s, 2_000_000) for s in seeds]))
+    rows = {'optimal (observes liquidity)': [opt], 'Almgren-Chriss (average liquidity)': [dp(lam, np.full(2, eta.mean()))], 'TWAP': [twap],
+            'Q-learning, realized shortfall': qn, 'Q-learning, price noise removed': qc}
+    print(f"lambda {lam}: optimal risk-adjusted cost {Jopt:.3f}; first sale liquid / illiquid {opt[0, X, 0]} / {opt[0, X, 1]}")
+    for name, pols in rows.items():
+        js = np.array([J(p, lam) for p in pols]); sims = np.array([simulate(p) for p in pols])
+        res[lam, name] = (js.mean(), js.min(), js.max(), sims[:, 0].mean(), sims[:, 1].mean())
+        paths[lam, name] = np.mean([mean_path(p) for p in pols], axis=0)
+        print(f"  {name:>36}: risk-adjusted cost {js.mean():6.3f} ({100 * (js.mean() / Jopt - 1):5.1f}% above optimal, seeds {js.min():.3f}-{js.max():.3f}),"
+              f" impact cost {sims[:, 0].mean():6.3f}, shortfall sd {sims[:, 1].mean():6.2f}")
+    print("  mean holdings, optimal:     " + ' '.join(f'{v:5.2f}' for v in paths[lam, 'optimal (observes liquidity)']))
+    print("  mean holdings, Q realized:  " + ' '.join(f'{v:5.2f}' for v in paths[lam, 'Q-learning, realized shortfall']))
+    print("  mean holdings, Q noise-free:" + ' '.join(f'{v:5.2f}' for v in paths[lam, 'Q-learning, price noise removed']))
+opt2 = dp(0.02, eta); regime_paths = {s: mean_path(opt2, start=s) for s in (0, 1)}
+print('optimal holdings at lambda 0.02 starting liquid:   ' + ' '.join(f'{v:5.2f}' for v in regime_paths[0]))
+print('optimal holdings at lambda 0.02 starting illiquid: ' + ' '.join(f'{v:5.2f}' for v in regime_paths[1]))
+# learning curves at lambda = 0.02: excess risk-adjusted cost against the training budget, with and without the price noise
+budgets = [20_000, 60_000, 200_000, 600_000, 2_000_000, 6_000_000]; Jo = J(opt2, 0.02); curve = {}
+for noise in (1, 0):
+    for E in budgets:
+        g = np.array([100 * (J(p, 0.02) / Jo - 1) for p in pool.map(qlearn, [(0.02, noise, s, E) for s in seeds])]); curve[noise, E] = g
+        print(f"noise {noise}, {E:>9,} episodes: excess cost {g.mean():6.2f}% (seeds {g.min():.2f}-{g.max():.2f})")
+# why noisy rewards make the learner sell too fast (lambda = 0.02, 2 million episodes): compare its estimates with the exact
+# action values, and weight its departures from the optimal action by how often the optimal schedule visits each state
+lam = 0.02; Qstar = {}; V = np.zeros((N + 1, X + 1, 2))
+for k in range(N - 1, -1, -1):
+    for x in range(X + 1):
+        for r in range(2):
+            for a in acts(k, x):
+                x2 = x - a; Qstar[k, x, r, a] = -(eta[r] * a * a + lam * sigma ** 2 * x2 ** 2 + P * V[k + 1, x2, r] + (1 - P) * V[k + 1, x2, 1 - r])
+            V[k, x, r] = -max(Qstar[k, x, r, a] for a in acts(k, x))
+occ = np.zeros((N, X + 1, 2)); occ[0, X, :] = 0.5
+for k in range(N - 1):
+    for x in range(X + 1):
+        for r in range(2):
+            x2 = x - opt2[k, x, r]; occ[k + 1, x2, r] += P * occ[k, x, r]; occ[k + 1, x2, 1 - r] += (1 - P) * occ[k, x, r]
+def dump(seed):
+    return subprocess.run([exe, str(lam), '2000000', str(seed), '1', 'dump'], capture_output=True, text=True).stdout.splitlines()
+agree, differ, faster, slower = [], [], 0.0, 0.0
+for lines in pool.map(dump, seeds):
+    for l in lines:
+        k, x, r, g, b, q, n = l.split(); k, x, r, g, b, n = map(int, (k, x, r, g, b, n)); q = float(q)
+        if k == N - 1 or x == 0 or b != opt2[k, x, r] or n == 0: continue
+        (agree if g == b else differ).append((q - Qstar[k, x, r, b], n))
+        faster += occ[k, x, r] * (g > b) / len(seeds); slower += occ[k, x, r] * (g < b) / len(seeds)
+agree, differ = np.array(agree), np.array(differ)
+print(f"optimal action's estimate minus its true value: {agree[:, 0].mean():.3f} where the learner chooses it (median {np.median(agree[:, 1]):,.0f} updates),"
+      f" {differ[:, 0].mean():.3f} where it does not (median {np.median(differ[:, 1]):,.0f} updates)")
+print(f"periods on the optimal path in which the learner sells more / fewer lots than optimal: {faster:.2f} / {slower:.3f} of {N - 1}")
+```
+
+The exploration probability starts at 0.32 and decays toward 0.02 with a time constant of a sixth of the training budget, and the step size $n^{-0.6}$ satisfies the conditions for convergence of stochastic approximation [[III.2.4]], so with an unbounded budget the learner trained on the realized shortfall would also converge; the learning curve shows how slowly. The integer optimal policy differs slightly from the continuous one of @prop:linear because of rounding and the cap of 5 lots: with $\lambda = 0.1$ it sells 5 lots at once in the liquid regime, where the continuous policy would sell more.
+
+## Evidence and applications {layer=B}
+
+Bertsimas and Lo (1998) formulated execution as a dynamic program and showed that with linear impact and no private information the expected cost is minimized by equal splitting, and that a trader who observes a serially correlated information variable should adapt to it. Almgren and Chriss (2000) added risk aversion and derived the efficient frontier, and their framework, with its urgency parameter, became the basis of the implementation-shortfall algorithms that brokers offer. Almgren (2012) extended it to random liquidity and volatility and found that the optimal trading rate responds to both. Cartea, Jaimungal and Penalva (2015) survey the stochastic-control models of execution with limit orders, signals and transient impact.
+
+Nevmyvaka, Feng and Kearns (2006) reported the first large-scale application of reinforcement learning to execution, using 1.5 years of millisecond NASDAQ limit-order data. Their learner chose the price of a limit order depending on the time and inventory remaining and on order-book variables, and its policies reduced execution costs substantially relative to submit-and-leave strategies, which post a fixed limit order and sell the remainder at the end; order-book variables such as the spread and recent signed volume added further gains. Ning, Lin and Jaimungal (2021) used double deep Q-learning [[IV.2.3]] and found that it beat TWAP on historical data for several stocks, and Macrì and Lillo (2024) showed that double deep Q-learning learns optimal policies in Almgren–Chriss markets with time-varying impact, a richer version of the regimes of this entry. Park and Van Roy (2015) studied the problem a learner faces when it does not know its own price impact: trading reveals impact, so a trader must choose how aggressively to explore, and they showed that a certainty-equivalent policy with confidence-triggered exploration has a provably small regret and outperforms plain certainty equivalence.
+
+Two lessons of this entry bear on practice. First, the reward of an execution algorithm is dominated by price moves that it cannot control, and algorithms trained on realized profits and losses, whether from historical data or from a simulator with realistic volatility, learn slowly unless the known mean-zero component is removed. Practitioners address this by training on simulators that report expected costs, by marking inventory to a model rather than to the market, or by using the realized price move as a control variate. Second, the direction of the bias matters for evaluation: an algorithm that trades faster than its stated risk aversion implies may reflect learned risk aversion induced by noise rather than information about future prices, and the two can be distinguished by retraining with the noise removed. Learning is most valuable where models are weakest, in the response to order-book states and changing liquidity, and least needed where the Almgren–Chriss logic already holds.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The Almgren–Chriss decay rate"}
+With $\eta = 0.25$, $\sigma = 1$ and $\lambda = 0.1$, compute $\kappa$ from @prop:ac and the holdings after one and two periods of a 10-lot order over 10 periods. How do the holdings after one period change if volatility doubles?
+
+:::solution
+$\cosh\kappa = 1 + 0.1/0.5 = 1.2$, so $\kappa = \operatorname{arccosh} 1.2 = 0.622$. Then $x_1 = 10 \sinh(5.60)/\sinh(6.22) = 10 \times 135.2/251.6 = 5.37$ and $x_2 = 10 \sinh(4.98)/\sinh(6.22) = 10 \times 72.4/251.6 = 2.88$, as in @fig:frontier. Doubling $\sigma$ multiplies $\lambda\sigma^2$ by four, so $\cosh\kappa = 1.8$, $\kappa = 1.19$, and $x_1 = 10\sinh(10.73)/\sinh(11.92) \approx 10 e^{-1.19} = 3.0$: the trader sells 70 percent of the order in the first period.
+:::
+::::
+
+::::exercise{level=2 title="Two periods before the end"}
+Use the recursion of @prop:linear with $\lambda = 0.02$, $\sigma = 1$, $P = 0.8$, $\eta_L = 0.1$ and $\eta_I = 0.4$ to find the fraction of inventory sold two periods before the end in each regime. Then, with 3 lots left and integer sales, compare the costs of selling 1, 2 or 3 lots in each regime and find the optimal sale.
+
+:::solution
+In the last period $c(L) = 0.1$ and $c(I) = 0.4$, so $m(L) = 0.02 + 0.8 \times 0.1 + 0.2 \times 0.4 = 0.18$ and $m(I) = 0.02 + 0.8 \times 0.4 + 0.2 \times 0.1 = 0.36$, and the fractions are $0.18/0.28 = 0.64$ and $0.36/0.76 = 0.47$. With 3 lots, selling $a$ costs $\eta_r a^2 + m(r)(3 - a)^2$. Liquid: $a = 1$ costs $0.1 + 0.72 = 0.82$, $a = 2$ costs $0.4 + 0.18 = 0.58$ and $a = 3$ costs 0.9, so the trader sells 2. Illiquid: $a = 1$ costs $0.4 + 1.44 = 1.84$, $a = 2$ costs $1.6 + 0.36 = 1.96$ and $a = 3$ costs 3.6, so it sells 1. The continuous policy would sell 1.93 and 1.42 lots, which rounding turns into 2 and 1.
+:::
+::::
+
+::::exercise{level=3 title="Fast because informed or fast because noisy?"}
+A broker's learned execution algorithm consistently sells faster than the Almgren–Chriss schedule implied by its clients' urgency settings. Give two explanations, one in which the speed is valuable and one in which it is a learning artefact, and design a test that distinguishes them.
+
+:::solution
+The speed is valuable if the algorithm has learned that prices tend to fall after the broker starts selling, because of permanent impact, information leakage or predictable order flow, so that early sales are worth more than the model assumes. It is an artefact if, as in @prop:noise, noise in the realized shortfall has made patient actions look worse than they are. One test retrains the algorithm on the same data with the price-move term replaced by its model-implied expectation, or on a simulator calibrated to have no drift: if the learned speed falls to the model's schedule, the noise explains it. A second test checks the data directly by measuring the average price drift during the broker's orders, conditional on the state; a drift against the seller supports the first explanation, and its absence the second.
+:::
+::::
+
+## History {layer=A}
+
+Bertsimas and Lo (1998) and Almgren and Chriss (2000) founded the modern theory of optimal execution, and Obizhaeva and Wang (2013), Almgren (2012) and Schied, Schöneborn and Tehranchi (2010) extended it to transient impact, random liquidity and expected utility. Nevmyvaka, Feng and Kearns (2006) brought reinforcement learning to the problem, and deep Q-learning was applied by Ning, Lin and Jaimungal (2021) and by Macrì and Lillo (2024), while Park and Van Roy (2015) analysed the exploration problem of learning one's own price impact.

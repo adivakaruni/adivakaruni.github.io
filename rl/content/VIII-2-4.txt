@@ -1,0 +1,231 @@
+:::summary
+Black and Scholes priced an option by replicating it with continuous, costless trading in the stock. Real hedgers rebalance discretely and pay to trade, so replication is imperfect and the hedge must balance residual risk against trading costs. Deep hedging, introduced by Buehler, Gonon, Teichmann and Wood (2019), represents the hedging strategy by a neural network, trains it on simulated paths to minimize a convex risk measure of the hedger's final profit, and prices the option by indifference. This entry trains a recurrent hedging network for a short one-month at-the-money call with daily rebalancing and an entropic risk measure. Without costs, the network recovers the Black–Scholes delta and the same indifference price, 2.40 against a Black–Scholes price of 2.30, the premium for discrete hedging. With costs of 50 basis points per trade, it learns a no-trade band around the delta, cuts turnover from 1.93 to 1.10 shares, and charges 3.33 instead of the 3.73 that delta hedging requires, matching the best band rule designed by hand. The network discovers the structure of the optimal policy that theory predicts, which is both the promise of the method and the reason to check it against theory.
+:::
+
+## Motivation {layer=A}
+
+The Black–Scholes model (Black and Scholes 1973) is the most successful application of dynamic programming in finance, and it rests on a perfect hedge: in a market with continuous trading and no frictions, a position in the stock that is adjusted continuously to the option's delta replicates the option exactly, so the option's price is the cost of the replicating strategy and no preferences enter. Every assumption behind the perfect hedge fails in practice. Hedges are rebalanced at discrete times, trading costs money, large trades move prices, volatility is not constant, and some risks cannot be traded at all. Once replication is imperfect, the hedger faces a decision problem under risk: how much to trade, given what trading costs and what residual risk it leaves, and what price to charge for the risk that remains.
+
+This is a Markov decision problem with a non-standard reward. The state is the time, the stock price, the current hedge and possibly other market variables; the action is the new hedge; and the objective is not an expected sum of rewards but a risk measure of the terminal profit, which may be risk-averse in ways that an expectation is not. Buehler, Gonon, Teichmann and Wood (2019) proposed to solve it with the tools of deep learning: represent the hedging strategy by a neural network, simulate many paths of the market, and adjust the network by gradient descent on the risk of the hedged position, computed by differentiating through the simulated profits. The approach does not require a model that admits a formula, only a simulator, and it handles costs, constraints and many hedging instruments in the same way. It is the finance application in which reinforcement learning has had the clearest influence on practice.
+
+## Hedging with costs as an MDP {layer=A}
+
+A dealer sells a call option with a strike of 100 and one month (21 trading days) to maturity on a stock that trades at 100, follows a geometric Brownian motion with 20 percent volatility and earns no drift, with interest rates at zero. The Black–Scholes price is 2.303. The dealer hedges by holding $\delta_t$ shares on day $t$, rebalanced once a day, and pays a proportional cost $\kappa$ times the value traded, including the liquidation of the hedge at maturity. Its terminal profit from selling the option for nothing and hedging is
+$$X = \sum_{t=0}^{20} \delta_t (S_{t+1} - S_t) - \kappa \sum_{t=0}^{21} S_t |\delta_t - \delta_{t-1}| - \max(S_{21} - 100, 0),$$
+with $\delta_{-1} = \delta_{21} = 0$. The dealer evaluates $X$ with the entropic risk measure $\rho(X) = \frac1\lambda \ln \mathbb{E}[e^{-\lambda X}]$ with $\lambda = 1$, which corresponds to exponential utility, and the indifference price of the option is the smallest risk it can achieve, $p = \min_\delta \rho(X)$: the premium at which selling and hedging leaves the dealer as well off as not selling, @prop:indifference.
+
+The strategy is a network that maps the day, the stock's moneyness and the previous holding to the new holding, through two hidden layers of 32 units and a sigmoid output between 0 and 1. The previous holding is an input because, with costs, the right trade depends on where the hedge is now; the network is therefore recurrent, since its output on one day is its input on the next. It is trained on batches of 4,096 simulated paths, with the gradient of the empirical entropic risk computed by backpropagation through the whole 21-day path, including the effect of each day's holding on the next day's trade.
+
+```text
+Deep hedging (training by backpropagation through simulated paths)
+Input: market simulator; hedging network δ_θ(t, S_t, δ_t−1); risk measure ρ; cost κ; batch size n
+Loop for each iteration:
+    Simulate n paths S_0, ..., S_T
+    Forward: for t = 0, ..., T − 1: δ_t ← δ_θ(t, S_t, δ_t−1)
+    Profit for each path: X ← Σ_t δ_t (S_t+1 − S_t) − κ Σ_t S_t |δ_t − δ_t−1| − κ S_T |δ_T−1| − payoff(S_T)
+    Risk: ρ̂ ← (1/λ) log mean(exp(−λ X)); weights w ← exp(−λ X)/mean(exp(−λ X))
+    Backward: for t = T − 1, ..., 0:
+        g_t ← −(w/n) · ∂X/∂δ_t + g_t+1 · ∂δ_t+1/∂δ_t       (direct effect plus the effect through tomorrow's input)
+        accumulate ∂ρ̂/∂θ from g_t and the network's local derivatives at day t
+    Update θ with Adam
+Indifference price: ρ̂ on fresh paths with the trained network
+```
+
+We compare the network with two benchmarks: the Black–Scholes delta, rebalanced daily, and the best rule of a family designed by hand, which keeps the holding within a band of fixed half-width around the delta and trades to the nearest edge only when the holding leaves the band. All three are evaluated on the same 200,000 fresh paths.
+
+## What the network learns {layer=A}
+
+Without costs, the network learns the Black–Scholes delta. Its indifference price is 2.400 against 2.401 for daily delta hedging, its holdings track the delta closely (@fig:hedge, left, grey line), and its daily turnover is similar, 1.88 shares over the month against 1.93. The indifference price exceeds the Black–Scholes price of 2.303 by 0.10 because daily rebalancing leaves a hedging error with a standard deviation of 0.43, for which a risk-averse dealer charges. An unhedged short call has an indifference price of 17.7 at the same risk aversion, which shows how much of the risk the hedge removes.
+
+:::figure{src="VIII-2-4-hedge" #fig:hedge}
+Hedging a short one-month at-the-money call with daily rebalancing, 20 percent volatility and entropic risk aversion 1. Left: the new holding chosen by the trained network on day 10 as a function of the stock price, for a network trained without costs and for one trained with costs of 50 basis points given previous holdings of 0.2, 0.5 and 0.8 (dashed lines), against the Black–Scholes delta. Right: the indifference price of the call, the entropic risk of the hedged short position, for daily delta hedging, the best no-trade band around the delta and the deep hedge, against the proportional cost; the Black–Scholes price is 2.30.
+:::
+
+With costs, delta hedging becomes expensive: it trades the same amount whatever the cost, so with 50 basis points its expected costs are 1.22 per option, more than half the Black–Scholes price, and its indifference price rises to 3.73. The network learns to trade less. The left panel of @fig:hedge shows its rule on day 10 for three previous holdings: when the stock price is such that the delta is close to the previous holding, the network keeps the holding unchanged, so each curve has a flat stretch at its previous holding, and outside that region it trades toward the delta but not all the way. This is a no-trade band, the structure that Hodges and Neuberger (1989) and Davis, Panas and Zariphopoulou (1993) derived for utility-based hedging with proportional costs, @prop:band, and the network discovered it from the loss alone. Its turnover falls to 1.10 shares, its expected costs to 0.78, and its indifference price to 3.33.
+
+The right panel compares the prices across costs. At 5 basis points the network and the best band rule both charge 2.516 against 2.528 for delta hedging; at 20 basis points 2.823 and 2.815 against 2.916; at 50 basis points 3.332 and 3.364 against 3.726. The best band widens from a half-width of 0.03 to 0.09 as costs rise tenfold, in the direction of the Whalley–Wilmott asymptotics, in which the band's width grows with the cube root of the cost. Trading less leaves more risk: the standard deviation of the hedged profit at 50 basis points is 0.71 for the network against 0.59 for delta hedging, but the saving in costs more than pays for it, and the network's 5 percent conditional value at risk, 4.54, is also lower than delta hedging's 4.97. The network matches the best fixed band, doing slightly better at 50 basis points and slightly worse at 20, although its band can vary with time and moneyness; it also holds less than the delta deep in the money, probably because a holding near one share costs more to liquidate at maturity.
+
+The widget simulates delta hedging and band hedging for any cost, band width and risk aversion.
+
+:::widget{type=rl-band}
+:::
+
+## Environment {layer=B}
+
+The hedging problem is the following.
+
+:::assumptions
+- **DH1 (Market).** $S_{t+1} = S_t \exp(-\frac12\sigma^2\Delta t + \sigma\sqrt{\Delta t}\,\varepsilon_{t+1})$ with $\sigma = 0.2$, $\Delta t = 1/252$, $S_0 = 100$, independent standard normal shocks and zero interest rate, for 21 days.
+- **DH2 (Claim and costs).** The dealer is short a call with strike 100 maturing on day 21, holds $\delta_t \in [0, 1]$ shares from day $t$ to $t + 1$ and pays $\kappa S_t |\delta_t - \delta_{t-1}|$ on each trade, including the liquidation $\delta_{21} = 0$.
+- **DH3 (Objective).** The dealer minimizes the entropic risk $\rho(X) = \ln \mathbb{E}[e^{-X}]$ of its terminal profit; the network has inputs $(t/21, \ln(S_t/100)/(\sigma\sqrt T), \delta_{t-1})$, two tanh layers of 32 units and a sigmoid output, and is trained by Adam for 3,000 iterations of 4,096 paths.
+:::
+
+The zero drift in DH1 matters. If the simulated stock had a positive expected return, the risk-minimizing strategy would include a speculative position in the stock, unrelated to the option, and the network would learn it, mixing hedging with proprietary trading. Buehler and coauthors later proposed simulating markets under risk-neutral dynamics to remove this component.
+
+## Derivations and results {layer=B}
+
+The first result justifies the price.
+
+:::proposition{#prop:indifference title="indifference price under entropic risk"}
+The entropic risk measure is monotone, convex and cash-invariant: $\rho(X + c) = \rho(X) - c$ for a constant $c$. If the stock price is a martingale, a dealer without the option minimizes risk by not trading, with $\rho = 0$. The indifference price of the short call, the premium $p$ that makes $\min_\delta \rho(p + X(\delta)) = 0$, is therefore $p = \min_\delta \rho(X(\delta))$. Without costs and with continuous trading it equals the Black–Scholes price; with discrete trading or costs it is higher.
+:::
+
+Cash invariance follows from $\ln\mathbb{E}[e^{-\lambda(X + c)}] = \ln\mathbb{E}[e^{-\lambda X}] - \lambda c$. Without the option, any strategy's profit $G$ has mean zero under a martingale, minus non-negative costs, so by Jensen's inequality $\mathbb{E}[e^{-\lambda G}] \ge e^{-\lambda\mathbb{E}[G]} \ge 1$, and not trading attains $\rho = 0$. With the option, cash invariance moves the premium outside the risk, which gives $p$. With continuous trading and no costs, the delta hedge makes $X$ equal to minus the Black–Scholes price with certainty, so $p$ equals that price; any friction adds residual risk or costs, which raises $\rho$. In our simulation the discrete-hedging premium is 0.10, the difference between 2.40 and 2.30.
+
+The second result explains the band.
+
+:::proposition{#prop:band title="no-trade bands with proportional costs"}
+Suppose that at some date the dealer's risk-adjusted value of entering the next period with holding $y$ is $\phi(y)$, a strictly convex and differentiable function, and that changing the holding from $x$ to $y$ costs $c|y - x|$ with $c > 0$. Let $\ell$ and $u$ solve $\phi'(\ell) = -c$ and $\phi'(u) = c$. Then the optimal new holding is $y^* = \min(\max(x, \ell), u)$: the dealer does not trade when $x$ lies in $[\ell, u]$, and otherwise trades to the nearest edge of the band.
+:::
+
+The objective $\phi(y) + c|y - x|$ is convex in $y$. For $y > x$ its derivative is $\phi'(y) + c$, which is negative below $\ell$, and for $y < x$ it is $\phi'(y) - c$, which is positive above $u$. If $x < \ell$, the objective decreases as $y$ rises from $x$ to $\ell$ and increases beyond, so $y^* = \ell$; symmetrically, $y^* = u$ if $x > u$; and if $\ell \le x \le u$, moving in either direction increases the objective, so $y^* = x$. Without costs the band collapses to the minimizer of $\phi$, which in the Black–Scholes setting is the delta. The band's width is set by the curvature of $\phi$: for a quadratic $\phi(y) = a(y - \Delta)^2$, the half-width is $c/(2a)$, proportional to the cost. In the dynamic problem the curvature itself depends on how often the dealer expects to trade, and Whalley and Wilmott (1997) showed that for small costs the optimal half-width scales with $(\kappa\,\Gamma^2/\lambda)^{1/3}$, where $\Gamma$ is the option's gamma: wider when costs are high, when the delta moves fast and when the dealer is tolerant of risk.
+
+The third result is the gradient the network follows.
+
+:::proposition{#prop:bptt title="the gradient of risk through a recurrent hedge"}
+Let $\delta_t = f_\theta(t, S_t, \delta_{t-1})$ and $\hat\rho = \frac1\lambda \ln \frac1n \sum_i e^{-\lambda X_i}$. Then $\partial\hat\rho/\partial X_i = -w_i/n$ with $w_i = e^{-\lambda X_i}/(\frac1n \sum_j e^{-\lambda X_j})$, and the total derivative of $\hat\rho$ with respect to $\delta_t$ on path $i$ satisfies the backward recursion
+$$g_t = -\frac{w_i}{n}\left[(S_{t+1} - S_t) - \kappa S_t\, \operatorname{sgn}(\delta_t - \delta_{t-1}) + \kappa S_{t+1}\, \operatorname{sgn}(\delta_{t+1} - \delta_t)\right] + g_{t+1}\frac{\partial f_\theta}{\partial \delta_t}(t + 1, S_{t+1}, \delta_t),$$
+with $g_T = 0$; the gradient with respect to $\theta$ is $\sum_t g_t\, \partial f_\theta(t, S_t, \delta_{t-1})/\partial\theta$.
+:::
+
+The weights $w_i$ are the derivative of the log-sum-exp, and they put most weight on the paths where the dealer does worst, which is how the entropic measure expresses risk aversion. Holding $\delta_t$ affects $X$ directly through the gain on day $t$, the cost of the trade into it and the cost of the trade out of it on day $t + 1$, which gives the bracket; it also affects the next holding through the network's third input, which gives the recursive term. The recursion is backpropagation through time; the costs' absolute values are not differentiable at zero, but the set of paths where a trade is exactly zero has probability zero under a smooth network. The stock prices do not depend on the dealer's trades, which is what makes the gradient exact, as in the pathwise gradients of [[VIII.2.1]]; with price impact, the simulator would have to model the impact for the gradient to be correct.
+
+:::keyresult
+Hedging a derivative with discrete rebalancing and trading costs is a Markov decision problem with a risk-measure objective, and its value under a cash-invariant risk measure is the derivative's indifference price. A recurrent network trained on simulated paths recovers the Black–Scholes delta without costs and learns a no-trade band around it with costs, the structure that utility-based hedging theory predicts, cutting turnover by 43 percent and the price of the option by about 0.4 at 50 basis points relative to delta hedging. The method's strength is that it needs only a simulator; its weakness is that it is only as good as the simulator, and that it learns any speculative opportunity the simulator offers.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the market, trains the hedging network by backpropagation through time with hand-written gradients for each of four cost levels, searches for the best band, and evaluates everything on 200,000 fresh paths. It runs in about 18 minutes, most of it training.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+# Deep hedging (Buehler, Gonon, Teichmann and Wood 2019) of a short one-month at-the-money call. The stock follows a geometric
+# Brownian motion with volatility 20% and zero interest; the hedger rebalances daily for 21 days and pays a proportional cost
+# kappa on every trade, including the final liquidation. The hedge ratio is a recurrent network of time, moneyness and the
+# previous holding; it is trained to minimize the entropic risk (1/L) log E exp(-L X) of the hedger's terminal profit X.
+S0, K, SIG, DAYS, L = 100.0, 100.0, 0.20, 21, 1.0
+DT = 1 / 252; T = DAYS * DT
+def paths(n, seed):
+    z = np.random.default_rng(seed).standard_normal((n, DAYS))
+    return S0 * np.exp(np.c_[np.zeros(n), np.cumsum(-0.5 * SIG ** 2 * DT + SIG * np.sqrt(DT) * z, axis=1)])
+def bs_delta(S, tau): return norm.cdf((np.log(S / K) + 0.5 * SIG ** 2 * tau) / (SIG * np.sqrt(tau)))
+BS_PRICE = S0 * norm.cdf(0.5 * SIG * np.sqrt(T)) - K * norm.cdf(-0.5 * SIG * np.sqrt(T))
+def profit(S, delta, kappa):
+    """Terminal profit of selling the call for nothing and hedging: gains from trading minus costs minus the payoff."""
+    d = np.c_[np.zeros(len(S)), delta, np.zeros(len(S))]                     # holdings before day 0, on days 0..20, after liquidation
+    gains = (delta * np.diff(S, axis=1)).sum(1); costs = kappa * (S * np.abs(np.diff(d, axis=1))).sum(1)
+    return gains - costs - np.maximum(S[:, -1] - K, 0), costs
+def entropic(X): m = -L * X; return (np.log(np.mean(np.exp(m - m.max()))) + m.max()) / L
+def cvar(X, q=0.05): return -np.mean(np.sort(X)[:int(q * len(X))])
+def features(S_t, t, prev):
+    tau = (DAYS - t) * DT
+    return np.column_stack([np.full(len(S_t), t / DAYS), np.log(S_t / K) / (SIG * np.sqrt(T)), prev])
+class Hedger:
+    def __init__(self, H=32, seed=0):
+        rng = np.random.default_rng(seed)
+        self.p = {'W1': rng.normal(0, 0.5, (3, H)), 'b1': np.zeros(H), 'W2': rng.normal(0, 0.5 / np.sqrt(H), (H, H)), 'b2': np.zeros(H),
+                  'w3': rng.normal(0, 0.1, H), 'b3': np.zeros(1)}
+        self.m = {k: np.zeros_like(v) for k, v in self.p.items()}; self.v = {k: np.zeros_like(v) for k, v in self.p.items()}; self.it = 0
+    def run(self, S):
+        n = len(S); prev = np.zeros(n); cache = []; out = np.empty((n, DAYS)); p = self.p
+        for t in range(DAYS):
+            x = features(S[:, t], t, prev); h1 = np.tanh(x @ p['W1'] + p['b1']); h2 = np.tanh(h1 @ p['W2'] + p['b2'])
+            d = 1 / (1 + np.exp(-(h2 @ p['w3'] + p['b3']))); cache.append((x, h1, h2, d)); out[:, t] = d; prev = d
+        return out, cache
+    def step(self, S, kappa, lr=0.003):
+        delta, cache = self.run(S); X, _ = profit(S, delta, kappa); n = len(S); p = self.p
+        w = np.exp(-L * (X - X.max())); w /= w.mean(); dX = -w / n             # d(entropic risk)/dX for each path
+        dS = np.diff(S, axis=1); dd = np.c_[np.zeros(n), delta, np.zeros(n)]; sg = np.sign(np.diff(dd, axis=1))
+        direct = dS - kappa * S[:, :DAYS] * sg[:, :DAYS] + kappa * S[:, 1:DAYS + 1] * sg[:, 1:DAYS + 1]   # dX/d delta_t holding later deltas fixed
+        g = {k: np.zeros_like(v) for k, v in p.items()}; carry = np.zeros(n)
+        for t in range(DAYS - 1, -1, -1):
+            x, h1, h2, d = cache[t]
+            gd = dX * direct[:, t] + carry                                       # total derivative of the risk with respect to delta_t
+            gz = gd * d * (1 - d); g['w3'] += h2.T @ gz; g['b3'] += gz.sum()
+            gh2 = np.outer(gz, p['w3']) * (1 - h2 ** 2); g['W2'] += h1.T @ gh2; g['b2'] += gh2.sum(0)
+            gh1 = (gh2 @ p['W2'].T) * (1 - h1 ** 2); g['W1'] += x.T @ gh1; g['b1'] += gh1.sum(0)
+            carry = gh1 @ p['W1'][2]                                             # through delta_{t-1}, the network's third input
+        self.it += 1
+        for k in p:
+            self.m[k] = 0.9 * self.m[k] + 0.1 * g[k]; self.v[k] = 0.999 * self.v[k] + 0.001 * g[k] ** 2
+            p[k] -= lr * (self.m[k] / (1 - 0.9 ** self.it)) / (np.sqrt(self.v[k] / (1 - 0.999 ** self.it)) + 1e-8)
+        return entropic(X)
+def band_hedge(S, width):
+    """Whalley-Wilmott-style rule: keep the holding inside a band of half-width `width` around the Black-Scholes delta,
+    trading to the nearest edge only when it leaves the band."""
+    n = len(S); prev = np.zeros(n); out = np.empty((n, DAYS))
+    for t in range(DAYS):
+        bd = bs_delta(S[:, t], (DAYS - t) * DT); prev = np.clip(prev, bd - width, bd + width); out[:, t] = prev
+    return out
+test = paths(200000, seed=999)
+bs = np.column_stack([bs_delta(test[:, t], (DAYS - t) * DT) for t in range(DAYS)])
+print(f"Black-Scholes price {BS_PRICE:.3f}; unhedged: entropic price {entropic(-np.maximum(test[:, -1] - K, 0)):.3f}")
+res = {}; nets = {}
+for kappa in (0.0, 0.0005, 0.002, 0.005):
+    Xbs, cbs = profit(test, bs, kappa)
+    widths = np.linspace(0, 0.3, 31); band_risk = [entropic(profit(test[:50000], band_hedge(test[:50000], w_), kappa)[0]) for w_ in widths]
+    wb = widths[int(np.argmin(band_risk))]; Xb, cb = profit(test, band_hedge(test, wb), kappa)
+    net = Hedger(seed=1); hist = []
+    for it in range(3000):
+        r_ = net.step(paths(4096, seed=10 * it + int(kappa * 1e5)), kappa, lr=0.003 if it < 2000 else 0.001)
+        if it % 100 == 99: hist.append((it + 1, entropic(profit(test[:50000], net.run(test[:50000])[0], kappa)[0])))
+    dnet = net.run(test)[0]; Xd, cd = profit(test, dnet, kappa); nets[kappa] = net
+    res[kappa] = dict(bs=(entropic(Xbs), Xbs.std(), cvar(Xbs), cbs.mean()), band=(entropic(Xb), Xb.std(), cvar(Xb), cb.mean(), wb),
+                      deep=(entropic(Xd), Xd.std(), cvar(Xd), cd.mean()), hist=hist,
+                      turnover=(np.abs(np.diff(np.c_[np.zeros(len(test)), bs], axis=1)).sum(1).mean(), np.abs(np.diff(np.c_[np.zeros(len(test)), dnet], axis=1)).sum(1).mean()))
+    print(f"cost {10000 * kappa:>4.0f} bp: indifference price (entropic risk of the hedged short call) BS delta {res[kappa]['bs'][0]:.3f}, best band (half-width {wb:.2f}) {res[kappa]['band'][0]:.3f},"
+          f" deep hedge {res[kappa]['deep'][0]:.3f}; P&L sd {Xbs.std():.3f}/{Xb.std():.3f}/{Xd.std():.3f}; 5% CVaR {cvar(Xbs):.2f}/{cvar(Xb):.2f}/{cvar(Xd):.2f};"
+          f" mean cost {cbs.mean():.3f}/{cb.mean():.3f}/{cd.mean():.3f}; turnover BS {res[kappa]['turnover'][0]:.2f}, deep {res[kappa]['turnover'][1]:.2f}")
+# the learned policy as a function of moneyness, given the previous holding, at day 10
+grid_S = np.linspace(90, 110, 81); policy = {}
+for kappa in (0.0, 0.005):
+    p = nets[kappa].p
+    for prev in (0.2, 0.5, 0.8):
+        x = features(grid_S, 10, np.full(len(grid_S), prev)); h1 = np.tanh(x @ p['W1'] + p['b1']); h2 = np.tanh(h1 @ p['W2'] + p['b2'])
+        policy[kappa, prev] = 1 / (1 + np.exp(-(h2 @ p['w3'] + p['b3'])))
+bs_mid = bs_delta(grid_S, (DAYS - 10) * DT)
+for prev in (0.2, 0.5, 0.8):
+    i = int(np.argmin(np.abs(bs_mid - prev)))
+    print(f"day 10, previous holding {prev}: where BS delta = {prev} (S = {grid_S[i]:.1f}), deep hedge with 50 bp trades to {policy[0.005, prev][i]:.3f}; without costs {policy[0.0, prev][i]:.3f}")
+```
+
+The network starts from random weights and learns everything from the loss: the delta, the band and their dependence on time. With costs it must learn the interaction between today's trade and tomorrow's, which the recursive term of @prop:bptt carries; dropping that term trains a network that ignores the future cost of its trades.
+
+## Evidence and applications {layer=B}
+
+Buehler and coauthors (2019) demonstrated deep hedging on a synthetic market with stochastic volatility, hedging with the stock and a variance swap, where the network outperformed the complete-market Black–Scholes-style hedge under transaction costs, and on S&P 500 data; several of the authors worked at J.P. Morgan, and the approach was developed with the hedging of derivatives books in view. Leland (1985) had shown how to adjust the Black–Scholes volatility for the expected costs of discrete hedging, and Hodges and Neuberger (1989), Davis, Panas and Zariphopoulou (1993) and Whalley and Wilmott (1997) developed the utility-based theory of hedging with costs whose no-trade bands the network reproduces. Kolm and Ritter (2019) trained a Q-learning agent to hedge options with a mean-variance reward per period and found that it learned to trade off costs and risk; Halperin (2020) formulated Black–Scholes pricing itself as a Q-learning problem.
+
+The practical attraction of deep hedging is that it separates the model of the market, which can be as rich as a simulator allows, from the optimization of the hedge, which is the same for any model. The corresponding risk is that the hedge inherits every flaw of the simulator, the lesson of [[VIII.1.5]]: a market generator that misses jumps, volatility regimes or the correlation between volatility and returns will produce a hedge that is optimal for the wrong market, and an optimizer that has learned to exploit a simulator's spurious drift will speculate rather than hedge. Comparing the learned strategy with the structure theory predicts, as we did with the no-trade band, is one of the few checks available.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The price of discrete hedging"}
+Without costs, the daily delta hedge leaves a hedging error with a standard deviation of 0.43 and an indifference price of 2.40 at risk aversion 1. If the hedging error were normal with mean zero, what indifference price would the entropic measure give? How does the answer change with risk aversion 2?
+
+:::solution
+For a normal profit $X$ with mean $m$ and variance $s^2$, $\rho(X) = -m + \frac\lambda2 s^2$. The hedged position's profit is the hedging error minus the Black–Scholes price, so $m = -2.303$ and $\rho = 2.303 + \frac12 \times 0.43^2 = 2.303 + 0.092 = 2.395$, close to the simulated 2.40; the small excess reflects the fat left tail of the hedging error, which comes from large moves near the strike. With $\lambda = 2$ the premium doubles to 0.18 and the price is about 2.49, if the hedge is unchanged.
+:::
+::::
+
+::::exercise{level=2 title="A one-period band"}
+Near the money one day before maturity, approximate the dealer's risk from holding $y$ shares by $\phi(y) = \frac\lambda2 \sigma_1^2 S^2 (y - \Delta)^2$, where $\sigma_1 = 0.2/\sqrt{252}$ is the daily volatility. With $S = 100$, $\lambda = 1$ and a cost of 50 basis points, use @prop:band to compute the half-width of the no-trade band.
+
+:::solution
+$\phi'(y) = \lambda\sigma_1^2 S^2 (y - \Delta)$ with $\sigma_1^2 S^2 = 0.04/252 \times 10{,}000 = 1.587$, and the cost per share is $c = 0.005 \times 100 = 0.5$. The band edges solve $1.587(y - \Delta) = \pm 0.5$, so the half-width is $0.5/1.587 = 0.32$: so close to maturity, a dealer facing 50 basis points would leave a gap of up to a third of a share between its holding and the delta, because one day of exposure to the gap risks less than the cost of closing it.
+:::
+::::
+
+::::exercise{level=3 title="Hedging or speculating?"}
+Suppose the simulator used to train a deep hedge gives the stock an expected return of 10 percent a year, while the dealer believes prices are fair. Explain what the trained network will do, why the indifference price it implies is misleading, and how you would modify the training to obtain a pure hedge.
+
+:::solution
+With a positive drift, a long position in the stock has positive expected profit, so the risk-minimizing strategy for an entropic dealer includes a speculative long position even without the option, and its risk without the option is negative. The network trained with the option will hold more stock than the hedge requires, and the minimal risk will understate the price the dealer needs, because part of the risk reduction comes from expected trading profits rather than hedging. Two remedies are to compute the price as the difference between the minimal risk with and without the option, both with the same drift, which isolates the option's contribution, or to simulate the market under risk-neutral dynamics, as Buehler and coauthors later proposed, so that no trading strategy has positive expected profit and the network learns only to hedge.
+:::
+::::
+
+## History {layer=A}
+
+Black and Scholes (1973) priced options by replication, Leland (1985) adapted the formula to discrete hedging with costs, and Hodges and Neuberger (1989), Davis, Panas and Zariphopoulou (1993) and Whalley and Wilmott (1997) developed utility-based hedging with no-trade bands. Buehler, Gonon, Teichmann and Wood (2019) introduced deep hedging, and Kolm and Ritter (2019) and Halperin (2020) brought reinforcement learning to option hedging and pricing.

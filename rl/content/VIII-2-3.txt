@@ -1,0 +1,221 @@
+:::summary
+Papers and products that train reinforcement-learning agents to trade often report backtests with high Sharpe ratios. This entry shows how easily such backtests arise and how little they say. A direct-reinforcement trader, a policy network trained by gradient ascent on the Sharpe ratio as in Moody and Saffell (2001), trades simulated daily markets with a genuine but weak signal, with no signal, and with a signal that disappears after training. Across 18 configurations and three seeds in each of six market histories, training Sharpe ratios average 7.7 and reach 33, while test Sharpe ratios average about zero in every scenario; the agent selected for its training performance earns nothing out of sample, even when a simple position in the true signal earns 0.61. The in-sample Sharpe ratio grows with the number of parameters roughly as $\sqrt{252\,q/N}$ even on pure noise, so a linear rule with 27 parameters fitted to ten years shows 1.6 and a network with 1,793 shows 13. Only the linear agent captures the real signal out of sample, and only part of it. Evaluation is itself noisy, with a standard error of 0.4 for a seven-year Sharpe ratio, so the disciplines that matter are economic priors, few and simple models, honest accounting for the number of trials, and costs.
+:::
+
+## Motivation {layer=A}
+
+Trading is the application of reinforcement learning that attracts the most attention outside academia and the most skepticism inside it. The appeal is obvious: a trading strategy is a policy that maps market states to positions, the reward is profit, and the deep reinforcement learning of [[IV.2.2]] and [[V.1.3]] can in principle learn policies too complex for a human to specify. The literature is large. Moody and Saffell (2001) trained recurrent trading rules by gradient ascent on a differential Sharpe ratio, Zhang, Zohren and Roberts (2020) trained deep Q-networks and actor–critic agents on 50 futures contracts and reported that they outperformed baseline strategies after transaction costs, and open-source libraries make it easy to train agents on stock data in an afternoon.
+
+The skepticism has three sources, each studied in earlier entries. First, financial returns have a very low signal-to-noise ratio, so the noise in realized profits overwhelms the effect of the policy on expected profits, as the execution learner of [[VIII.1.4]] and the portfolio learners of [[VIII.2.1]] showed. Second, there is one history of prices, so every hyperparameter tried, every feature added and every random seed run on that history is another draw in a search for a lucky backtest, the selection problem of [[III.2.3]]. Third, markets change, so a pattern learned from the past may vanish, as McLean and Pontiff (2016) documented for published anomalies. This entry puts the three together in a controlled experiment, where the truth is known, to show what a backtest of a learning agent does and does not reveal.
+
+## A direct-reinforcement trader {layer=A}
+
+The market has one asset with daily returns of 1 percent standard deviation, about 16 percent a year. A persistent signal $s_t$, with daily autocorrelation 0.9, predicts the next day's return with a correlation of 0.05, so that a position equal to the signal would earn a Sharpe ratio of about 0.8 a year before costs. This is a strong signal by the standards of real markets, and it is stable in our main scenario. In a second scenario there is no signal at all, and in a third the signal works during the first ten years and then disappears, as published anomalies tend to. Each day the trader observes 26 features: the signal, the last five returns and 20 persistent series that are irrelevant, standing in for the many technical indicators that trading agents are typically given. It holds a position $a_t = \tanh(f_\theta(x_t))$ between $-1$ and 1, where $f_\theta$ is linear or a network with one hidden layer of 16 or 64 units, and it pays transaction costs of 2 basis points per unit of turnover.
+
+The agent is trained in the manner of direct reinforcement: its policy is a deterministic function of the state, its trades do not affect prices, and the realized profit of every day is a differentiable function of its parameters, so it can follow the exact gradient of the Sharpe ratio of its profits over the training period, as the pathwise learners of [[VIII.2.1]] and [[VIII.2.2]] did. Deep Q-learning and actor–critic agents use noisier gradient estimates but face the same statistical problem, since they too fit a policy to one history of returns.
+
+```text
+Direct reinforcement learning of a trading rule (Sharpe-ratio ascent)
+Input: features x_1..x_n, next-day returns r_1..r_n, cost per unit of turnover c, network f_θ, epochs E
+For epoch = 1, ..., E:
+    Positions a_t ← tanh(f_θ(x_t)); profits P_t ← a_t r_t − c |a_t − a_t−1|
+    Sharpe S ← mean(P) / sd(P)
+    dS/dP_t ← (1/n) [1/sd(P) − mean(P)(P_t − mean(P))/sd(P)³]
+    dS/da_t ← dS/dP_t · r_t − c [dS/dP_t · sign(a_t − a_t−1) − dS/dP_t+1 · sign(a_t+1 − a_t)]
+    Backpropagate through tanh and f_θ; update θ with Adam (with optional weight decay)
+Select the configuration by its Sharpe ratio on the validation years; report its Sharpe ratio on the test years
+```
+
+Each market history has 20 years of daily data, of which the first 10 train the agent, the next 3 validate it and the last 7 test it. We train 18 configurations, with three network sizes, three training lengths of 50, 200 and 1,000 epochs and two levels of weight decay, each with three random seeds, so 54 agents per history, and repeat everything on six independent histories for each of the three scenarios.
+
+## What the backtests show {layer=A}
+
+The left panel of @fig:overfit plots the test Sharpe ratio of each agent against its training Sharpe ratio, for the 324 agents trained on markets with a stable signal. The training Sharpe ratios are spectacular: they average 7.7, and the largest networks trained longest reach 19 on average and 33 at best. The test Sharpe ratios are not: they are scattered around zero, and the higher the training Sharpe ratio, the lower the test Sharpe ratio tends to be. A simple position in the true signal, which no agent knows to be the true one, has a training Sharpe ratio of 0.66 and a test Sharpe ratio of 0.61, better out of sample than almost every agent.
+
+:::figure{src="VIII-2-3-overfit" #fig:overfit}
+Direct-reinforcement trading agents on simulated daily markets with 10 years of training, 3 of validation and 7 of testing, 2 basis points of cost per unit of turnover. Left: test against training Sharpe ratio for 324 agents (18 configurations × 3 seeds × 6 market histories) in markets with a stable signal, by network size, and for a position in the true signal alone (stars). Right: average test against average training Sharpe ratio for each combination of network size and training length, in markets with a stable signal, with no signal, and with a signal that dies after training; each line runs from linear agents trained for 50 epochs to networks with 64 hidden units trained for 1,000.
+:::
+
+The right panel averages over seeds and histories. With a stable signal, linear agents earn test Sharpe ratios of 0.35 to 0.36 after costs, 0.48 to 0.50 before, so they capture about two thirds of the signal's gross value. Networks with 16 hidden units earn between −0.01 and −0.22 and networks with 64 between 0.13 and −0.18, falling as training lengthens. With no signal, linear agents earn about zero and networks between −0.10 and −0.24, the cost of the turnover their spurious patterns generate. When the signal dies after training, every agent, including the one that learned the signal correctly, earns nothing or less in the test years, and so does the position in the true signal, with −0.14: no amount of care in training protects against a change in the market.
+
+Selection makes matters worse. The agent with the highest training Sharpe ratio in each history, which is what a researcher who tunes on the full sample would report, has a test Sharpe ratio of 0.00 on average with a stable signal and −0.32 with none, and with no signal it tests below the median agent in 83 percent of histories. Selecting on the validation years helps less than one might hope: the best validation Sharpe ratios average 0.89 with a stable signal, and the selected agents test at 0.01, because three years of data measure a Sharpe ratio with a standard error of about 0.6, @prop:noise, so the validation ranking is mostly noise among agents whose true performance is similar. Random seeds alone move an agent's test Sharpe ratio by 0.17 on average, the reproducibility problem that Henderson and coauthors (2018) documented for deep reinforcement learning in general.
+
+:::figure{src="VIII-2-3-paths" #fig:paths}
+Cumulative profit in one market history with a stable signal for the agent with the best training Sharpe ratio among 54, a linear agent trained for 50 epochs, and a position in the true signal. The selected agent's training profit is an artifact of fitting; in the test years it loses money, while the linear agent keeps earning at a modest rate.
+:::
+
+@fig:paths shows one history. The agent with the best training record, a network with 64 hidden units trained for 1,000 epochs, accumulates 600 percent of capital in ten years of training, an absurd record that no real market would offer, and then loses money steadily through validation and testing. The linear agent earns 180 percent in training and continues to earn, more slowly, in the test years. The training record of a complex agent is a measure of its capacity to fit, not of the opportunity in the market.
+
+## Why backtests flatter learners {layer=A}
+
+The training Sharpe ratios follow a simple rule. A rule with $q$ free parameters fitted to $N$ days of returns that contain no signal has an in-sample Sharpe ratio of about $\sqrt{252\,q/N}$ a year, @prop:fit, because each parameter can explain a share of about $1/N$ of the variance of returns. With 2,520 training days, the linear agent's 27 parameters give 1.6, close to the 1.45 to 1.88 we observe with no signal, while the networks' 449 and 1,793 parameters give 6.7 and 13.4, the right order of magnitude for training Sharpe ratios that range from 4.5 to 19.5 as training lengthens and the network uses more of its capacity. Out of sample, the same estimation noise dilutes the true signal: a fitted linear rule keeps a share of about $1/\sqrt{1 + 252q/(N\,SR^2)}$ of the true Sharpe ratio $SR$, which for our linear agent is about 0.45 of the 0.8 available and falls quickly as parameters are added.
+
+Weight decay, which shrinks the parameters toward zero, is a partial remedy: for networks with 64 hidden units it lowers the average training Sharpe ratio from 22.9 to 3.7 and raises the test Sharpe ratio from −0.15 to 0.11, still well below the linear agent. Kelly, Malamud and Zhou (2024) argue that heavily parameterized models can predict returns better than simple ones when they are shrunk appropriately, because the added capacity approximates the true function better; their argument relies on regularization chosen with care and on many assets, and in a single time series with a weak signal, as here, the variance of the fit dominates. The widget computes the in-sample and out-of-sample Sharpe ratios for any signal strength, sample length, number of parameters and number of configurations tried.
+
+:::widget{type=rl-overfit}
+:::
+
+Transaction costs add a further wedge. The networks trade more than the linear agents, with daily turnover of up to 0.41 of the maximum position against about 0.19, so costs take 0.14 off the linear agents' test Sharpe ratio and up to 0.26 off the networks'. A learner trained on a cost model that understates costs, or on prices at which it could not have traded, learns to trade too often, and the backtest hides it.
+
+## Environment {layer=B}
+
+The simulated market and the training protocol are as follows.
+
+:::assumptions
+- **TR1 (Market).** $r_{t+1} = b_t s_t + 0.01\,\varepsilon_{t+1}$ with $s_t$ a Gaussian AR(1) with autocorrelation 0.9 and unit variance; $b_t$ gives a correlation of 0.05 between $s_t$ and $r_{t+1}$ in the stable scenario, is zero in the null scenario, and is positive only in the first 2,520 days in the decay scenario. The 20 irrelevant features are independent Gaussian AR(1) series with autocorrelation 0.9.
+- **TR2 (Agent).** Features are standardized with training-period moments; the position is $\tanh$ of a linear function or of a one-hidden-layer tanh network; profit is $a_t r_{t+1} - 0.0002\,|a_t - a_{t-1}|$.
+- **TR3 (Protocol).** Full-batch Adam ascent on the training Sharpe ratio with step size 0.01 for 50, 200 or 1,000 epochs, weight decay 0 or 0.1, three seeds; 2,520 training, 756 validation and 1,763 test days; six independent histories per scenario.
+:::
+
+The experiment favours the agents in several ways that real applications do not: the signal is among the features and is stable in the main scenario, there is no look-ahead in the features, costs are known and small, and the test period is never used for any choice. Real backtests add survivorship bias, prices at which trades could not have been executed, and features computed with information from the future, each of which inflates performance further.
+
+## Derivations and results {layer=B}
+
+The first result explains the training Sharpe ratios.
+
+:::proposition{#prop:fit title="the Sharpe ratio of fitting noise"}
+Let daily returns be $r_t = \sigma\varepsilon_t$ with no predictability, and let a trader fit a position $\hat a_t = x_t^\top\hat\beta$, with $q$ standardized features, by least squares of $r$ on $x$ over $N$ days. Then the in-sample daily Sharpe ratio of the profits $\hat a_t r_t$ is approximately $\sqrt{R^2}$, where $R^2 \approx q/N$ is the in-sample R-squared, so the annualized in-sample Sharpe ratio is approximately $\sqrt{252\,q/N}$. If returns contain a signal with annualized Sharpe ratio $SR$, the in-sample Sharpe ratio is approximately $\sqrt{SR^2 + 252\,q/N}$.
+:::
+
+Least squares makes the residuals orthogonal to the fitted values, so the average in-sample profit is $\frac1N\sum \hat a_t r_t = \frac1N\sum\hat a_t^2 = R^2\,\overline{r^2}$, and the standard deviation of the profits is approximately $\operatorname{sd}(\hat a)\,\sigma = \sqrt{R^2}\,\sigma^2$, treating $\hat a_t$ and $r_t$ as roughly independent at the daily frequency. The daily Sharpe ratio is the ratio, $\sqrt{R^2}$. With no signal, $\hat\beta$ has $q$ components each with variance $\sigma^2/N$, so $R^2 \approx q/N$; with a signal, the explained variance adds the true $R^2$, which equals the squared daily Sharpe ratio of the true predictor. Maximizing the Sharpe ratio directly, as our agent does, and the nonlinearity of the networks change the constants but not the scaling with parameters per observation: a network's effective number of parameters grows as training proceeds, which is why longer training raises the training Sharpe ratio.
+
+The second result gives the out-of-sample value.
+
+:::proposition{#prop:oos title="out-of-sample value of a fitted rule"}
+Under the conditions of @prop:fit with a true linear signal of annualized Sharpe ratio $SR$, the out-of-sample annualized Sharpe ratio of the fitted rule is approximately
+$$SR_{\text{out}} = \frac{SR}{\sqrt{1 + 252\,q/(N\,SR^2)}}.$$
+:::
+
+Write the true coefficient vector as $\beta$ and the estimate as $\hat\beta = \beta + e$, where $e$ has variance $\sigma^2/N$ per standardized feature. Out of sample, the expected daily profit of the position $x^\top\hat\beta$ is $\mathbb{E}[x^\top\hat\beta\, x^\top\beta] = \hat\beta^\top\beta \approx |\beta|^2$, and its standard deviation is approximately $\sigma|\hat\beta| = \sigma\sqrt{|\beta|^2 + q\sigma^2/N}$. The daily Sharpe ratio is $|\beta|^2/(\sigma\sqrt{|\beta|^2 + q\sigma^2/N})$; with $|\beta|^2/\sigma^2$ equal to the squared daily Sharpe ratio of the true predictor, $SR^2/252$, and annualizing, we obtain the formula. The estimation noise adds variance to the positions without adding expected profit. For the linear agent, $252q/N = 2.7$ and $SR^2 \approx 0.63$, so the formula predicts that it keeps $1/\sqrt{1 + 4.3} = 0.43$ of the signal; it keeps about 0.6 of the gross value, more than predicted because 50 epochs of training from a small initialization act as shrinkage.
+
+The third result concerns evaluation.
+
+:::proposition{#prop:noise title="the precision of a Sharpe ratio and the cost of search"}
+The annualized Sharpe ratio estimated from $Y$ years of independent daily returns has a standard error of approximately $\sqrt{(1 + SR^2/2)/Y}$. The largest of $K$ estimates of strategies whose true Sharpe ratios are equal exceeds the truth by about $\sqrt{2\ln K}$ standard errors when $K$ is large.
+:::
+
+The first part is the result of Lo (2002) for independent returns: the estimated mean has variance $\sigma^2/n$ and the estimated standard deviation adds a term of order $SR^2/2n$, and annualizing over $Y$ years of daily data gives the formula, 0.61 for 3 years, 0.40 for 7 and 0.34 for 10 when $SR$ is near 0.5. The second part is the extreme-value approximation of [[III.2.3]]. Together they explain why validation fails here: with 54 agents and 3 years, the best validation Sharpe ratio overstates the truth by about $\sqrt{2\ln 54} \times 0.61 = 1.7$ if the agents were independent, and less because they are correlated, which is the same order as the 0.89 we observe for agents whose true Sharpe ratios are near zero. Bailey and López de Prado (2014) built the deflated Sharpe ratio on this logic, and Bailey, Borwein, López de Prado and Zhu (2017) estimate the probability that a selected backtest underperforms out of sample by combinatorially symmetric cross-validation, which repeatedly splits the sample into halves and records how often the in-sample winner falls below the out-of-sample median; a simple version of this measure, the share of histories in which the agent with the best training record tests below the median agent, is 83 percent in our markets with no signal.
+
+:::keyresult
+A reinforcement-learning trader fitted to one history of returns shows an in-sample Sharpe ratio that grows with its parameters per observation, roughly as $\sqrt{252q/N}$ even on pure noise, so the training records of deep agents say almost nothing about their value. Out of sample, estimation noise dilutes a real signal, selection on training or short validation periods picks the luckiest fits, costs punish the extra turnover of complex agents, and a change in the market can erase what was learned. Simple, regularized rules guided by economic priors capture part of a genuine signal; complex agents trained on a single history usually capture none.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the three kinds of market, trains the 54 agents per history with hand-written backpropagation of the Sharpe ratio through the costs and the network, and reports training, validation and test performance. It runs in about six minutes.
+
+```python
+import numpy as np, itertools, time
+
+# A direct reinforcement-learning trader (in the manner of Moody and Saffell 2001 and Zhang, Zohren and Roberts 2020) on
+# simulated daily data. Each day it holds a position a_t = tanh(f(x_t)) in [-1, 1] chosen from 26 features (one genuine
+# signal s_t, five lags of returns and 20 irrelevant persistent series) and earns a_t r_{t+1} - C |a_t - a_{t-1}|. It is
+# trained by gradient ascent on the Sharpe ratio of these profits over 10 years, selected on 3 more, and tested on 7.
+N, TRAIN, VAL = 5040, 2520, 756; SIG, RHO, C = 0.01, 0.9, 0.0002
+def market(scenario, seed):
+    rng = np.random.default_rng(seed); s = np.zeros(N); z = np.zeros((N, 20))
+    for t in range(1, N):
+        s[t] = RHO * s[t - 1] + np.sqrt(1 - RHO ** 2) * rng.standard_normal(); z[t] = RHO * z[t - 1] + np.sqrt(1 - RHO ** 2) * rng.standard_normal(20)
+    ic = {'null': 0.0, 'stable': 0.05, 'decay': 0.05}[scenario]; b = ic * SIG / np.sqrt(1 - ic ** 2)
+    bt = np.full(N, b); bt[TRAIN:] = b if scenario != 'decay' else 0.0                    # in 'decay' the signal dies after training
+    r = np.r_[bt[:-1] * s[:-1] + SIG * rng.standard_normal(N - 1), 0.0]                   # r[t] is the return from t to t+1
+    lags = np.column_stack([np.r_[np.zeros(k), r[:-k]] for k in range(1, 6)]) / SIG       # past returns known at t
+    return np.column_stack([s, lags, z]), r
+def forward(p, X):
+    if 'W1' in p: H = np.tanh(X @ p['W1'] + p['b1']); return np.tanh(H @ p['w2'] + p['b2']), H
+    return np.tanh(X @ p['w'] + p['b']), None
+def pnl(a, r): return a * r - C * np.abs(np.diff(np.r_[0.0, a]))
+def sharpe(p_): return np.sqrt(252) * p_.mean() / p_.std() if p_.std() > 0 else 0.0
+def train(X, r, hidden, epochs, wd, seed, lr=0.01):
+    rng = np.random.default_rng(seed); d = X.shape[1]
+    p = ({'W1': rng.normal(0, 1 / np.sqrt(d), (d, hidden)), 'b1': np.zeros(hidden), 'w2': rng.normal(0, 1 / np.sqrt(hidden), hidden), 'b2': np.zeros(1)}
+         if hidden else {'w': rng.normal(0, 0.1, d), 'b': np.zeros(1)})
+    m = {k: np.zeros_like(v) for k, v in p.items()}; v = {k: np.zeros_like(v_) for k, v_ in p.items()}
+    for it in range(epochs):
+        a, H = forward(p, X); da_prev = np.r_[0.0, a[:-1]]; P = a * r - C * np.abs(a - da_prev); n = len(P)
+        mu, sd = P.mean(), P.std() + 1e-12
+        dP = (1 / n) * (1 / sd - mu * (P - mu) / sd ** 3)                                       # d Sharpe / d P_t (daily units)
+        sg = np.sign(a - da_prev); da = dP * r - C * dP * sg + np.r_[C * dP[1:] * sg[1:], 0.0]   # through own and next day's turnover
+        dz = da * (1 - a ** 2)
+        if hidden:
+            g = {'w2': H.T @ dz, 'b2': np.array([dz.sum()])}; dH = np.outer(dz, p['w2']) * (1 - H ** 2); g['W1'] = X.T @ dH; g['b1'] = dH.sum(0)
+        else:
+            g = {'w': X.T @ dz, 'b': np.array([dz.sum()])}
+        for k in p:                                                                              # Adam ascent with weight decay
+            gk = g[k] - wd * p[k]; m[k] = 0.9 * m[k] + 0.1 * gk; v[k] = 0.999 * v[k] + 0.001 * gk ** 2
+            p[k] = p[k] + lr * (m[k] / (1 - 0.9 ** (it + 1))) / (np.sqrt(v[k] / (1 - 0.999 ** (it + 1))) + 1e-8)
+    return p
+grid = list(itertools.product((0, 16, 64), (50, 200, 1000), (0.0, 0.1)))
+results = {}; t0 = time.time()
+for scenario in ('null', 'stable', 'decay'):
+    for mseed in range(6):                                                                      # six independent market histories
+        X, r = market(scenario, 100 + mseed); tr, va, te = slice(0, TRAIN), slice(TRAIN, TRAIN + VAL), slice(TRAIN + VAL, N - 1)
+        mu_x, sd_x = X[tr].mean(0), X[tr].std(0); Xs = (X - mu_x) / sd_x
+        rows = []
+        for (h, ep, wd), seed in itertools.product(grid, range(3)):
+            p = train(Xs[tr], r[tr], h, ep, wd, seed); a, _ = forward(p, Xs)
+            rows.append(dict(h=h, ep=ep, wd=wd, seed=seed, tr=sharpe(pnl(a[tr], r[tr])), va=sharpe(pnl(a[va], r[va])), te=sharpe(pnl(a[te], r[te])),
+                             te_gross=sharpe(a[te] * r[te]), turnover=np.abs(np.diff(a[te])).mean(), cum=np.cumsum(pnl(a, r)) if mseed == 0 else None))
+        # benchmark: the signal alone, scaled position tanh(s), which an investor who knew the signal would hold
+        a_or = np.tanh(X[:, 0]); oracle = dict(tr=sharpe(pnl(a_or[tr], r[tr])), te=sharpe(pnl(a_or[te], r[te])), te_gross=sharpe(a_or[te] * r[te]), cum=np.cumsum(pnl(a_or, r)))
+        results[scenario, mseed] = dict(rows=rows, oracle=oracle)
+    R = [x for k in range(6) for x in results[scenario, k]['rows']]
+    K = 6; best_tr = [max(results[scenario, k]['rows'], key=lambda q: q['tr']) for k in range(K)]; best_va = [max(results[scenario, k]['rows'], key=lambda q: q['va']) for k in range(K)]
+    print(f"{scenario}: all {len(R)} trained agents: train Sharpe mean {np.mean([q['tr'] for q in R]):.2f}, test mean {np.mean([q['te'] for q in R]):.2f};"
+          f" best by train: train {np.mean([q['tr'] for q in best_tr]):.2f}, test {np.mean([q['te'] for q in best_tr]):.2f};"
+          f" best by validation: validation {np.mean([q['va'] for q in best_va]):.2f}, test {np.mean([q['te'] for q in best_va]):.2f};"
+          f" signal-only position: train {np.mean([results[scenario, k]['oracle']['tr'] for k in range(K)]):.2f}, test {np.mean([results[scenario, k]['oracle']['te'] for k in range(K)]):.2f} (gross {np.mean([results[scenario, k]['oracle']['te_gross'] for k in range(K)]):.2f})  ({time.time() - t0:.0f} s)")
+    for h in (0, 16, 64):
+        for ep in (50, 200, 1000):
+            q = [x for x in R if x['h'] == h and x['ep'] == ep]
+            print(f"   hidden {h:>2}, epochs {ep:>4}: train {np.mean([x['tr'] for x in q]):5.2f}, test {np.mean([x['te'] for x in q]):5.2f} (gross {np.mean([x['te_gross'] for x in q]):5.2f}), turnover {np.mean([x['turnover'] for x in q]):.3f}")
+    for wd in (0.0, 0.1):
+        q = [x for x in R if x['wd'] == wd and x['h'] == 64]; print(f"   weight decay {wd}, hidden 64: train {np.mean([x['tr'] for x in q]):.2f}, test {np.mean([x['te'] for x in q]):.2f}")
+    disp = [np.std([x['te'] for x in results[scenario, k]['rows'] if (x['h'], x['ep'], x['wd']) == cfg]) for k in range(6) for cfg in grid]
+    print(f"   dispersion of test Sharpe across the three seeds of one configuration: mean sd {np.mean(disp):.2f}")
+    worse = [np.mean([q['te'] < np.median([x['te'] for x in results[scenario, k]['rows']]) for q in [max(results[scenario, k]['rows'], key=lambda q: q['tr'])]]) for k in range(6)]
+    print(f"   best in-sample agent tests below the median agent in {np.mean(worse):.0%} of histories")
+# Overfitting arithmetic: fitting p free parameters to N days of pure noise gives an in-sample annualized Sharpe ratio of
+# about sqrt(252 p / N); the standard error of a Sharpe ratio estimated over Y years is about sqrt((1 + SR^2/2) / Y).
+for name, p_ in (('linear', 27), ('16 hidden units', 26 * 16 + 16 + 16 + 1), ('64 hidden units', 26 * 64 + 64 + 64 + 1)):
+    print(f"{name}: {p_} parameters, noise-fitting Sharpe sqrt(252 p / N) = {np.sqrt(252 * p_ / TRAIN):.1f}")
+for Y in (3, 7, 10): print(f"standard error of a Sharpe ratio near 0.5 over {Y} years: {np.sqrt((1 + 0.125) / Y):.2f}")
+```
+
+The gradient of the Sharpe ratio with respect to a position includes the effect of that position on the next day's turnover, so the learner internalizes that changing its position today makes tomorrow's position more or less costly to hold; omitting it makes agents trade more than they should. Training is full-batch, which removes the noise of stochastic gradients and isolates the statistical problem; minibatch training of deep Q-networks adds optimization noise that shows up as seed dispersion.
+
+## Evidence and applications {layer=B}
+
+The published evidence on reinforcement-learning trading is mixed in a way that this entry helps interpret. Zhang, Zohren and Roberts (2020) trained deep Q-networks, policy gradients and advantage actor–critic agents on 50 liquid futures contracts from 2011 to 2019 with volatility-scaled rewards and features drawn from time-series momentum, and found that they outperformed classical time-series momentum benchmarks even under heavy transaction costs; their agents operated on features with a known economic rationale, in many markets at once, which is the setting where learning has the best chance. Studies that train agents on a few stocks with many technical indicators, short histories and no correction for the number of configurations tried are much more likely to report the artifacts of @fig:overfit. Gu, Kelly and Xiu (2020) found that neural networks predict stock returns better than linear models in a large cross-section, with monthly out-of-sample R-squared below 1 percent, which illustrates both that machine learning can add value and how small the predictable component is.
+
+Five disciplines follow from the analysis. Start from features with an economic rationale and test the simplest rule that uses them, as the signal-only position here outperforms every learned agent. Count every configuration, feature set and seed tried, and deflate the reported Sharpe ratio accordingly, as Harvey, Liu and Zhu (2016) proposed for factor research and White (2000) for data snooping. Reserve a test period that is used once, and report its result with a standard error. Model costs and execution conservatively, since learning agents exploit any cost that is too low. And report the distribution of results across seeds rather than the best one.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How good can noise look?"}
+A trading agent with 500 parameters is trained on 5 years of daily data from a market with no predictability. Use @prop:fit to estimate its in-sample Sharpe ratio. How many years of data would bring the noise-fitting Sharpe ratio below 0.5?
+
+:::solution
+With $N = 1{,}260$ days, $\sqrt{252 \times 500/1{,}260} = \sqrt{100} = 10$. For the noise-fitting Sharpe ratio to fall below 0.5 we need $252 \times 500/N < 0.25$, or $N > 504{,}000$ days, 2,000 years; the parameters, not the years, are the binding constraint.
+:::
+::::
+
+::::exercise{level=2 title="Shrinkage and the value of a signal"}
+A linear rule with 27 parameters is fitted to 10 years of data containing a signal with an annualized Sharpe ratio of 0.8. Use @prop:oos to compute the share of the signal's value it keeps out of sample. Suppose shrinkage reduces the effective number of parameters to 5 while keeping the signal; what share is kept then?
+
+:::solution
+$252q/N = 252 \times 27/2{,}520 = 2.7$ and $SR^2 = 0.64$, so the share is $1/\sqrt{1 + 2.7/0.64} = 1/\sqrt{5.22} = 0.44$, an out-of-sample Sharpe ratio of 0.35. With an effective $q = 5$, $252 \times 5/2{,}520 = 0.5$, so the share is $1/\sqrt{1 + 0.78} = 0.75$ and the Sharpe ratio 0.60. Most of the value lost to estimation noise is recovered by restricting the rule, which is the role of economic priors.
+:::
+::::
+
+::::exercise{level=3 title="Designing a credible evaluation"}
+A team reports that a deep reinforcement-learning agent trained on 15 years of data for 30 stocks earns an out-of-sample Sharpe ratio of 1.5 over the last 3 years, after trying 200 configurations. Describe how you would assess the claim and what additional evidence you would ask for.
+
+:::solution
+First, measure the uncertainty: a 3-year Sharpe ratio has a standard error of about $\sqrt{(1 + 1.5^2/2)/3} = 0.84$, so 1.5 is less than two standard errors from zero before any correction. Second, account for the search: if the 200 configurations were compared on the same 3 years, the expected maximum of 200 noisy estimates with no skill is about $\sqrt{2\ln 200} \times 0.6 \approx 2$, so 1.5 is consistent with no skill at all; ask for the deflated Sharpe ratio or a combinatorially symmetric cross-validation estimate of the probability of backtest overfitting. Third, ask for the distribution across seeds, the turnover and the cost assumptions, a comparison with simple benchmarks using the same features, evidence that the features contain no look-ahead and that the stock universe has no survivorship bias, and, most convincingly, results on a later period or other markets that were not available when the agent was designed.
+:::
+::::
+
+## History {layer=A}
+
+Moody and Saffell (2001) introduced direct reinforcement learning for trading, and Zhang, Zohren and Roberts (2020) applied deep reinforcement learning to futures. White (2000), Lo (2002), Bailey and López de Prado (2014), Harvey, Liu and Zhu (2016) and Bailey, Borwein, López de Prado and Zhu (2017) developed the statistics of backtests and data snooping, and Henderson and coauthors (2018) documented the sensitivity of deep reinforcement learning to seeds and implementation details.

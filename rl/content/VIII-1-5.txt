@@ -1,0 +1,270 @@
+:::summary
+Artificial markets are simulations in which prices emerge from the interaction of many programmed traders. They serve two purposes: to explain market phenomena from the behaviour of simple or learning agents, and to provide training grounds for trading algorithms. This entry builds three examples. In a double auction, traders who bid at random but never trade at a loss extract 99.5 percent of the available surplus, as Gode and Sunder (1993) found, so much of the efficiency of markets comes from their rules rather than from the rationality of traders. In a market of chartists and fundamentalists who choose their rule by a softmax of past profits, raising the intensity of choice turns Gaussian returns into returns with fat tails and volatility clustering, the stylized facts of real markets, because the share of noisier chartists becomes persistent and variable. Calibrating this market by simulated moments recovers the intensity of choice within about 30 percent from 5,000 observations when it is moderate, but not at all when it is high, because the moments stop responding. A simulator that matches the stylized facts can therefore still be wrong about the behaviour that matters for an agent trained in it.
+:::
+
+## Motivation {layer=A}
+
+Most of this part of the book has placed learning algorithms in markets whose other participants follow fixed rules: the market maker of [[VIII.1.1]] sets its price by a regression, the clients of [[VIII.1.3]] buy according to fixed valuations, and the execution problem of [[VIII.1.4]] has an exogenous price process. Real markets are populated by many traders who adapt to each other, and an algorithm trained against a fixed environment may behave differently once it trades against adapting rivals, as the collusion studies of Part VII showed. Artificial markets take the opposite approach: they build the market from the bottom up, specifying how each trader forms orders and how the exchange matches them, and let prices emerge.
+
+The tradition has two strands. The first, starting with Gode and Sunder (1993), asks how much of what markets achieve requires intelligent traders, and finds that market institutions do much of the work. The second, starting with the Santa Fe artificial stock market of Arthur, Holland, LeBaron, Palmer and Tayler (1997) and the heterogeneous-beliefs models of Brock and Hommes (1998), asks whether learning traders can explain the statistical regularities of asset returns that rational models struggle with: fat tails, volatility clustering and the near absence of linear predictability, which Cont (2001) calls stylized facts. Both strands now feed a third use. Reinforcement-learning agents need simulators to train in, because learning from live trading is slow and expensive, and simulators of limit order books such as ABIDES (Byrd, Hybinette and Balch 2020) and JAX-LOB (Frey and coauthors 2023) populate their markets with agents of exactly these kinds. The quality of the trained agent then depends on the quality of the simulated market, and the question of how to calibrate and validate a simulator becomes central.
+
+## Markets of random traders {layer=A}
+
+Consider a double auction with six buyers and six sellers, each trading three units. Buyer $i$ values its units at $180 - 10i$, $150 - 10i$ and $120 - 10i$, and seller $j$ can supply at costs $20 + 10j$, $50 + 10j$ and $80 + 10j$, so that the competitive equilibrium is 13 units at a price of 100, with a total surplus of 1,020 (left panel of @fig:zi). Trading is continuous: at each step a random trader with units left submits a bid or an ask, a bid at or above the best standing ask trades at the ask, an ask at or below the best standing bid trades at the bid, and the book is cleared after each trade. The traders have zero intelligence: a buyer bids a random amount and a seller asks a random amount, without memory, strategy or learning. Constrained traders (ZI-C) never bid above their value or ask below their cost; unconstrained traders (ZI-U) bid and ask anywhere between 0 and 200.
+
+:::figure{src="VIII-1-5-zi" #fig:zi}
+A double auction of six buyers and six sellers with three units each, run for 1,000 trading periods with each type of trader. Left: demand and supply; the competitive equilibrium is 13 units at a price of 100. Right: transaction prices by the order of the trade within a period, mean and 10 to 90 percent range, for zero-intelligence traders constrained never to trade at a loss (ZI-C) and unconstrained ones (ZI-U). Constrained traders extract 99.5 percent of the maximum surplus and their prices converge toward 100 within each period; unconstrained traders trade every unit, extract 88.2 percent, and their prices never settle.
+:::
+
+Constrained random traders extract on average 99.5 percent of the maximum surplus, and 98 percent or more in 90 percent of periods. They trade 14.4 units on average against the competitive 13, because an occasional extramarginal unit, a buyer valuing a unit below 100 or a seller with a cost above it, trades and displaces an intramarginal one, but such displacements are rare and cost little. Their prices also converge within each period: the root mean squared deviation from 100 falls from 34 at the first trade to 19 at the tenth and 11 at the thirteenth, because the traders with the highest values and lowest costs tend to trade first, and as they leave the range of possible prices narrows. Unconstrained traders eventually trade every unit, including those whose value is below their cost, so they extract exactly the surplus of trading all 18 units, 88.2 percent of the maximum, and their prices stay dispersed with a deviation of 57 throughout. Gode and Sunder found the same pattern in laboratory markets: constrained random traders came close to the efficiency of human traders, while unconstrained random traders did much worse. The budget constraint and the rules of the double auction, not the traders' intelligence, deliver most of the efficiency, a point that @prop:zi makes precise.
+
+## Markets of learning traders {layer=A}
+
+Efficiency in a market for a perishable good with known values is one thing; the dynamics of asset prices are another. Asset returns share a set of stylized facts across markets and periods: returns are close to unpredictable from their own past, but their distribution has fat tails, and large returns cluster in time, so that the absolute values of returns are positively autocorrelated for months. A linear model with Gaussian shocks produces none of the last two. Brock and Hommes (1998) proposed that they arise from traders who switch between forecasting rules according to their past success, and Franke and Westerhoff (2012) estimated models of this kind.
+
+Our version has two rules. Fundamentalists buy when the price is below its value and sell when it is above, with demand $-\phi x_{t-1}$ plus noise, where $x$ is the log price deviation from value. Chartists follow the last price change, with demand $\chi (x_{t-1} - x_{t-2})$ plus noise, and their noise is larger, because extrapolating trends is more erratic than trading on value. A market maker moves the price in proportion to excess demand. Each rule's attractiveness is an exponentially weighted average of the profits its orders have earned, and the share of traders using the chartist rule is a softmax of the difference in attractiveness with inverse temperature $\beta$, called the intensity of choice. This is exactly the learning rule of [[VII.1.5]] and [[V.2.2]]: each trader estimates the value of two actions by a constant-step-size average of experienced payoffs and chooses between them by a logit, so the population behaves like a soft Q-learner facing a two-armed bandit whose payoffs are generated by the population itself.
+
+```text
+Artificial market with reinforcement-driven switching
+Parameters: fundamentalist and chartist demand (φ, χ, σ_f, σ_c), price impact μ, memory η, intensity of choice β
+Initialize: x_0 = x_1 = 0; attractiveness A_f = A_c = 0
+Loop for t = 2, 3, ...:
+    Update each rule's attractiveness with the profit of its order placed two periods ago:
+        A_h ← η A_h + (1 − η) d_h,t−3 (x_t−1 − x_t−2)   for h = f, c
+    Chartist share n_t ← 1 / (1 + exp(−β (A_c − A_f)))
+    Orders: d_f,t−1 ← −φ x_t−1 + σ_f ε_f;  d_c,t−1 ← χ (x_t−1 − x_t−2) + σ_c ε_c
+    Price: x_t ← x_t−1 + μ [(1 − n_t) d_f,t−1 + n_t d_c,t−1]
+```
+
+With $\beta = 0$ the shares stay at one half, the market is a linear Gaussian process, and returns have no excess kurtosis and no volatility clustering. As $\beta$ rises, the share of chartists starts to wander, driven by the noise in the rules' realized profits, and @fig:facts shows what follows. With $\beta = 1{,}000$ the chartist share has a standard deviation of 0.30 and moves between long episodes near 0 and near 1; returns have an excess kurtosis of 1.63, the autocorrelation of absolute returns is 0.16 at short lags and still 0.08 at lags of 26 to 100 periods, and the first-order autocorrelation of returns is only 0.017. When chartists dominate, the standard deviation of returns is 1.79 percent, against 0.74 percent when fundamentalists do, and moves beyond four standard deviations are 30 times more frequent than under a normal distribution. These are the stylized facts, produced by a market whose traders are as simple as a two-armed bandit learner.
+
+:::figure{src="VIII-1-5-facts" #fig:facts}
+A market of fundamentalists and chartists whose shares follow a softmax of past profits, 500,000 periods for each intensity of choice β. Left: 4,000 periods of returns with β = 1,000 and the chartist share (right axis); volatility is high when chartists dominate. Middle: the autocorrelation of absolute returns, which is zero with β = 0 and positive and slowly decaying with larger β. Right: excess kurtosis and ten times the average autocorrelation of absolute returns at lags 1 to 5, against β; both rise steeply between 100 and 2,000 and then flatten, below the two-regime bound of @prop:mixture.
+:::
+
+The mechanism is structural stochastic volatility, in Franke and Westerhoff's phrase. Conditional on the chartist share, returns are approximately normal with a variance that rises with the share, so unconditionally they are a mixture of normals with different variances, which has fat tails, and since the share is persistent, so is the variance. @prop:mixture shows that the excess kurtosis implied by the variation in the share alone is 1.66, against 1.63 in the simulation, and that in the limit of a very high intensity of choice, when the market switches between a chartist and a fundamentalist regime, the kurtosis approaches 2.05 for the time shares observed, below an upper bound of 3.0 set by the ratio of the two rules' noise variances. The widget lets you vary the intensity of choice, the memory and the chartist noise.
+
+:::widget{type=rl-switch}
+:::
+
+## Calibrating a simulator {layer=A}
+
+A simulator that is to be used for anything, whether to evaluate a policy or to train an agent, must be calibrated to data, and agent-based models have no likelihood that can be written down. The standard method is the method of simulated moments: choose moments of the data that the model should match, simulate the model at candidate parameters, and pick the parameters whose simulated moments are closest to those of the data. Franke and Westerhoff estimated their models this way on daily stock returns, using moments of the kind we use here: excess kurtosis, the autocorrelation of returns, and averages of the autocorrelation of absolute returns over short, medium and long lags.
+
+```text
+Calibration by the method of simulated moments
+Input: observed returns r_1, ..., r_T; moment function m(·); candidate parameters θ_1, ..., θ_K; weights W
+For each candidate θ_k:
+    Simulate S samples of length T at θ_k and average their moments: m̄(θ_k) = (1/S) Σ_s m(r^(s)(θ_k))
+Estimate: θ̂ = argmin_θ [m(r) − m̄(θ)]ᵀ W [m(r) − m̄(θ)], interpolating m̄ between candidates
+```
+
+We ask how precisely 5,000 observations, about 20 years of daily data, pin down the intensity of choice. We simulate 100 samples at each of three true values and estimate $\beta$ for each by simulated moments, with five moments and weights equal to their inverse variances. The left panel of @fig:msm shows why the answer depends on where the truth lies. The moments rise steeply with $\beta$ between 100 and 2,000 and are flat above it. With a true $\beta$ of 300 the estimates have a median of 280 and a 10 to 90 percent range of 224 to 364, and with a true $\beta$ of 1,000 the median is 941 and the range 724 to 1,358, a precision of about 30 percent. With a true $\beta$ of 3,000 the median is 3,000 but the range is 1,305 to 30,000, the edge of our grid, and 28 percent of the estimates are more than three times the truth: once the market is in its regime-switching limit, the stylized facts carry no information about how intense the switching is.
+
+:::figure{src="VIII-1-5-msm" #fig:msm}
+Calibrating the intensity of choice by the method of simulated moments from samples of 5,000 returns. Left: excess kurtosis and ten times the autocorrelation of absolute returns at lags 1 to 5, as averages over 40 simulated samples at each β, with the median and 10 to 90 percent range across 100 samples at true values of 300, 1,000 and 3,000. Right: estimates of β from the 100 samples at each true value (dashed lines). The estimates are precise where the moments are steep and spread over two orders of magnitude where they are flat.
+:::
+
+This weak identification has consequences beyond econometrics. Two simulators with intensities of choice of 3,000 and 30,000 produce returns with the same stylized facts, yet their traders respond very differently to changes in relative profits: in the second, a small advantage of one rule moves nearly the whole population. An agent trained in one and deployed in the other would face a market that reacts differently to its own trades, even though both simulators pass the same validation tests. Matching stylized facts is necessary for a realistic simulator but far from sufficient.
+
+## Simulators as training grounds {layer=A}
+
+Reinforcement learning for trading relies on simulators for three reasons that earlier entries have made concrete: learning from realized profits is slow because of noise [[VIII.1.4]], exploration in a live market is costly, and the agent's own actions change the market, so historical data alone cannot say what would have happened under a different policy [[VI.2.1]]. Three kinds of simulator are in use. Market replay feeds historical order flow to the agent and adds its orders to the book, which is realistic about the flow but ignores how other traders would have reacted to the agent. Agent-based simulators such as ABIDES populate an exchange with programmed traders, such as zero-intelligence traders, market makers and momentum traders, so that the market reacts to the agent, but its reaction is only as realistic as the programmed traders. Generative models learn the distribution of order flow from data, conditional on the market state, and can be made to respond to the agent's orders, at the cost of extrapolating beyond the data.
+
+Each kind faces the problem that [[VI.1.2]] analysed for model-based reinforcement learning: a policy optimized against a model exploits the model's errors, and the errors compound over the planning horizon. In markets the problem is sharper, because the other traders are themselves adaptive. An agent that discovers a profitable pattern in a simulator calibrated to history will, if it trades on a meaningful scale, change the profits of the traders whose behaviour produced the pattern, and if those traders adapt, as the learners of this entry do, the pattern weakens. This is the Lucas critique applied to trading simulators, and it is why Vyetrenko and coauthors (2020) proposed validating simulators not only on stylized facts but also on how the market responds to an experimental agent's orders, for example by comparing simulated price impact with empirical estimates.
+
+## Environment {layer=B}
+
+The two markets are as follows.
+
+:::assumptions
+- **AM1 (Double auction).** Six buyers and six sellers hold three units each with the values and costs above. Each of 3,000 steps per period selects a buyer or a seller with probability one half and a random trader of that side with units left; ZI-C bids are uniform on $[0, v]$ and asks uniform on $[c, 200]$ for the next unit's value $v$ or cost $c$, ZI-U bids and asks are uniform on $[0, 200]$. A bid must improve the best bid and an ask the best ask; a crossing order trades at the standing price and clears the book.
+- **AM2 (Price formation).** The log price deviation from value follows $x_t = x_{t-1} + \mu[(1 - n_t) d_{f,t-1} + n_t d_{c,t-1}]$ with $d_{f,t-1} = -\phi x_{t-1} + \sigma_f \varepsilon_{f,t}$, $d_{c,t-1} = \chi(x_{t-1} - x_{t-2}) + \sigma_c \varepsilon_{c,t}$ and independent standard normal shocks; $\phi = 0.18$, $\chi = 2.35$, $\sigma_f = 0.79$, $\sigma_c = 1.91$ and $\mu = 0.01$, demand parameters of the size Franke and Westerhoff estimated.
+- **AM3 (Reinforcement-driven switching).** $A_{h,t} = \eta A_{h,t-1} + (1 - \eta)\, d_{h,t-3}(x_{t-1} - x_{t-2})$ with $\eta = 0.987$, and $n_t = 1/(1 + e^{-\beta(A_{c,t} - A_{f,t})})$.
+:::
+
+An order placed in period $t - 1$ moves the price to $x_t$, so the position it creates earns the price change from $t$ to $t + 1$; AM3 credits each rule with that profit when it becomes known. With $\eta = 0.987$ the weights on past profits have a mean lag of about 76 periods. AM2 is a market-maker model of price formation, in which the price adjusts to excess demand rather than clearing the market each period; Brock and Hommes use market clearing with mean-variance demands instead, which gives similar dynamics.
+
+## Derivations and results {layer=B}
+
+The first result accounts for the efficiency of zero-intelligence markets.
+
+:::proposition{#prop:zi title="efficiency from the budget constraint"}
+In a double auction with ZI-C traders, every trade takes place at a price between the buyer's value and the seller's cost, so no trade has negative surplus, and the realized surplus equals the maximum surplus minus the surplus of intramarginal units that are left untraded plus the surplus of extramarginal units that trade. With ZI-U traders, trades with negative surplus occur, and if every unit eventually trades, efficiency equals $(\sum v - \sum c)/S^*$, where the sums run over all units and $S^*$ is the maximum surplus.
+:::
+
+A ZI-C buyer bids at most its value and a ZI-C seller asks at least its cost, and a trade takes place at the standing bid or ask, which lies between the buyer's bid and the seller's ask, so the price lies between cost and value. The surplus of a set of trades is the sum of value minus cost over the units traded, and comparing it with the competitive allocation gives the decomposition. Since each extramarginal unit that trades must be matched with an intramarginal unit on the other side, which then cannot be matched with its competitive partner, extramarginal trades are the only source of loss, and they are rare because an extramarginal trader's narrow range of acceptable prices makes a match unlikely. In our market the values sum to 2,250 and the costs to 1,350, so ZI-U traders who trade all units realize $900/1{,}020 = 88.2$ percent of the maximum surplus, as in the simulation.
+
+The second result explains the stylized facts of the switching market.
+
+:::proposition{#prop:mixture title="fat tails and clustering from a variable mix of rules"}
+Under AM2, conditional on the history and the chartist share $n_t$, the return $r_t = x_t - x_{t-1}$ is normal with mean $m_t = \mu[-(1 - n_t)\phi x_{t-1} + n_t\chi(x_{t-1} - x_{t-2})]$ and variance $\mu^2 v(n_t)$, where $v(n) = (1 - n)^2\sigma_f^2 + n^2\sigma_c^2$. If $m_t$ is negligible, the excess kurtosis of returns is $3\operatorname{Var}(v(n_t))/\mathbb{E}[v(n_t)]^2$, and the autocorrelation of squared returns at lag $l$ is proportional to $\operatorname{Cov}(v(n_t), v(n_{t+l}))$. If the share takes only the values 0 and 1, with the chartist regime a fraction $p$ of the time, the excess kurtosis is $3p(1 - p)(k - 1)^2/(1 - p + pk)^2$ with $k = \sigma_c^2/\sigma_f^2$, which is at most $3(k - 1)^2/(4k)$, reached at $p = 1/(1 + k)$.
+:::
+
+Given the history, AM2 makes $r_t$ a linear function of two independent normal shocks, with coefficients $\mu(1 - n_t)\sigma_f$ and $\mu n_t \sigma_c$, which gives the conditional distribution. A mean-zero normal variable with random variance $s^2$ independent of the shock has $\mathbb{E}[r^4] = 3\mathbb{E}[s^4]$ and $\mathbb{E}[r^2] = \mathbb{E}[s^2]$, so its excess kurtosis is $3\mathbb{E}[s^4]/\mathbb{E}[s^2]^2 - 3 = 3\operatorname{Var}(s^2)/\mathbb{E}[s^2]^2$; similarly, $\mathbb{E}[r_t^2 r_{t+l}^2] = \mathbb{E}[s_t^2 s_{t+l}^2]$ for $l \ge 1$, so squared returns inherit the autocovariance of the variance. In the simulation with $\beta = 1{,}000$, the conditional means are small, since $\phi x$ and $\chi \Delta x$ are a few percent of the noise, and the variance formula gives 1.66 against the simulated 1.63. In the two-regime case, $s^2$ takes the values $\sigma_f^2$ and $\sigma_c^2$, and substituting gives the formula; maximizing over $p$ gives the bound. With $\sigma_c/\sigma_f = 1.91/0.79$, $k = 5.85$, so the bound is 3.01, and with the chartist time share of 0.38 that the market reaches at $\beta = 10{,}000$, the formula gives 2.05 against a simulated 2.09. The model can therefore match the kurtosis of daily returns, which is often 5 or more, only with a larger noise ratio between the rules or additional sources of variation in volatility. The proposition also explains why returns remain unpredictable: the switching changes the variance of returns much more than their mean.
+
+The third result explains the pattern of precision in @fig:msm.
+
+:::proposition{#prop:msm title="precision of simulated-moments estimates"}
+Let $\hat m$ be a vector of $q$ sample moments with mean $m(\theta)$ and covariance $\Sigma/T$, and let $\hat\theta$ minimize $[\hat m - \bar m(\theta)]^\top W [\hat m - \bar m(\theta)]$, where $\bar m$ is the average of $S$ simulated samples of length $T$. If $m$ is differentiable with full-rank derivative $G = \partial m/\partial\theta^\top$, then approximately
+$$\operatorname{Var}(\hat\theta) \approx \left(1 + \frac1S\right) \frac1T (G^\top W G)^{-1} G^\top W \Sigma W G (G^\top W G)^{-1}.$$
+With one parameter and one moment, the standard error is the standard deviation of the moment divided by the slope of the moment function, so precision vanishes where the moments are flat in the parameter.
+:::
+
+The estimator solves $G^\top W[\hat m - \bar m(\hat\theta)] = 0$, and a first-order expansion around the truth gives $\hat\theta - \theta \approx (G^\top W G)^{-1} G^\top W (\hat m - \bar m(\theta))$, whose variance is the sandwich, since the observed and simulated moments are independent and the simulated average has variance $\Sigma/(ST)$. This is the standard result of McFadden (1989) and Pakes and Pollard (1989) for simulated estimators. Applied to excess kurtosis alone in $\log\beta$, the sample kurtosis of 5,000 returns has a standard deviation of 0.26 at $\beta = 1{,}000$, where the moment rises by about 0.85 per unit of $\log\beta$, so the standard error of $\log\hat\beta$ is about 0.30 and the 10 to 90 percent range is roughly 680 to 1,470, close to what all five moments achieve. At $\beta = 3{,}000$ the slope falls to about 0.15 while the standard deviation of the kurtosis rises to 0.37, so the standard error of $\log\hat\beta$ exceeds 2: the data are uninformative.
+
+:::keyresult
+Random traders who cannot trade at a loss extract almost all of the surplus in a double auction, so market rules, not intelligence, deliver most of allocative efficiency. Traders who choose between a fundamentalist and a noisier chartist rule by a softmax of past profits generate fat tails and volatility clustering once the intensity of choice is high enough, because the mix of rules, and with it volatility, becomes persistent and variable. Calibrating such a market to stylized facts identifies the intensity of choice only where the facts respond to it, so simulators that pass the same validation tests can differ in how their traders adapt, which is what matters for an agent trained in them.
+:::
+
+## Computation {layer=B}
+
+The Python code runs 1,000 trading periods of the double auction for each kind of trader, simulates the switching market for 500,000 periods at six intensities of choice, checks @prop:mixture, and estimates the intensity of choice by simulated moments from 100 samples at each of three true values. It runs in about 30 seconds.
+
+```python
+import numpy as np
+
+# 1. Zero-intelligence traders in a continuous double auction (after Gode and Sunder 1993). Six buyers and six sellers trade
+# three units each; buyer i values its units at 180-10i, 150-10i, 120-10i and seller j's costs are 20+10j, 50+10j, 80+10j.
+# Each step a random trader with units left submits a random bid or ask; a bid at or above the best ask trades at the ask, an
+# ask at or below the best bid trades at the bid, and the book is cleared after each trade. Constrained (ZI-C) traders never
+# bid above value or ask below cost; unconstrained (ZI-U) traders bid and ask anywhere in [0, 200].
+vals = np.array([[180 - 10 * i, 150 - 10 * i, 120 - 10 * i] for i in range(6)], float)
+costs = np.array([[20 + 10 * j, 50 + 10 * j, 80 + 10 * j] for j in range(6)], float)
+v_sorted, c_sorted = np.sort(vals.ravel())[::-1], np.sort(costs.ravel())
+q_star = int(np.sum(v_sorted > c_sorted)); max_surplus = float(np.sum((v_sorted - c_sorted)[:q_star]))
+p_lo, p_hi = max(c_sorted[q_star - 1], v_sorted[q_star]), min(v_sorted[q_star - 1], c_sorted[q_star])
+print(f"competitive equilibrium: {q_star} units at a price between {p_lo:.0f} and {p_hi:.0f}; maximum surplus {max_surplus:.0f}")
+def auction(constrained, rng, steps=3000):
+    nb, ns = np.zeros(6, int), np.zeros(6, int); bid, ask = -1.0, 1e9; bidder = asker = -1; prices = []; surplus = 0.0; trades = 0; extra = 0
+    for _ in range(steps):
+        if rng.random() < 0.5:
+            i = rng.integers(6)
+            if nb[i] == 3: continue
+            v = vals[i, nb[i]]; b = rng.uniform(0, v) if constrained else rng.uniform(0, 200)
+            if b <= bid: continue
+            if b >= ask:                                    # trade at the standing ask
+                j = asker; surplus += v - costs[j, ns[j]]; extra += (v < p_lo) + (costs[j, ns[j]] > p_hi)
+                prices.append(ask); nb[i] += 1; ns[j] += 1; trades += 1; bid, ask, bidder, asker = -1.0, 1e9, -1, -1
+            else: bid, bidder = b, i
+        else:
+            j = rng.integers(6)
+            if ns[j] == 3: continue
+            c = costs[j, ns[j]]; a = rng.uniform(c, 200) if constrained else rng.uniform(0, 200)
+            if a >= ask: continue
+            if a <= bid:                                    # trade at the standing bid
+                i = bidder; surplus += vals[i, nb[i]] - c; extra += (vals[i, nb[i]] < p_lo) + (c > p_hi)
+                prices.append(bid); nb[i] += 1; ns[j] += 1; trades += 1; bid, ask, bidder, asker = -1.0, 1e9, -1, -1
+            else: ask, asker = a, j
+    return np.array(prices), surplus / max_surplus, trades, extra
+rng = np.random.default_rng(0); zi = {}
+for constrained, name in ((True, 'ZI-C'), (False, 'ZI-U')):
+    out = [auction(constrained, rng) for _ in range(1000)]
+    eff = np.array([o[1] for o in out]); pr = np.concatenate([o[0] for o in out]); ntr = np.array([o[2] for o in out])
+    rmsd = np.mean([np.sqrt(np.mean((o[0] - 100) ** 2)) for o in out if len(o[0])])
+    by_k = [np.array([o[0][k] for o in out if len(o[0]) > k]) for k in range(18)]
+    zi[name] = dict(eff=eff, rmsd=rmsd, k_mean=np.array([z.mean() if len(z) else np.nan for z in by_k]),
+                    k_lo=np.array([np.quantile(z, 0.1) if len(z) else np.nan for z in by_k]), k_hi=np.array([np.quantile(z, 0.9) if len(z) else np.nan for z in by_k]),
+                    k_dev=np.array([np.sqrt(np.mean((z - 100) ** 2)) if len(z) else np.nan for z in by_k]))
+    print(f"{name}: efficiency mean {eff.mean():.3f} (10-90% {np.quantile(eff, 0.1):.3f}-{np.quantile(eff, 0.9):.3f}), trades {ntr.mean():.1f},"
+          f" price sd {pr.std():.1f}, root mean squared deviation from 100: {rmsd:.1f}, extramarginal units traded per period {np.mean([o[3] for o in out]):.2f}")
+    print(f"  root mean squared deviation from 100 at trades 1, 5, 10 and 13: " + ', '.join(f'{zi[name]["k_dev"][k]:.1f}' for k in (0, 4, 9, 12)))
+
+# 2. A market of chartists and fundamentalists who choose their rule by reinforcement (after Franke and Westerhoff 2012).
+# The log price deviation from value moves with excess demand: x_t = x_{t-1} + mu [(1 - n) d_f + n d_c], where the fundamentalist
+# demand is -phi x_{t-1} + s_f e_f and the chartist demand is chi (x_{t-1} - x_{t-2}) + s_c e_c. Each rule's attractiveness is an
+# exponentially weighted average (weight 1 - eta) of the profits its orders earned, and the chartist share is the logit
+# n = 1 / (1 + exp(-beta (A_c - A_f))), so beta is the intensity of choice, the inverse temperature of a softmax learner.
+PHI, CHI, SF, SC, MU, ETA = 0.18, 2.35, 0.79, 1.91, 0.01, 0.987
+def market(beta, T, seed, eta=ETA, sc=SC):
+    rng = np.random.default_rng(seed); ef, ec = rng.standard_normal(T), rng.standard_normal(T)
+    x = np.zeros(T); n = np.full(T, 0.5); df = np.zeros(T); dc = np.zeros(T); Af = Ac = 0.0
+    for t in range(2, T):
+        if t >= 3:
+            dx = x[t - 1] - x[t - 2]                       # orders placed in t-3 executed at x[t-2] and earn the next change
+            Af = eta * Af + (1 - eta) * df[t - 3] * dx; Ac = eta * Ac + (1 - eta) * dc[t - 3] * dx
+        z = beta * (Ac - Af); nt = 1 / (1 + np.exp(-z)) if z > -50 else 0.0; n[t] = nt
+        df[t - 1] = -PHI * x[t - 1] + SF * ef[t]; dc[t - 1] = CHI * (x[t - 1] - x[t - 2]) + sc * ec[t]
+        x[t] = x[t - 1] + MU * ((1 - nt) * df[t - 1] + nt * dc[t - 1])
+    return x, n
+def acf(z, lags):
+    z = z - z.mean(); v = np.dot(z, z)
+    return np.array([np.dot(z[:-l], z[l:]) / v for l in lags])
+def moments(r):
+    """Scale-free moments: excess kurtosis, first-order autocorrelation of returns and average autocorrelations of absolute
+    returns over lags 1-5, 6-25 and 26-100."""
+    r = r - r.mean(); a = acf(np.abs(r), range(1, 101))
+    return np.array([(r ** 4).mean() / (r ** 2).mean() ** 2 - 3, acf(r, [1])[0], a[:5].mean(), a[5:25].mean(), a[25:].mean()])
+betas = [0, 100, 300, 1000, 3000, 10000]; facts, sims = {}, {}
+for b in betas:
+    x, n = market(b, 502000, seed=11); r = 100 * np.diff(x[2000:]); m = moments(r)
+    facts[b] = dict(m=m, sd=r.std(), share=(n[2000:].mean(), n[2000:].std()), acf_abs=acf(np.abs(r - r.mean()), range(1, 201)), mis=x[2000:].std())
+    print(f"beta {b:>6}: kurtosis {m[0]:5.2f}, acf(r,1) {m[1]:6.3f}, acf|r| 1-5 {m[2]:.3f}, 6-25 {m[3]:.3f}, 26-100 {m[4]:.3f},"
+          f" sd of returns {r.std():.3f}%, chartist share {n[2000:].mean():.2f} (sd {n[2000:].std():.2f}), sd of mispricing {x[2000:].std():.3f}")
+    if b in (0, 1000): sims[b] = (r[:4000], n[2001:6001], r)
+# where do the fat tails come from? volatility conditional on the chartist share (beta = 1000)
+x, n = market(1000, 502000, seed=11); r = 100 * np.diff(x[2000:]); sh = n[2001:]
+for lo, hi in ((0, 0.2), (0.2, 0.8), (0.8, 1.01)):
+    sel = (sh >= lo) & (sh < hi); print(f"chartist share in [{lo}, {min(hi, 1)}): {sel.mean():.0%} of periods, sd of returns {r[sel].std():.3f}%")
+v = (1 - sh) ** 2 * SF ** 2 + sh ** 2 * SC ** 2                 # conditional variance of excess demand given the share
+print(f"excess kurtosis implied by the variation of the share alone, 3 Var(v)/E[v]^2: {3 * v.var() / v.mean() ** 2:.2f} (simulated {facts[1000]['m'][0]:.2f})")
+k = (SC / SF) ** 2; pc = facts[10000]['share'][0]
+print(f"two-regime limit: variance ratio {k:.2f}; kurtosis with chartist time share {pc:.2f}: {3 * pc * (1 - pc) * (k - 1) ** 2 / (1 - pc + pc * k) ** 2:.2f}; upper bound 3(k-1)^2/(4k) = {3 * (k - 1) ** 2 / (4 * k):.2f}")
+rs = r / r.std(); tail = {k: float(np.mean(np.abs(rs) > k)) for k in (3, 4, 5)}
+print("share of returns beyond 3, 4 and 5 standard deviations: " + ', '.join(f'{v:.4f}' for v in tail.values()) + " (normal: 0.0027, 0.00006, 0.0000006)")
+
+# 3. Calibrating the simulator by the method of simulated moments: how precisely do 5,000 observations (about 20 years of
+# daily data) pin down the intensity of choice? Moments at each candidate beta are averages over 40 simulated samples of the
+# same length, so that small-sample bias in the autocorrelations is matched.
+L = 5000; grid = np.geomspace(30, 30000, 19); M = np.array([np.mean([moments(100 * np.diff(market(b, L + 1000, seed=100 + s)[0][1000:])) for s in range(40)], axis=0) for b in grid])
+fine = np.geomspace(30, 30000, 400); Mf = np.array([[np.interp(np.log(b), np.log(grid), M[:, j]) for j in range(5)] for b in fine])
+obs_m, est = {}, {}
+for truth in (300, 1000, 3000):
+    obs = np.array([moments(100 * np.diff(market(truth, L + 1000, seed=5000 + s)[0][1000:])) for s in range(100)]); obs_m[truth] = obs
+    W = np.diag(1 / obs.var(axis=0))                       # weights: inverse variances of the moments at the truth
+    est[truth] = np.array([fine[np.argmin(np.einsum('ij,jk,ik->i', Mf - m, W, Mf - m))] for m in obs])
+    e = est[truth]; print(f"true beta {truth}: estimates from 100 samples of {L}: median {np.median(e):.0f}, 10-90% {np.quantile(e, 0.1):.0f}-{np.quantile(e, 0.9):.0f},"
+                          f" share above 3 times the truth {np.mean(e > 3 * truth):.0%}, below a third {np.mean(e < truth / 3):.0%}")
+print('simulated moments by beta (kurtosis, acf r1, acf|r| 1-5, 6-25, 26-100):')
+for b, m in zip(grid, M): print(f"  {b:8.0f}: " + ' '.join(f'{v:6.3f}' for v in m))
+```
+
+The grid for the simulated moments has 19 values of $\beta$ from 30 to 30,000, and the moments between them are interpolated in $\log\beta$; averaging 40 simulated samples of the same length as the data at each grid point matches the small-sample bias of the autocorrelations, which is substantial at long lags. Estimates at the edge of the grid, as for some samples with a true $\beta$ of 3,000, indicate that the objective is flat beyond it.
+
+## Evidence and applications {layer=B}
+
+Gode and Sunder (1993) compared human traders with constrained and unconstrained zero-intelligence programs in five laboratory markets and found that constrained programs achieved efficiencies close to those of humans, while unconstrained programs fell far short, although human markets converged more tightly to the equilibrium price. Later work showed that the result depends on the shape of supply and demand, with efficiency lower when extramarginal traders have more room to trade, and that adding minimal learning improves price convergence. In the Santa Fe market of Arthur and coauthors (1997), traders evolved forecasting rules by a genetic classifier system: when rules were revised slowly, prices converged to the rational expectations equilibrium, and when they were revised quickly, technical trading rules survived and the market produced bubbles, crashes and volatility clustering. Lux and Marchesi (1999) obtained fat tails and clustering from switching between fundamentalists and optimistic or pessimistic chartists, and LeBaron (2006) surveys the field.
+
+The learning-to-forecast experiments surveyed by Hommes (2011) provide direct evidence on the switching hypothesis: subjects asked to forecast prices in markets where prices depend on their forecasts coordinate on common rules, and depending on the market, they converge to the fundamental price, oscillate or create bubbles, with the switching between simple rules described well by a logit of past forecasting performance. Franke and Westerhoff (2012) estimated several switching models by simulated moments on daily returns and found that structural stochastic volatility could match the main stylized facts, with herding and misalignment terms improving the fit.
+
+For reinforcement learning in trading, the simulators of Byrd, Hybinette and Balch (2020) and Frey and coauthors (2023) make it possible to train agents in reactive markets at large scale, the second by running thousands of order books in parallel on graphics processors. Vyetrenko and coauthors (2020) proposed a battery of realism metrics, from return distributions and volatility clustering to the response of prices to an experimental agent's orders, and used them to compare configurations of agent-based markets. The analysis of this entry suggests that the response tests matter most for training, since an agent's success depends on how the market reacts to it, and that they should be complemented by tests of how the simulated traders adapt, which stylized facts cannot reveal.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Surplus of unconstrained traders"}
+Verify from the values and costs of the double auction that the maximum surplus is 1,020 and that a market in which every unit trades realizes 88.2 percent of it. Which units are extramarginal?
+
+:::solution
+Sorting values in decreasing order gives 180, 170, 160, 150, 150, 140, 140, 130, 130, 120, 120, 110, 110, 100, 100, 90, 80, 70, and costs in increasing order 20, 30, 40, 50, 50, 60, 60, 70, 70, 80, 80, 90, 90, 100, 100, 110, 120, 130. The value exceeds the cost for the first 13 pairs, and their differences sum to 1,020; the 14th pair, 100 and 100, adds nothing. The extramarginal units are the buyers' units valued at 90, 80 and 70 and the sellers' units costing 110, 120 and 130 (and, at a price of exactly 100, the units valued or costing 100 are marginal). All values sum to 2,250 and all costs to 1,350, so trading every unit yields 900, which is 88.2 percent of 1,020.
+:::
+::::
+
+::::exercise{level=2 title="The kurtosis of a two-regime market"}
+Use @prop:mixture to compute the excess kurtosis of returns in a market that spends 30 percent of the time in a chartist regime and the rest in a fundamentalist regime, with $\sigma_c/\sigma_f = 1.91/0.79$. What noise ratio would be needed for a maximum excess kurtosis of 6?
+
+:::solution
+With $k = 5.85$ and $p = 0.3$, $1 - p + pk = 0.7 + 1.754 = 2.454$, so the excess kurtosis is $3 \times 0.3 \times 0.7 \times 4.85^2/2.454^2 = 14.82/6.02 = 2.46$. The maximum is $3(k - 1)^2/(4k)$; setting it equal to 6 gives $(k - 1)^2 = 8k$, or $k^2 - 10k + 1 = 0$, so $k = 9.90$ and $\sigma_c/\sigma_f = 3.15$, reached when chartists dominate $1/(1 + k) = 9$ percent of the time.
+:::
+::::
+
+::::exercise{level=3 title="Validating a training simulator"}
+You are asked to approve an agent-based simulator for training an execution algorithm. The simulator matches the return distribution, volatility clustering and spread of the stock. Describe two further tests you would require and explain what failure in each would mean for the trained algorithm.
+
+:::solution
+First, a response test: inject orders of the sizes the algorithm will trade, in the simulator and, at small scale or through historical metaorder data, in the real market, and compare the price impact and its decay; a simulator whose impact is too small or decays too quickly will train an algorithm that trades too fast, and one whose impact is too large will train one that is too patient. Second, an adaptation test: run the simulator with the trained algorithm active for long periods and check whether the simulated traders' behaviour, such as the share of momentum traders or the depth posted by market makers, changes in ways that are plausible and that match whatever evidence exists on how markets responded to the arrival of similar algorithms; a simulator whose traders never adapt overstates the durability of any edge the algorithm finds, while one whose traders adapt too much, as with an extreme intensity of choice, may make every edge vanish. Since stylized facts cannot identify how intensely simulated traders adapt, as in @fig:msm, both tests need evidence beyond the return series.
+:::
+::::
+
+## History {layer=A}
+
+Gode and Sunder (1993) introduced zero-intelligence traders, and the Santa Fe artificial stock market of Arthur, Holland, LeBaron, Palmer and Tayler (1997) introduced learning agents to the study of asset prices. Brock and Hommes (1998) and Lux and Marchesi (1999) showed how switching between forecasting rules generates complex dynamics and stylized facts, Cont (2001) catalogued those facts, and Franke and Westerhoff (2012) estimated switching models by simulated moments. Byrd, Hybinette and Balch (2020) and Frey and coauthors (2023) built simulators for training reinforcement-learning agents in reactive markets, and Vyetrenko and coauthors (2020) proposed metrics for validating them.

@@ -1,0 +1,295 @@
+:::summary
+An investor who rebalances a portfolio over time solves a Markov decision problem: the state is wealth and whatever predicts returns, the action is the allocation, and the reward is utility. With constant investment opportunities the solution is myopic, as Merton (1969) and Samuelson (1969) showed, but when expected returns vary predictably and their shocks are correlated with returns, long-horizon investors hold more stocks to hedge changes in future opportunities. In this entry a CRRA investor faces a predictable equity premium. Dynamic programming gives a stock share at average valuations that rises from 45 percent for a one-year horizon to 77 percent for ten years, and a pathwise policy gradient trained in the true model reaches the same certainty-equivalent return within 100 steps. Learning from one history of returns is harder. A plug-in investor who estimates the model and then optimizes loses 0.14 percentage points of certainty-equivalent return per year after 100 years of data; a model-free policy search on the same history loses 0.33; and when the predictor is useless, both lose more than an investor who ignores it, because small-sample bias makes predictability look real.
+:::
+
+## Motivation {layer=A}
+
+Portfolio choice was one of the first economic problems formulated as a stochastic dynamic program. Samuelson (1969) and Merton (1969) asked how an investor should allocate wealth between a risky and a safe asset over a lifetime and found a striking answer: with independent returns and constant relative risk aversion, the optimal share in the risky asset is the same at every age and every horizon, and equal to the share a one-period investor would choose. Long-horizon investors should not hold more stocks merely because they have more time. Thirty years later, evidence that the equity premium varies with valuation ratios such as the dividend yield revived the question. When expected returns are predictable, a long-horizon investor cares not only about the next return but about how its investment opportunities will change, and Campbell and Viceira (1999) and Barberis (2000) showed that the resulting intertemporal hedging demand can be large.
+
+Reinforcement learning enters through two doors. The first is computational: realistic portfolio problems have many assets, predictors, constraints and frictions, and the curse of dimensionality [[II.2.2]] makes exact dynamic programming infeasible, so methods that learn a policy by simulation, such as the policy gradients of [[V.1.1]], are attractive. The second is statistical: the investor does not know the model and must learn from a single history of returns. A model-free learner might hope to skip the model and learn the allocation rule directly from data, as Moody and Saffell (2001) and Brandt, Santa-Clara and Valkanov (2009) proposed. This entry separates the two problems. With a known model, learning by simulation is easy. With one history of returns, the scarcity of data dominates everything else, and how a learner uses the data matters more than how it optimizes.
+
+## Portfolio choice as an MDP {layer=A}
+
+Each year an investor with wealth $W_t$ puts a share $\alpha_t$ in stocks and the rest in a bond with a log return $r_f = 2$ percent. The log excess return on stocks in the following year is
+$$x_{t+1} = \mu + b z_t + \varepsilon_{t+1},$$
+where $z_t$ is a predictor, such as the dividend yield, standardized to have mean zero and unit variance, and $\varepsilon$ has standard deviation $\sigma_\varepsilon = 0.17$. The predictor follows $z_{t+1} = \rho z_t + \sqrt{1 - \rho^2}\, u_{t+1}$ with $\rho = 0.9$, and the shocks have correlation $c = -0.9$: when stock prices fall, the dividend yield rises. We set $\mu = 0.05$ and $b = 0.04$, so that a one-standard-deviation rise in the predictor raises the expected excess return by 4 percentage points and the predictor explains about 5 percent of the variance of annual returns, in line with estimates for the dividend yield. The investor has constant relative risk aversion $\gamma = 5$ over wealth at a horizon $T$ and may hold between 0 and 100 percent in stocks.
+
+In the language of [[I.3.1]], the state is $(t, W_t, z_t)$, the action is $\alpha_t$, the transition is the joint distribution of returns and the predictor, and the only reward is the utility of terminal wealth. Constant relative risk aversion makes wealth drop out of the decision, @prop:homothetic, so the optimal share depends only on the predictor and the time left, and the problem can be solved by backward induction over a grid of predictor values with quadrature over the shocks.
+
+```text
+Backward induction for portfolio choice with a predictor (CRRA, terminal wealth)
+Input: grid of predictor values z; grid of shares α in [0, 1]; quadrature nodes (ε, u) with weights
+Initialize: ψ_T(z) = 1 for every z
+Loop for t = T − 1, ..., 0:
+    For each z on the grid:
+        For each α: Q(z, α) ← Σ_nodes weight · R_p(α, x)^(1−γ) · ψ_t+1(z')
+                    with x = μ + b z + ε, z' = ρ z + √(1 − ρ²) u, R_p = (1 − α) e^(r_f) + α e^(r_f + x)
+        α_t(z) ← argmin_α Q(z, α)          (since 1 − γ < 0, expected utility is maximized at the minimum)
+        ψ_t(z) ← Q(z, α_t(z))
+Value: V_t(W, z) = W^(1−γ) ψ_t(z) / (1 − γ)
+```
+
+The left panel of @fig:allocation shows the optimal share in the first year as a function of the predictor for four horizons. The one-year investor, who is myopic by construction, holds 45 percent in stocks at average valuations, 17 percent when the predictor is one standard deviation below its mean and 72 percent when it is one above. Longer horizons shift the whole schedule up: at average valuations the share is 59 percent for a five-year horizon, 77 percent for ten years and 97 percent for twenty, and the no-borrowing constraint binds for favourable values of the predictor. The difference from the myopic share is the intertemporal hedging demand. Stocks are a hedge against deteriorating opportunities: when they fall, the dividend yield rises and expected future returns improve, so the long-horizon investor's wealth losses come together with better prospects, which makes stocks less risky over long horizons than over one year. @prop:hedging shows that without this correlation there would be no hedging demand, however predictable returns were.
+
+:::figure{src="VIII-2-1-allocation" #fig:allocation}
+A CRRA investor with risk aversion 5 allocating between stocks and a bond when the equity premium is predictable, with the share restricted to between 0 and 1. Left: the optimal first-year share against the predictor for horizons of 1, 5, 10 and 20 years; the one-year investor is myopic. Right: the certainty-equivalent return per year of the dynamic policy, the myopic policy (re-optimized each year as if it were the last) and the best constant share, which ignores the predictor. Timing the market is worth about 0.5 to 0.6 percentage points per year at every horizon, and hedging a further 0.2 at 10 years and 0.5 at 20.
+:::
+
+The right panel measures what each part of the policy is worth, as the certainty-equivalent return: the riskless annual return that the investor would accept instead of the risky strategy. For a ten-year horizon the dynamic policy is worth 4.56 percent per year, the myopic policy, which times the market but ignores hedging, 4.37 percent, and the best constant share, which ignores the predictor altogether, 3.77 percent. For twenty years the three are 5.02, 4.50 and 3.96 percent. These gains assume that the investor knows the model, which is where learning comes in.
+
+## Learning the policy in a known model {layer=A}
+
+Backward induction is feasible here because the state has one continuous dimension. With many predictors and assets, a common alternative is to parameterize the policy and improve it by gradient ascent on simulated paths. Because the investor's wealth is a differentiable function of the shares, the policy gradient can be computed pathwise, by differentiating realized utility through the simulator, which has much lower variance than the score-function gradient of REINFORCE [[V.1.1]]. We let the share in year $t$ be $\alpha_t(z) = \operatorname{clip}(\theta_{t0} + \theta_{t1} z, 0, 1)$, with separate coefficients for each of the ten years, and maximize expected utility with Adam on batches of 4,000 simulated ten-year paths.
+
+```text
+Pathwise policy gradient for a portfolio rule
+Parameters: rule coefficients θ_t for each year; batch size M; Adam step size
+Loop for each iteration:
+    Simulate M paths: z_0 from its stationary distribution, then for t = 0, ..., T − 1:
+        α_t ← clip(θ_t0 + θ_t1 z_t, 0, 1); draw (ε, u); x ← μ + b z_t + ε
+        R_t ← (1 − α_t) e^(r_f) + α_t e^(r_f + x);  log W ← log W + log R_t
+        g_t ← (e^(r_f + x) − e^(r_f)) / R_t · 1{0 < θ_t0 + θ_t1 z_t < 1} · (1, z_t);  z_t+1 ← ρ z_t + √(1 − ρ²) u
+    Gradient: ∇θ_t ∝ mean over paths of W^(1−γ) g_t
+    Update θ with Adam
+```
+
+The left panel of @fig:learning shows that the learner, which starts from a constant share of 45 percent, is at 3.83 percent after one step and reaches 4.56 percent, the dynamic-programming value, within 100 steps. The rules it learns reproduce the hedging demand and its decline as the horizon shortens: the first-year rule is $0.78 + 0.40z$, close to the dynamic-programming share of 0.77 at average valuations, and the last-year rule is $0.46 + 0.30z$, close to the myopic one. With a known model, then, a simple policy-gradient learner solves the portfolio problem; the difficulty lies elsewhere.
+
+:::figure{src="VIII-2-1-learning" #fig:learning}
+Left: certainty-equivalent return of a ten-year linear portfolio rule trained by pathwise policy gradient on simulated paths from the true model, against the number of gradient steps; the inset compares the learned share at average valuations in each year with the dynamic-programming share. Right: loss in certainty-equivalent return per year relative to the optimum when the investor learns from one history of N years, median and 10 to 90 percent range over 100 histories (50 for N = 1,000): a plug-in investor that estimates the model by least squares and solves it, a model-free direct search for a linear rule that maximizes average utility over the history's ten-year windows, and a constant share based on the sample mean and variance.
+:::
+
+## Learning from one history {layer=A}
+
+A real investor does not know $\mu$, $b$, $\rho$ or $c$, and has one history of returns, about a century of annual data for the United States. We compare three ways of using a history of $N$ years. The plug-in investor estimates the return and predictor equations by least squares and solves the ten-year problem as if the estimates were true, a form of the certainty equivalence of [[VI.1.2]]. The direct investor is model-free: it chooses the coefficients of a time-invariant rule $\operatorname{clip}(\theta_0 + \theta_1 z, 0, 1)$ to maximize the average utility of ten-year wealth over all overlapping ten-year windows of its history, a policy search on historical data in the spirit of Brandt, Santa-Clara and Valkanov (2009). The constant investor ignores the predictor and chooses a fixed share from the sample mean and variance of returns. We evaluate each learned policy under the true model.
+
+The right panel of @fig:learning shows the losses. With 100 years of data, the plug-in investor loses a median of 0.14 percentage points per year relative to the optimum, the direct investor 0.33 and the constant investor 0.78; with 50 years the losses are 0.28, 0.48 and 0.78, and with 1,000 years 0.02, 0.11 and 0.79. The plug-in investor wins at every sample size because it uses the structure of the problem: it learns two regressions, which every year of data informs, and lets dynamic programming handle the rest. The direct investor must learn the effect of its rule on ten-year utility from overlapping windows of one path, which contain far less independent information; part of its loss, 0.055 percentage points, comes from the restriction to a time-invariant rule, which cannot reproduce the decline of hedging demand over the horizon, but most of it at small samples comes from estimation error. The ranking is the one that [[VI.1.2]] found for the store: when the model is correctly specified, model-based learning is far more data-efficient than model-free learning.
+
+Short histories also mislead in a systematic way. The predictor is persistent and its shocks are correlated with returns, which biases the estimated slope upward in small samples, @prop:stambaugh: the average estimate of $b$ is 0.064 with 50 years and 0.053 with 100, against a true 0.04. The bias is harmless when predictability is real, but costly when it is not. When the true $b$ is zero but the predictor's shocks are still correlated with returns, the slope estimated from 100 years is positive in 71 percent of histories and exceeds two approximate standard errors in 26 percent. The plug-in investor then times the market on noise and loses a median of 0.29 percentage points per year, and 1.55 in the worst tenth of histories; the direct investor loses 1.12, and the constant investor only 0.08. Goyal and Welch (2008) found that most predictors of the equity premium would have failed an investor in real time, which is the empirical counterpart of this result.
+
+:::widget{type=rl-merton}
+:::
+
+The widget solves the problem for any risk aversion, degree of predictability, correlation and horizon. Setting the correlation to zero makes the dynamic and myopic curves coincide, as @prop:hedging predicts; a positive correlation makes long-horizon investors hold less than myopic ones.
+
+## Environment {layer=B}
+
+The investment problem is the following.
+
+:::assumptions
+- **PC1 (Returns).** $x_{t+1} = \mu + b z_t + \sigma_\varepsilon e_{t+1}$ and $z_{t+1} = \rho z_t + \sqrt{1 - \rho^2}\,(c\, e_{t+1} + \sqrt{1 - c^2}\, v_{t+1})$ with $e, v$ independent standard normal; $\mu = 0.05$, $b = 0.04$, $\sigma_\varepsilon = 0.17$, $\rho = 0.9$, $c = -0.9$; the log risk-free rate is $r_f = 0.02$.
+- **PC2 (Preferences and constraints).** The investor maximizes $\mathbb{E}[W_T^{1-\gamma}/(1-\gamma)]$ with $\gamma = 5$, choosing $\alpha_t \in [0, 1]$ after observing $z_t$, and its wealth grows at the gross return $R_{p,t+1} = (1 - \alpha_t)e^{r_f} + \alpha_t e^{r_f + x_{t+1}}$.
+- **PC3 (Data).** A learner observes one history $(z_0, x_1, z_1, \dots, x_N, z_N)$ generated by PC1, with $z_0$ drawn from the stationary distribution.
+:::
+
+PC2 rules out borrowing and short sales, which keeps wealth positive under normal returns; with leverage, a large enough fall in stocks would wipe out the investor, and with $\gamma > 1$ even a remote chance of that dominates the expected utility. Annual rebalancing and the absence of intermediate consumption keep the problem small; Campbell and Viceira solve the version with consumption, and the hedging demand has the same sign.
+
+## Derivations and results {layer=B}
+
+The first result reduces the state.
+
+:::proposition{#prop:homothetic title="wealth drops out"}
+Under PC1 and PC2, the value function is $V_t(W, z) = W^{1-\gamma}\psi_t(z)/(1-\gamma)$, where $\psi_T = 1$ and
+$$\psi_t(z) = \min_{\alpha \in [0, 1]} \mathbb{E}\left[R_{p,t+1}(\alpha)^{1-\gamma}\, \psi_{t+1}(z_{t+1}) \mid z_t = z\right] \quad (\gamma > 1),$$
+and the optimal share depends on $z$ and $t$ but not on wealth.
+:::
+
+The claim holds at $T$. If it holds at $t + 1$, then $V_t(W, z) = \max_\alpha \mathbb{E}[(W R_{p,t+1})^{1-\gamma}\psi_{t+1}(z_{t+1})/(1-\gamma)]$, and $W^{1-\gamma}$ factors out of the expectation, so the maximizing share is the same for every $W$; since $1 - \gamma < 0$, maximizing the expression means minimizing the expectation, which gives the recursion. This scale invariance is what makes CRRA preferences the workhorse of dynamic portfolio choice, and it is the same reduction that the consumption problem of [[V.1.1]] exploits.
+
+The second result identifies when horizon matters.
+
+:::proposition{#prop:hedging title="hedging demand requires correlated opportunities"}
+The optimal share $\alpha_t(z)$ satisfies the first-order condition $\mathbb{E}[\psi_{t+1}(z_{t+1})\, R_{p,t+1}^{-\gamma}(e^{r_f + x_{t+1}} - e^{r_f}) \mid z_t = z] = 0$ when it is interior. If $c = 0$, the predictor's shock is independent of the return, the continuation factor $\psi_{t+1}(z_{t+1})$ factors out of the condition, and the optimal share equals the myopic share $\arg\max_\alpha \mathbb{E}[R_{p,t+1}^{1-\gamma}/(1-\gamma) \mid z]$ at every horizon, even though it varies with $z$. If in addition $b = 0$, the share is constant (Samuelson 1969).
+:::
+
+Differentiating the expectation in @prop:homothetic with respect to $\alpha$ gives the first-order condition. With $c = 0$, $z_{t+1}$ depends on $z_t$ and on $v_{t+1}$ only, both independent of $e_{t+1}$ given $z_t$, so $\mathbb{E}[\psi_{t+1}(z_{t+1}) R^{-\gamma}(\cdot) \mid z] = \mathbb{E}[\psi_{t+1}(z_{t+1}) \mid z]\, \mathbb{E}[R^{-\gamma}(\cdot) \mid z]$ and the condition reduces to the myopic one. With $c \neq 0$, the continuation factor reweights the states of the world: for $\gamma > 1$, $\psi_{t+1}$ is lower where future opportunities are better, since $V$ is negative and better prospects make it less so, and with $c < 0$ these are the states in which stocks have just fallen. The investor therefore puts less weight on the states where stocks did badly, which raises the optimal share above the myopic one; with $c > 0$ the reweighting runs the other way. Campbell and Viceira (1999) derived an approximate closed form in which the hedging demand is proportional to $-c$ and to $1 - 1/\gamma$; our numerical solution has the same signs, and the widget shows the sign flip.
+
+The third result gives the gradient the learner uses.
+
+:::proposition{#prop:pathwise title="pathwise policy gradient for a portfolio rule"}
+For a rule $\alpha_t = \operatorname{clip}(\theta_t^\top \phi(z_t), 0, 1)$ with features $\phi$, and $J(\theta) = \mathbb{E}[W_T^{1-\gamma}/(1-\gamma)]$,
+$$\nabla_{\theta_t} J = \mathbb{E}\left[W_T^{1-\gamma}\, \frac{e^{r_f + x_{t+1}} - e^{r_f}}{R_{p,t+1}}\, \mathbb{1}\{0 < \theta_t^\top \phi(z_t) < 1\}\, \phi(z_t)\right].$$
+:::
+
+Wealth at the horizon is $W_T = W_0 \prod_t R_{p,t+1}$, and the share in year $t$ affects only the factor $R_{p,t+1}$, through $\partial R_{p,t+1}/\partial\alpha_t = e^{r_f + x_{t+1}} - e^{r_f}$; the predictor's path does not depend on the investor's choices. Differentiating $W_T^{1-\gamma}/(1-\gamma)$ gives $W_T^{1-\gamma}\, \partial \log W_T/\partial\theta_t$, and the clipping contributes the indicator, since the rule is flat outside $[0, 1]$; exchanging derivative and expectation is justified because the clip is Lipschitz and the event that $\theta_t^\top\phi(z_t)$ equals exactly 0 or 1 has probability zero. In the code we divide the weights $W_T^{1-\gamma}$ by their batch mean, which rescales the gradient by a positive factor that Adam's normalization absorbs.
+
+The last result explains the optimism of short histories.
+
+:::proposition{#prop:stambaugh title="small-sample bias of predictive regressions"}
+Under PC1, the least-squares slope $\hat b$ from regressing $x_{t+1}$ on $z_t$ satisfies $\mathbb{E}[\hat b - b] = \frac{\operatorname{Cov}(\varepsilon, \eta)}{\operatorname{Var}(\eta)}\,\mathbb{E}[\hat\rho - \rho]$, where $\eta_{t+1} = z_{t+1} - \rho z_t$, and $\mathbb{E}[\hat\rho - \rho] \approx -(1 + 3\rho)/N$.
+:::
+
+Write $\varepsilon_{t+1} = \kappa \eta_{t+1} + w_{t+1}$ with $\kappa = \operatorname{Cov}(\varepsilon, \eta)/\operatorname{Var}(\eta)$ and $w$ uncorrelated with the whole path of $\eta$. Then $\hat b - b = \kappa(\hat\rho - \rho) + $ a term with mean zero, because both regressions have the same regressor; the second part of the claim is Kendall's approximation for the bias of the autoregressive coefficient with an estimated mean. Here $\kappa = c\,\sigma_\varepsilon/\sqrt{1 - \rho^2} = -0.9 \times 0.17/0.436 = -0.35$ and $(1 + 3\rho) = 3.7$, so the bias is about $1.3/N$: 0.026 for 50 years and 0.013 for 100, which match the simulated averages of 0.064 and 0.053 against the true 0.04, and the predicted means of $\hat\rho$, 0.826 and 0.863, match the simulated 0.830 and 0.861. This is the bias Stambaugh (1999) analysed for the dividend yield.
+
+:::keyresult
+Portfolio choice with a predictable equity premium is a small MDP in which constant relative risk aversion removes wealth from the state. Long-horizon investors hold more stocks than myopic ones when returns and future opportunities move in opposite directions, and a pathwise policy gradient in the true model learns the dynamic policy as well as dynamic programming. Learning from one history is a different matter: estimating a model and solving it beats a model-free search over rules at every sample size, but small-sample bias makes useless predictors look valuable, so that market timing based on a century of data can cost more than it gains.
+:::
+
+## Computation {layer=B}
+
+The Python code solves the problem by backward induction on 57 values of the predictor and 201 shares with 144 quadrature nodes, evaluates policies exactly by the same recursion, trains the pathwise policy gradient, and runs the learning experiments with 100 histories for each sample size. It runs in about a minute.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+
+# Portfolio choice with a predictable equity premium (after Campbell and Viceira 1999 and Barberis 2000). Each year the log
+# excess return of stocks is x' = mu + b z + e and the predictor, standardized to unit variance, moves as z' = rho z + s_z u,
+# with corr(e, u) = c < 0: a high dividend yield predicts high returns and rises when prices fall. The investor has CRRA
+# utility over terminal wealth with risk aversion G, invests a share a in stocks (0 <= a <= 1: no short sales and no
+# borrowing) and the rest at the log risk-free rate rf, and rebalances once a year.
+MU, B, RHO, SE, C, RF, G = 0.05, 0.04, 0.9, 0.17, -0.9, 0.02, 5.0
+SZ = np.sqrt(1 - RHO ** 2)
+gh_x, gh_w = np.polynomial.hermite_e.hermegauss(12); gh_w = gh_w / gh_w.sum()
+E1, E2 = np.meshgrid(gh_x, gh_x, indexing='ij'); WQ = np.outer(gh_w, gh_w).ravel()
+EPS = (SE * E1).ravel(); U = (C * E1 + np.sqrt(1 - C ** 2) * E2).ravel()     # correlated standard shocks
+Z = np.linspace(-3.5, 3.5, 57); A = np.linspace(0, 1, 201)
+def gross(a, x): return (1 - a) * np.exp(RF) + a * np.exp(RF + x)
+def solve(T, mu=MU, b=B, rho=RHO, se=SE, c=C, sz=None, myopic=False):
+    """Backward induction. With CRRA, V_t(W, z) = W^(1-G)/(1-G) psi_t(z); returns allocation tables pol[t][z]. A myopic
+    investor maximizes each year's expected utility of wealth as if it were the last."""
+    sz = np.sqrt(max(1 - rho ** 2, 0.0)) if sz is None else sz
+    eps = (se * E1).ravel(); u = (c * E1 + np.sqrt(1 - c ** 2) * E2).ravel()
+    psi = np.ones(len(Z)); pol = []
+    for t in range(T):
+        new = np.empty(len(Z)); best = np.empty(len(Z))
+        for i, z in enumerate(Z):
+            x = mu + b * z + eps; zn = np.clip(rho * z + sz * u, Z[0], Z[-1]); cont = np.interp(zn, Z, psi)
+            vals = (gross(A[:, None], x[None, :]) ** (1 - G) * (1.0 if myopic else cont)[None, :] if not myopic else gross(A[:, None], x[None, :]) ** (1 - G)) @ WQ
+            j = int(np.argmin(vals)); best[i] = A[j]                  # 1 - G < 0, so expected utility is maximized at the minimum
+            new[i] = (gross(A[j], x) ** (1 - G) * cont) @ WQ
+        psi = new; pol.append(best)
+    return pol[::-1]
+def evaluate(pol):
+    """Expected utility of an allocation table under the true model, as an annualized certainty-equivalent return, for an
+    investor who starts at a predictor drawn from its stationary distribution."""
+    T = len(pol); psi = np.ones(len(Z))
+    for t in range(T - 1, -1, -1):
+        new = np.empty(len(Z))
+        for i, z in enumerate(Z):
+            x = MU + B * z + EPS; zn = np.clip(RHO * z + SZ * U, Z[0], Z[-1])
+            new[i] = (gross(pol[t][i], x) ** (1 - G) * np.interp(zn, Z, psi)) @ WQ
+        psi = new
+    gz, gw = np.polynomial.hermite_e.hermegauss(30); gw = gw / gw.sum(); ev = np.interp(gz, Z, psi) @ gw
+    return ev ** (1 / ((1 - G) * T)) - 1
+res = {}
+for T in (1, 5, 10, 20):
+    opt = solve(T); myo = solve(T, myopic=True); const = [np.full(len(Z), solve(1, b=0.0, se=np.sqrt(SE ** 2 + B ** 2))[0][0])] * T
+    res[T] = dict(opt=opt, ce=evaluate(opt), ce_myo=evaluate(myo), ce_const=evaluate(const))
+    i0 = int(np.argmin(abs(Z))); i1 = int(np.argmin(abs(Z - 1))); im = int(np.argmin(abs(Z + 1)))
+    print(f"horizon {T:>2}: first-year share at z = -1/0/+1: {opt[0][im]:.2f}/{opt[0][i0]:.2f}/{opt[0][i1]:.2f} (myopic {myo[0][im]:.2f}/{myo[0][i0]:.2f}/{myo[0][i1]:.2f});"
+          f" certainty-equivalent return: dynamic {100 * res[T]['ce']:.2f}%, myopic {100 * res[T]['ce_myo']:.2f}%, constant share {100 * res[T]['ce_const']:.2f}%")
+print(f"constant share that ignores predictability: {const[0][0]:.2f}; risk-free rate {100 * (np.exp(RF) - 1):.2f}%")
+hedge = {T: res[T]['opt'][0] - solve(1)[0] for T in (5, 10, 20)}
+
+# With the true model as a simulator, a policy-gradient learner recovers the dynamic solution. Policy: a_t(z) = clip(th_t0 +
+# th_t1 z, 0, 1) for each year t of a 10-year horizon; pathwise gradient of mean W_T^(1-G)/(1-G) over simulated paths, Adam.
+def pg(T=10, iters=3000, M=4000, lr=0.005, seed=0):
+    rng = np.random.default_rng(seed); th = np.zeros((T, 2)); th[:, 0] = 0.45; m = np.zeros_like(th); v = np.zeros_like(th); curve = []
+    for it in range(iters):
+        z = rng.standard_normal(M); logW = np.zeros(M); dlog = np.zeros((M, T, 2))
+        for t in range(T):
+            e = rng.standard_normal(M); uu = C * e + np.sqrt(1 - C ** 2) * rng.standard_normal(M); x = MU + B * z + SE * e
+            raw = th[t, 0] + th[t, 1] * z; a = np.clip(raw, 0, 1); inside = (raw > 0) & (raw < 1); R = gross(a, x)
+            g = (np.exp(RF + x) - np.exp(RF)) / R * inside; dlog[:, t, 0] = g; dlog[:, t, 1] = g * z
+            logW += np.log(R); z = RHO * z + SZ * uu
+        w = np.exp((1 - G) * (logW - logW.mean())); w /= w.mean()        # utility weights, normalized for numerical scale
+        grad = (w[:, None, None] * dlog).mean(0)                            # ascent direction of E[W^(1-G)]/(1-G) up to a positive factor
+        m = 0.9 * m + 0.1 * grad; v = 0.999 * v + 0.001 * grad ** 2
+        th += lr * (m / (1 - 0.9 ** (it + 1))) / (np.sqrt(v / (1 - 0.999 ** (it + 1))) + 1e-8)
+        if it + 1 in (1, 3, 10, 30, 100, 300, 1000, 3000):
+            curve.append((it + 1, evaluate([np.clip(th[t, 0] + th[t, 1] * Z, 0, 1) for t in range(T)])))
+    return th, curve
+th, curve = pg()
+print("policy gradient, 10-year horizon: certainty-equivalent return by iteration: " + ', '.join(f'{i}: {100 * c:.2f}%' for i, c in curve) + f" (dynamic programming {100 * res[10]['ce']:.2f}%)")
+print("  learned rule by year: share = " + ', '.join(f'{a:.2f} + {b:.2f} z' for a, b in th[::3]) + " (years 1, 4, 7, 10)")
+
+# Learning from N years of data. Plug-in: estimate the model by OLS and solve the 10-year problem by DP. Direct: choose a
+# time-invariant rule a(z) = clip(th0 + th1 z) to maximize average 10-year utility over the sample's overlapping 10-year
+# windows (a model-free policy search on one historical path). Constant: a fixed share from the sample mean and variance.
+def sample(N, rng):
+    z = np.empty(N + 1); x = np.empty(N); z[0] = rng.standard_normal()
+    for t in range(N):
+        e = rng.standard_normal(); uu = C * e + np.sqrt(1 - C ** 2) * rng.standard_normal()
+        x[t] = MU + B * z[t] + SE * e; z[t + 1] = RHO * z[t] + SZ * uu
+    return z, x
+def plug_in(z, x, T=10):
+    X = np.c_[np.ones(len(x)), z[:-1]]; (mu, b), *_ = np.linalg.lstsq(X, x, rcond=None); e = x - X @ np.array([mu, b])
+    (a0, rho), *_ = np.linalg.lstsq(X, z[1:], rcond=None); v = z[1:] - X @ np.array([a0, rho]); rho = min(rho, 0.99)
+    c = np.corrcoef(e, v)[0, 1]; return solve(T, mu=mu, b=b, rho=rho, se=e.std(), c=c, sz=v.std()), (b, rho)
+def direct(z, x, T=10):
+    starts = range(len(x) - T + 1)
+    def neg(th):
+        a = np.clip(th[0] + th[1] * z[:-1], 0, 1); lr = np.log(gross(a, x)); cs = np.r_[0, np.cumsum(lr)]
+        return np.mean([np.exp((1 - G) * (cs[s0 + T] - cs[s0])) for s0 in starts])
+    best = min((minimize(neg, x0, method='Nelder-Mead', options=dict(xatol=1e-3, fatol=1e-9, maxiter=400)) for x0 in ([0.5, 0.0], [0.8, 0.3])), key=lambda r: r.fun)
+    return [np.clip(best.x[0] + best.x[1] * Z, 0, 1)] * T
+def constant(z, x, T=10):
+    return [np.full(len(Z), solve(1, mu=x.mean(), b=0.0, se=x.std())[0][0])] * T
+Ns = (50, 100, 300, 1000); learn = {}; bias = {}
+for N in Ns:
+    rng = np.random.default_rng(N); out = {'plug-in': [], 'direct': [], 'constant': []}; bs = []
+    for s_ in range(100 if N < 1000 else 50):
+        z, x = sample(N, rng); pol, (bh, rh) = plug_in(z, x); bs.append((bh, rh))
+        out['plug-in'].append(evaluate(pol)); out['direct'].append(evaluate(direct(z, x))); out['constant'].append(evaluate(constant(z, x)))
+    learn[N] = {k: np.array(v) for k, v in out.items()}; bias[N] = np.array(bs)
+    print(f"N = {N:>4} years: certainty-equivalent loss vs dynamic optimum (percentage points), median [10%, 90%]: " +
+          '; '.join(f"{k} {100 * np.median(res[10]['ce'] - v):.2f} [{100 * np.quantile(res[10]['ce'] - v, 0.1):.2f}, {100 * np.quantile(res[10]['ce'] - v, 0.9):.2f}]" for k, v in learn[N].items())
+          + f"; estimated b mean {bias[N][:, 0].mean():.3f} (true {B}), rho {bias[N][:, 1].mean():.3f}")
+print(f"reference losses: myopic {100 * (res[10]['ce'] - res[10]['ce_myo']):.2f}, true-parameter constant share {100 * (res[10]['ce'] - res[10]['ce_const']):.2f}")
+# The same learners when the predictor is useless: the true b is 0 (with the same unconditional variance of returns), but the
+# predictor's shocks are still correlated with returns, as for the dividend yield. The optimum is then a constant share.
+B_true, SE_true = B, SE
+B, SE = 0.0, np.sqrt(SE_true ** 2 + B_true ** 2)
+ce_null = evaluate(solve(10, b=0.0, se=SE)); null = {'plug-in': [], 'direct': [], 'constant': []}; bnull = []
+rng = np.random.default_rng(7)
+for s_ in range(100):
+    z, x = sample(100, rng); pol, (bh, rh) = plug_in(z, x); bnull.append(bh)
+    null['plug-in'].append(evaluate(pol)); null['direct'].append(evaluate(direct(z, x))); null['constant'].append(evaluate(constant(z, x)))
+null = {k: np.array(v) for k, v in null.items()}; bnull = np.array(bnull)
+print(f"no predictability, N = 100: optimum {100 * ce_null:.2f}%; loss median [10%, 90%]: " +
+      '; '.join(f"{k} {100 * np.median(ce_null - v):.2f} [{100 * np.quantile(ce_null - v, 0.1):.2f}, {100 * np.quantile(ce_null - v, 0.9):.2f}]" for k, v in null.items())
+      + f"; estimated b mean {bnull.mean():.3f}, positive in {np.mean(bnull > 0):.0%} of samples, t > 2 in {np.mean(bnull / 0.017 > 2):.0%}")
+B, SE = B_true, SE_true
+# How much of the direct search's loss is the restriction to a time-invariant linear rule rather than estimation error?
+best_ti = minimize(lambda th: -evaluate([np.clip(th[0] + th[1] * Z, 0, 1)] * 10), [0.6, 0.35], method='Nelder-Mead', options=dict(xatol=1e-3, fatol=1e-7))
+print(f"best time-invariant rule under the true model: share = {best_ti.x[0]:.2f} + {best_ti.x[1]:.2f} z, loss {100 * (res[10]['ce'] + best_ti.fun):.3f} pp")
+```
+
+The certainty-equivalent return is computed for an investor whose initial predictor is drawn from its stationary distribution, by averaging $\psi_0$ over that distribution and converting the expected utility to an annual riskless return. The direct search uses Nelder–Mead from two starting points; its objective, an average of $W^{1-\gamma}$ over overlapping windows, is dominated by the worst windows of the history, which makes it erratic in short samples.
+
+## Evidence and applications {layer=B}
+
+Campbell and Viceira (1999) calibrated the problem to postwar U.S. data and found large hedging demands for moderately risk-averse long-horizon investors, comparable to or larger than their myopic demands. Barberis (2000) showed that parameter uncertainty matters as much as predictability: when the investor accounts for uncertainty about the predictive coefficients in a Bayesian way, the horizon effect shrinks substantially, and it can reverse when uncertainty about the mean return is large. Our learning experiment shows the same tension from a frequentist angle, since the plug-in investor treats its estimates as true. Goyal and Welch (2008) found that most predictors of the equity premium proposed in the literature did not beat the historical mean out of sample, and Campbell and Thompson (2008) found modest gains once forecasts were restricted to be economically sensible.
+
+Brandt, Santa-Clara and Valkanov (2009) estimated portfolio weights directly as linear functions of stock characteristics by maximizing average utility, which avoids modeling the joint distribution of many returns, and reported large out-of-sample gains in the cross-section, where data are far more plentiful than in the time series of the market. Moody and Saffell (2001) trained trading rules by gradient ascent on a differential Sharpe ratio, an early example of direct reinforcement learning in finance. The lesson of this entry is that direct methods are attractive when the dimension of the model is high relative to the data, as in the cross-section, and unattractive when a few well-understood equations summarize the dynamics, as for the market as a whole. Gârleanu and Pedersen (2013) showed how transaction costs change the problem: with quadratic costs, the optimal policy trades only partway toward an aim portfolio that averages current and expected future Markowitz portfolios, so persistent signals deserve more weight than transient ones, a structure that reinforcement-learning trading agents [[VIII.2.3]] should recover if they work.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The myopic share"}
+For a one-year investor, approximate the optimal share by $\alpha \approx (\mathbb{E}[x \mid z] + \sigma_\varepsilon^2/2)/(\gamma\sigma_\varepsilon^2)$, the discrete-time counterpart of Merton's rule. Compute it for $z = -1$, 0 and 1 with the parameters of PC1, and compare with the shares of 0.17, 0.45 and 0.72 found by dynamic programming.
+
+:::solution
+$\sigma_\varepsilon^2 = 0.0289$, so $\gamma\sigma_\varepsilon^2 = 0.1445$ and $\sigma_\varepsilon^2/2 = 0.0145$. For $z = 0$: $(0.05 + 0.0145)/0.1445 = 0.45$. For $z = 1$: $(0.09 + 0.0145)/0.1445 = 0.72$. For $z = -1$: $(0.01 + 0.0145)/0.1445 = 0.17$. The approximation, which treats the log portfolio return as normal with a variance adjustment, matches the exact solution to two decimals because the share is moderate and the horizon short.
+:::
+::::
+
+::::exercise{level=2 title="Stambaugh bias at work"}
+Use @prop:stambaugh to compute the expected estimate of $b$ from 30 years of data when the true $b$ is 0, with the other parameters of PC1. If the standard error of $\hat b$ is about $\sigma_\varepsilon/\sqrt{N}$, how large is the bias relative to it?
+
+:::solution
+The bias is $\kappa(-(1 + 3\rho)/N) = -0.35 \times (-3.7/30) = 0.043$, so the expected estimate is 0.043 although the truth is 0, larger than the true slope of 0.04 in our baseline. The standard error is about $0.17/\sqrt{30} = 0.031$, so the bias alone is 1.4 standard errors, and a conventional t-test will find significant predictability far more often than 5 percent of the time.
+:::
+::::
+
+::::exercise{level=3 title="Designing a learner for a short history"}
+Propose a way to learn the ten-year policy from 100 years of data that does better than the plug-in investor when predictability may be absent, and explain how you would test it with the code of this entry.
+
+:::solution
+One option is to shrink the estimated slope toward zero before solving, for example by correcting for the Stambaugh bias with @prop:stambaugh and then multiplying the slope by a factor that reflects a prior centred on no predictability, which is the Bayesian approach of Barberis (2000) in reduced form. Another is to solve the problem under parameter uncertainty, integrating the dynamic program over the posterior distribution of $(b, \rho, c)$, which lowers the hedging demand when the slope is uncertain. Either can be tested by replacing plug_in in the code, drawing histories both with $b = 0.04$ and with $b = 0$, and comparing the distribution of certainty-equivalent losses under the truth: a good learner should give up little when predictability is real and lose much less than the plug-in investor when it is not.
+:::
+::::
+
+## History {layer=A}
+
+Samuelson (1969) and Merton (1969) solved lifetime portfolio choice by dynamic programming and showed that with independent returns the optimal policy is myopic. Kim and Omberg (1996), Campbell and Viceira (1999) and Barberis (2000) studied long-horizon investing with predictable returns, Stambaugh (1999) and Goyal and Welch (2008) questioned the evidence for predictability, and Moody and Saffell (2001) and Brandt, Santa-Clara and Valkanov (2009) learned portfolio rules directly from data.

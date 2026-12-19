@@ -1,0 +1,274 @@
+:::summary
+An American or Bermudan option gives its holder the right to exercise early, so pricing it means solving an optimal stopping problem: a Markov decision problem with two actions, stop or continue. In one dimension a binomial tree solves it, as in [[II.2.1]], but options on several assets or with path-dependent features need simulation, and simulation-based pricing is reinforcement learning by another name. The method of Longstaff and Schwartz (2001) learns the value of continuing at each exercise date by regressing realized future cash flows on functions of the state, which is fitted Q-iteration with Monte Carlo targets. For a Bermudan put with 50 exercise dates, a cubic regression on 100,000 paths learns a rule worth 6.08 on new paths, equal to the exact value from a tree; a linear regression learns a rule worth 0.09 less, and regressing fitted values instead of realized cash flows overstates the price by 0.02 to 0.28, the maximization bias of [[III.2.3]]. Because a learned rule only gives a lower bound, credible pricing needs an upper bound as well, which the dual method of Rogers, Haugh and Kogan, and Andersen and Broadie provides. For a Bermudan max-call on two assets, the two bounds bracket the published benchmarks within 0.01 to 0.25.
+:::
+
+## Motivation {layer=A}
+
+Most traded options on single stocks are American, many structured products and swaptions are Bermudan, and real options to invest, abandon or expand a project, which [[II.2.1]] studied as optimal stopping problems, have the same form. The holder of such an option chooses when to exercise, and the option's price is the value of the best exercise policy under the risk-neutral measure: the supremum over stopping times $\tau$ of $\mathbb{E}[e^{-r\tau} Z_\tau]$, where $Z$ is the payoff. When the underlying state is one-dimensional, dynamic programming on a lattice computes this exactly. When the payoff depends on several assets, or on the path, lattices become infeasible, and the curse of dimensionality of [[II.2.2]] returns.
+
+Monte Carlo simulation handles high dimensions easily for European options, whose price is an expectation, but early exercise requires knowing, on each simulated path and at each date, whether continuing is worth more than exercising, which depends on the conditional expectation of future payoffs, a quantity that a forward simulation does not provide. The breakthrough of the late 1990s was to estimate these conditional expectations by regression across paths, in work by Carriere (1996), Tsitsiklis and Van Roy (1999, 2001) and Longstaff and Schwartz (2001). Tsitsiklis and Van Roy came from the reinforcement-learning tradition and framed the problem as approximate dynamic programming with linear value-function approximation; Longstaff and Schwartz came from finance, and their least-squares Monte Carlo method became the industry standard. This entry presents both as reinforcement-learning algorithms, explains why one is biased and the other is not, and shows how duality turns a learned policy into a price interval.
+
+## Learning a stopping rule from simulated paths {layer=A}
+
+Consider a put with a strike of 100 on a stock at 100, with 20 percent volatility and a 5 percent interest rate, that can be exercised on 50 equally spaced dates over a year. A binomial tree gives its exact price, 6.0785, slightly below the American price of 6.0902 and above the European price of 5.5735, the difference measuring the value of early exercise. At each exercise date the holder compares the payoff $K - S_t$ with the continuation value $C_t(S_t)$, the risk-neutral expected discounted value of holding on and following the optimal rule thereafter. In the language of reinforcement learning, $C_t$ is the action value of continuing, $Q_t(s, \text{continue})$, and the action value of stopping is known: it is the payoff.
+
+Least-squares Monte Carlo estimates $C_t$ backward in time. It simulates paths of the stock, starts at the last date, where the holder exercises if the option is in the money, and moves back one date at a time. At each date it regresses the discounted cash flow that each in-the-money path will receive under the rule already learned for later dates on a few functions of the current price, and uses the fitted value as the estimate of $C_t$; paths on which the payoff exceeds the estimate are exercised, and their cash flows are reset to the payoff.
+
+```text
+Least-squares Monte Carlo (Longstaff and Schwartz), learning a Bermudan exercise rule
+Input: n simulated paths S_i,1..S_i,M; basis functions φ(s); discount factor d per period; payoff Z(s)
+Cash flows: CF_i ← Z(S_i,M)                                    (exercise at maturity if in the money)
+For t = M − 1, ..., 1:
+    CF_i ← d · CF_i for every path
+    Among paths with Z(S_i,t) > 0: β_t ← least-squares coefficients of CF_i on φ(S_i,t)
+    For each such path: if Z(S_i,t) > φ(S_i,t)ᵀβ_t then CF_i ← Z(S_i,t)          (exercise now)
+In-sample price: d · mean(CF)
+Out-of-sample price (a lower bound): simulate new paths, exercise at the first t with Z(S_t) > φ(S_t)ᵀβ_t
+```
+
+The regression target is a realized cash flow, not an estimated value: a path that will be exercised at date 37 under the learned rule contributes the discounted payoff it actually receives at date 37. This makes least-squares Monte Carlo a form of fitted Q-iteration [[IV.1.3]] with Monte Carlo rather than bootstrapped targets, as in the Monte Carlo control of [[III.1.2]]. The alternative of Tsitsiklis and Van Roy regresses the estimated value at the next date, $\max(Z_{t+1}, \hat C_{t+1})$, which is the temporal-difference version, and as @prop:bias shows it is biased upward.
+
+The left panel of @fig:stopping shows what each method learns. Every learned rule is evaluated on 400,000 new paths, with the European put as a control variate, which gives a standard error of 0.008. With a linear regression, the learned rule is worth 5.98 to 5.99 whatever the number of paths, 0.09 below the true value, because a straight line cannot represent the continuation value's curvature. With polynomials of degree 2, 3 and 5 and 100,000 paths, the rules are worth 6.065, 6.082 and 6.085, within one or two standard errors of the tree value, and with 10,000 paths 6.06 to 6.07. With 1,000 paths, every rule loses 0.06 to 0.11, because the regressions are noisy and the noise produces exercise mistakes. The in-sample prices, computed on the training paths, are less reliable than the out-of-sample ones: with 1,000 paths they average 6.16 to 6.22, above the true value, because the regression has seen the paths it is evaluated on and the exercise decisions benefit from that foresight, and their standard deviation across training sets is about 0.2.
+
+:::figure{src="VIII-2-5-stopping" #fig:stopping}
+Left: the value of a Bermudan put with 50 exercise dates learned by least-squares Monte Carlo with polynomials of degree 1 to 5, against the number of training paths; solid lines evaluate the learned rule on 400,000 new paths (a lower bound), dashed lines give the in-sample price on the training paths, and the dotted line is the exact value from a binomial tree. Means over 10 training sets. Middle: the exercise boundary learned with a cubic and 100,000 paths and the exact boundary from the tree. Right: lower bounds from the learned rule and upper bounds from the dual method for a Bermudan max-call on two assets with nine exercise dates, relative to the benchmark prices of Andersen and Broadie (2004), with two-standard-error bars.
+:::
+
+The middle panel compares the learned exercise boundary with the exact one. The cubic rule exercises below 82.9 at date 10, 85.6 at date 25 and 88.8 at date 40, against 83.0, 84.9 and 88.8 in the tree, but near maturity it is too cautious, exercising below 92.6 at date 49 against 95.6, because the continuation value becomes kinked near the strike as maturity approaches and a cubic cannot follow it. The errors cost little: an exercise boundary that is slightly wrong loses only second-order value, since at the true boundary the holder is indifferent between exercising and continuing. This is the reason least-squares Monte Carlo works well with crude regressions.
+
+The widget runs least-squares Monte Carlo for any number of paths, polynomial degree, volatility and number of exercise dates, and compares the learned boundary and price with the tree.
+
+:::widget{type=rl-stop}
+:::
+
+## How good is a learned rule? {layer=A}
+
+A learned exercise rule evaluated on new paths gives a lower bound on the price, because no rule can do better than the optimal one, @prop:bias. In one dimension we can compare it with a tree; in many dimensions we cannot, and a lower bound alone does not say how much value the rule leaves on the table. The duality theory of Rogers (2002) and Haugh and Kogan (2004) supplies an upper bound: the price equals the smallest expected value of the maximum over exercise dates of the payoff minus a martingale, @prop:dual. Any martingale gives an upper bound, and a martingale built from a good approximation of the value process gives a tight one. Andersen and Broadie (2004) constructed it from the lower-bound policy by nested simulation: at each date of each outer path, inner paths estimate the value of continuing under the learned rule.
+
+```text
+Andersen–Broadie upper bound from a learned exercise rule
+Input: learned rule (continuation estimates Ĉ_t); outer paths; inner paths per date m
+For each outer path:
+    M ← 0; best ← −∞; C_prev ← value at time 0 of following the rule (estimated by simulation)
+    For t = 1, ..., T:
+        C_t ← mean discounted payoff of m inner paths that continue at t and follow the rule afterwards (C_T = 0)
+        L_t ← Z_t if the rule exercises at t, else C_t              (value of the rule at t, in time-0 money)
+        M ← M + (L_t − C_prev); best ← max(best, Z_t − M); C_prev ← C_t
+    Record best
+Upper bound: mean of best over outer paths
+```
+
+We apply both bounds to the benchmark of Andersen and Broadie: a Bermudan call on the maximum of two independent assets, with a strike of 100, 20 percent volatility, a 10 percent dividend yield, a 5 percent interest rate, three years to maturity and nine exercise dates. Least-squares Monte Carlo uses polynomials in the larger and the smaller of the two prices and their product, trained on 100,000 paths; the lower bound uses 500,000 new paths, and the upper bound 4,000 outer paths with 200 inner paths at each date. The right panel of @fig:stopping shows the results. With both assets starting at 90, the bounds are 8.095 and 8.106, a gap of 0.01 around the benchmark of 8.08; at 100 they are 13.84 and 14.01 around 13.90, a gap of 0.17; and at 110, 21.31 and 21.56 around 21.34, a gap of 0.24. The gap measures how far the learned rule is from optimal, which here is at most 1.2 percent of the price, and it is wider when the option is deeper in the money, where the exercise decision is harder to approximate with our simple basis.
+
+## Environment {layer=B}
+
+The two pricing problems are the following.
+
+:::assumptions
+- **OS1 (Put).** Under the risk-neutral measure, $S$ follows a geometric Brownian motion with drift $r = 0.05$ and volatility 0.2 from $S_0 = 100$; the put with strike 100 can be exercised at $t_j = j/50$, $j = 1, \dots, 50$; the reference value comes from a 5,000-step tree with exercise allowed every 100 steps.
+- **OS2 (Max-call).** Two independent assets follow geometric Brownian motions with drift $r - \delta = -0.05$ and volatility 0.2 from a common $S_0$; the call on the maximum with strike 100 can be exercised at $t_j = j/3$, $j = 1, \dots, 9$.
+- **OS3 (Learning).** Regressions use in-the-money paths only; the put uses powers of $S/K$ up to the stated degree; the max-call uses $1$, $h$, $h^2$, $h^3$, $l$, $l^2$, $hl$ and $(h - 1)^+$, where $h$ and $l$ are the larger and smaller price divided by the strike.
+:::
+
+Using only in-the-money paths in the regressions, as Longstaff and Schwartz recommend, concentrates the fit where exercise decisions are made; out of the money, exercising is never optimal, so the continuation value does not need to be known there. The basis functions are the analyst's choice and the main source of approximation error, the counterpart of the feature design of [[IV.1.2]].
+
+## Derivations and results {layer=B}
+
+The first result explains the signs of the biases.
+
+:::proposition{#prop:bias title="lower bounds, foresight and maximization bias"}
+Let $V_0 = \sup_\tau \mathbb{E}[D_\tau Z_\tau]$ be the price, with $D$ the discount factor. (i) For any stopping rule $\tau$ that uses only information available at each date, $\mathbb{E}[D_\tau Z_\tau] \le V_0$, so evaluating a learned rule on independent paths gives an unbiased estimate of a lower bound. (ii) The in-sample least-squares Monte Carlo price can be biased in either direction: downward because the learned rule is suboptimal, upward because each path's exercise decision uses regression coefficients estimated with that path's own future. (iii) Value regression, which uses the target $\max(Z_{t+1}, \hat C_{t+1})$ with a noisy unbiased estimate $\hat C_{t+1}$, is biased upward at each date, since $\mathbb{E}[\max(Z, \hat C)] \ge \max(Z, \mathbb{E}\hat C)$, and the biases accumulate backward.
+:::
+
+Part (i) is the definition of the price as a supremum; on independent paths the learned rule is a fixed, non-anticipating rule. In part (ii), the coefficients $\beta_t$ are fitted to cash flows that include each path's own future, so a path that will do well later is slightly more likely to be judged worth continuing, a mild form of foresight that vanishes as the number of paths grows; Clément, Lamberton and Protter (2002) proved that, as the number of paths grows, the in-sample price converges to the value of the rule defined by the population regressions. Part (iii) is Jensen's inequality for the convex function $\max(Z, \cdot)$, the maximization bias of [[III.2.3]] in another guise: taking the maximum of a noisy estimate and the payoff overstates the value, and propagating that overstatement backward compounds it. In our put, value regression overstates the price by 0.02 to 0.28, while least-squares Monte Carlo's out-of-sample values are, as they must be, at or below the tree value within sampling error.
+
+The second result gives the upper bound.
+
+:::proposition{#prop:dual title="the dual representation"}
+For any martingale $M$ with $M_0 = 0$, $V_0 \le \mathbb{E}[\max_j (D_{t_j} Z_{t_j} - M_{t_j})]$, with equality when $M$ is the martingale part of the discounted price process $D_t V_t$ in its Doob decomposition.
+:::
+
+For any stopping rule $\tau$, optional stopping gives $\mathbb{E}[D_\tau Z_\tau] = \mathbb{E}[D_\tau Z_\tau - M_\tau] \le \mathbb{E}[\max_j (D_{t_j} Z_{t_j} - M_{t_j})]$, and taking the supremum over $\tau$ gives the inequality. The discounted price process is a supermartingale that dominates the discounted payoff, the Snell envelope of [[II.2.1]], and it decomposes as $D_t V_t = V_0 + M^*_t - A_t$ with $A$ increasing; with $M = M^*$, $D_{t_j} Z_{t_j} - M^*_{t_j} \le D_{t_j} V_{t_j} - M^*_{t_j} = V_0 - A_{t_j} \le V_0$ for every $j$, so the maximum is at most $V_0$ and the bound is attained. The upper bound has an economic reading: $M$ is the gain from a self-financing hedge, and the bound is the cost of a hedger who sells the option, hedges with $M$, and must be ready for the holder to exercise at the worst possible moment with perfect foresight. A hedge built from a good exercise rule leaves little to gain from foresight. Andersen and Broadie's construction takes $M$ to be the martingale part of the value of the learned rule; when the rule is optimal it coincides with $M^*$, and the gap between the bounds measures the rule's suboptimality.
+
+The third result is the reinforcement-learning view.
+
+:::proposition{#prop:fqi title="least-squares Monte Carlo as fitted Q-iteration"}
+Optimal stopping is an MDP with action values $Q_t(s, \text{stop}) = Z(s)$ and $Q_t(s, \text{continue}) = C_t(s) = \mathbb{E}[D_{t, t+1}\max(Z(S_{t+1}), C_{t+1}(S_{t+1})) \mid S_t = s]$. Least-squares Monte Carlo approximates $C_t$ by projecting onto the span of the basis the realized discounted cash flow of the policy that is greedy with respect to the later estimates; value regression projects the bootstrapped target. With a fixed basis and a growing number of paths, both converge to the solutions of their population recursions, in which each regression is replaced by a least-squares projection, and the price computed by least-squares Monte Carlo converges to the value of the policy that its population recursion defines.
+:::
+
+The Bellman recursion follows from the principle of optimality at each exercise date. The projected recursion replaces the conditional expectation by a least-squares projection, which is the population version of each regression; as in the analysis of fitted value iteration in [[IV.1.3]], the error of the projected recursion accumulates backward over dates, but in finite-horizon stopping problems the accumulation is bounded by the number of dates rather than amplified by a discount factor near one, which is why regression-based methods are stable here even with crude bases.
+
+:::keyresult
+Pricing an option with early exercise by simulation means learning a stopping rule, and least-squares Monte Carlo does it by regressing realized future cash flows on features of the state, a Monte Carlo version of fitted Q-iteration. A cubic regression on 100,000 paths learns a rule for a Bermudan put whose value matches the exact price, while bootstrapped value regression overstates it, the maximization bias of reinforcement learning. A learned rule gives only a lower bound; the dual representation converts it into an upper bound through a hedging martingale, and the gap between the two certifies how close to optimal the learned rule is.
+:::
+
+## Computation {layer=B}
+
+The Python code prices the Bermudan put on a tree, runs least-squares Monte Carlo and value regression for four bases and three numbers of paths with ten training sets each, evaluates every learned rule on 400,000 new paths with a control variate, and computes the lower and upper bounds for the max-call by nested simulation. It runs in about two minutes.
+
+```python
+import numpy as np, time
+from scipy.stats import norm
+
+# Pricing options with early exercise by learning a stopping policy from simulated paths.
+# A. Bermudan put: S0 = K = 100, r = 5%, volatility 20%, one year, exercisable at 50 equally spaced dates.
+S0, K, R, SIG, T, M = 100.0, 100.0, 0.05, 0.20, 1.0, 50
+def tree_bermudan(N=5000, every=None, boundary=None):
+    """Cox-Ross-Rubinstein tree with N steps; early exercise only at steps that are multiples of `every` (all steps if None).
+    If a dict is passed as `boundary`, it records the highest price at which exercise is optimal at each exercise step."""
+    dt = T / N; u = np.exp(SIG * np.sqrt(dt)); d = 1 / u; q = (np.exp(R * dt) - d) / (u - d); disc = np.exp(-R * dt)
+    S = S0 * u ** np.arange(N, -N - 1, -2); V = np.maximum(K - S, 0)
+    for i in range(N - 1, -1, -1):
+        S = S0 * u ** np.arange(i, -i - 1, -2); V = disc * (q * V[:-1] + (1 - q) * V[1:])
+        if every is None or (i % every == 0 and i > 0):
+            ex = (K - S) > V
+            if boundary is not None and ex.any(): boundary[i * T / N] = S[ex].max()
+            V = np.maximum(V, K - S)
+    return V[0]
+tree_b = {}; ref = tree_bermudan(5000, every=100, boundary=tree_b); amer = tree_bermudan(5000)
+def gbm(n, seed, dates=M, s0=S0):
+    dt = T / dates; z = np.random.default_rng(seed).standard_normal((n, dates))
+    return s0 * np.exp(np.cumsum((R - 0.5 * SIG ** 2) * dt + SIG * np.sqrt(dt) * z, axis=1))   # prices at dates 1..M
+def basis(x, deg): return np.column_stack([x ** k for k in range(deg + 1)])
+def lsm(S, deg, value_regression=False):
+    """Longstaff-Schwartz: regress discounted future cash flows on a polynomial in S/K over in-the-money paths, backward
+    from the last date; exercise where the immediate payoff exceeds the fitted continuation value. With value_regression,
+    regress the fitted value instead of the realized cash flow (Tsitsiklis-Van Roy), which is biased upward."""
+    n, dates = S.shape; disc = np.exp(-R * T / dates); cf = np.maximum(K - S[:, -1], 0); coefs = [None] * dates; v = cf.copy()
+    for t in range(dates - 2, -1, -1):
+        cf *= disc; v *= disc; Z = np.maximum(K - S[:, t], 0); itm = Z > 0
+        X = basis(S[itm, t] / K, deg); y = (v if value_regression else cf)[itm]
+        b = np.linalg.lstsq(X, y, rcond=None)[0]; coefs[t] = b; cont = X @ b
+        ex = Z[itm] > cont; idx = np.where(itm)[0]
+        cf[idx[ex]] = Z[itm][ex]
+        if value_regression: v[idx] = np.maximum(Z[itm], cont); v[~itm] = v[~itm]
+        else: v = cf.copy()
+    return disc * cf.mean() if not value_regression else disc * v.mean(), coefs
+d1 = (np.log(S0 / K) + (R + 0.5 * SIG ** 2) * T) / (SIG * np.sqrt(T)); EURO = K * np.exp(-R * T) * norm.cdf(-d1 + SIG * np.sqrt(T)) - S0 * norm.cdf(-d1)
+def apply_policy(S, coefs, deg):
+    """Lower bound: follow the learned exercise rule on fresh paths, with the European put as a control variate."""
+    n, dates = S.shape; disc = np.exp(-R * T / dates); alive = np.ones(n, bool); pv = np.zeros(n)
+    for t in range(dates):
+        Z = np.maximum(K - S[:, t], 0)
+        if t < dates - 1:
+            ex = alive & (Z > 0) & (Z > basis(S[:, t] / K, deg) @ coefs[t])
+        else:
+            ex = alive & (Z > 0)
+        pv[ex] = Z[ex] * disc ** (t + 1); alive &= ~ex
+    eu = np.exp(-R * T) * np.maximum(K - S[:, -1], 0); b = np.cov(pv, eu)[0, 1] / eu.var(); adj = pv - b * (eu - EURO)
+    return adj.mean(), adj.std() / np.sqrt(n)
+print(f"Bermudan put with {M} dates (tree): {ref:.4f}; American put: {amer:.4f}; European (Black-Scholes) {EURO:.4f}")
+fresh = gbm(400000, seed=12345); putres = {}
+print(f"standard error of the lower bound on 400,000 fresh paths with the control variate: {apply_policy(fresh, lsm(gbm(100000, 1), 3)[1], 3)[1]:.4f}")
+for deg in (1, 2, 3, 5):
+    for n in (1000, 10000, 100000):
+        ins, lo, tv = [], [], []
+        for s in range(10):
+            S = gbm(n, seed=1000 * deg + s + n); p_in, coefs = lsm(S, deg); ins.append(p_in); lo.append(apply_policy(fresh, coefs, deg)[0])
+            tv.append(lsm(S, deg, value_regression=True)[0])
+        putres[deg, n] = (np.mean(ins), np.std(ins), np.mean(lo), np.std(lo), np.mean(tv))
+        print(f"put, degree {deg}, {n:>6} paths: LSM in-sample {np.mean(ins):.4f} (sd {np.std(ins):.4f}), out-of-sample policy {np.mean(lo):.4f} (sd {np.std(lo):.4f}),"
+              f" value regression {np.mean(tv):.4f}; tree {ref:.4f}")
+S = gbm(100000, seed=7); _, coefs3 = lsm(S, 3)
+boundary = []
+for t in range(M - 1):
+    xs = np.linspace(0.5, 1.0, 2001); ex = (K - xs * K) > basis(xs, 3) @ coefs3[t]; boundary.append(K * xs[ex].max() if ex.any() else np.nan)
+tb = [tree_b.get(round((t + 1) * T / M, 10), np.nan) for t in range(M - 1)]
+tb = [tree_b[min(tree_b, key=lambda u: abs(u - (t + 1) * T / M))] for t in range(M - 1)]
+print("exercise boundary at dates 10, 25, 40, 49: learned " + ', '.join(f'{boundary[t]:.1f}' for t in (9, 24, 39, 48)) + "; tree " + ', '.join(f'{tb[t]:.1f}' for t in (9, 24, 39, 48)))
+
+# B. Bermudan max-call on two assets (Andersen and Broadie 2004): K = 100, r = 5%, dividend yield 10%, volatility 20% for each,
+# independent, three years, nine exercise dates. Lower bound by Longstaff-Schwartz; upper bound by the Andersen-Broadie dual.
+K2, R2, DIV, SG2, T2, M2 = 100.0, 0.05, 0.10, 0.20, 3.0, 9
+DT2 = T2 / M2; D2 = np.exp(-R2 * DT2)
+def step(S, rng): return S * np.exp((R2 - DIV - 0.5 * SG2 ** 2) * DT2 + SG2 * np.sqrt(DT2) * rng.standard_normal(S.shape))
+def paths2(n, s0, seed):
+    rng = np.random.default_rng(seed); S = np.full((n, 2), s0); out = np.empty((n, M2, 2))
+    for t in range(M2): S = step(S, rng); out[:, t] = S
+    return out
+def pay(S): return np.maximum(S.max(-1) - K2, 0)
+def feats(S):
+    hi, lo = S.max(-1) / K2, S.min(-1) / K2
+    return np.column_stack([np.ones(len(S)), hi, hi ** 2, hi ** 3, lo, lo ** 2, hi * lo, np.maximum(hi - 1, 0)])
+def lsm2(P):
+    n = len(P); cf = pay(P[:, -1]); coefs = [None] * M2
+    for t in range(M2 - 2, -1, -1):
+        cf = cf * D2; Z = pay(P[:, t]); itm = Z > 0; X = feats(P[itm, t]); b = np.linalg.lstsq(X, cf[itm], rcond=None)[0]; coefs[t] = b
+        ex = Z[itm] > X @ b; idx = np.where(itm)[0][ex]; cf[idx] = Z[itm][ex]
+    return D2 * cf.mean(), coefs
+def exercise(S, t, coefs):
+    Z = pay(S); return (Z > 0) & ((t == M2 - 1) | (Z > (feats(S) @ coefs[t] if t < M2 - 1 else 0)))
+def lower(P, coefs):
+    n = len(P); alive = np.ones(n, bool); pv = np.zeros(n)
+    for t in range(M2):
+        ex = alive & exercise(P[:, t], t, coefs); pv[ex] = pay(P[ex, t]) * D2 ** (t + 1); alive &= ~ex
+    return pv.mean(), pv.std() / np.sqrt(n)
+def continuation(S, t, coefs, rng, inner):
+    """Value at date t (index t, time (t+1)dt) of not exercising now and following the policy, estimated with inner paths."""
+    X = np.repeat(S[None, :], inner, 0); alive = np.ones(inner, bool); pv = np.zeros(inner)
+    for u in range(t + 1, M2):
+        X = step(X, rng); ex = alive & exercise(X, u, coefs); pv[ex] = pay(X[ex]) * D2 ** (u - t); alive &= ~ex
+    return pv.mean()
+def upper(P, coefs, inner=200, seed=0):
+    """Andersen-Broadie: build a martingale from the policy's value process L_t (payoff if the policy exercises, else the
+    estimated continuation value) with increments L_{t+1} - C_t, where C_t estimates E_t[L_{t+1}]; then the price is at most
+    E[max_t (Z_t - M_t)] (all in time-0 money), plus the value of exercising at time 0, which is zero here."""
+    rng = np.random.default_rng(seed); n = len(P); vals = np.empty(n); v0 = None
+    for i in range(n):
+        Mt = 0.0; best = -np.inf; C_prev = None
+        for t in range(M2):
+            S = P[i, t]; Z = pay(S[None])[0] * D2 ** (t + 1)
+            C = continuation(S, t, coefs, rng, inner) * D2 ** (t + 1) if t < M2 - 1 else 0.0
+            L = Z if (exercise(S[None], t, coefs)[0]) else C
+            Mt = Mt + (L - C_prev) if C_prev is not None else L - C0
+            best = max(best, Z - Mt); C_prev = C
+        vals[i] = best
+    return vals
+t0 = time.time(); res2 = {}
+for s0 in (90.0, 100.0, 110.0):
+    P = paths2(100000, s0, seed=int(s0)); est, coefs = lsm2(P); lo, lo_se = lower(paths2(500000, s0, seed=int(s0) + 1), coefs)
+    rng = np.random.default_rng(5); C0 = np.mean([continuation(np.array([s0, s0]), -1, coefs, rng, 20000)])     # value at time 0 from following the policy
+    up = upper(paths2(4000, s0, seed=int(s0) + 2), coefs, inner=200)
+    res2[s0] = (est, lo, lo_se, C0, up.mean(), up.std() / np.sqrt(len(up)))
+    print(f"max-call S0 = {s0:.0f}: LSM in-sample {est:.3f}; lower bound {lo:.3f} (se {lo_se:.3f}); upper bound {up.mean() + 0:.3f} (se {up.std() / np.sqrt(len(up)):.3f}); time {time.time() - t0:.0f} s")
+
+print("Andersen and Broadie (2004) report 8.08, 13.90 and 21.34 for S0 = 90, 100 and 110")
+```
+
+The control variate uses the European put, whose price is known in closed form and whose payoff is highly correlated with that of the Bermudan rule; it reduces the standard error of the lower bound to 0.008 and removes the common sampling error of the shared evaluation paths, which in our first run made the best rules appear to exceed the exact value by 0.01. The nested simulation for the upper bound costs about 1,800 inner paths, some 7,000 simulated steps, per outer path, which is the main obstacle to using duality in high dimensions.
+
+## Evidence and applications {layer=B}
+
+Longstaff and Schwartz (2001) priced American puts, path-dependent and multi-factor options, and swaptions with their method and found errors of a few cents relative to finite-difference benchmarks; the method became the standard for American and Bermudan products in banks' pricing libraries, as surveyed by Glasserman (2004). Tsitsiklis and Van Roy (1999, 2001) analysed the value-regression approach and proved convergence results, and Andersen and Broadie (2004) introduced the primal–dual method that made the quality of a learned rule measurable. Becker, Cheridito and Jentzen (2019) replaced the regression by neural networks that represent the stopping decision at each date and are trained to maximize the expected payoff directly, a policy-based method in the sense of Part V, and priced Bermudan max-calls on up to 500 assets with tight lower and upper bounds. Li, Szepesvári and Schuurmans (2009) applied least-squares policy iteration and fitted Q-iteration to learn exercise policies from simulated and real price data and found that the learned policies matched or exceeded least-squares Monte Carlo.
+
+Beyond derivatives, the same machinery prices real options in corporate finance, such as the option to delay an investment or abandon a project, and solves optimal stopping problems in economics, from the job search of [[II.2.1]] to the timing of retirement or default, whenever the state is too rich for a lattice. The lesson of duality carries over: whenever a policy is learned, an upper bound from an information relaxation, which lets the decision maker see the future but charges it for doing so, tells how much better any policy could do.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The value of early exercise"}
+Using the prices in this entry, compute the early-exercise premium of the put with 50 exercise dates and of the American put, and the share of the American premium that 50 dates capture. Why does a Bermudan option with many dates approach the American one?
+
+:::solution
+The Bermudan premium is $6.0785 - 5.5735 = 0.505$ and the American premium $6.0902 - 5.5735 = 0.517$, so 50 dates capture 97.7 percent of the value of continuous exercise. With dates every week or so, the holder can exercise close to the moment the price crosses the American boundary, and the loss from waiting until the next date is small because the value function is smooth at the boundary; the error shrinks roughly in proportion to the spacing of the dates.
+:::
+::::
+
+::::exercise{level=2 title="Maximization bias in one step"}
+At some date the payoff from exercising is $Z = 2$ and the true continuation value is $C = 2$, but the learner's estimate is $\hat C = C + e$ with $e$ normal, mean zero and standard deviation 0.5. Compute $\mathbb{E}[\max(Z, \hat C)]$ and compare it with $\max(Z, C)$. What does least-squares Monte Carlo use instead, and what is its expected value?
+
+:::solution
+$\max(2, 2 + e) = 2 + \max(0, e)$, and $\mathbb{E}[\max(0, e)] = 0.5/\sqrt{2\pi} = 0.20$, so value regression credits the state with 2.20 instead of 2. Least-squares Monte Carlo uses the realized cash flow of the decision actually made: exercising gives 2, and continuing gives a cash flow whose expectation is the true $C = 2$, so whatever the noisy estimate decides, the expected target is 2; the noise costs only through wrong decisions, which lower the value, never raise it.
+:::
+::::
+
+::::exercise{level=3 title="Certifying a learned policy"}
+A bank prices a callable bond, which the issuer can redeem early, by least-squares Monte Carlo and reports one number. Explain how you would produce a price interval with the methods of this entry, what the width of the interval would tell you, and how the computational cost scales with the number of exercise dates.
+
+:::solution
+The issuer's call is an optimal stopping problem from the issuer's side, so the bond's price is the value of the straight bond minus the value of the issuer's option. Learn the call rule by least-squares Monte Carlo on one set of paths, evaluate it on independent paths to obtain a bound on the option's value from the issuer's side, and build the Andersen–Broadie martingale from the same rule by nested simulation to obtain the bound on the other side; the bond price interval follows by subtracting from the straight bond. A narrow interval certifies the reported price; a wide one says the basis or the number of paths is inadequate and the reported number should not be trusted beyond the interval. The upper bound requires inner simulations at every date of every outer path, each running to maturity, so its cost grows roughly with the square of the number of exercise dates, which is why practitioners use fewer outer paths, fewer inner paths away from the exercise boundary, or analytic approximations of the continuation value.
+:::
+::::
+
+## History {layer=A}
+
+Carriere (1996), Tsitsiklis and Van Roy (1999, 2001) and Longstaff and Schwartz (2001) introduced regression-based Monte Carlo for optimal stopping, and Clément, Lamberton and Protter (2002) proved the convergence of least-squares Monte Carlo. Rogers (2002) and Haugh and Kogan (2004) developed the dual representation, Andersen and Broadie (2004) the primal–dual algorithm, and Becker, Cheridito and Jentzen (2019) deep optimal stopping.

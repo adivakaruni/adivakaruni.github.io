@@ -1,0 +1,178 @@
+:::summary
+Banks settle trillions of dollars a day through central-bank payment systems, and each must decide how much liquidity to bring to the system and when to send its payments. Liquidity is costly, delay is costly, and a bank's incoming payments can fund its outgoing ones, so the decisions are strategic: each bank would like others to provide the liquidity that keeps payments flowing. Central banks have begun to ask whether banks that learn their policies by reinforcement learning, as Castro, Desai, Du, Garratt and Rivadeneyra (2021) simulated for the Canadian system, coordinate on efficient outcomes. In a ring of ten banks, the problem is a volunteer's dilemma: one bank posting liquidity unlocks every payment, but in the symmetric equilibrium each bank volunteers with probability 0.115, nobody does on 30 percent of days, and the expected cost is ten times the efficient one. Banks learning by policy gradient avoid this outcome: in every run they settle on a single volunteer and reach the efficient cost. When liquidity costs almost as much as delay, however, 90 percent of runs never coordinate and costs are 9 times the efficient level. A liquidity-saving mechanism that offsets queued payments removes the dilemma altogether, and learning banks find its zero-cost outcome quickly.
+:::
+
+## Motivation {layer=A}
+
+Large-value payments between banks are settled in real-time gross settlement systems operated by central banks, such as Fedwire in the United States, TARGET in the euro area and Lynx in Canada, in which each payment settles individually and immediately if the sender has enough funds. Banks fund their payments with reserves, with intraday credit from the central bank, which is usually collateralized and therefore costly, or with incoming payments from other banks. A bank that waits for incoming payments before sending its own saves liquidity but delays its customers' payments and, if every bank waits, the system gridlocks. Bech and Garratt (2003) modelled this as a game and showed that, depending on how the central bank prices intraday credit, banks may coordinate on sending early or get stuck in equilibria with delays.
+
+The structure of the game, in which each bank's best action depends on what others do and the efficient outcome requires some banks to bear costs that benefit all, is the setting of multi-agent learning studied in [[VII.1.3]]. It matters for policy in two ways. First, banks increasingly automate their payment queues, and future systems may be populated by algorithms that learn from experience, so regulators want to know what such algorithms will converge to. Second, central banks redesign their systems, adding features such as liquidity-saving mechanisms, and need to predict how participants will respond, which reinforcement learning can help simulate, as the artificial markets of [[VIII.1.5]] do for securities markets. This entry studies the simplest version of the problem in which these questions have sharp answers.
+
+## A volunteer's dilemma in a payment ring {layer=A}
+
+Ten banks are arranged in a ring, and every day each bank owes the next one a payment of 1. In the morning each bank chooses whether to post liquidity, at a cost $r = 0.1$, and whether to submit its payment early or hold it until the afternoon. An early payment settles in the morning if the bank's balance, the liquidity it posted plus any payments it has already received, covers it; settlement proceeds in sequence until no further payment can move. A payment that is held, or submitted early but unable to settle, waits until the afternoon, when the system settles all remaining payments, and costs its sender a delay cost $d = 0.3$.
+
+The efficient outcome is for exactly one bank to post liquidity and every bank to pay early: the liquid bank pays its neighbour, which uses the incoming funds to pay the next, and the payment travels around the ring, settling every payment in the morning at a total cost of 0.1. But who should post? Each bank prefers that another bears the cost. If no one else posts, a bank does best to post, since 0.1 is less than the delay cost of 0.3; if someone else posts, it does best not to. The game is the volunteer's dilemma of Diekmann (1985), @prop:volunteer: there are ten efficient pure equilibria, one for each possible volunteer, and a symmetric mixed equilibrium in which each bank posts with probability 0.115, nobody posts on 29.5 percent of days, and the expected total cost is 1.0, ten times the efficient one. Without a way to decide who volunteers, symmetric banks have no reason to coordinate on any particular pure equilibrium.
+
+## What learning banks do {layer=A}
+
+We let each bank learn a policy over its four options, post or not and early or late, by a softmax policy gradient on its own daily cost [[V.1.1]], with a running average of its past costs as the baseline. Banks know nothing about the ring or about each other; each sees only its own costs. The left panel of @fig:payments shows the total daily cost over 20,000 days, averaged over 20 runs. It falls from about 1.4 in the first days, when banks choose at random, to close to 0.1 within a few thousand days and stays there: over the last 2,000 days, total cost is 0.103, against the efficient 0.1, exactly one bank posts liquidity, and every payment settles in the morning. In all 20 runs the banks settled on a single volunteer, a different one in different runs.
+
+:::figure{src="VIII-3-3-payments" #fig:payments}
+Ten banks in a payment ring, each learning by softmax policy gradient whether to post liquidity and whether to pay early, with a delay cost of 0.3 per payment. Left: total daily cost over 20,000 days, averaged over 20 runs and over 200-day windows, with liquidity costing 0.10, with liquidity costing 0.28, and with liquidity costing 0.10 and a liquidity-saving mechanism. Right: total daily cost over the last 2,000 days against the cost of liquidity, 10 runs per point, compared with the efficient outcome (one bank posts) and the symmetric mixed equilibrium of the volunteer's dilemma.
+:::
+
+Learning thus solves the coordination problem that the symmetric equilibrium fails, because learning breaks symmetry: random early choices give one bank slightly more experience of posting, the others learn that they do not need to, and the asymmetry reinforces itself. This is a general property of learning in asymmetric roles: strict equilibria are stable under such dynamics and completely mixed ones are not, @prop:stability. The outcome is efficient but not equitable, since one bank bears the whole cost of the system's liquidity every day, which a central bank might want to address through rotation or by compensating liquidity providers.
+
+Learning fails when the incentive to volunteer is weak. The right panel shows the learned costs as the price of liquidity varies. Up to a price of 0.2, the banks reach the efficient outcome; at 0.28, close to the delay cost of 0.3, 90 percent of runs never coordinate on early settlement, only 0.16 banks post on an average day, and the total cost is 2.58, nine times the efficient 0.28 and close to the mixed equilibrium's 2.8. A bank gains only 0.02 from posting when nobody else does, a signal that the noise in its costs, caused by the other banks' exploration, drowns out; the payoff differences that drive learning toward the efficient equilibrium are too small to overcome the drift toward not posting, which pays whenever anyone else happens to post. The price of intraday liquidity thus matters not only for the equilibria of the game, as Bech and Garratt showed, but for whether learning banks find them.
+
+A liquidity-saving mechanism changes the game. Such mechanisms, now part of many payment systems, hold queued payments and release sets of them that offset each other, so that a cycle of payments settles without any liquidity, as Martin and McAndrews (2008) analysed. In the ring, if every bank submits early, the mechanism settles all payments at once; submitting early without posting is then a dominant strategy, @prop:lsm. Learning banks find it: total cost falls below 0.01 within about 10,000 days and no bank posts liquidity. The widget simulates learning banks for any number of banks, price of liquidity and system design.
+
+:::widget{type=rl-pay}
+:::
+
+## Environment {layer=B}
+
+The payment system and the learners are as follows.
+
+:::assumptions
+- **PS1 (Payments).** Each of $N = 10$ banks owes 1 to the next bank in a ring every day. In the morning each bank chooses $(\ell_i, e_i) \in \{0, 1\}^2$: post liquidity $\ell_i$ at cost $r\ell_i$, and submit early ($e_i = 1$) or late.
+- **PS2 (Settlement).** Early payments settle in sequence whenever the payer's balance, $\ell_i$ plus payments received, is at least 1, until no further payment can settle; with a liquidity-saving mechanism, queued early payments that form a cycle settle together. Every payment not settled in the morning costs its payer $d = 0.3$; all payments settle by the end of the day.
+- **PS3 (Learning).** Each bank holds a softmax policy over its four actions with parameters $\theta_i$ and updates $\theta_i \leftarrow \theta_i - 0.5\,(c_i - b_i)\,\nabla \ln \pi_{\theta_i}(a_i)$ after each day, where $c_i$ is its cost and $b_i$ an exponentially weighted average of its past costs with weight 0.05.
+:::
+
+The ring is the simplest network in which liquidity recycles: a single unit of liquidity can settle every payment if the payments are sent in the right order, which is why the dilemma is about who provides it. In real systems payments are numerous, of different sizes and timed through the day, and banks condition their behaviour on their balances and queues, which turns the problem into a sequential one; Castro and coauthors (2021) studied such a version, with banks choosing initial liquidity and the share of payments to send in each period.
+
+## Derivations and results {layer=B}
+
+The first result characterizes the equilibria.
+
+:::proposition{#prop:volunteer title="the payment game is a volunteer's dilemma"}
+Under PS1 and PS2 without a liquidity-saving mechanism and with $r < d$, submitting early weakly dominates submitting late. Among profiles in which all banks submit early, a bank's payment settles in the morning if and only if at least one bank posts liquidity, so the game reduces to a volunteer's dilemma. Its pure Nash equilibria are the profiles in which exactly one bank posts and all submit early, with total cost $r$; its symmetric mixed equilibrium has each bank posting with probability $q = 1 - (r/d)^{1/(N-1)}$, total expected cost $Nr$, and probability $(r/d)^{N/(N-1)}$ that nobody posts.
+:::
+
+Submitting early never costs more than submitting late: a late payment always costs $d$, and an early one costs $d$ at most. If all banks submit early and bank $j$ posts liquidity, its payment settles, which gives bank $j + 1$ a balance of 1, and so on around the ring, so every payment settles; if nobody posts, no balance is positive and no payment moves. A bank that nobody else's liquidity will reach therefore pays $r$ by posting and $d$ by not, and a bank that someone else's liquidity will reach pays 0 by not posting and $r$ by posting, which gives the pure equilibria. In a symmetric mixed equilibrium a bank must be indifferent, $r = d\,(1 - q)^{N-1}$, which gives $q$; since each bank's expected cost equals the cost of posting, $r$, the total is $Nr$, and nobody posts with probability $(1 - q)^N$. With $N = 10$, $r = 0.1$ and $d = 0.3$, $q = 0.115$, the probability that nobody posts is 0.295 and the expected total cost is 1.0. As $N$ grows, the probability that nobody volunteers rises toward $r/d$ while the expected cost grows linearly: larger systems coordinate worse in the symmetric equilibrium, the classic finding of Diekmann (1985).
+
+The second result explains why learning finds a pure equilibrium.
+
+:::proposition{#prop:stability title="learning selects strict equilibria"}
+Each pure equilibrium of @prop:volunteer is strict: every bank's equilibrium action does strictly better than any alternative given the others' actions. Under the multi-population replicator dynamics, which approximate independent softmax policy-gradient learning with small step sizes, strict equilibria are asymptotically stable and completely mixed equilibria are not.
+:::
+
+In a pure equilibrium the volunteer would pay $d > r$ by not posting and $d$ by submitting late, and every other bank would pay $r$ by posting and $d$ by submitting late, so all deviations are strictly costly. Expected policy-gradient learning with a softmax policy moves each bank's action probabilities in the direction of the difference between each action's expected cost and the average, which for small steps tracks the replicator dynamics of the game with one population per bank. In such multi-population dynamics, a strict equilibrium is asymptotically stable, because nearby states have every bank's equilibrium action strictly best, and Ritzberger and Weibull (1995) showed that only strict equilibria can be, so the completely mixed equilibrium is not; Selten (1980) had obtained the corresponding result for evolutionarily stable strategies in games with asymmetric roles. The speed of convergence is governed by the payoff differences: near the state in which nobody posts, the advantage of posting is $(d - r)$ times the probability that nobody else posts, which for $r = 0.28$ is too small to be detected against the noise created by the others' exploration.
+
+The third result is the policy remedy.
+
+:::proposition{#prop:lsm title="a liquidity-saving mechanism removes the dilemma"}
+With a liquidity-saving mechanism that settles cycles of queued early payments, submitting early without posting liquidity is a weakly dominant strategy for every bank, and the profile in which all banks do so is an equilibrium with zero cost, the efficient outcome.
+:::
+
+If all other banks submit early without posting, a bank that does the same completes the cycle, and the mechanism settles every payment at zero cost; posting would add $r$, and submitting late would break the cycle and cost $d$. If some other banks submit late, the ring is not a cycle, and the analysis of @prop:volunteer applies to the remaining chain, in which submitting early is still weakly dominant. The mechanism turns a coordination problem into one with an obvious solution, which is why learning banks reach it.
+
+:::keyresult
+Liquidity provision in a payment system is a volunteer's dilemma: one bank's liquidity can settle every payment, but each bank would rather another provides it, and the symmetric equilibrium wastes liquidity and gridlocks often. Banks that learn by policy gradient break the symmetry and settle on a single volunteer, reaching the efficient cost, unless the cost of liquidity is so close to the cost of delay that the incentive to volunteer is too weak to learn. A liquidity-saving mechanism removes the dilemma, and learning banks find its efficient outcome; simulated learning thus helps central banks compare system designs by how participants will adapt to them.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the settlement process, trains ten learning banks for 20,000 days in 20 runs without and with a liquidity-saving mechanism, computes the mixed equilibrium for several system sizes, and repeats the learning for five prices of liquidity. It runs in about three minutes.
+
+```python
+import numpy as np
+
+# Intraday liquidity in a payment system. N banks in a ring each owe the next bank a payment of 1 every day. In the morning a
+# bank chooses whether to post liquidity (cost R) and whether to submit its payment early or late. An early payment settles
+# in the morning if the bank's balance (posted liquidity plus payments already received) covers it; payments settle in
+# sequence until nothing more can move. A payment that is late or stuck costs the payer D. With a liquidity-saving mechanism
+# (LSM), queued early payments that offset each other in a cycle settle simultaneously without liquidity.
+ACTIONS = [(0, 0), (0, 1), (1, 0), (1, 1)]                      # (post liquidity, submit early)
+def settle(post, early, lsm):
+    n = len(post); bal = post.astype(float); sent = np.zeros(n, bool)
+    if lsm and early.all(): return np.ones(n, bool)              # the ring is one cycle: all queued payments offset
+    moved = True
+    while moved:
+        moved = False
+        for i in range(n):
+            if early[i] and not sent[i] and bal[i] >= 1: bal[i] -= 1; bal[(i + 1) % n] += 1; sent[i] = True; moved = True
+    if lsm:                                                      # offset the remaining queue: drop payers who cannot cover their
+        q = early & ~sent                                        # payment even counting incoming queued payments, until stable
+        while True:
+            inc = np.roll(q, 1)                                  # bank i receives from i-1
+            drop = q & (bal + inc < 1)
+            if not drop.any(): break
+            q &= ~drop
+        sent |= q
+    return sent
+def costs(a, R, Dl, lsm):
+    post = np.array([ACTIONS[k][0] for k in a]); early = np.array([ACTIONS[k][1] for k in a]).astype(bool)
+    sent = settle(post, early, lsm); return R * post + Dl * (~sent), sent
+def learn(N=10, R=0.1, Dl=0.3, lsm=False, days=20000, seed=0, lr=0.5):
+    """Each bank learns a softmax policy over the four actions by REINFORCE with a running-average baseline."""
+    rng = np.random.default_rng(seed); th = np.zeros((N, 4)); base = np.zeros(N); hist = []
+    for day in range(days):
+        p = np.exp(th - th.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
+        a = np.array([rng.choice(4, p=p[i]) for i in range(N)]); c, sent = costs(a, R, Dl, lsm)
+        g = -np.eye(4)[a] + p                                      # gradient of log-probability, negated for cost
+        th += lr * (c - base)[:, None] * g; base += 0.05 * (c - base)
+        hist.append((c.sum(), sum(ACTIONS[k][0] for k in a), sent.all(), (~sent).sum()))
+    return np.array(hist, float), p
+def summary(h, tail=2000):
+    h = h[-tail:]; return h[:, 0].mean(), h[:, 1].mean(), h[:, 2].mean(), h[:, 3].mean()
+out = {}
+for lsm in (False, True):
+    runs = [learn(lsm=lsm, seed=s) for s in range(20)]; hs = np.array([r[0] for r in runs])
+    tot, posters, allsent, unsent = np.mean([summary(h) for h in hs], axis=0)
+    out['lsm' if lsm else 'base'] = hs
+    one_poster = np.mean([abs(summary(h)[1] - 1) < 0.2 for h in hs])
+    print(f"{'with' if lsm else 'without'} LSM: daily total cost {tot:.3f} (optimum {0.0 if lsm else 0.1:.1f}), banks posting liquidity {posters:.2f},"
+          f" days with every payment in the morning {allsent:.2f}, payments delayed {unsent:.2f}; runs settled on a single poster: {one_poster:.0%}")
+# the symmetric mixed equilibrium (a volunteer's dilemma) for comparison
+for N in (2, 5, 10, 20):
+    q = 1 - (0.1 / 0.3) ** (1 / (N - 1))
+    print(f"N = {N:>2}: mixed equilibrium posting probability {q:.3f}, probability that nobody posts {(1 - q) ** N:.3f}, expected total cost {N * 0.1:.1f} vs optimum 0.1")
+# the price of liquidity: learned outcomes as the cost of posting rises
+price = {}; curves = {k: v[:, :, 0].mean(0) for k, v in out.items()}
+for R in (0.02, 0.05, 0.1, 0.2, 0.28):
+    hs = np.array([learn(R=R, seed=100 + s)[0] for s in range(10)]); price[R] = np.mean([summary(h) for h in hs], axis=0)
+    if R == 0.28: curves['r28'] = hs[:, :, 0].mean(0); fail = np.mean([summary(h)[2] < 0.5 for h in hs])
+    print(f"cost of liquidity {R:.2f}: daily total cost {price[R][0]:.3f} (optimum {R:.2f}), posters {price[R][1]:.2f}, days fully settled early {price[R][2]:.2f}")
+print(f"cost of liquidity 0.28: share of runs that never coordinate on early settlement: {fail:.0%}")
+```
+
+The learners use a fixed step size, so they keep a little exploration even after converging, which is why the learned cost of 0.103 is slightly above 0.1: occasionally a bank tries a different action and pays for it. The baseline matters: without it, the variance of the policy-gradient updates is so large that convergence takes several times longer.
+
+## Evidence and applications {layer=B}
+
+Castro, Desai, Du, Garratt and Rivadeneyra (2021) trained reinforcement-learning agents in a simulated version of the Canadian high-value payments system, choosing how much liquidity to bring at the start of the day and how to time their payments, and found that in a two-bank setting the agents learned the cost-minimizing policy and in richer settings they learned to reduce their liquidity costs; they argued that such learned policy functions could help regulators assess liquidity risk and design new systems. Bech and Garratt (2003) characterized the equilibria of intraday liquidity games under different central-bank credit policies, and studies of the timing of payments in real-time gross settlement systems have documented that a large share of each day's value settles late in the day, consistent with banks waiting for incoming funds to economize on costly intraday liquidity, the incentive that drives the learning outcomes here. Martin and McAndrews (2008) showed that liquidity-saving mechanisms can improve welfare, though not in every environment, and such mechanisms have been introduced in several major systems.
+
+The same coordination structure appears throughout banking. In the model of bank runs of Diamond and Dybvig (1983), depositors who expect others to withdraw do best by withdrawing, so a sound bank can fail; Garratt and Keister (2009) found in laboratory experiments that runs were rare in their baseline but became more frequent when some depositors faced forced withdrawals and others could observe the number of withdrawals, which shows that how agents learn and what they observe shape which equilibrium prevails. Learning simulations of this kind are a tool for central banks to stress-test system designs and policies against the adaptive behaviour of participants, with the caveat of [[VIII.1.5]] that the conclusions are only as good as the model of how participants learn.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The volunteer's dilemma in numbers"}
+For $N = 5$ banks with $r = 0.1$ and $d = 0.3$, compute the mixed-equilibrium posting probability, the probability that nobody posts and the expected total cost. Compare with $N = 10$.
+
+:::solution
+$q = 1 - (1/3)^{1/4} = 1 - 0.760 = 0.240$; nobody posts with probability $0.760^5 = 0.253$; the expected total cost is $5 \times 0.1 = 0.5$. With ten banks $q = 0.115$, nobody posts with probability 0.295 and the cost is 1.0: each bank volunteers less in the larger system, enough that gridlock becomes more likely, while the total cost doubles because every bank bears the expected cost $r$.
+:::
+::::
+
+::::exercise{level=2 title="Paying the volunteer"}
+Suppose the central bank pays the bank that posts liquidity a subsidy $s$ funded by a fee of $s/N$ on every bank. In the pure equilibrium with one volunteer, what subsidy equalizes the banks' costs? Does it change the set of pure equilibria?
+
+:::solution
+The volunteer's cost becomes $r - s + s/N$ and every other bank's is $s/N$; equalizing gives $r - s = 0$, so $s = r$, and every bank then pays $r/N$, sharing the cost of liquidity equally. A bank's incentive to post when nobody else does is $d$ against $r - s$, which the subsidy strengthens, and a bank's incentive not to post when someone else does depends on whether two volunteers would both receive the subsidy; if only one is paid, posting a second unit of liquidity earns nothing and costs $r$, so the pure equilibria are unchanged, and the subsidy only redistributes the cost. If every poster is paid, posting is free and all banks may post, which wastes liquidity.
+:::
+::::
+
+::::exercise{level=3 title="Learning with observable queues"}
+In real systems banks observe their own queue and balance during the day and can condition their payment decisions on them. Describe how this changes the learning problem studied here and whether you would expect learning banks to coordinate more or less easily.
+
+:::solution
+With intraday observations, each bank faces a sequential decision problem: it can wait for incoming payments, observe whether they arrive, and send its own payments once funded, which is the policy-function problem that Castro and coauthors studied with deep reinforcement learning. Waiting becomes a cheap way to free-ride on others' liquidity, so the incentive to post initial liquidity weakens, but observing balances also lets banks react to gridlock, for example by posting liquidity late in the morning if nothing has arrived, which can resolve the dilemma without anyone committing in advance. Whether learning coordinates more easily depends on the relative costs of delay within the day and of liquidity; the richer state also makes learning slower and more data-hungry, so simulators like those of [[VIII.1.5]] become necessary, and the stability argument of @prop:stability applies only to the extent that the learned policies settle into strict equilibria of the sequential game.
+:::
+::::
+
+## History {layer=A}
+
+Diamond and Dybvig (1983) modelled bank runs as coordination failures, Diekmann (1985) formalized the volunteer's dilemma, and Bech and Garratt (2003) analysed the intraday liquidity management game. Martin and McAndrews (2008) studied liquidity-saving mechanisms, Garratt and Keister (2009) brought bank-run coordination to the laboratory, and Castro, Desai, Du, Garratt and Rivadeneyra (2021) applied reinforcement learning to estimate banks' policies in a payment system.

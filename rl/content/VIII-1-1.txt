@@ -1,0 +1,243 @@
+:::summary
+Dou, Goldstein and Ji (2025) asked whether the algorithmic collusion of Part VII extends to financial markets, where informed speculators trade against noise traders and a market maker, as in Kyle (1985). Speculators who compete trade aggressively and make prices informative; speculators who collude trade like a single insider, earning more and making prices less informative. This entry replicates their experiment in a simple repeated Kyle market. Two patient Q-learning speculators with memory trade about halfway from competitive to collusive orders, and prices explain 58 percent of the variance of the asset's value instead of 67 percent. Their strategies, however, do not punish deviations, because a deviation moves the price by little relative to noise trading. Instead, the dominant force is a learning bias that Dou, Goldstein and Ji call artificial stupidity. Each speculator's profit is very noisy, so a learner with a constant learning rate abandons large orders after bad luck and rarely tries them again. Even a lone myopic insider, with learning rate 0.1, then trades only about half of its optimal order. Two myopic speculators trade less than colluders would, earn less than competitive speculators and leave prices only 22 to 28 percent informative. AI trading can harm market quality without any collusion.
+:::
+
+## Motivation {layer=A}
+
+Reinforcement learning is used in trading, by quantitative funds and in execution algorithms [[VIII.1.4]], and regulators have begun to ask whether algorithms that learn to trade could coordinate in ways that harm markets. Financial markets differ from the product markets of Part VII in two ways that matter. Prices aggregate information, so that the cost of collusion among informed traders is borne not only by their counterparties but by everyone who relies on prices to allocate capital. And outcomes are dominated by noise, since the profit from any trade depends on the orders of many others, which makes learning slow and its errors systematic.
+
+Dou, Goldstein and Ji (2025) built the natural laboratory: the market of Kyle (1985), in which informed speculators submit orders together with noise traders and a market maker sets prices to break even, with the speculators replaced by Q-learners. They found that the learners earn supra-competitive profits through two mechanisms: price-trigger strategies, which punish deviations revealed by prices, when noise is low, and a self-confirming bias in learning, which they call artificial stupidity, otherwise. In both cases liquidity and price informativeness suffer. This entry reproduces the setting in a simple form and examines both mechanisms.
+
+## A repeated Kyle market {layer=A}
+
+Each period an asset's value $v$ is $+1$ or $-1$ with equal probability, and $I$ speculators observe it. Each speculator submits an order $x_i$ in the direction of $v$, choosing its size from 0, 0.1, ..., 1.4; noise traders submit $u$, normally distributed with standard deviation 1; and a competitive market maker, who sees only the total order flow $y = \sum_i x_i + u$, sets the price $p = \lambda y$, where $\lambda$ is its running regression estimate of $v$ on order flow, so that prices are unbiased forecasts of value. A speculator earns $(v - p)x_i$, and the value is redrawn each period, so every period is a fresh information event.
+
+The static benchmarks are classical, @prop:kyle. A single insider trades one unit per unit of value, the market maker sets $\lambda = 0.5$, and the price explains half of the variance of the value. With two competing speculators, each trades $1/\sqrt{2} = 0.707$, more in total than a single insider, because each ignores the price impact its order imposes on the other; the price is more informative, explaining two thirds of the variance, and each earns 0.236. If the two colluded, trading 0.5 each like one insider, each would earn 0.25 and the price would explain only half of the variance. With four speculators the competitive orders are 0.5 each against collusive orders of 0.25, profits are 0.100 against 0.125 and the explained variance is 0.8 against 0.5. Collusion among informed traders therefore transfers little from noise traders, a 6 percent gain in profits with two speculators, but it costs much in price informativeness.
+
+Each speculator runs Q-learning with learning rate 0.1, exploration decaying as $e^{-4 \times 10^{-6} t}$ and, for patient learners, discount factor 0.95. Its state is the current value and, with memory, the bin of last period's price, out of five, which lets it condition on whether last period's price was unusually extreme, the signal a price-trigger strategy would use. Since next period's value is drawn independently, we average the target of each update over it. After convergence, we let the learned strategies trade for 200,000 periods with the market maker still updating its price rule, and we measure orders, profits, price impact and price informativeness.
+
+## What the speculators learn {layer=A}
+
+The left panel of @fig:trading shows each session's average order, scaled so that 1 is the competitive order and 0 the collusive one. Two patient speculators with memory trade 0.594 on average, a collusion index of 0.54, about halfway between competition and collusion; each earns 0.2425, above the competitive 0.2357; and the price explains 57.7 percent of the variance of value instead of 66.7. Without memory, the same speculators trade 0.681, an index of 0.13, close to competition. Four patient speculators with memory trade 0.394, an index of 0.43, and the price explains 70.8 percent instead of 80. These numbers look like the collusion of [[VII.2.1]], and they agree with Dou, Goldstein and Ji's finding that AI speculators reduce price informativeness.
+
+:::figure{src="VIII-1-1-trading" #fig:trading}
+Left: average orders of Q-learning speculators in a repeated Kyle market, 40 sessions per design, scaled so that 1 is the competitive order and 0 the collusive order (dots are sessions, bars their means); patient learners (blue, discount factor 0.95) trade between the two benchmarks, myopic learners (orange, discount factor 0) trade far less than even colluders would. Right: the order size learned by a single myopic insider facing noise traders, whose optimal order is 1, by learning rate, 20 sessions each, mean and 10 to 90 percent range.
+:::
+
+The punishments that would make this collusion, however, are absent. When one speculator is forced to trade its one-period best response, its rival's average order in the following periods is unchanged, at 0.58. The reason is noise, @prop:trigger: the most profitable deviation from collusive orders raises total order flow by a quarter of a unit, against noise trading with a standard deviation of one, so the deviation moves the price by little relative to its usual variation and a price-trigger strategy cannot tell deviations from noise. Something else must explain why patient learners with memory trade less than competitive speculators.
+
+## Artificial stupidity {layer=A}
+
+The myopic learners in @fig:trading reveal it. Speculators with a discount factor of zero cannot value future punishments, so they should trade competitively; instead, two myopic speculators with memory trade 0.316 and without memory 0.271, less than even colluders would, and they earn 0.218 and 0.202, less than competitive speculators. The price then explains only 28 and 22 percent of the variance of value, less than half of the competitive level. The cause is not strategic. A single myopic insider, which has no rival, learns to trade only 0.54 on average, against an optimal order of 1. Its profit per period has a mean of 0.5 at the optimum but a standard deviation of 0.5, because noise traders' orders move the price, and the noise is proportional to the order size.
+
+The right panel of @fig:trading shows that the bias grows with the learning rate: in a separate set of 20 sessions for each rate, the insider learns orders of 0.84, 0.71, 0.51 and 0.32 with learning rates 0.01, 0.03, 0.1 and 0.3. With a constant learning rate, a Q-learner's estimate of each action's value is an exponentially weighted average of its recent payoffs, which fluctuates more for noisier actions, @prop:prune. The learner switches away from its current order whenever its estimate dips below an alternative's, so orders are abandoned after runs of bad luck and their stored values remain depressed, since exploration rarely returns to them. Large orders, whose payoffs are noisiest, are abandoned most, so the learner trades too little. This is the hot stove effect of Denrell and March (2001), which March (1996) showed makes learners from experience risk-averse, and it is the over-pruning that Dou, Goldstein and Ji identify. Patient learners suffer less from it, since a single patient insider learns 0.88, but enough to account for much of the low trading in the left panel.
+
+The widget lets you vary the learning rate, the noise in profits and the speed of exploration decay for a single insider. Without noise the insider learns the optimal order; with noise and a learning rate of 0.1 it settles near 0.7 in this smaller experiment, and a higher learning rate makes it trade less.
+
+:::widget{type=rl-prune}
+:::
+
+For markets, the lesson is that AI trading can lower liquidity and price informativeness through biased learning alone, without any coordination. Speculators who under-trade leave information out of prices, the market maker faces less informed flow and sets a lower price impact, and noise traders lose less, but the price is a worse guide to value. Because the bias is shared by all learners with the same design, it does not wash out across traders, which Dou, Goldstein and Ji call homogenized learning biases.
+
+## Environment {layer=B}
+
+The stage game is a Kyle market with $I$ identically informed speculators, value $v \in \{-1, +1\}$, noise $u \sim N(0, \sigma_u^2)$ with $\sigma_u = 1$, and a market maker who prices at $p = \lambda y$.
+
+:::assumptions
+- **KY1 (Competitive pricing).** The market maker sets $\lambda$ by a running regression of $v$ on $y$, with weight $10^{-3}$ on each new observation, so that $E[v - p \mid y] \approx 0$ for the current strategies.
+- **KY2 (Speculators).** Each speculator observes $v$ and chooses an order size from a grid of 15 values in the direction of $v$; its state is $v$ and, with memory, the bin of last period's price.
+- **KY3 (Learning).** Q-learning with constant learning rate $\alpha$ and exploration probability $e^{-\beta t}$; the update's target averages over next period's value, which is independent of the past.
+:::
+
+KY1 makes the market maker learn too, which is realistic and lets price impact respond to how much information the speculators bring. KY2 restricts strategies to order sizes in the direction of the information, which excludes manipulation, and KY3 is the design of Dou, Goldstein and Ji and of Part VII.
+
+## Derivations and results {layer=B}
+
+The first result gives the benchmarks.
+
+:::proposition{#prop:kyle title="competition and collusion in a static Kyle market"}
+With $I$ speculators trading $x_i = \beta v$, value variance $\sigma_v^2 = 1$ and noise variance $\sigma_u^2$, the competitive equilibrium has $\beta^N = \sigma_u/\sqrt I$, $\lambda^N = \sqrt I/((I + 1)\sigma_u)$, profit $\sigma_u/(\sqrt I(I + 1))$ per speculator and price informativeness $R^2 = I/(I + 1)$. Collusion, maximizing joint profit, gives $\beta^C = \sigma_u/I$, $\lambda^C = 1/(2\sigma_u)$, profit $\sigma_u/(2I)$ and $R^2 = 1/2$.
+:::
+
+Given $\lambda$, speculator $i$ maximizes $E[(v - \lambda(x_i + \sum_{j \ne i}x_j + u))x_i]$, giving $x_i = (1 - \lambda(I - 1)\beta)v/(2\lambda)$, so a symmetric equilibrium has $\beta = 1/((I + 1)\lambda)$. The market maker's regression gives $\lambda = I\beta/(I^2\beta^2 + \sigma_u^2)$, and combining the two yields $\beta^N$ and $\lambda^N$. Colluders choose total trading $X = I\beta$ to maximize $X(1 - \lambda X)$, giving $X = 1/(2\lambda)$, and with the market maker's response this is the single-insider solution $X = \sigma_u$, $\lambda = 1/(2\sigma_u)$. Informativeness is $\mathrm{Cov}(v, y)^2/\mathrm{Var}(y) = X^2/(X^2 + \sigma_u^2)$, which is $I/(I + 1)$ with $X = \sqrt I\sigma_u$ and $1/2$ with $X = \sigma_u$.
+
+The second result explains why price triggers fail here.
+
+:::proposition{#prop:trigger title="deviations are hard to see in order flow"}
+At the collusive outcome, a speculator's one-period best response raises its order from $\sigma_u/I$ to $\sigma_u(I + 1)/(2I)$, so total order flow rises by $\Delta = \sigma_u(I - 1)/(2I)$, against noise with standard deviation $\sigma_u$. The ratio $\Delta/\sigma_u = (I - 1)/(2I)$, a quarter for two speculators, does not depend on the scale of noise trading, so a one-period price trigger with a threshold $\tau$ standard deviations above the collusive mean detects a deviation with probability $1 - \Phi(\tau - \Delta/\sigma_u)$ and punishes falsely with probability $1 - \Phi(\tau)$.
+:::
+
+The best response to rivals trading $\beta^C$ with $\lambda^C = 1/(2\sigma_u)$ is $(1 - \lambda^C(I - 1)\beta^C)/(2\lambda^C) = \sigma_u(1 - (I - 1)/(2I)) = \sigma_u(I + 1)/(2I)$, and subtracting $\beta^C = \sigma_u/I$ gives $\Delta$. Order flow is normal with standard deviation $\sigma_u$ around its mean, so the detection and false-alarm probabilities follow; with $\Delta/\sigma_u = 0.25$ and $\tau = 1$, a deviation is detected with probability 0.23 and a false alarm occurs with probability 0.16, the noisy monitoring of Green and Porter (1984), under which collusion requires occasional price wars on the equilibrium path. In the linear model the ratio is the same whatever the scale of noise, because both collusive and competitive orders scale with noise; what helps detection is fewer speculators, longer histories or, as in Dou, Goldstein and Ji's richer setting, environments in which noise is small relative to the gains from deviating.
+
+The third result explains over-pruning.
+
+:::proposition{#prop:prune title="noisy payoffs and a constant learning rate"}
+If action $a$'s payoffs are independent with mean $\mu_a$ and standard deviation $\sigma_a$, Q-learning with constant learning rate $\alpha$ estimates its value by an exponentially weighted average whose stationary standard deviation is $\sigma_a\sqrt{\alpha/(2 - \alpha)}$. A greedy learner leaves action $a$ when its estimate falls below the best alternative's, so at the moment of leaving, the stored estimate is below the alternative's value; without exploration it stays there. Actions with larger $\sigma_a$ are therefore abandoned more often and undervalued more, and the bias grows with $\alpha$.
+:::
+
+The estimate is $\hat Q = \alpha\sum_{k \ge 0}(1 - \alpha)^k r_{t-k}$, whose variance is $\alpha^2\sigma_a^2\sum_k(1 - \alpha)^{2k} = \sigma_a^2\alpha/(2 - \alpha)$. For the insider at $\lambda = 0.5$, an order of size $x$ has mean payoff $x(1 - 0.5x)$ and standard deviation $0.5x$, so at the optimum $x = 1$ the estimate fluctuates with standard deviation $0.5\sqrt{0.1/1.9} = 0.115$ for $\alpha = 0.1$, comparable to the mean gap of 0.125 between orders of 1 and 0.5. The greedy action switches often, and each switch away from a large order leaves its estimate depressed by the fluctuation that caused the switch, while the small order that replaces it has a stable estimate. With exploration decaying, the learner ends where its last unlucky run left it, which is why the learned order falls with $\alpha$ in @fig:trading; with $\alpha \to 0$ the fluctuations vanish and the bias disappears, at the cost of slower learning.
+
+:::keyresult
+In a repeated Kyle market, Q-learning speculators trade less than competitive speculators and make prices less informative, as Dou, Goldstein and Ji found. Here the cause is not punishment, since deviations barely move prices relative to noise trading, but a learning bias: with noisy profits and a constant learning rate, learners abandon large orders after bad luck and rarely return to them. This is the hot stove effect, and it lowers price informativeness to a quarter of the variance of value for myopic learners and leaves them earning less than competitive speculators.
+:::
+
+## Computation {layer=B}
+
+The simulator is written in C; the Python code runs 40 sessions for each of seven designs and 20 sessions for each learning rate of the lone insider, and computes the benchmarks. It runs in about two minutes.
+
+```c
+/* Informed Q-learning speculators in a repeated Kyle market (after Dou, Goldstein and Ji 2024).
+   Each period the asset value v is +1 or -1 with equal probability; I speculators observe v and choose order sizes
+   x_i = sign(v) * k * 0.1, k = 0..14; noise traders submit u ~ N(0, sigma_u^2); a competitive market maker sets the price
+   p = lambda * y for the order flow y = sum x_i + u, where lambda is its running regression of v on y (exponential weight w).
+   Speculator i earns (v - p) x_i. Its state is v and, with memory, the bin of last period's price (5 bins).
+   Usage: kyle I sigma_u memory(0/1) sessions seed [alpha beta delta]
+   Prints per session, from 200,000 periods of greedy play after convergence: converged periods mean_order
+   profit_per_speculator lambda price_R2 order_after_deviation[0..10]
+   (the last block: the rival's mean order in the 11 periods after speculator 1 is forced, for one period, to trade the
+   static best response to the learned orders; period 0 is the deviation period). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#define K 15
+#define NB 5
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+static double gauss(void) { double u = unif() + 1e-300, v = unif(); return sqrt(-2 * log(u)) * cos(6.283185307179586 * v); }
+static double Q[8][2 * NB][K], mx[8][2 * NB]; static int g[8][2 * NB];
+static void am(int i, int s) { int b = 0; for (int k = 1; k < K; k++) if (Q[i][s][k] > Q[i][s][b]) b = k; g[i][s] = b; mx[i][s] = Q[i][s][b]; }
+int main(int argc, char **argv) {
+  int I = atoi(argv[1]); double su = atof(argv[2]); int mem = atoi(argv[3]), sessions = atoi(argv[4]); rs = strtoull(argv[5], 0, 10);
+  double alpha = argc > 6 ? atof(argv[6]) : 0.1, beta = argc > 7 ? atof(argv[7]) : 4e-6, delta = argc > 8 ? atof(argv[8]) : 0.95, w = 1e-3;
+  double bN = su / sqrt((double)I), lamN = sqrt((double)I) / ((I + 1) * su);          /* static Cournot-Kyle benchmark with sigma_v = 1 */
+  double cut[NB - 1]; for (int b = 0; b < NB - 1; b++) cut[b] = (-1.5 + b) * lamN * I * bN;  /* price bins scaled by the Nash price for v = 1 */
+  int NS = mem ? 2 * NB : 2;
+  for (int ses = 0; ses < sessions; ses++) {
+    double cvy = lamN * (I * bN * I * bN + su * su), vyy = I * bN * I * bN + su * su, lam = lamN;   /* the market maker's running moments */
+    for (int i = 0; i < I; i++) for (int s = 0; s < NS; s++) for (int k = 0; k < K; k++) {          /* start at the profit against Nash rivals */
+      double x = 0.1 * k; Q[i][s][k] = x * (1 - lamN * (x + (I - 1) * bN)) / (1 - delta); }
+    for (int i = 0; i < I; i++) for (int s = 0; s < NS; s++) am(i, s);
+    int pb = NB / 2; long t = 0, stable = 0; int conv = 0; double sx = 0, spi = 0, sl = 0, svp = 0, spp = 0, n = 0;
+    while (t < 30000000L) {
+      double v = unif() < 0.5 ? 1 : -1; int sv = v > 0; int s = mem ? sv * NB + pb : sv;
+      double eps = exp(-beta * t); int act[8]; double y = su * gauss();
+      for (int i = 0; i < I; i++) { act[i] = unif() < eps ? (int)(unif() * K) : g[i][s]; y += v * 0.1 * act[i]; }
+      double p = lam * y; int nb = 0; while (nb < NB - 1 && p > cut[nb]) nb++;
+      double vn = unif() < 0.5 ? 1 : -1; int s2 = mem ? (vn > 0) * NB + nb : (vn > 0);   /* next state: next value and this price */
+      int changed = 0;
+      for (int i = 0; i < I; i++) { int old = g[i][s]; double r = (v - p) * v * 0.1 * act[i];
+        /* the next value is random, so the target averages the two possible next states */
+        int sA = mem ? NB + nb : 1, sB = mem ? nb : 0; double cont = 0.5 * (mx[i][sA] + mx[i][sB]);
+        Q[i][s][act[i]] = (1 - alpha) * Q[i][s][act[i]] + alpha * (r + delta * cont); am(i, s); if (g[i][s] != old) changed = 1; }
+      (void)s2;
+      cvy = (1 - w) * cvy + w * v * y; vyy = (1 - w) * vyy + w * y * y; lam = cvy / vyy;   /* competitive pricing: E[v | y] by regression */
+      pb = nb; stable = changed ? 0 : stable + 1; t++;
+      if (stable >= 200000) { conv = 1; break; }
+    }
+    /* evaluation: 200,000 periods of greedy play, the market maker still updating its price rule */
+    for (long e = 0; e < 200000; e++) {
+      double v = unif() < 0.5 ? 1 : -1; int s = mem ? (v > 0) * NB + pb : (v > 0); double y = su * gauss(), ax = 0;
+      for (int i = 0; i < I; i++) ax += 0.1 * g[i][s];
+      y += v * ax; double p = lam * y; int nb = 0; while (nb < NB - 1 && p > cut[nb]) nb++; pb = nb;
+      cvy = (1 - w) * cvy + w * v * y; vyy = (1 - w) * vyy + w * y * y; lam = cvy / vyy;
+      sx += ax / I; spi += (v - p) * v * ax / I; sl += lam; svp += v * p; spp += p * p; n++; }
+    double R2 = svp * svp / (n * spp);                       /* share of the variance of v explained by p (Var v = 1) */
+    /* impulse response: speculator 1 trades the static best response to the others' learned orders for one period */
+    double resp[11]; memset(resp, 0, sizeof resp); int reps = 4000;
+    for (int r = 0; r < reps; r++) {
+      int pbr = NB / 2; for (int burn = 0; burn < 20; burn++) { double v = unif() < 0.5 ? 1 : -1; int s = mem ? (v > 0) * NB + pbr : (v > 0); double y = su * gauss();
+        for (int i = 0; i < I; i++) y += v * 0.1 * g[i][s]; double p = lam * y; int nb = 0; while (nb < NB - 1 && p > cut[nb]) nb++; pbr = nb; }
+      for (int k = 0; k <= 10; k++) { double v = unif() < 0.5 ? 1 : -1; int s = mem ? (v > 0) * NB + pbr : (v > 0); double y = su * gauss(), others = 0;
+        for (int i = 1; i < I; i++) others += 0.1 * g[i][s];
+        int a0 = g[0][s]; if (k == 0) { double best = -1e9; for (int kk = 0; kk < K; kk++) { double x = 0.1 * kk, val = x * (1 - lam * (x + others)); if (val > best) { best = val; a0 = kk; } } }
+        y += v * (0.1 * a0 + others); double p = lam * y; int nb = 0; while (nb < NB - 1 && p > cut[nb]) nb++; pbr = nb;
+        resp[k] += (I > 1 ? others / (I - 1) : 0) / reps; }
+    }
+    printf("%d %ld %.5f %.5f %.5f %.5f", conv, t, sx / n, spi / n, sl / n, R2);
+    for (int k = 0; k <= 10; k++) printf(" %.4f", resp[k]);
+    printf("\n"); fflush(stdout);
+  }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+
+# Informed Q-learning speculators in a repeated Kyle market (after Dou, Goldstein and Ji 2024). Value v = +1 or -1, noise
+# trading u ~ N(0, 1), orders 0, 0.1, ..., 1.4 in the direction of v, a market maker who prices by a running regression of v on
+# order flow. Benchmarks (sigma_v = sigma_u = 1): with I speculators competing, each trades 1/sqrt(I) per unit of v; acting
+# as one monopolist insider they trade 1/I each. The C simulator is VIII-1-1-kyle.c.
+here = os.path.dirname(os.path.abspath('code/VIII-1-1.py')); exe = '/tmp/VIII-1-1-kyle'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'VIII-1-1-kyle.c'), '-lm'], check=True)
+def sessions(I, mem, n, seed, alpha=0.1, beta=4e-6, delta=0.95, workers=2):
+    ks = [n // workers + (w < n % workers) for w in range(workers)]
+    procs = [subprocess.Popen([exe, str(I), '1', str(mem), str(k), str(seed * 1000 + w), str(alpha), str(beta), str(delta)], stdout=subprocess.PIPE, text=True)
+             for w, k in enumerate(ks) if k > 0]
+    r = np.array([list(map(float, l.split())) for p in procs for l in p.communicate()[0].splitlines()])
+    return dict(order=r[:, 2], profit=r[:, 3], lam=r[:, 4], R2=r[:, 5], periods=r[:, 1], impulse=r[:, 6:])
+def bench(I):
+    bN, bC, lamN, lamC = I ** -0.5, 1 / I, I ** 0.5 / (I + 1), 0.5
+    return dict(bN=bN, bC=bC, piN=bN * (1 - lamN * I * bN), piC=1 / (2 * I), R2N=I / (I + 1), R2C=0.5, lamN=lamN, lamC=lamC)
+for I in (1, 2, 4):
+    b = bench(I); print(f"I = {I}: competitive order {b['bN']:.3f}, collusive {b['bC']:.3f}; profit per speculator {b['piN']:.4f} vs {b['piC']:.4f}; "
+                        f"price informativeness {b['R2N']:.3f} vs {b['R2C']:.3f}; price impact {b['lamN']:.3f} vs {b['lamC']:.3f}")
+designs = {'2 speculators, memory, patient': (2, 1, 0.95), '2 speculators, no memory, patient': (2, 0, 0.95),
+           '4 speculators, memory, patient': (4, 1, 0.95), '2 speculators, memory, myopic': (2, 1, 0.0),
+           '2 speculators, no memory, myopic': (2, 0, 0.0), '1 insider, myopic': (1, 0, 0.0), '1 insider, patient': (1, 0, 0.95)}
+res = {}
+for k, (name, (I, mem, delta)) in enumerate(designs.items()):
+    r = sessions(I, mem, 40, 60 + k, delta=delta); b = bench(I); res[name] = r
+    idx = (b['bN'] - r['order']) / (b['bN'] - b['bC']) if I > 1 else np.full(len(r['order']), np.nan)
+    r['index'] = idx
+    print(f"{name:>36}: order {r['order'].mean():.3f} (competitive {b['bN']:.3f}, collusive {b['bC']:.3f}); collusion index {np.nanmean(idx):.2f}; "
+          f"profit {r['profit'].mean():.4f}; price impact {r['lam'].mean():.3f}; informativeness {r['R2'].mean():.3f} (competitive {b['R2N']:.3f})")
+imp = res['2 speculators, memory, patient']['impulse'].mean(0)
+print('rival order after a one-period deviation (period 0 = deviation): ' + ' '.join(f'{v:.3f}' for v in imp))
+alphas = [0.01, 0.03, 0.1, 0.3]
+prune = {a: sessions(1, 0, 20, 90 + j, alpha=a, delta=0.0) for j, a in enumerate(alphas)}
+print('single myopic insider, optimal order 1.0: learned order by learning rate ' + ', '.join(f'{a}: {prune[a]["order"].mean():.3f}' for a in alphas))
+# the noise in a speculator's profit: per-period profit x (v - p) with p = lambda (X + u)
+x, X, lam = 0.6, 1.2, 0.48
+print(f"profit noise at the learned orders: mean {x * (1 - lam * X):.3f}, standard deviation {x * lam:.3f} per period")
+```
+
+The market maker's price impact settles at 0.486 with two patient speculators with memory, against 0.471 under competition and 0.5 under collusion, and at 0.404 to 0.437 with myopic speculators, who bring less information. The lone patient insider learns an order of 0.881, earns 0.493 per period against an optimum of 0.5, and its price explains 43.5 percent of the variance of value.
+
+## Evidence and applications {layer=B}
+
+Dou, Goldstein and Ji (2025) report the two mechanisms in a richer version of this market: collusion through price triggers when noise trading and price efficiency are low, and through biased learning otherwise, with lower liquidity and informativeness in both cases. Direct evidence on AI trading is scarce, since trading strategies are proprietary, but the concern has reached regulators, who have discussed whether widely used AI models could make trading strategies more similar and markets more fragile.
+
+The over-pruning bias is not specific to trading. It affects any learner from experience facing noisy payoffs, including the bandit learners of [[I.2.1]], the pricing algorithms of [[VII.2.2]], whose stale values keep them from undercutting, and the human investors of [[IX.1.3]], who avoid asset classes after bad experiences. Remedies are the ones of Part III: decreasing or averaged learning rates [[III.2.4]], continued exploration, and counterfactual or model-based updating [[VII.2.2]], which values every order with the same data rather than only the one taken.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The cost of collusion for prices"}
+Using @prop:kyle with $\sigma_u = 1$, compute for two and for four speculators the gain in profit per speculator from colluding and the loss in price informativeness. Why is the loss in informativeness large relative to the gain in profit?
+
+:::solution
+With two speculators, profit rises from 0.236 to 0.25, by 6 percent, while informativeness falls from 0.667 to 0.5; with four, profit rises from 0.100 to 0.125, by 25 percent, while informativeness falls from 0.8 to 0.5. Informed profits come from noise traders, whose losses depend on how much information is in order flow, while informativeness depends on total informed trading relative to noise; competition pushes informed trading well above the monopoly level, which helps prices far more than it hurts speculators, so a small private gain from collusion is bought with a large public loss.
+:::
+::::
+
+::::exercise{level=2 title="Designing a price trigger"}
+With two speculators and $\Delta/\sigma_u = 0.25$, compute the detection and false-alarm probabilities of one-period triggers at one and two standard deviations, and explain why a trigger that looks at the average order flow over $n$ periods detects better. What does it cost?
+
+:::solution
+At $\tau = 1$, detection is $1 - \Phi(0.75) = 0.23$ and false alarm $1 - \Phi(1) = 0.16$; at $\tau = 2$, detection is $1 - \Phi(1.75) = 0.04$ and false alarm 0.02. Averaging over $n$ periods divides the noise by $\sqrt n$, so a sustained deviation shifts the average by $0.25\sqrt n$ standard deviations, 1.0 after 16 periods; but the trigger then reacts only after a delay, during which the deviator gains, and the speculators must keep a longer history, which the five-bin state of this entry does not allow.
+:::
+::::
+
+::::exercise{level=3 title="Learning rates and market quality"}
+A regulator worried about AI speculators making prices uninformative proposes that trading algorithms use decreasing learning rates. Using @prop:prune, explain what this would do to the over-pruning bias, why a firm might not choose it voluntarily, and what it would mean for collusion through price triggers.
+
+:::solution
+Decreasing learning rates, such as $1/n$ for the $n$-th visit, make each action's estimate converge to its mean, so the fluctuations that cause abandonment shrink and the bias disappears in the limit, restoring competitive trading and informativeness. A firm might prefer a constant learning rate because markets change and a constant rate tracks changes, a trade-off discussed in [[III.2.4]]. Removing the bias would leave price triggers as the only route to supra-competitive profits, which @prop:trigger shows are hard to sustain when noise is large, so the regulation would mostly raise informativeness; but in markets with little noise, better learning could also help algorithms learn punishments, as in [[VII.2.1]].
+:::
+::::
+
+## History {layer=A}
+
+Kyle (1985) introduced the model of insider trading with noise traders and a competitive market maker, Holden and Subrahmanyam (1992) studied competition among several insiders, and Green and Porter (1984) collusion under noisy monitoring. March (1996) and Denrell and March (2001) showed that learning from experience produces risk aversion, and Dou, Goldstein and Ji (2025) studied Q-learning speculators in Kyle markets.

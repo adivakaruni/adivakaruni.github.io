@@ -1,0 +1,236 @@
+:::summary
+A market maker earns the spread between its bid and ask quotes but bears the risk of the inventory it accumulates, and Avellaneda and Stoikov (2008) showed that it should skew its quotes, lowering both when it is long and raising both when it is short, so as to trade inventory back towards zero. This entry writes their problem as a Markov decision process on inventory, solves it exactly, and lets a Q-learner discover the solution from simulated order flow. With inventory aversion 0.1, the optimal quotes move from a bid 0.4 and an ask 1.0 away from the mid-price when the market maker is short five units to 1.0 and 0.4 when it is long five, and they cut the standard deviation of a day's profit from 11.3 to 7.2 while raising its mean slightly, compared with the best symmetric quote. Q-learning from 20 million simulated periods learns quotes within one price step of the optimum at most inventory levels it visits and matches the optimal policy's risk-adjusted profit, but only with a discount factor of 0.99; with 0.999, the same experience leaves it holding extreme inventories more than half of the time.
+:::
+
+## Motivation {layer=A}
+
+Market makers, from bank dealers to high-frequency trading firms, quote prices at which they will buy and sell and profit from the difference. Their problem has two sides. The spread must be wide enough to earn money but narrow enough to attract trades, and the inventory that accumulates as trades arrive at random exposes the market maker to price risk. Ho and Stoll (1981) showed that a dealer's quotes should depend on its inventory, Glosten and Milgrom (1985) that spreads must also cover losses to informed traders, and Avellaneda and Stoikov (2008) gave the modern formulation, in which order arrivals decline exponentially with the distance of a quote from the mid-price and the market maker maximizes the expected utility of its terminal wealth.
+
+Market making is a natural reinforcement-learning problem: decisions are repeated thousands of times a day, the state is small, and rewards are observed immediately. It is also a demanding one, since the profit from each trade is small relative to the noise in the value of inventory. This entry solves a discrete version of the Avellaneda–Stoikov problem exactly, so that we know the right answer, and then asks what a Q-learner learns from simulated experience and what makes learning succeed or fail. [[VIII.1.3]] turns to market makers that learn against each other.
+
+## The market maker's problem {layer=A}
+
+Time passes in periods of length $dt = 0.005$, two hundred to a trading day. The mid-price $s$ moves up or down by $\sigma\sqrt{dt}$ with $\sigma = 2$. The market maker quotes a bid at $s - \delta^b$ and an ask at $s + \delta^a$, with offsets chosen from 0.2, 0.4, ..., 2.0, and each side is hit with probability $Ae^{-k\delta}dt$, with $A = 140$ and $k = 1.5$, the parameters of Avellaneda and Stoikov. A filled bid adds one unit to inventory $q$ and earns the half-spread $\delta^b$ relative to the mid-price; a filled ask removes one and earns $\delta^a$. Inventory is limited to $[-10, 10]$. The market maker maximizes the discounted sum, with discount factor 0.99 per period, of the half-spreads it earns minus a running penalty $\frac{\gamma}{2}\sigma^2q^2dt$, where $\gamma$ measures its aversion to inventory risk. The state is inventory, 21 values, and an action is a pair of offsets, 100 pairs.
+
+Because the problem has 21 states, we can solve it exactly by value iteration [[II.1.2]]. The result has a simple form, @prop:skew: the optimal offset on each side is the inverse of the fill elasticity, $1/k = 0.67$, minus the change in the value of the position that a fill would cause. A fill that reduces inventory risk is worth more than its half-spread, so the market maker quotes more aggressively on that side; a fill that increases risk is worth less, so it quotes less aggressively. The left panel of @fig:mm shows the optimal quotes. With $\gamma = 0.1$, the market maker quotes 0.6 on both sides when flat, a bid of 0.4 and an ask of 1.0 when short five units, eager to buy, and the reverse when long. With $\gamma = 1$ the skew is stronger, from 0.2 to 1.6, and the quotes at zero inventory widen to 0.8, while with $\gamma = 0.01$ they hardly move.
+
+:::figure{src="VIII-1-2-mm" #fig:mm}
+Left: optimal bid offsets (solid) and ask offsets (dashed) from the mid-price as functions of inventory, for inventory aversion $\gamma = 0.1$ (blue) and 1 (orange), and the quotes learned by Q-learning from 20 million periods with $\gamma = 1$ (circles and squares, shown for inventories visited often). Right: mean and standard deviation of a day's profit over 4,000 simulated days of 200 periods for the optimal policy (stars), Q-learning (circles), Q-learning without revaluing inventory in its reward (diamonds), the best symmetric constant quote (squares) and Q-learning with discount factor 0.999 (crosses).
+:::
+
+The skew pays. Over a simulated day of 200 periods with $\gamma = 0.1$, the optimal policy earns 67.4 on average with a standard deviation of 7.2, while the best symmetric quote, 0.8 on both sides regardless of inventory, earns 66.6 with a standard deviation of 11.3, because its inventory wanders, averaging 3.7 units in absolute value against 1.7. Measured by the mean minus $\frac{\gamma}{2}$ times the variance of the day's profit, the optimal policy scores 64.8 against 60.3. With $\gamma = 1$ the difference is dramatic, 43.8 against 1.6, since a market maker that cares about risk cannot afford to let inventory wander. These are the qualitative results of Avellaneda and Stoikov's simulations, now obtained from a discrete model we can solve exactly.
+
+## Learning to make markets {layer=A}
+
+A Q-learner does not know the arrival probabilities or the price dynamics; it posts quotes, observes fills and price changes, and updates its values of each pair of offsets at each inventory. We give it 20 million simulated periods, with a learning rate that decays as $n^{-0.6}$ in the number of visits to each state-action pair and exploration that falls from 10 to 1 percent. Its reward is the half-spreads earned plus the change in the value of its inventory, $q\Delta s$, minus the inventory penalty, as a trader would compute it from its profit and loss; in a second version we leave out $q\Delta s$, which has mean zero and only adds noise, @prop:noise.
+
+The learned quotes in @fig:mm follow the optimal skew. Across three runs with $\gamma = 0.1$, they are within one price step of the optimum at 95 percent of the inventory levels between $-3$ and 3, where 70 percent of its time is spent, and at 76 percent of all levels; with $\gamma = 1$, at 67 percent of the central levels and 48 percent of all, since a risk-averse market maker rarely visits large inventories and learns little about them. On simulated days the learned policy performs like the optimum: with $\gamma = 0.1$ it earns 67.3 with a standard deviation of 7.8, a risk-adjusted score of 64.3 against 64.8, and with $\gamma = 1$ its score of 44.0 equals the optimum's 43.8 within simulation error. Leaving the inventory revaluation out of the reward, which removes noise without changing the optimal policy, gave mixed results here: closer quotes at central inventories for $\gamma = 1$, slightly worse ones for $\gamma = 0.1$, and similar scores.
+
+What matters more is the horizon. With a discount factor of 0.999, an effective horizon of 1,000 periods instead of 100, the same 20 million periods are not enough: with $\gamma = 0.1$ the learner ends with quotes that push inventory towards its limits, where it spends 55 percent of its time, and its day's profit falls to 58.9 with a standard deviation of 15.8, worse than any symmetric quote; with $\gamma = 1$ it keeps inventory small but quotes asymmetrically even when flat, a bid 1.6 and an ask 0.2 away from the mid-price, and earns only 47.1. Values with a long horizon are large numbers whose differences across inventory levels, which determine the skew, are small, @prop:noise, so they take far longer to estimate.
+
+The widget solves the problem for any inventory aversion, fill decay and volatility, and shows how the optimal quotes skew with inventory.
+
+:::widget{type=rl-mm}
+:::
+
+## Environment {layer=B}
+
+The market maker's problem is a discounted Markov decision process on inventory $q \in \{-10, \ldots, 10\}$, with actions $(\delta^b, \delta^a)$ on a grid.
+
+:::assumptions
+- **MM1 (Order arrivals).** In each period of length $dt$, the bid is hit with probability $p(\delta^b) = Ae^{-k\delta^b}dt$ and the ask with probability $p(\delta^a)$, independently, except that a side that would breach an inventory limit is not quoted.
+- **MM2 (Prices).** The mid-price is a martingale, moving $\pm\sigma\sqrt{dt}$ with equal probability, independent of fills; there is no adverse selection.
+- **MM3 (Objective).** The market maker maximizes $E\sum_t \beta^t[\mathbb{1}_b\delta^b_t + \mathbb{1}_a\delta^a_t + q_t\Delta s_t - \frac{\gamma}{2}\sigma^2q_t^2dt]$ with discount factor $\beta$.
+:::
+
+MM1 is the exponential arrival model that Avellaneda and Stoikov derived from a power-law distribution of order sizes and a logarithmic price impact. MM2 rules out informed traders, the subject of Glosten and Milgrom (1985) and of [[VIII.1.3]], and it makes the term $q_t\Delta s_t$ a zero-mean noise. MM3 replaces the expected exponential utility of Avellaneda and Stoikov with a running quadratic penalty, as in Cartea, Jaimungal and Penalva (2015), which gives similar quotes and a stationary problem.
+
+## Derivations and results {layer=B}
+
+The first result explains the skew.
+
+:::proposition{#prop:skew title="quotes as marginal values of inventory"}
+Ignoring the probability that both sides are hit in the same period, the optimal offsets in MM3 with continuous quotes are
+$$\delta^{b*}(q) = \frac1k - \beta\,[V(q + 1) - V(q)], \qquad \delta^{a*}(q) = \frac1k - \beta\,[V(q - 1) - V(q)],$$
+where $V$ is the value function. If $V$ is concave and symmetric in $q$, the bid offset rises and the ask offset falls with inventory, and both equal $1/k - \beta[V(1) - V(0)]$ at zero inventory.
+:::
+
+The bid enters the Bellman equation through $p(\delta^b)[\delta^b + \beta(V(q + 1) - V(q))]$, whose derivative with respect to $\delta^b$ is $Ae^{-k\delta^b}dt[1 - k(\delta^b + \beta\Delta_b V)]$, with $\Delta_bV = V(q + 1) - V(q)$; setting it to zero gives the first formula, and the ask is symmetric. With concave $V$, the gain from buying, $V(q + 1) - V(q)$, falls with $q$, so the bid offset rises; the gain from selling, $V(q - 1) - V(q)$, rises with $q$, so the ask offset falls. With $k = 1.5$ the base offset is $1/k = 0.67$, and since $V(1) < V(0)$ the quotes at zero inventory are wider than $0.67$ when inventory aversion is high, as in @fig:mm. This is the discrete analogue of Avellaneda and Stoikov's reservation price, which shifts down by $\gamma\sigma^2q$ times the remaining horizon, and of the closed-form approximation of Guéant, Lehalle and Fernandez-Tapia (2013).
+
+The second result explains why learning is hard.
+
+:::proposition{#prop:noise title="small differences of large values"}
+In a period, the half-spreads earned have a standard deviation of about $\bar\delta\sqrt{2p(1 - p)}$, which is 0.38 with $p = 0.28$ and $\bar\delta = 0.6$, while the inventory revaluation $q\Delta s$ has standard deviation $|q|\sigma\sqrt{dt} = 0.14|q|$. The values that Q-learning estimates are of order $\bar r/(1 - \beta)$, while the optimal quotes depend on differences $\beta[V(q \pm 1) - V(q)]$ of order $\gamma\sigma^2 dt/(1 - \beta)$ per unit of inventory. With independent rewards, a Monte Carlo estimate of a value has variance of order $\mathrm{Var}(r)/(1 - \beta^2)$, so the number of samples needed to estimate the differences to a given precision grows with the horizon.
+:::
+
+The numbers follow from MM1 and MM2: at offsets of 0.6 each side fills with probability $140e^{-0.9}\times0.005 = 0.28$. The value of being flat is about $2 \times 0.28 \times 0.6/(1 - \beta)$, 34 with $\beta = 0.99$ and 340 with $\beta = 0.999$, while the difference between the values of adjacent inventories is a fraction of one in both cases. A temporal-difference estimate bootstraps rather than averaging returns, which reduces but does not remove this dependence on the horizon [[III.2.4]]. Removing the zero-mean term $q\Delta s$ from the reward lowers the variance of each target without changing any expected value, a control variate, but at the inventories the learner visits most it is no larger than the noise from fills, which is why it helped little here; what helped was a horizon short enough for the differences to be learned.
+
+:::keyresult
+A market maker facing inventory risk should skew its quotes: each offset equals the inverse fill elasticity minus the change in the value of the position a fill would cause, so a long market maker lowers both quotes. In a discrete Avellaneda–Stoikov market the optimal skew cuts the risk of a day's profit by a third with almost no loss in its mean. Q-learning from simulated order flow learns nearly optimal quotes and matches the optimal risk-adjusted profit with a discount factor of 0.99, but fails with 0.999, because long horizons make values large and the differences that determine quotes small and hard to estimate.
+:::
+
+## Computation {layer=B}
+
+The Python code solves the problem by value iteration for three levels of inventory aversion, runs the Q-learner, written in C, for 20 million periods in several configurations and simulates 4,000 trading days for each policy on common random numbers. It runs in about a minute.
+
+```c
+/* A market maker learning its quotes by Q-learning (after Avellaneda and Stoikov 2008 and Spooner et al. 2018).
+   Each period of length dt the mid-price moves up or down by sigma*sqrt(dt); the market maker posts a bid at s - db and an
+   ask at s + da, with offsets from a grid of 10 values; each side is hit with probability A exp(-k d) dt. Inventory q stays in
+   [-Q, Q] (a side that would breach the limit is not quoted). Reward per period: cash from fills plus the change in the value
+   of inventory, minus a running inventory penalty (gamma/2) sigma^2 q^2 dt.
+   Usage: mm gamma steps seed mtm discount  ->  writes the learned greedy quotes for each inventory level to stdout: q db da
+   (alpha decays as 1/visits^0.6 per state-action; epsilon-greedy with epsilon 0.1 decaying to 0.01).
+   With mtm = 0 the reward leaves out q * ds, the change in the value of inventory, whose mean is zero: a control variate. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#define QM 10
+#define NQ (2 * QM + 1)
+#define ND 10
+static unsigned long long rs;
+static inline double unif(void) { rs += 0x9E3779B97F4A7C15ULL; unsigned long long z = rs; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL; z ^= z >> 31; return (z >> 11) * (1.0 / 9007199254740992.0); }
+int main(int argc, char **argv) {
+  double gamma = atof(argv[1]); long steps = atol(argv[2]); rs = strtoull(argv[3], 0, 10); int mtm = atoi(argv[4]);
+  double sigma = 2, A = 140, k = 1.5, dt = 0.005, disc = atof(argv[5]), d[ND];
+  for (int i = 0; i < ND; i++) d[i] = 0.2 * (i + 1);
+  static double Q[NQ][ND * ND]; static long n[NQ][ND * ND];
+  for (int s = 0; s < NQ; s++) for (int a = 0; a < ND * ND; a++) Q[s][a] = 0;
+  int q = 0;
+  for (long t = 0; t < steps; t++) {
+    int s = q + QM, a;
+    double eps = 0.01 + 0.09 * exp(-(double)t / (steps / 5.0));
+    if (unif() < eps) a = (int)(unif() * ND * ND); else { a = 0; for (int b = 1; b < ND * ND; b++) if (Q[s][b] > Q[s][a]) a = b; }
+    int ib = a / ND, ia = a % ND; double db = d[ib], da = d[ia];
+    int fb = q < QM && unif() < A * exp(-k * db) * dt, fa = q > -QM && unif() < A * exp(-k * da) * dt;
+    double ds = (unif() < 0.5 ? 1 : -1) * sigma * sqrt(dt);
+    double r = fb * db + fa * da + mtm * q * ds - 0.5 * gamma * sigma * sigma * q * q * dt;   /* fills earn their half-spreads */
+    int q2 = q + fb - fa, s2 = q2 + QM; double m = Q[s2][0]; for (int b = 1; b < ND * ND; b++) if (Q[s2][b] > m) m = Q[s2][b];
+    n[s][a]++; double al = pow((double)n[s][a], -0.6);
+    Q[s][a] += al * (r + disc * m - Q[s][a]); q = q2;
+  }
+  for (int s = 0; s < NQ; s++) { int a = 0; for (int b = 1; b < ND * ND; b++) if (Q[s][b] > Q[s][a]) a = b; long vis = 0; for (int b = 0; b < ND * ND; b++) vis += n[s][b];
+    printf("%d %.2f %.2f %ld\n", s - QM, d[a / ND], d[a % ND], vis); }
+  return 0;
+}
+```
+
+```python
+import numpy as np, os, subprocess
+
+# Market making with inventory risk (Avellaneda and Stoikov 2008) as a Markov decision process, solved exactly and learned.
+# Per period dt = 0.005: mid-price moves +-sigma sqrt(dt) with sigma = 2; bid and ask offsets from 0.2, 0.4, ..., 2.0; each
+# side is hit with probability A exp(-k d) dt with A = 140, k = 1.5; inventory in [-10, 10]; running penalty
+# (gamma/2) sigma^2 q^2 dt; discount 0.99 per period, an effective horizon of 100 periods.
+sigma, A, k, dt, disc, QM = 2.0, 140.0, 1.5, 0.005, 0.99, 10
+d = 0.2 * np.arange(1, 11); qs = np.arange(-QM, QM + 1)
+pf = A * np.exp(-k * d) * dt                                   # fill probability at each offset
+def solve(gamma, symmetric=False):
+    """Value iteration on inventory; returns greedy bid and ask offsets for each inventory level."""
+    V = np.zeros(len(qs))
+    PB = np.where(qs[:, None] < QM, pf[None, :], 0.0)           # [q, bid offset] fill probabilities
+    PA = np.where(qs[:, None] > -QM, pf[None, :], 0.0)
+    for it in range(20000):
+        Vup, Vdn = np.r_[V[1:], V[-1]], np.r_[V[0], V[:-1]]
+        # expected value for every (q, bid, ask): rewards from fills, penalty, and the inventory transition
+        R = PB[:, :, None] * d[None, :, None] + PA[:, None, :] * d[None, None, :] - 0.5 * gamma * sigma ** 2 * qs[:, None, None] ** 2 * dt
+        EV = (PB[:, :, None] * (1 - PA[:, None, :]) * Vup[:, None, None] + PA[:, None, :] * (1 - PB[:, :, None]) * Vdn[:, None, None]
+              + (1 - PB[:, :, None] * (1 - PA[:, None, :]) - PA[:, None, :] * (1 - PB[:, :, None])) * V[:, None, None])
+        Qv = R + disc * EV
+        if symmetric: Qv = np.where(np.eye(len(d))[None, :, :] > 0, Qv, -np.inf)
+        Vn = Qv.reshape(len(qs), -1).max(1)
+        if np.abs(Vn - V).max() < 1e-10: V = Vn; break
+        V = Vn
+    best = Qv.reshape(len(qs), -1).argmax(1)
+    return d[best // len(d)], d[best % len(d)], V
+def simulate(db, da, n=4000, T=200, seed=0):
+    """Run a quoting policy (arrays over inventory) for T periods on n paths; returns final mark-to-market P&L and inventories."""
+    rng = np.random.default_rng(seed); q = np.zeros(n, int); cash = np.zeros(n); s = np.zeros(n); absq = np.zeros(n)
+    for t in range(T):
+        b, a = db[q + QM], da[q + QM]
+        fb = (q < QM) & (rng.random(n) < A * np.exp(-k * b) * dt); fa = (q > -QM) & (rng.random(n) < A * np.exp(-k * a) * dt)
+        cash += fb * (-(s - b)) + fa * (s + a); q = q + fb - fa
+        s = s + np.where(rng.random(n) < 0.5, 1, -1) * sigma * np.sqrt(dt); absq += np.abs(q)
+    return cash + q * s, absq / T, q
+res = {}
+for gamma in (0.01, 0.1, 1.0):
+    db, da, V = solve(gamma); sb, sa, _ = solve(gamma, symmetric=True)
+    res[gamma] = dict(db=db, da=da, sym=sb)
+    print(f"gamma {gamma}: optimal offsets at inventory -5/0/+5: bid {db[QM - 5]:.1f}/{db[QM]:.1f}/{db[QM + 5]:.1f}, ask {da[QM - 5]:.1f}/{da[QM]:.1f}/{da[QM + 5]:.1f}; "
+          f"best symmetric constant quote {sb[QM]:.1f}")
+# Q-learning for gamma = 0.1 and 1, from 20 million simulated periods
+here = os.path.dirname(os.path.abspath('code/VIII-1-2.py')); exe = '/tmp/VIII-1-2-mm'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'VIII-1-2-mm.c'), '-lm'], check=True)
+learned = {}
+for gamma in (0.1, 1.0):
+    for mtm in (1, 0):
+        runs = []
+        for seed in (7, 8, 9):
+            out = np.array([list(map(float, l.split())) for l in subprocess.run([exe, str(gamma), '20000000', str(seed), str(mtm), str(disc)], capture_output=True, text=True).stdout.splitlines()])
+            runs.append(out)
+        learned[gamma, mtm] = dict(db=runs[0][:, 1], da=runs[0][:, 2], visits=runs[0][:, 3], runs=runs)
+        out = runs[0]; vis = out[:, 3] / out[:, 3].sum()
+        agree = np.mean([np.mean((np.abs(r[:, 1] - res[gamma]['db']) <= 0.21) & (np.abs(r[:, 2] - res[gamma]['da']) <= 0.21)) for r in runs])
+        near = np.abs(qs) <= 3
+        agree_near = np.mean([np.mean(((np.abs(r[:, 1] - res[gamma]['db']) <= 0.21) & (np.abs(r[:, 2] - res[gamma]['da']) <= 0.21))[near]) for r in runs])
+        print(f"Q-learning, gamma {gamma}, {'with' if mtm else 'without'} inventory revaluation in the reward: bid at -5/0/+5 {out[QM - 5, 1]:.1f}/{out[QM, 1]:.1f}/{out[QM + 5, 1]:.1f}, "
+              f"ask {out[QM - 5, 2]:.1f}/{out[QM, 2]:.1f}/{out[QM + 5, 2]:.1f}; within one grid step of the optimum at {agree:.0%} of inventory levels "
+              f"({agree_near:.0%} for |q| <= 3, where {vis[near].sum():.0%} of visits fall), 3 runs")
+# With a discount factor of 0.999, an effective horizon of 1,000 periods, the same 20 million periods are not enough
+slow = {}
+for gamma in (0.1, 1.0):
+    out = np.array([list(map(float, l.split())) for l in subprocess.run([exe, str(gamma), '20000000', '7', '1', '0.999'], capture_output=True, text=True).stdout.splitlines()])
+    slow[gamma] = (out[:, 1], out[:, 2], out[:, 3] / out[:, 3].sum())
+    print(f"Q-learning with discount 0.999, gamma {gamma}: bid at -5/0/+5 {out[QM - 5, 1]:.1f}/{out[QM, 1]:.1f}/{out[QM + 5, 1]:.1f}, ask {out[QM - 5, 2]:.1f}/{out[QM, 2]:.1f}/{out[QM + 5, 2]:.1f}; "
+          f"share of time at |q| >= 8: {slow[gamma][2][np.abs(qs) >= 8].sum():.0%}")
+# Compare policies on common paths for a trading day of 200 periods
+perf = {}
+for gamma in (0.1, 1.0):
+    pols = {'optimal': (res[gamma]['db'], res[gamma]['da']), 'Q-learning with revaluation': (learned[gamma, 1]['db'], learned[gamma, 1]['da']),
+            'Q-learning without revaluation': (learned[gamma, 0]['db'], learned[gamma, 0]['da']),
+            'best symmetric quote': (res[gamma]['sym'], res[gamma]['sym']), 'tight symmetric quote 0.6': (np.full(21, 0.6), np.full(21, 0.6)),
+            'Q-learning, discount 0.999': (slow[gamma][0], slow[gamma][1])}
+    for name, (b, a) in pols.items():
+        pnl, aq, qT = simulate(b, a, seed=1); perf[gamma, name] = (pnl.mean(), pnl.std(), aq.mean(), pnl.mean() - 0.5 * gamma * pnl.var())
+        print(f"  gamma {gamma}, {name:>30}: P&L mean {pnl.mean():6.2f}, sd {pnl.std():5.2f}; mean |inventory| {aq.mean():.2f}; "
+              f"mean - (gamma/2) var {pnl.mean() - 0.5 * gamma * pnl.var():6.2f}")
+```
+
+The best symmetric constant quote is 0.6 for $\gamma = 0.01$, 0.8 for $\gamma = 0.1$ and 1.0 for $\gamma = 1$; quoting 0.6 on both sides regardless of risk earns the most on average, 66.7 per day, but with a standard deviation of 11.5 and an average absolute inventory of 4.0.
+
+## Evidence and applications {layer=B}
+
+The Avellaneda–Stoikov framework and its extensions, surveyed by Cartea, Jaimungal and Penalva (2015), underlie many market-making algorithms, and reinforcement learning has been applied to it with simulated and historical order books: Spooner, Fearnley, Savani and Koukorinis (2018) trained temporal-difference learners on limit order book data and found that reward functions that dampen the revaluation of inventory improve learning, a version of the control variate of @prop:noise. Practical market makers must also handle adverse selection, since some order flow is informed, competition with other market makers, queue priority in the order book and the latency of their quotes, which the simple model here leaves out.
+
+The broader lesson is about when reinforcement learning is the right tool. Where the problem is small and the model is known, as here, dynamic programming gives the exact answer and learning only reproduces it; learning earns its keep when the arrival process is unknown or changing, or when the state includes features of the order book that no tractable model captures. Even then, the horizon and the noise in rewards determine how much experience is needed, which is why practitioners combine learning with models, short horizons and simulation [[VI.1.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How much does a market maker earn?"}
+With offsets of 0.6 on both sides and the fill probabilities of MM1, compute the expected half-spread income per period and per day of 200 periods, and compare with the simulated mean profits in @fig:mm.
+
+:::solution
+Each side fills with probability $140e^{-1.5 \times 0.6} \times 0.005 = 0.285$, so expected income is $2 \times 0.285 \times 0.6 = 0.342$ per period and 68.3 per day, close to the simulated 66.7 for the symmetric quote of 0.6, which is slightly lower because sides are not quoted at the inventory limits.
+:::
+::::
+
+::::exercise{level=2 title="Reading the skew from the value function"}
+Suppose that with $\gamma = 1$ the value function satisfies $\beta[V(6) - V(5)] = -0.9$ and $\beta[V(4) - V(5)] = 0.5$. Using @prop:skew with $k = 1.5$, compute the optimal continuous offsets at inventory 5 and compare with the grid values in the left panel of @fig:mm.
+
+:::solution
+$\delta^b = 0.67 + 0.9 = 1.57$ and $\delta^a = 0.67 - 0.5 = 0.17$, which round to the grid values 1.6 and 0.2 shown for $\gamma = 1$ at inventory 5: a long market maker barely wants to buy and is eager to sell, accepting an ask just above the mid-price.
+:::
+::::
+
+::::exercise{level=3 title="Making learning feasible"}
+A trading firm wants to learn quotes from experience in a market whose arrival rates change during the day, and it cares about the whole trading day, 200 periods. Using @prop:noise, explain the trade-off in choosing the discount factor, and propose two other design choices that would reduce the experience needed.
+
+:::solution
+A discount factor close to one matches the firm's objective, but it makes values large relative to the differences that matter and slows learning, as the failure with 0.999 shows; a smaller discount factor learns faster but ignores the consequences of inventory beyond its horizon, which a running penalty partly compensates. Two further choices help: removing zero-mean noise from the reward, such as the revaluation of inventory, and using a model, fitting the arrival rates from data and solving for quotes by dynamic programming, which uses each observation to update the value of every action rather than only the one taken, as in [[VII.2.2]]; with changing rates, the model can be re-estimated on a rolling window.
+:::
+::::
+
+## History {layer=A}
+
+Ho and Stoll (1981) introduced inventory-based dealer pricing, Glosten and Milgrom (1985) adverse selection, and Avellaneda and Stoikov (2008) the high-frequency formulation that Guéant, Lehalle and Fernandez-Tapia (2013) solved with inventory limits and Cartea, Jaimungal and Penalva (2015) developed further. Spooner, Fearnley, Savani and Koukorinis (2018) trained reinforcement-learning market makers on order book data.

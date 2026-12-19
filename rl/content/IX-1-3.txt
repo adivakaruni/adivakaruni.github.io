@@ -1,0 +1,240 @@
+:::summary
+Households and individual investors appear to learn from their own experience much as the reinforcement learners of this book do: they weight outcomes they lived through more than equally informative outcomes they only observed, and they repeat actions that paid off. This entry models three findings and the costs they imply. Investors who form expected returns from the returns of their own lifetime, with the recency weights estimated by Malmendier and Nagel (2011), hold almost no equity right after a market crash if they are young, and still hold about 0.45 instead of the optimal 0.62 a quarter-century later if they lived through it; in a world without crashes, the same rule costs a 30-year-old about 51 basis points a year in certainty-equivalent return, against 10 for an investor who uses the whole historical record. An investor who learns about IPOs only from those she subscribed to is 84% likely to subscribe again after a positive first-day return and 57% after a negative one, and because bad experiences stop her from sampling, her estimate of the average IPO return ends at 4% against a true 10%, the hot-stove effect. A trader who learns only from realized round trips repurchases stocks previously sold at a gain 2.8 times as often as those sold at a loss, as Strahilevitz, Odean and Barber (2011) found in brokerage data, although all stocks are identical.
+:::
+
+## Motivation {layer=A}
+
+The standard model of household finance assumes that investors form beliefs from all available data, so that two investors with the same information hold the same beliefs, whatever happened to each of them. A large body of evidence contradicts this: personal experience matters beyond its information content. Malmendier and Nagel (2011) found that people who lived through low stock returns, such as the Great Depression, take less financial risk decades later; Kaustia and Knüpfer (2008) found that Finnish investors subscribe more to new IPOs after their own previous IPOs did well; Choi, Laibson, Madrian and Metrick (2009) found that 401(k) savers raise their savings rates after their own accounts did well; and Strahilevitz, Odean and Barber (2011) found that investors prefer to buy back stocks they once sold for a gain. Each of these patterns is what a learner who updates values from the outcomes of its own actions would produce, and the authors of these papers described them as reinforcement learning.
+
+The reinforcement learning view of these findings has two parts. The first concerns beliefs: learning from experience is temporal-difference or stochastic-approximation learning [[III.2.4]] with a gain that depends on age and is applied only to data the learner lived through, so it discards most of the available data and weights the rest unequally. The second concerns actions: a learner that updates the value of an action only when it takes the action, as in the bandit problems of [[I.2.1]], learns differently about actions it likes and actions it avoids, which produces the hot-stove effect of Denrell and March (2001) and the asymmetries in repurchase decisions. This entry builds a model for each finding, measures what the learning rule costs, and asks what the evidence says about whether the mechanism is reinforcement or something else.
+
+## Learning from experience {layer=A}
+
+Malmendier and Nagel model an investor of age $A$ who forms her expected stock return as a weighted average of the returns she has experienced since birth, with weight proportional to $j^\lambda$ on the return experienced at age $j$. With $\lambda = 0$, she averages her lifetime equally; with $\lambda > 0$, recent years count more, and their estimates of $\lambda$ for stock returns are around 1.5. The rule is a stochastic-approximation update with a gain that falls with age: the belief moves toward each new return by a fraction close to $(\lambda + 1)/A$, @prop:neff, which is the form Malmendier and Nagel (2016) estimated for inflation expectations, with a gain near 3 divided by age. A young investor therefore reacts strongly to recent returns, and an old one weakly, and two investors observing the same market at the same moment hold different beliefs because they were born at different times.
+
+We simulate annual excess returns with mean 6% and volatility 18%, interrupted by a three-year crash with returns of −35%, −25% and −30% in years 120 to 122, and investors with risk aversion 3 who hold the mean–variance share of their belief, between 0 and 1, so that a correctly informed investor holds 0.617 in equities. The left panel of @fig:experience follows three cohorts through one history. Before the crash, their beliefs are 5.2%, 4.9% and 2.0% for cohorts born in years 60, 95 and 110; just after it, they fall to 1.6%, −2.6% and −10.9%, while the mean of all past years, which rests on 123 years of data, stands at 4.2%. The right panel averages over 500 histories with the same crash. Just after the crash, a 20-year-old holds almost nothing in equities and an 80-year-old 0.30; a quarter-century later, cohorts born after the crash are back near the optimum at about 0.58, while everyone who lived through it holds about 0.45, the pattern that Malmendier and Nagel called the depression babies.
+
+:::figure{src="IX-1-3-experience" #fig:experience}
+Left: expected excess returns of three cohorts that learn from their own lifetime returns with recency weight λ = 1.5, along one simulated history with a crash in years 120 to 122 (shaded), against the mean of all past years. Right: mean equity shares by age just after the crash (year 123) and 25 years later (year 148), over 500 histories with the same crash; the optimal share is 0.617. Cohorts that lived through the crash stay underinvested long after it, while cohorts born afterwards hold close to the optimum.
+:::
+
+Even without crashes, learning from one's own lifetime is costly, because it uses fewer data than are available. Measured by the loss in certainty-equivalent return of a mean–variance investor, $\frac{\gamma\sigma^2}{2}(w - w^*)^2$, the experience rule with $\lambda = 1.5$ costs 61, 51, 44 and 35 basis points a year at ages 20, 30, 40 and 60, the equal-weighted lifetime rule 51, 41, 34 and 25, and the mean of all 159 years of history 10. The recency weights reduce the effective sample to about two thirds of the investor's age, 19.5 years at age 30, and the loss before the share is capped at 0 and 1 is $1/(2\gamma N_{\text{eff}})$, which is 85 basis points at age 30; the caps cut the realized loss to 51.
+
+## Reinforcing actions {layer=A}
+
+The second mechanism concerns actions rather than beliefs. In Kaustia and Knüpfer's setting, an investor decides whether to subscribe to each new IPO, and observes the first-day return only of IPOs she subscribed to, or at least attends to those. A reinforcement learner of the kind in [[I.2.1]] keeps a value $Q$ of subscribing, subscribes with a probability that rises with $Q$, and moves $Q$ toward the return of each IPO she subscribes to. @fig:reinforcement simulates 20,000 such investors, each facing 40 IPOs whose first-day returns are drawn independently with mean 10% and standard deviation 25%, with a starting value of 5%, a learning rate of 0.3 and choice probabilities $1/(1 + e^{-15Q})$. Since IPO returns are independent, one's own last IPO says nothing about the next, and an investor who used the public record of all past IPOs would not respond to it at all. The reinforcement learners respond strongly: 84% subscribe to the next IPO after a positive experience and 57% after a negative one, so that a first-day return ten points higher raises the probability of subscribing next by 6.2 points.
+
+```text
+Reinforcement of an action that is observed only when taken
+Initialize Q ← Q0
+For each opportunity k:
+    Take the action with probability σ(β Q), where σ is the logistic function
+    If taken: observe payoff r_k and set Q ← Q + α (r_k − Q)
+    (If not taken: nothing is learned)
+```
+
+The rule also biases what is learned. Because a low value makes the investor subscribe less, and therefore update less, low values persist and high values are quickly corrected by further sampling; the time-average distribution of values is shifted toward pessimism, @prop:hotstove. After 40 IPOs, the average value is 4.0% against a true mean of 10%, the share subscribing has fallen from 68% at the first IPO to 59%, although subscribing is always profitable, and the investors earn 6.2% per opportunity instead of 10%. Denrell and March (2001) called this the hot-stove effect, after Mark Twain's cat, which, having sat on a hot stove lid, will not sit on a cold one either.
+
+:::figure{src="IX-1-3-reinforcement" #fig:reinforcement}
+Left: the share of 20,000 simulated investors who subscribe to each of 40 IPOs with independent first-day returns (mean 10%, standard deviation 25%), overall and after a positive or a negative experience with the previous IPO they subscribed to; subscription falls over time although every IPO has positive expected return. Right: the probability that a trader who holds one of 20 identical stocks at a time buys back a stock she sold within the previous two years, by whether she sold it at a gain or a loss and whether its price rose or fell after the sale, for a naive learner who updates only from realized round trips and for a counterfactual learner who also tracks stocks she does not hold.
+:::
+
+The same logic applies to stocks bought and sold. In the right panel of @fig:reinforcement, a trader holds one of 20 identical stocks at a time, sells after a random holding period, and chooses the next stock by a softmax over values learned from realized holding returns. Such a naive learner buys back a stock she sold at a gain with probability 0.128 and one she sold at a loss with probability 0.045, against 0.05 for random choice, but her choice does not depend on what the stock did after she sold it (0.085 if it rose, 0.087 if it fell), because she does not track stocks she does not hold. A counterfactual learner who updates every stock's value with its return, held or not, is driven mainly by the post-sale price path: she buys back stocks that rose after the sale with probability 0.094 and those that fell with probability 0.021. Strahilevitz, Odean and Barber found the first pattern of the naive learner, a strong preference for stocks previously sold at a gain, combined with an aversion to stocks whose price rose after the sale, which neither learner produces and which the authors attribute to regret: buying back a stock that rose after one sold it would mean admitting the sale was a mistake. Lohrenz and coauthors (2007) found that the striatum does compute such counterfactual errors, so the question is how they enter choices, not whether they are computed.
+
+The widget lets one choose a cohort, the recency weight and the size of the crash, and follow the cohort's belief through a history.
+
+:::widget{type=rl-experience}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **HH1 (Experience).** Annual excess returns i.i.d. $N(6\%, 18\%^2)$ for 200 years, except years 120 to 122 with −35%, −25% and −30%. The belief of a cohort born in year $b$ at year $y$ is $\sum_{k=b}^{y-1} (k - b + 1)^\lambda x_k / \sum_{k=b}^{y-1} (k - b + 1)^\lambda$; the equity share is $\min(1, \max(0, \hat\mu/(\gamma\sigma^2)))$ with $\gamma = 3$ and $\sigma = 18\%$ known. Costs are averaged over 4,000 histories without a crash.
+- **HH2 (IPOs).** 20,000 investors, 40 IPOs each, first-day returns i.i.d. $N(10\%, 25\%^2)$ and independent across investors; $Q_0 = 5\%$, learning rate 0.3, subscription probability $1/(1 + e^{-15Q})$.
+- **HH3 (Repurchases).** 3,000 traders over 240 months; 20 stocks with i.i.d. monthly returns $N(0.8\%, 8\%^2)$; holding periods geometric with mean 6 months; values updated with rate 0.3 toward the holding-period return; softmax choice with inverse temperature 20; repurchase measured for stocks sold within the previous 24 months.
+:::
+
+In all three designs the environment is stationary and the optimal policy does not depend on the learner's experience: the optimal equity share is constant, subscribing to every IPO is optimal, and every stock is equally good. Every effect of experience on behaviour is therefore a cost, which makes the designs a clean test of the learning rules rather than a realistic description of markets, where experience can be informative.
+
+## Derivations and results {layer=B}
+
+The first result describes learning from experience as stochastic approximation and gives its cost.
+
+:::proposition{#prop:neff title="experience weighting as a decreasing gain"}
+The belief $\hat\mu_A = \sum_{j=1}^A j^\lambda x_j / S_A$ with $S_A = \sum_{j=1}^A j^\lambda$ satisfies $\hat\mu_A = \hat\mu_{A-1} + g_A (x_A - \hat\mu_{A-1})$ with gain $g_A = A^\lambda / S_A$, which tends to $(\lambda + 1)/A$. With i.i.d. returns of variance $\sigma^2$, $\hat\mu_A$ is unbiased with variance $\sigma^2/N_{\text{eff}}$, where $N_{\text{eff}} = S_A^2 / \sum_j j^{2\lambda}$ tends to $A(2\lambda + 1)/(\lambda + 1)^2$. The certainty-equivalent loss of the mean–variance share $\hat\mu/(\gamma\sigma^2)$, without bounds on the share, is $1/(2\gamma N_{\text{eff}})$ per period.
+:::
+
+The recursion follows from $S_A \hat\mu_A = S_{A-1}\hat\mu_{A-1} + A^\lambda x_A$ and $S_A = S_{A-1} + A^\lambda$, and $S_A \approx A^{\lambda + 1}/(\lambda + 1)$ gives the limit of the gain. The variance of a weighted mean of independent observations is $\sigma^2 \sum w_j^2/(\sum w_j)^2$, and the integral approximations give the limit of $N_{\text{eff}}$, which is $A$ for $\lambda = 0$ and $0.64A$ for $\lambda = 1.5$. The share error is $(\hat\mu - \mu)/(\gamma\sigma^2)$, so the expected loss $\frac{\gamma\sigma^2}{2}\mathbb{E}(w - w^*)^2$ equals $\frac{\gamma\sigma^2}{2} \cdot \frac{\sigma^2/N_{\text{eff}}}{\gamma^2\sigma^4} = 1/(2\gamma N_{\text{eff}})$. The gain $(\lambda + 1)/A$ is the step size of a stochastic approximation algorithm, larger than the $1/A$ of the sample mean, so the rule converges more slowly than it could; averaged across cohorts of different ages, as Malmendier and Nagel (2016) showed, the population's average belief behaves like constant-gain learning, the subject of [[IX.1.4]].
+
+The second result explains why the reinforcement learner ends up pessimistic.
+
+:::proposition{#prop:hotstove title="the hot-stove effect"}
+Suppose that $Q$ is updated only when the action is taken, by $Q \leftarrow Q + \alpha(r - Q)$ with i.i.d. payoffs of mean $\mu$, and that the action is taken with probability $p(Q)$, increasing in $Q$. If the sequence of values at update times has stationary distribution $\pi$ with mean $\mu$, the fraction of opportunities at which the learner holds value $q$ is proportional to $\pi(q)/p(q)$, and the time-average value is below $\mu$ whenever $p$ is strictly increasing and $\pi$ is not degenerate.
+:::
+
+Between updates, the value stays at $q$ for a geometric number of opportunities with mean $1/p(q)$, so the occupation measure over opportunities reweights the update-time distribution by $1/p(q)$. The time-average value is $\mathbb{E}_\pi[Q/p(Q)]/\mathbb{E}_\pi[1/p(Q)]$, which is below $\mathbb{E}_\pi[Q] = \mu$ because $Q$ and $1/p(Q)$ are negatively correlated under $\pi$. The constant-gain average has mean $\mu$ at update times because each update is an unbiased step toward $\mu$, so the bias comes entirely from the timing of sampling, not from any misperception of payoffs. In the simulation, the effect is strong because $p$ is steep: investors whose value fell below zero hold an average value of −8.6% and rarely sample again, while those above zero hold 12.0%.
+
+The third result states what each learner's repurchases depend on.
+
+:::proposition{#prop:naive title="what naive and counterfactual learners respond to"}
+With identical i.i.d. stocks, a learner who updates a stock's value only from its realized holding returns chooses a previously sold stock with a probability that increases with the realized return and does not depend on the stock's return after the sale. A learner who updates every stock's value from its return in every period chooses it with a probability that increases with its return after the sale. A rational investor's choice depends on neither.
+:::
+
+The naive learner's value of a sold stock is frozen at the sale, as a function of its past realized returns, and the choice probability is increasing in the value; returns after the sale do not enter until the stock is held again. The counterfactual learner's value keeps moving with the stock's return, so recent post-sale returns weigh more than the realized holding return, whose weight decays with every update. A rational investor knows the stocks are identical and chooses among them at random or by criteria unrelated to past returns. The data's combination, a preference for past winners from one's own trades and an aversion to stocks that rose after one sold them, fits neither learner, which is why Strahilevitz and coauthors combined naive reinforcement with regret.
+
+:::keyresult
+Individual investors behave as reinforcement learners: they form beliefs from the outcomes they lived through, with a gain that falls with age and favours recent years, and they repeat actions whose own outcomes were good. In stationary environments this behaviour is costly: lifetime learning costs a 30-year-old about 50 basis points a year in certainty-equivalent return, a crash leaves the cohorts that lived through it underinvested for decades, and learning only from actions taken makes investors pessimistic about the actions they avoid, so that they give up profitable opportunities such as IPOs after a few bad draws.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the three designs. It runs in about 10 seconds.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+
+# A. Learning from experience (Malmendier and Nagel 2011). Annual excess stock returns are i.i.d. N(6%, 18%^2), except for a
+# three-year crash. An investor of age A forms her expected return as a weighted average of the returns since her birth, with
+# weight proportional to (A - k)^lam on the return k years ago (lam = 1.5 tilts towards recent years), and holds the myopic
+# mean-variance share mu_hat / (gamma sigma^2), between 0 and 1, with gamma = 3 and sigma known.
+MU, SIG, GAM, YEARS = 0.06, 0.18, 3.0, 200
+CRASH = {120: -0.35, 121: -0.25, 122: -0.30}
+wstar = MU / (GAM * SIG ** 2)
+def history(seed, crash=True):
+    x = np.random.default_rng(seed).normal(MU, SIG, YEARS)
+    if crash:
+        for y, v in CRASH.items(): x[y] = v
+    return x
+def belief(x, birth, year, lam=1.5):                         # experience-weighted mean of returns in years birth..year-1
+    if year <= birth: return np.nan
+    k = np.arange(birth, year); w = (k - birth + 1.0) ** lam; return np.sum(w * x[k]) / w.sum()
+share = lambda m: np.clip(m / (GAM * SIG ** 2), 0, 1)
+x0 = history(1)
+paths = {b: [belief(x0, b, y) for y in range(100, 181)] for b in (60, 95, 110)}
+full = [x0[:y].mean() for y in range(100, 181)]
+print(f"one history: before the crash (year 119) beliefs of cohorts born in 60, 95, 110: " + ', '.join(f'{paths[b][19]:.3f}' for b in (60, 95, 110)) +
+      f"; after it (year 123): " + ', '.join(f'{paths[b][23]:.3f}' for b in (60, 95, 110)) + f"; full-history mean {full[23]:.3f}")
+ages = np.arange(20, 81, 5); H = 500
+S123, S148, B123 = np.zeros((H, len(ages))), np.zeros((H, len(ages))), np.zeros((H, len(ages)))
+for h in range(H):
+    x = history(1000 + h)
+    for j, A in enumerate(ages):
+        B123[h, j] = belief(x, 123 - A, 123); S123[h, j] = share(B123[h, j]); S148[h, j] = share(belief(x, 148 - A, 148))
+print("mean equity share by age " + ', '.join(str(a) for a in ages[::2]) + f" (optimum {wstar:.3f}):")
+print("  just after the crash (year 123): " + ', '.join(f'{v:.3f}' for v in S123.mean(0)[::2]))
+print("  25 years later (year 148):       " + ', '.join(f'{v:.3f}' for v in S148.mean(0)[::2]))
+print(f"  mean belief just after the crash, age 25 {B123.mean(0)[1]:.3f}, age 65 {B123.mean(0)[9]:.3f}")
+# Cost of learning from own experience in a world without crashes: certainty-equivalent loss (gamma sigma^2 / 2)(w - w*)^2.
+def ce_loss(rule, A, H=4000):
+    L = []
+    for h in range(H):
+        x = np.random.default_rng(50000 + h).normal(MU, SIG, 160); y = 159
+        m = {'own life, equal weights': belief(x, y - A, y, 0.0), 'own life, lam 1.5': belief(x, y - A, y, 1.5), 'all 159 years': x[:y].mean()}[rule]
+        L.append(GAM * SIG ** 2 / 2 * (share(m) - wstar) ** 2)
+    return 1e4 * np.mean(L)
+CE = {r: [ce_loss(r, A) for A in (20, 30, 40, 60)] for r in ('own life, lam 1.5', 'own life, equal weights', 'all 159 years')}
+for r, v in CE.items(): print(f"certainty-equivalent loss, bp a year, at ages 20, 30, 40, 60, beliefs from {r}: " + ', '.join(f'{u:.0f}' for u in v))
+neff = lambda A, lam: (np.arange(1, A + 1) ** lam).sum() ** 2 / (np.arange(1, A + 1) ** (2 * lam)).sum()
+print("effective sample sizes at ages 20, 30, 40, 60 with lam 1.5: " + ', '.join(f'{neff(A, 1.5):.1f}' for A in (20, 30, 40, 60)) +
+      f"; unclipped loss 1/(2 gamma N_eff) at age 30: {1e4 / (2 * GAM * neff(30, 1.5)):.0f} bp")
+
+# B. Naive reinforcement in IPO subscriptions (Kaustia and Knupfer 2008). Each investor faces 40 IPOs, each with a first-day
+# return drawn independently from N(10%, 25%^2). A reinforcement learner subscribes with probability logistic(beta Q) and moves Q
+# towards the return only when she subscribes. A learner who uses the public record of all IPO returns forms the sample mean.
+N, K, ALPHA, BETA, Q0 = 20000, 40, 0.3, 15.0, 0.05
+g = np.random.default_rng(7); R = g.normal(0.10, 0.25, (N, K)); Q = np.full(N, Q0); sub = np.zeros((N, K), bool); Qh = np.zeros((N, K))
+for k in range(K):
+    p = 1 / (1 + np.exp(-BETA * Q)); s = g.random(N) < p; sub[:, k] = s; Q = np.where(s, Q + ALPHA * (R[:, k] - Q), Q); Qh[:, k] = Q
+last = np.full(N, np.nan); nxt_after = {'positive': [], 'negative': []}
+for k in range(K - 1):
+    ok = sub[:, k]; pos = ok & (R[:, k] > 0); neg = ok & (R[:, k] <= 0)
+    nxt_after['positive'].append(sub[pos, k + 1].mean()); nxt_after['negative'].append(sub[neg, k + 1].mean())
+# A logit of subscribing on the last experienced return, with the public record (common to all) as a control.
+pa, pb = np.mean(nxt_after['positive'][10:]), np.mean(nxt_after['negative'][10:])
+print(f"IPO reinforcement: subscription rate after a positive experience {pa:.3f}, after a negative one {pb:.3f} (IPOs 11-40)")
+print(f"subscription rate at IPO 1, 10, 20, 40: " + ', '.join(f'{sub[:, k].mean():.3f}' for k in (0, 9, 19, 39)) +
+      f"; investors who stopped (subscribe probability < 5% at the end) {np.mean(1 / (1 + np.exp(-BETA * Q)) < 0.05):.3f}")
+print(f"mean final Q {Q.mean():.3f} vs true mean 0.100; mean over the investors still subscribing (p > 0.5) {Q[Q > 0].mean():.3f}, over the others {Q[Q <= 0].mean():.3f}")
+earn_rl = np.mean(np.where(sub, R, 0).sum(1)) / K
+print(f"average return per IPO opportunity: reinforcement {earn_rl:.4f}, always subscribe {R.mean():.4f}")
+# Slope of the next subscription on the last experienced return among investors who subscribed (linear probability, IPOs 11-39).
+X, Y = [], []
+for k in range(10, K - 1):
+    ok = sub[:, k]; X.append(R[ok, k]); Y.append(sub[ok, k + 1])
+X, Y = np.concatenate(X), np.concatenate(Y).astype(float); b = np.cov(X, Y)[0, 1] / X.var()
+print(f"linear-probability slope of subscribing next on the last experienced return: {b:.3f} per unit (a 10-point higher return raises it by {10 * b:.1f} points);"
+      " for a learner using the public record of 1,000 past IPOs the slope is about zero")
+
+# C. Repurchasing stocks sold before (Strahilevitz, Odean and Barber 2011). Twenty identical stocks with i.i.d. monthly returns
+# N(0.8%, 8%^2). An investor holds one stock at a time, for a geometric number of months (mean 6), then sells and chooses the next by
+# softmax over values Q (beta 20). A naive learner moves the sold stock's Q towards its realized holding return; a counterfactual
+# learner also updates every stock's Q with its return over the same months, whether held or not.
+def repurchase(fictive, n_inv=3000, months=240, seed=11):
+    g = np.random.default_rng(seed); M = 20; rows = []
+    for i in range(n_inv):
+        r = g.normal(0.008, 0.08, (months, M)); Qs = np.zeros(M); cur = g.integers(M); start = 0; hist = {}
+        t = 0
+        while t < months - 1:
+            t = min(months - 1, t + g.geometric(1 / 6))
+            hold = r[start:t, cur].sum(); Qs[cur] += 0.3 * (hold - Qs[cur])
+            if fictive:
+                for j in range(M):
+                    if j != cur: Qs[j] += 0.3 * (r[start:t, j].sum() - Qs[j])
+            hist[cur] = (t, hold)
+            p = np.exp(20 * (Qs - Qs.max())); p /= p.sum(); nxt = g.choice(M, p=p)
+            for j, (ts, hg) in hist.items():                   # for every stock sold before, record whether it is bought now
+                if j != cur and t - ts <= 24:
+                    after = r[ts:t, j].sum(); rows.append((hg > 0, after > 0, nxt == j))
+            cur, start = nxt, t
+    a = np.array(rows, float); out = {}
+    for gk in (1, 0):
+        for ak in (1, 0):
+            m = (a[:, 0] == gk) & (a[:, 1] == ak); out[(gk, ak)] = a[m, 2].mean()
+    return out
+for name, fic in (('naive', False), ('counterfactual', True)):
+    o = repurchase(fic)
+    print(f"repurchase probability, {name} learner (baseline 1/20 = 0.050): sold at a gain {0.5 * (o[1, 1] + o[1, 0]):.3f}, at a loss {0.5 * (o[0, 1] + o[0, 0]):.3f};"
+          f" price rose after the sale {0.5 * (o[1, 1] + o[0, 1]):.3f}, fell {0.5 * (o[1, 0] + o[0, 0]):.3f}")
+    globals()['REP_' + name] = o
+```
+
+The IPO simulation draws independent returns for each investor, as in a lottery allocation, which avoids the common shocks that complicate identification in field data: when all investors see the same IPO returns, the effect of personal experience can be separated from that of market conditions only through differences in which IPOs each investor subscribed to.
+
+## Evidence and applications {layer=B}
+
+The evidence that experience shapes financial behaviour is broad. Beyond the papers simulated here, Knüpfer, Rantapuska and Sarvimäki (2017) found that Finnish workers hit by the depression of the early 1990s invest less in risky assets decades later; Andersen, Hanspal and Nielsen (2019) found that Danish investors who personally lost money in bank failures cut risky holdings more than those who only observed the failures; Kuchler and Zafar (2019) found that local house price changes and personal unemployment shift expectations about national outcomes; and Chiang, Hirshleifer, Qian and Sherman (2011) found that Taiwanese investors bid again in IPO auctions after high returns although their returns decline with experience, a pattern they call naive reinforcement. Choi and coauthors (2009) showed that their savings effect is not explained by income, aggregate shocks or learning about skill, and Malmendier and Nagel (2016) showed that experience weighting explains why the young and the old disagreed by several percentage points about inflation in the early 1980s.
+
+Whether the mechanism is reinforcement in the narrow sense is less clear. Anagol, Balasubramaniam and Ramadorai (2021) used India's IPO lotteries, which randomly allocate shares among applicants, to show that random IPO gains raise later trading and IPO applications, a clean causal effect of experienced noise; but they found the pattern most consistent with investors learning about their own ability from noise rather than with pure reinforcement or extrapolation about returns. Seru, Shumway and Stoffman (2010) and Linnainmaa (2011) likewise model trading as learning about ability, in which poor investors eventually quit. In both views, investors learn from outcomes that contain little information, and in both the remedy is the same one this book applies to algorithms: averaging over more data, learning from counterfactual outcomes, and separating the effect of luck from that of skill. For financial advice [[VIII.3.2]], the findings suggest that defaults and automatic rebalancing are valuable partly because they insulate households from their own learning rules.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The gain of experience weighting"}
+An investor weights the returns she experienced at ages 1 to $A$ with weights proportional to $j$ ($\lambda = 1$). By what fraction does her belief move toward the return experienced at age 30, and what is her effective sample size at that age?
+
+:::solution
+The gain is $30/\sum_{j=1}^{30} j = 30/465 = 0.0645$, close to the limit $2/30 = 0.0667$. The effective sample size is $465^2/\sum j^2 = 216{,}225/9{,}455 = 22.9$ years, close to the limit $30 \cdot 3/4 = 22.5$.
+:::
+::::
+
+::::exercise{level=2 title="Hot stove with two values"}
+A learner's value of an action is either 0.2 or −0.2, each half the time at update times, and she takes the action with probability 0.9 when her value is 0.2 and 0.1 when it is −0.2. What is her time-average value?
+
+:::solution
+The occupation weights are proportional to $0.5/0.9 = 0.556$ and $0.5/0.1 = 5$, so she spends $0.556/5.556 = 10\%$ of opportunities at 0.2 and 90% at −0.2, and her time-average value is $0.1 \cdot 0.2 - 0.9 \cdot 0.2 = -0.16$, although her value at update times averages zero.
+:::
+::::
+
+::::exercise{level=3 title="Designing a test for reinforcement"}
+Both naive reinforcement and learning about one's own ability predict that investors who were lucky in an IPO lottery trade more afterwards. Propose a prediction that distinguishes them, and describe data that would test it.
+
+:::solution
+Reinforcement attaches value to the specific action that paid off, so a lottery gain in an IPO should raise later IPO applications more than other trading, and the effect should be specific to actions similar to the one reinforced. Learning about ability raises confidence in all of one's trading decisions, so it predicts a general increase in trading, larger for investors with little past experience, since their beliefs about ability are less precise, and smaller for investors who have many past outcomes. With lottery data that record later IPO applications and other trading separately, together with each investor's history of past IPO allocations, one can compare the effect on IPO applications with the effect on other trades and test whether both fall with experience; Anagol and coauthors (2021) found that the effect on general trading is large and falls with past allocations, which favours learning about ability.
+:::
+::::
+
+## History {layer=A}
+
+Cross (1973) and Arthur (1991) proposed reinforcement models of economic behaviour, Roth and Erev (1995) and Camerer and Ho (1999) fitted them to experiments [[VII.1.5]], and Denrell and March (2001) identified the hot-stove effect. Odean (1998) documented the disposition effect, Kaustia and Knüpfer (2008) and Choi and coauthors (2009) found reinforcement in IPO subscriptions and savings, Malmendier and Nagel (2011, 2016) modelled experience effects on risk taking and inflation expectations, Strahilevitz, Odean and Barber (2011) studied repurchases, and Anagol, Balasubramaniam and Ramadorai (2021) used IPO lotteries to estimate the causal effect of experienced noise.

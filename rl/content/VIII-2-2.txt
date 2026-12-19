@@ -1,0 +1,238 @@
+:::summary
+Wang, Zariphopoulou and Zhou (2020) recast reinforcement learning in continuous time as stochastic control over distributions of actions, with an entropy bonus that rewards exploration. In linear–quadratic problems the optimal exploratory policy is Gaussian: its mean is the classical optimal control and its variance is set by the temperature of the entropy bonus and the curvature of the value function. Wang and Zhou (2020) applied the framework to mean–variance portfolio selection and showed that the cost of exploration is exactly $\lambda T/2$, whatever the market. In our market with a Sharpe ratio of 0.5, a temperature of 2 nearly triples the variance of terminal wealth, from 0.56 to 1.56, as the theory predicts, because the exploration noise in the dollar position is larger than the position itself. The entry then asks when an investor needs to explore at all. A price-taker can compute what any portfolio rule would have earned on the prices it observes, so it can learn without exploring: a plug-in estimator learns the policy within 300 simulated years and an exact pathwise gradient within about 3,000, while a generic exploring learner is still far from the optimum after 30,000. What limits learning in portfolio choice is the span of data needed to estimate expected returns, not exploration.
+:::
+
+## Motivation {layer=A}
+
+The reinforcement learning of the earlier parts of this book lives in discrete time: an agent observes a state, takes an action, receives a reward and moves to a new state. Finance and much of economics live in continuous time, where trading, consumption and investment decisions are modeled as controls of diffusion processes, and where the tools of stochastic control, Hamilton–Jacobi–Bellman equations and verification theorems, deliver closed-form solutions. Discretizing time and applying discrete-time algorithms is possible but awkward: as the time step shrinks, the action-value function $Q(s, a)$ collapses to the state-value function, because a single short interval of any action changes little, and the algorithms' performance depends on an arbitrary step size.
+
+Wang, Zariphopoulou and Zhou (2020) proposed a formulation native to continuous time. The agent chooses, at each moment, a probability distribution over actions rather than a single action, and its objective includes an entropy bonus, as in the soft reinforcement learning of [[V.2.1]], which rewards exploration. They showed that the resulting exploratory control problem has a Gibbs-form optimal policy and that in linear–quadratic problems it is Gaussian, with the classical optimal control as its mean. Wang and Zhou (2020) applied the framework to mean–variance portfolio selection, derived the optimal exploratory policy and its cost, and proposed an algorithm that learns the policy without estimating the return parameters; Jia and Zhou (2022, 2023) later developed continuous-time analogues of temporal-difference learning, policy gradients and Q-learning.
+
+This entry presents the framework through the portfolio problem and then asks the question that matters for an economist: why should an investor explore? Exploration in the bandit problems of Part I is needed because the agent learns about an action only by taking it. A small investor in a liquid market is in a different position, since the price path reveals the return of every portfolio it could have held. The answer shapes how learning should be designed in finance.
+
+## Exploratory control {layer=A}
+
+In a classical control problem the state follows $dX_t = b(X_t, u_t)\,dt + \sigma(X_t, u_t)\,dW_t$ and the controller chooses the action $u_t$. In the exploratory formulation the controller chooses a distribution $\pi_t$ over actions and draws its action from it; averaging over the draws, the state follows the exploratory dynamics
+$$dX_t = \tilde b(X_t, \pi_t)\,dt + \tilde\sigma(X_t, \pi_t)\,dW_t, \qquad \tilde b = \int b(x, u)\,\pi(du), \quad \tilde\sigma^2 = \int \sigma^2(x, u)\,\pi(du),$$
+in which a randomized control acts through its average drift and its average squared volatility. The controller minimizes its cost plus $\lambda$ times the expected integral of $\int \pi \ln \pi$, the negative of the entropy of its policy, so that a higher temperature $\lambda$ rewards more randomness. The exploratory Hamilton–Jacobi–Bellman equation has an explicit minimizer over distributions, the Gibbs measure $\pi^*(u) \propto \exp(-H(t, x, u)/\lambda)$, where $H$ is the Hamiltonian of the classical problem evaluated at the value function's derivatives, @prop:gibbs. When $H$ is quadratic in the action, as in linear–quadratic problems, the Gibbs measure is Gaussian, centred where $H$ is smallest, with variance $\lambda$ divided by the curvature of $H$ in the action.
+
+The continuous-time mean–variance problem is the leading example. An investor with wealth $x_0 = 1$ holds a dollar amount $u_t$ in a stock whose excess return has drift $\mu$ and volatility $\sigma$, so that $dx_t = u_t(\mu\,dt + \sigma\,dW_t)$, and wants expected wealth $z = 1.4$ at $T = 1$ with the smallest variance. With a Lagrange multiplier $w$ for the target, the problem becomes the minimization of $\mathbb{E}[(x_T - w)^2] - (w - z)^2$, a linear–quadratic problem whose classical solution, due to Zhou and Li (2000), is the feedback rule $u = -(\mu/\sigma^2)(x - w)$ with $w = (z e^{\rho^2 T} - x_0)/(e^{\rho^2 T} - 1)$ and $\rho = \mu/\sigma$ the Sharpe ratio. The investor holds a position proportional to the gap between its wealth and $w$, and reduces it as wealth approaches $w$. Wang and Zhou showed that the optimal exploratory policy is
+$$\pi^*(u \mid t, x) = \mathcal N\left(-\frac{\mu}{\sigma^2}(x - w),\ \frac{\lambda}{2\sigma^2} e^{\rho^2(T - t)}\right),$$
+whose mean is the classical rule and whose variance does not depend on wealth and declines as the horizon approaches, because exploration late in the horizon has little time to pay off.
+
+## The cost of exploration {layer=A}
+
+Exploration is not free: the actions drawn from $\pi^*$ deviate from the classical rule, and the deviations add variance to terminal wealth. Wang and Zhou showed that the cost, measured by the original mean–variance objective, is exactly $\lambda T/2$, independent of the drift, the volatility and the target, @prop:cost. In a market with $\mu = 0.10$ and $\sigma = 0.20$, a Sharpe ratio of 0.5, the classical rule reaches the target with a variance of terminal wealth of 0.563, the minimum on the efficient frontier. With $\lambda = 2$, the value used in Wang and Zhou's experiments, the exploratory policy also reaches the target on average, but the variance rises to 1.563, and our daily simulation of 200,000 years gives 0.569 for the classical rule and 1.567 for the exploratory one (@fig:explore, left). With $\lambda = 0.5$ the variance is 0.817 against a predicted 0.813.
+
+:::figure{src="VIII-2-2-explore" #fig:explore}
+Mean–variance investing with excess drift 0.10 and volatility 0.20, target wealth 1.4 after one year, rebalanced daily. Left: terminal wealth over 50,000 simulated years under the classical rule and under the exploratory Gaussian policy with temperature λ = 2; both reach the target on average, and the exploratory policy adds exactly λT/2 = 1 to the variance. Right: the Sharpe ratio of terminal wealth for a rule $u = -k(x - w)$ against the coefficient $k$, which is flat near $k^* = \mu/\sigma^2 = 2.5$, and the median, 75th and 90th percentiles of the coefficient estimated from 100 days of returns, as in Wang and Zhou's plug-in benchmark.
+:::
+
+The cost is large because the exploration is large. At the start of the year the exploratory standard deviation of the position is 5.67 dollars, more than the classical position of 4.52 dollars, so the investor frequently holds twice the intended position or a short one. The exploration cost relative to the classical variance is $\lambda T/2$ divided by $(z - x_0)^2/(e^{\rho^2 T} - 1)$, 178 percent here, and it is larger in markets with higher Sharpe ratios, where the classical variance is smaller. The widget shows the exploratory policy for any temperature, drift and volatility, and how its band narrows over the year.
+
+:::widget{type=rl-explore}
+:::
+
+## Does an investor need to explore? {layer=A}
+
+Exploration pays when an agent can learn about an action only by taking it. An investor who is a price-taker is not in that position. Its wealth evolves as $x_{t+1} = x_t + u_t r_{t+1}$, where $r_{t+1}$ is the stock's excess return, which the investor observes whatever it holds, so for any rule it could have followed it can recompute the wealth that rule would have produced on the same returns, @prop:counterfactual. Learning in this setting has full-information feedback, like the counterfactual updating of [[VII.2.2]], and the exploration–exploitation trade-off that motivates the entropy bonus is absent. The difficulty lies elsewhere: the optimal rule depends on $\mu/\sigma^2$, and while the volatility can be estimated precisely from daily returns, the precision of an estimate of the drift depends only on the length of the sample in calendar time, as Merton (1980) observed, @prop:drift. With 100 days of data, the estimate of a 10 percent drift has a standard error of 32 percentage points, and it is negative 38 percent of the time.
+
+To see what this means for learning, we let three learners trade the same market for up to 30,000 one-year episodes, in batches of 20 episodes, each starting from the rule $k = 1$ and multiplier $w = 2$ and adjusting $w$ toward the target after each batch, as Wang and Zhou's algorithm does. The plug-in learner estimates $\mu$ and $\sigma$ from all returns it has seen and sets $k = \hat\mu/\hat\sigma^2$. The pathwise learner follows a deterministic rule and adjusts $k$ along the exact gradient of $(x_T - w)^2$ on the realized returns, without exploring. The exploratory learner draws positions from a Gaussian around its rule with the exploratory variance at temperature 2, using its estimate of volatility, and adjusts $k$ by the score-function gradient of REINFORCE [[V.1.1]] with a batch baseline.
+
+```text
+Learning a mean–variance rule from trading experience (one batch of episodes)
+Input: rule coefficient k, multiplier w, temperature λ, volatility estimate σ̂, target z, step sizes
+For each episode in the batch: x ← x_0
+    For each day t:
+        Mean position m ← −k (x − w)
+        Exploratory learner: draw u ~ N(m, λ/(2σ̂²)) and accumulate the score (u − m)/s² · (−(x − w))
+        Pathwise learner: u ← m and accumulate dx/dk ← dx/dk + (−(x − w) − k dx/dk) · r
+        Observe the excess return r; x ← x + u r
+Exploratory update: k ← k − η · mean[((x_T − w)² − baseline) · score]
+Pathwise update:    k ← k − η · mean[2 (x_T − w) · dx_T/dk]
+Plug-in update:     k ← μ̂ / σ̂² from all returns observed so far
+Multiplier:         w ← w − α (mean x_T − z)
+```
+
+The left panel of @fig:learning shows the coefficient each learner reaches. The plug-in learner is within about 10 percent of $k^* = 2.5$ after 300 years of experience, and within 2 percent after 30,000. The pathwise learner needs about 3,000 years to reach a median of 2.35, and is at 2.53 after 30,000. The exploratory learner has a median of only 1.55 after 30,000 years, with a 10 to 90 percent range of 0.84 to 2.13, because the noise it injects into its positions swamps the small effect of $k$ on the objective. The right panel shows the price of learning. The plug-in and pathwise learners incur a mean–variance objective close to the optimum of 0.56 while they learn, whereas the exploratory learner's objective is about 1.4 to 1.7 throughout, the cost of $\lambda T/2 = 1$ per year on top of its suboptimal rule.
+
+:::figure{src="VIII-2-2-learning" #fig:learning}
+Three learners trading the same market for up to 30,000 one-year episodes in batches of 20, 10 runs each. Left: the learned coefficient $k$ (median and 10 to 90 percent range) against experience; the dotted line is $k^* = 2.5$. Right: the mean–variance objective incurred during the most recent quarter of training. The plug-in estimator and the pathwise gradient learn without exploring and pay close to the optimal objective while learning; the exploring learner pays the cost of exploration and learns slowly.
+:::
+
+Two caveats keep this comparison fair to the exploratory approach. First, our exploratory learner is a generic score-function method, whereas Wang and Zhou's algorithm exploits the known form of the value function and the policy improvement theorem for Gaussian policies, which makes it much more efficient; it beat the plug-in benchmark in all 28 of their market scenarios and a deep reinforcement-learning benchmark in 23. Second, their plug-in benchmark estimated the drift from the last 100 trading days, while their learner trained on 20,000 simulated one-year episodes; the right panel of @fig:explore shows that a plug-in rule with 100 days of data has a median Sharpe ratio of terminal wealth of 0.13, against 0.53 for the optimal rule, because more than a third of the estimated drifts are negative and many others imply huge positions. Given the same 20,000 years of data, the plug-in rule is essentially optimal. The comparison that matters is not between learning and estimation but between amounts of data, and in a stationary market a learner that trades for 20,000 years can learn anything.
+
+## Environment {layer=B}
+
+The market and the learners are as follows.
+
+:::assumptions
+- **EX1 (Market).** The excess return of the stock over a day of length $\Delta t = 1/252$ is $r = \mu\Delta t + \sigma\sqrt{\Delta t}\,\varepsilon$ with independent standard normal $\varepsilon$, $\mu = 0.10$ and $\sigma = 0.20$; the investor is a price-taker, and wealth evolves as $x_{t+1} = x_t + u_t r_{t+1}$, where $u_t$ is the dollar amount in the stock.
+- **EX2 (Objective).** The investor minimizes $\operatorname{Var}(x_T)$ subject to $\mathbb{E}[x_T] = z = 1.4$, with $x_0 = 1$ and $T = 1$, through the Lagrangian $\mathbb{E}[(x_T - w)^2] - (w - z)^2$; the exploratory problem adds $\lambda\,\mathbb{E}\int_0^T \int \pi_t(u) \ln \pi_t(u)\,du\,dt$.
+- **EX3 (Learners).** Each learner starts from $k = 1$ and $w = 2$, uses batches of 20 one-year episodes, and updates $w$ by $w \leftarrow w - 0.05(\bar x_T - z)$; the exploratory learner has temperature 2 and step size 0.02, the pathwise learner step size 0.1 with gradients clipped to $[-1, 1]$, and both scale their gradients by a running average of $(x_T - w)^2$.
+:::
+
+The mean–variance objective is time-inconsistent: the rule that is optimal at time 0 is not optimal from the perspective of later dates, because the variance is not additive over time. Like Wang and Zhou, we study the pre-committed policy, which the investor follows as planned at time 0; Basak and Chabakauri (2010) characterize the time-consistent alternative. The running scale in EX3 avoids a bias: dividing a batch's gradient by the same batch's average squared deviation would make the update's expectation differ from the gradient, and in our first implementation it made the pathwise learner settle near $k = 3.3$ instead of 2.5.
+
+## Derivations and results {layer=B}
+
+The first result gives the form of exploratory policies.
+
+:::proposition{#prop:gibbs title="Gibbs and Gaussian exploration"}
+Let $V$ solve the exploratory HJB equation $\partial_t V + \min_\pi \int \left[H(t, x, u) + \lambda \ln \pi(u)\right] \pi(u)\,du = 0$, with Hamiltonian $H(t, x, u) = b(x, u) V_x + \tfrac12 \sigma^2(x, u) V_{xx} + c(x, u)$ for a running cost $c$. The minimizing distribution is $\pi^*(u) \propto \exp(-H(t, x, u)/\lambda)$. If $H$ is quadratic in $u$ with $\partial^2 H/\partial u^2 = h > 0$, then $\pi^*$ is normal with mean $\arg\min_u H$ and variance $\lambda/h$. In the mean–variance problem, $V(t, x) = (x - w)^2 e^{-\rho^2(T - t)} + $ terms that do not depend on $x$, and $\pi^*$ is the Gaussian policy above.
+:::
+
+For fixed $t$ and $x$, minimizing $\int (H + \lambda \ln\pi)\pi\,du$ over densities is the variational problem of [[V.2.1]] with cost $H$, whose solution is the Gibbs density, since the objective equals $\lambda$ times the relative entropy of $\pi$ with respect to $e^{-H/\lambda}$ up to a constant. A quadratic $H = \frac h2 (u - u_0)^2 + $ const gives $e^{-H/\lambda} \propto \exp(-(u - u_0)^2 h/(2\lambda))$, a normal density with variance $\lambda/h$. In the mean–variance problem $b = \mu u$, $\sigma(x, u) = \sigma u$ and $c = 0$, so $H = \mu u V_x + \frac12 \sigma^2 u^2 V_{xx}$, which is smallest at $u = -\mu V_x/(\sigma^2 V_{xx})$ and has curvature $h = \sigma^2 V_{xx}$. With $V_x = 2(x - w)e^{-\rho^2(T - t)}$ and $V_{xx} = 2e^{-\rho^2(T - t)}$, the mean is $-(\mu/\sigma^2)(x - w)$ and the variance $\lambda e^{\rho^2(T - t)}/(2\sigma^2)$. The quadratic form of the value function is the same as in the classical problem, which is why the mean of the exploratory policy is the classical control: in linear–quadratic problems, exploration and exploitation separate.
+
+The second result measures the cost.
+
+:::proposition{#prop:cost title="the cost of exploration is λT/2"}
+Under the optimal exploratory policy, $\mathbb{E}[x_T] = z$ and $\operatorname{Var}(x_T)$ exceeds the classical minimum variance $(z - x_0)^2/(e^{\rho^2 T} - 1)$ by exactly $\lambda T/2$.
+:::
+
+Wang and Zhou's value function is $V(0, x_0) = (x_0 - w)^2 e^{-\rho^2 T} + \frac{\lambda\rho^2}{4}T^2 - \frac\lambda2\left(\rho^2 T - \ln\frac{\sigma^2}{\pi\lambda}\right)T - (w - z)^2$, which includes the entropy term. The first and last terms are the classical value, so the exploratory value exceeds it by $-\frac{\lambda\rho^2 T^2}{4} + \frac{\lambda T}{2}\ln\frac{\sigma^2}{\pi\lambda}$. To recover the original objective we add back $\lambda$ times the integrated entropy of the policy; a normal density with variance $s^2$ has entropy $\frac12\ln(2\pi e s^2)$, which for $s_t^2 = \frac{\lambda}{2\sigma^2}e^{\rho^2(T - t)}$ equals $\frac12\left[\ln\frac{\pi\lambda}{\sigma^2} + 1 + \rho^2(T - t)\right]$, and integrating over $[0, T]$ and multiplying by $\lambda$ gives $\frac{\lambda T}{2}\ln\frac{\pi\lambda}{\sigma^2} + \frac{\lambda T}{2} + \frac{\lambda\rho^2 T^2}{4}$. The logarithms and the $\rho^2$ terms cancel, leaving $\lambda T/2$. Since the mean of the policy is the classical rule with the same $w$, the expected terminal wealth is still $z$, and the excess of $\mathbb{E}[(x_T - w)^2] - (w - z)^2$ is an excess of variance.
+
+The third result explains why a price-taker need not explore.
+
+:::proposition{#prop:counterfactual title="full-information feedback for a price-taker"}
+Under EX1, the terminal wealth of any feedback rule $u(t, x)$ on a realized path of returns $(r_1, \dots, r_n)$ is determined by the recursion $x_{t+1} = x_t + u(t, x_t)\, r_{t+1}$, which does not depend on the rule actually followed. Hence the empirical objective of every rule, and its derivative with respect to the rule's parameters, can be computed from one observed path, and an unbiased estimate of the gradient of $\mathbb{E}[(x_T - w)^2]$ requires no randomization of actions.
+:::
+
+The recursion uses only the observed returns, which the investor's trades do not affect. For the rule $u = -k(x - w)$, differentiating the recursion gives $\partial x_{t+1}/\partial k = \partial x_t/\partial k + \left(-(x_t - w) - k\,\partial x_t/\partial k\right) r_{t+1}$, and the gradient of $(x_T - w)^2$ is $2(x_T - w)\,\partial x_T/\partial k$, whose expectation is the gradient of the objective. The score-function estimator, by contrast, needs randomized actions and has a variance that grows with the noise injected. The argument fails when the investor's trades move prices, so that $r_{t+1}$ depends on $u_t$, or when what the investor observes depends on what it does, as for a market maker who sees only the orders its quotes attract [[VIII.1.2]] or a trader learning its own price impact [[VIII.1.4]]; there exploration is genuinely valuable.
+
+The last result is the statistical constraint.
+
+:::proposition{#prop:drift title="estimating the drift takes calendar time"}
+If log prices follow a Brownian motion with drift $m$ and volatility $\sigma$ and are observed over a span of $S$ years at any frequency, the maximum-likelihood estimate of $m$ is $(\ln P_S - \ln P_0)/S$, with standard error $\sigma/\sqrt S$, whatever the frequency, while the volatility can be estimated with arbitrary precision as the frequency rises.
+:::
+
+The log-likelihood of the increments depends on $m$ only through their sum, which is the total change in the log price over the span, normally distributed with mean $mS$ and variance $\sigma^2 S$; finer sampling adds increments but not information about their sum. The realized quadratic variation, by contrast, converges to $\sigma^2 S$ as the sampling interval shrinks. With $\sigma = 0.20$ and 100 trading days, $S = 0.4$ and the standard error is 0.32, so an estimate of a true drift of 0.10 is negative with probability $\Phi(-0.10/0.32) = 0.38$, as in our simulation. Reaching a standard error of 0.01, a tenth of the drift, takes 400 years.
+
+:::keyresult
+Entropy-regularized exploration in continuous time gives Gaussian policies centred on the classical control, and in mean–variance portfolio selection it costs exactly λT/2 in variance, which for a typical temperature is more than the variance of the optimal portfolio itself. A price-taker does not need to explore, because the returns it observes reveal how every rule would have done; learners that exploit this, by estimation or by pathwise gradients, learn faster and more cheaply than learners that explore. In portfolio choice, the binding constraint on learning is the calendar time needed to estimate expected returns, so comparisons between learning methods must hold the amount of data fixed.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the classical and exploratory policies with daily rebalancing, runs the three learners for 30,000 episodes with 10 seeds each, and computes the plug-in rule from 100 days of returns 2,000 times. It runs in about a minute and a half.
+
+```python
+import numpy as np
+
+# Continuous-time mean-variance portfolio selection (Wang and Zhou 2020), simulated with daily steps. Wealth x invests a dollar
+# amount u in a stock with excess drift MU and volatility SIG: dx = u (MU dt + SIG dW). The investor wants E[x_T] = z with
+# minimal variance; with a Lagrange multiplier w this is min E[(x_T - w)^2] - (w - z)^2. The classical solution is
+# u = -(MU/SIG^2)(x - w) with w = (z e^{RHO^2 T} - x0)/(e^{RHO^2 T} - 1); the entropy-regularized (exploratory) solution with
+# temperature LAM draws u from a Gaussian with the same mean and variance LAM/(2 SIG^2) e^{RHO^2 (T - t)}.
+MU, SIG, T, X0, ZT, STEPS = 0.10, 0.20, 1.0, 1.0, 1.4, 252
+RHO = MU / SIG; DT = T / STEPS; K_STAR = MU / SIG ** 2
+W_STAR = (ZT * np.exp(RHO ** 2 * T) - X0) / (np.exp(RHO ** 2 * T) - 1)
+def simulate(k, w, lam=0.0, n=200000, seed=0, sig_hat=SIG, rho_hat=RHO):
+    rng = np.random.default_rng(seed); x = np.full(n, X0)
+    for i in range(STEPS):
+        t = i * DT; m = -k * (x - w)
+        sd = np.sqrt(lam / (2 * sig_hat ** 2) * np.exp(rho_hat ** 2 * (T - t))) if lam > 0 else 0.0
+        u = m + sd * rng.standard_normal(n); x = x + u * (MU * DT + SIG * np.sqrt(DT) * rng.standard_normal(n))
+    return x
+var_cl = (ZT - X0) ** 2 / (np.exp(RHO ** 2 * T) - 1)
+print(f"Sharpe ratio {RHO}, k* = {K_STAR:.2f}, w* = {W_STAR:.3f}; classical variance of terminal wealth {var_cl:.3f} (frontier), Sharpe of terminal wealth {np.sqrt(np.exp(RHO ** 2 * T) - 1):.3f}")
+for lam in (0.0, 0.5, 2.0):
+    x = simulate(K_STAR, W_STAR, lam)
+    print(f"  temperature {lam}: mean terminal wealth {x.mean():.3f}, variance {x.var():.3f} (theory {var_cl + lam * T / 2:.3f}), initial exploration sd {np.sqrt(lam / (2 * SIG ** 2) * np.exp(RHO ** 2 * T)):.2f} against a mean position of {K_STAR * (W_STAR - X0):.2f}")
+exploration = {lam: simulate(K_STAR, W_STAR, lam, n=50000, seed=1) for lam in (0.0, 2.0)}
+
+def sharpe(k):
+    """Sharpe ratio of terminal wealth, (E x_T - x0)/sd(x_T), for the linear policy u = -k (x - w) with w > x0: in continuous
+    time x_T - w = (x0 - w) exp(-k MU T - k^2 SIG^2 T/2 - k SIG W_T), so it does not depend on w."""
+    a = k * MU * T
+    return (1 - np.exp(-a)) / (np.exp(-a) * np.sqrt(np.exp(k ** 2 * SIG ** 2 * T) - 1)) if k > 0 else 0.0
+print(f"Sharpe of terminal wealth at k = 0.5/1/2.5/5/10: " + ', '.join(f'{sharpe(k):.3f}' for k in (0.5, 1, 2.5, 5, 10)))
+
+# Three learners trade the same stationary market for E one-year episodes (batches of 20), starting from k = 1 and w = 2:
+#   exploratory: Gaussian policy with the exploratory variance (its own volatility estimate), REINFORCE gradient for k with a
+#                batch baseline, w by stochastic approximation toward the target (the structure of the EMV algorithm);
+#   pathwise:    deterministic policy; a price-taker can recompute the wealth any k would have produced on the observed returns,
+#                so it follows the exact pathwise gradient of (x_T - w)^2 without exploring;
+#   plug-in:     estimates MU and SIG from all returns seen so far and uses k = MU/SIG^2.
+# All three update w by w <- w - a (mean x_T - z).
+def learn(method, episodes, lam=2.0, seed=0, batch=20, lr_k=None, lr_w=0.05):
+    rng = np.random.default_rng(seed); k, w = 1.0, 2.0; sum_r = sum_r2 = 0.0; nobs = 0; out = []; costs = []; scale = None
+    lr_k = lr_k or {'exploratory': 0.02, 'pathwise': 0.1}.get(method)
+    marks = {100, 300, 1000, 3000, 10000, 30000}
+    for b0 in range(0, episodes, batch):
+        x = np.full(batch, X0); score = np.zeros(batch); dxdk = np.zeros(batch)
+        sig_hat = np.sqrt(sum_r2 / nobs) if nobs > 100 else 0.3
+        for i in range(STEPS):
+            t = i * DT; m = -k * (x - w)
+            if method == 'exploratory':
+                sd = np.sqrt(lam / (2 * sig_hat ** 2)); u = m + sd * rng.standard_normal(batch)     # variance at the horizon; the time factor needs the unknown Sharpe ratio
+                score += (u - m) / sd ** 2 * (-(x - w))
+            else:
+                u = m
+            r = MU * DT + SIG * np.sqrt(DT) * rng.standard_normal(batch)                   # the stock's excess return this day
+            dudk = -(x - w) - k * dxdk; dxdk = dxdk + dudk * r; x = x + u * r
+            sum_r += r.sum(); sum_r2 += (r ** 2).sum() / DT; nobs += batch
+        costs.append(np.mean((x - w) ** 2) - (w - ZT) ** 2)
+        f = (x - w) ** 2; scale = f.mean() if scale is None else 0.99 * scale + 0.01 * f.mean()   # running scale, so the step is not biased by the batch
+        if method == 'exploratory':
+            k -= lr_k * np.mean((f - f.mean()) * score) / scale
+        elif method == 'pathwise':
+            k -= lr_k * np.clip(np.mean(2 * (x - w) * dxdk) / scale, -1, 1)
+        else:
+            mu_hat = sum_r / (nobs * DT); s2 = sum_r2 / nobs; k = mu_hat / s2
+        k = float(np.clip(k, 0.0, 20.0)); w -= lr_w * (x.mean() - ZT)
+        if b0 + batch in marks: out.append((b0 + batch, k, w, sharpe(k), np.mean(costs[-max(1, len(costs) // 4):])))
+    return out
+runs = {}
+for method in ('exploratory', 'pathwise', 'plug-in'):
+    runs[method] = [learn(method, 30000, seed=s) for s in range(10)]
+    for j, (e, *_ ) in enumerate(runs[method][0]):
+        ks = np.array([r[j][1] for r in runs[method]]); sh = np.array([r[j][3] for r in runs[method]]); c = np.array([r[j][4] for r in runs[method]])
+        print(f"{method:>11}, {e:>6} episodes: k median {np.median(ks):5.2f} (10-90% {np.quantile(ks, 0.1):.2f}-{np.quantile(ks, 0.9):.2f}),"
+              f" Sharpe {np.median(sh):.3f} (min {sh.min():.3f}), objective during recent training {np.median(c):.3f}")
+# the baseline of Wang and Zhou: plug-in estimates from the last 100 trading days only
+rng = np.random.default_rng(5); k100 = []
+for s in range(2000):
+    r = MU / 252 + SIG / np.sqrt(252) * rng.standard_normal(100); k100.append(max(r.mean() * 252 / (r.var() * 252), 0.0))
+k100 = np.array(k100); sh100 = np.array([sharpe(k) for k in k100])
+print(f"plug-in from 100 days: k median {np.median(k100):.2f}, 10-90% {np.quantile(k100, 0.1):.2f}-{np.quantile(k100, 0.9):.2f}; zero (estimated drift negative) in {np.mean(k100 == 0):.0%};"
+      f" Sharpe median {np.median(sh100):.3f}, mean {sh100.mean():.3f}; standard error of the drift estimate {SIG / np.sqrt(100 / 252):.3f} against a drift of {MU}")
+```
+
+The Sharpe ratio of terminal wealth under the rule $u = -k(x - w)$ has a closed form in continuous time, because $x_T - w = (x_0 - w)\exp(-k\mu T - k^2\sigma^2 T/2 - k\sigma W_T)$; it depends only on $k$, so we use it to evaluate learned rules. It is flat near the optimum, 0.511 at $k = 0.5$, 0.533 at $k = 2.5$ and 0.495 at $k = 5$, so errors of a factor of two cost little, but it falls to 0.235 at $k = 10$, the region where many 100-day estimates land.
+
+## Evidence and applications {layer=B}
+
+Wang and Zhou (2020) tested their algorithm in 28 simulated markets with drifts from −50 to 50 percent and volatilities from 10 to 40 percent, with daily rebalancing over one year, and found that it achieved higher Sharpe ratios of terminal wealth than the plug-in benchmark in all of them and than a deep deterministic policy gradient benchmark in 23, while training in seconds rather than hours; reducing the temperature during training improved its results further. Jia and Zhou (2022) characterized policy evaluation in continuous time by a martingale condition, which yields continuous-time analogues of temporal-difference learning, and derived policy gradients as policy-evaluation problems; Jia and Zhou (2023) introduced the q-function, the continuous-time limit of the advantage per unit of time, and showed how to learn it, which resolves the collapse of the Q-function as the time step shrinks.
+
+The framework connects reinforcement learning to an older literature in economics on optimal experimentation and active learning, in which agents sacrifice current payoffs to learn about parameters, as in the bandit problems of [[I.2.5]]. In that literature, the value of experimentation depends on whether actions change what the agent observes: a monopolist who varies its price learns about demand, whereas a small investor learns as much from the market's returns whatever it holds. The analysis of this entry suggests that exploratory methods are most useful in finance where the agent's actions shape its information, in execution, market making and lending, and least useful in the allocation problems of price-takers, where their natural competitors are estimation and the pathwise optimization of [[VIII.2.1]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="How much exploration?"}
+With $\mu = 0.10$, $\sigma = 0.20$ and $\lambda = 2$, compute the standard deviation of the exploratory position at the start and at the end of the year, and the exploration cost relative to the classical variance. How do these change if the volatility rises to 0.40 with the same Sharpe ratio?
+
+:::solution
+$\rho = 0.5$, so the variance at time $t$ is $\frac{2}{2 \times 0.04} e^{0.25(1 - t)} = 25 e^{0.25(1 - t)}$: the standard deviation is $\sqrt{25 \times 1.284} = 5.67$ at the start and 5 at the end. The classical variance is $0.16/(e^{0.25} - 1) = 0.563$, so the cost of $\lambda T/2 = 1$ is 178 percent of it. With $\sigma = 0.40$ and $\mu = 0.20$, $\rho$ is unchanged, so the classical variance of wealth and the exploration cost are unchanged, but the exploratory standard deviation of the position halves to 2.83 and 2.5, as does the classical position, because the same risk in wealth requires half as many dollars in a riskier stock.
+:::
+::::
+
+::::exercise{level=2 title="Exploration in a linear–quadratic problem"}
+A firm controls inventory $dX = u\,dt + \sigma\,dW$ and minimizes $\mathbb{E}\int_0^T (X_t^2 + \gamma u_t^2)\,dt$. Assuming the value function is $V(t, x) = p(t)x^2 + q(t)$, use @prop:gibbs to find the optimal exploratory policy. Does the exploratory policy change the mean control?
+
+:::solution
+The Hamiltonian is $H = u V_x + \frac12\sigma^2 V_{xx} + x^2 + \gamma u^2$, quadratic in $u$ with curvature $h = 2\gamma$ and minimizer $u = -V_x/(2\gamma) = -p(t)x/\gamma$. The exploratory policy is therefore normal with mean $-p(t)x/\gamma$ and variance $\lambda/(2\gamma)$. Since the volatility does not depend on the control, exploration enters the HJB equation only through a term that does not depend on $x$, so $p(t)$ solves the same Riccati equation as in the classical problem and the mean control is unchanged; only $q(t)$ changes, by the expected cost of the injected noise, $\gamma \lambda/(2\gamma) = \lambda/2$ per unit of time, net of the entropy bonus.
+:::
+::::
+
+::::exercise{level=3 title="When should an investor explore?"}
+Describe a portfolio problem in which a learning investor should randomize its positions, and explain what the randomization would reveal that the price path does not. How would you choose the temperature?
+
+:::solution
+An investor who trades an illiquid asset, or who is large relative to the market, faces prices that depend on its own trades, and it does not know how strongly. The price path then reveals the impact of the positions actually taken, not of others, and a rule that never varies its trading cannot learn whether trading more slowly or more quickly would be cheaper; randomizing the trading speed, as in the exploration problem of Park and Van Roy discussed in [[VIII.1.4]], identifies the impact coefficient. The temperature should balance the cost of the randomization, which @prop:cost measures, against the value of the information, which falls as the estimate improves, so it should decline over time, much as Wang and Zhou found that a decaying temperature improved their results; a Bayesian investor would set it by the value of information, as in the Gittins analysis of [[I.2.5]].
+:::
+::::
+
+## History {layer=A}
+
+Zhou and Li (2000) solved continuous-time mean–variance portfolio selection as a linear–quadratic control problem, and Merton (1980) explained why expected returns are so hard to estimate. Wang, Zariphopoulou and Zhou (2020) formulated reinforcement learning in continuous time as entropy-regularized exploratory control, building on the maximum-entropy methods of Haarnoja and coauthors (2018), and Wang and Zhou (2020) applied it to mean–variance investing. Jia and Zhou (2022, 2023) developed policy evaluation, policy gradients and q-learning for the continuous-time setting.

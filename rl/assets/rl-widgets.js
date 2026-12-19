@@ -1616,5 +1616,651 @@
       tip: (p, x) => { const k = Math.max(0, Math.min(10, Math.round(x / 5))), r = sim(5 * k, p.i, p.n, p.s); return `selection <b>${5 * k}</b><br>difference in differences ${fx(r.did, 3)}<br>instrumented ${fx(r.iv, 3)}`; }
     });
   }
+  /* VII.2.5 A platform that steers consumers to the cheaper seller (after Johnson, Rhodes and Wildenbeest 2023). */
+  {
+    const C1 = 'var(--series2)', C2 = 'var(--series1)', M = 15, S = M * M, memo = {};
+    const duo = (p1, p2) => { const e1 = Math.exp((2 - p1) / 0.25), e2 = Math.exp((2 - p2) / 0.25), d = e1 + e2 + 1; return [e1 / d, e2 / d]; };
+    const mono = p => { const e = Math.exp((2 - p) / 0.25); return e / (e + 1); };
+    const pN = 1.47293, pM = 1.92497, piN = (pN - 1) * duo(pN, pN)[0], piM = (pM - 1) * duo(pM, pM)[0];
+    const price = Array.from({ length: M }, (_, k) => pN - 0.1 * (pM - pN) + k * 1.2 * (pM - pN) / (M - 1));
+    const profits = (x, y, sh, prom) => { const q = duo(price[x], price[y]); let q1 = (1 - sh) * q[0], q2 = (1 - sh) * q[1];
+      if (prom === 0) q1 += sh * mono(price[x]); else if (prom === 1) q2 += sh * mono(price[y]); else { q1 += sh * q[0]; q2 += sh * q[1]; }
+      return [(price[x] - 1) * q1, (price[y] - 1) * q2]; };
+    const sim = (sh, rule, seed) => {
+      const key = [sh, rule, seed].join('|'); if (memo[key]) return memo[key];
+      const NS = rule ? 2 * S : S, Q = [new Float64Array(NS * M), new Float64Array(NS * M)], g = [new Int32Array(NS), new Int32Array(NS)], mx = [new Float64Array(NS), new Float64Array(NS)];
+      const am = (i, s) => { let b = 0, o = s * M; for (let k = 1; k < M; k++) if (Q[i][o + k] > Q[i][o + b]) b = k; g[i][s] = b; mx[i][s] = Q[i][o + b]; };
+      for (let x = 0; x < M; x++) { let v = 0; for (let y = 0; y < M; y++) v += profits(x, y, sh, -1)[0]; for (let s = 0; s < NS; s++) Q[0][s * M + x] = Q[1][s * M + x] = v / (0.05 * M); }
+      for (let s = 0; s < NS; s++) { am(0, s); am(1, s); }
+      const rnd = rng(seed * 6007 + 11), block = 20000, pts1 = [], pts2 = [];
+      let s = Math.floor(rnd() * S), prom = 0, t = 0, stable = 0, sum1 = 0, sum2 = 0, conv = false;
+      while (t < 6e6) {
+        const eps = Math.exp(-4e-6 * t), a = [rnd() < eps ? Math.floor(rnd() * M) : g[0][s], rnd() < eps ? Math.floor(rnd() * M) : g[1][s]];
+        const np = a[0] < a[1] ? 0 : a[1] < a[0] ? 1 : (rule ? prom : -1), pr = profits(a[0], a[1], sh, np);
+        const s2 = a[0] * M + a[1] + (rule && np === 1 ? S : 0), o0 = g[0][s], o1 = g[1][s];
+        Q[0][s * M + a[0]] += 0.15 * (pr[0] + 0.95 * mx[0][s2] - Q[0][s * M + a[0]]); am(0, s);
+        Q[1][s * M + a[1]] += 0.15 * (pr[1] + 0.95 * mx[1][s2] - Q[1][s * M + a[1]]); am(1, s);
+        if (rule && np >= 0) prom = np;
+        stable = (g[0][s] !== o0 || g[1][s] !== o1) ? 0 : stable + 1; sum1 += price[a[0]]; sum2 += price[a[1]]; s = s2; t++;
+        if (t % block === 0) { pts1.push([t / 1e6, sum1 / block]); pts2.push([t / 1e6, sum2 / block]); sum1 = sum2 = 0; }
+        if (stable >= 100000) { conv = true; break; }
+      }
+      const seen = new Map(), path = [], proms = []; let st = s, pp = prom;
+      while (!seen.has(st)) { seen.set(st, path.length); path.push(st); proms.push(pp); const x = g[0][st], y = g[1][st], q = x < y ? 0 : y < x ? 1 : (rule ? pp : -1); if (rule && q >= 0) pp = q; st = x * M + y + (rule && q === 1 ? S : 0); }
+      const k0 = seen.get(st), L = path.length - k0; let pi = 0, lp = 0;
+      for (let k = k0; k < path.length; k++) { const x = g[0][path[k]], y = g[1][path[k]], q = x < y ? 0 : y < x ? 1 : (rule ? proms[k] : -1), r = profits(x, y, sh, q); pi += (r[0] + r[1]) / 2 / L; lp += (price[x] + price[y]) / 2 / L; }
+      return (memo[key] = { pts1, pts2, t, conv, gain: (pi - piN) / (piM - piN), lp });
+    };
+    W['rl-platform'] = W.__line({
+      prefix: 'rl-platform',
+      title: 'A platform that rewards the cheaper seller',
+      sub: 'Two Q-learning sellers as in the previous entries, on a platform that shows a share of consumers only the prominent seller. Under the static rule the strictly cheaper seller is prominent; under the dynamic rule the cheaper seller becomes prominent and keeps that position while prices are equal. Dotted lines: static Nash and monopoly prices.',
+      legend: [['Seller 1', C1], ['Seller 2', C2]],
+      sliders: [{ id: 'rl-platform-s', key: 'sh', label: 'Share of consumers shown only the prominent seller', min: 0, max: 0.6, step: 0.05, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rl-platform-r', key: 'r', label: 'Prominence rule', min: 0, max: 1, step: 1, value: 0, fmt: v => v ? 'dynamic' : 'static' },
+                { id: 'rl-platform-k', key: 'k', label: 'Session (random seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.max(0.5, sim(p.sh, p.r, p.k).t / 1e6)], xl: 'Period (millions)', yl: 'Average price', xf: v => v.toFixed(1), yf: v => v.toFixed(2), ylim: p => [1.4, 2.0],
+      series: p => { const r = sim(p.sh, p.r, p.k), X = Math.max(0.5, r.t / 1e6), hl = y => ({ pts: [[0, y], [X, y]], color: 'var(--ink2)', width: 1.2, dash: '3 3' });
+        return [hl(pN), hl(pM), { pts: r.pts1, color: C1, width: 1.8 }, { pts: r.pts2, color: C2, width: 1.8 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.sh, p.r, p.k); return [['Profit gain of the learned prices', fx(r.gain, 2), true], ['Average learned price', fx(r.lp, 3)], [r.conv ? 'Converged after' : 'Stopped after', `${fx(r.t / 1e6, 2)} million periods`]]; },
+      tip: (p, x) => { const r = sim(p.sh, p.r, p.k), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 50) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>seller 1 ${fx(r.pts1[i][1], 3)}<br>seller 2 ${fx(r.pts2[i][1], 3)}` : ''; }
+    });
+  }
+  /* VIII.1.1 A lone myopic insider learning its order size: noisy profits and over-pruning. */
+  {
+    const CO = 'var(--series2)', memo = {};
+    const sim = (al, noise, be) => {
+      const key = [al, noise, be].join('|'); if (memo[key]) return memo[key];
+      const K = 15, T = 300000, block = 10000, nb = T / block, runs = 12, avg = new Array(nb).fill(0), fin = [];
+      for (let r = 0; r < runs; r++) {
+        const rnd = rng(1000 + r * 31 + Math.round(al * 1000)), Q = Array.from({ length: K }, (_, k) => 0.1 * k * (1 - 0.5 * 0.1 * k));
+        let g = 10, acc = 0;
+        for (let t = 0; t < T; t++) {
+          const eps = Math.exp(-be * 1e-5 * t), a = rnd() < eps ? Math.floor(rnd() * K) : g, x = 0.1 * a;
+          const u = Math.sqrt(-2 * Math.log(rnd() + 1e-300)) * Math.cos(6.283185307 * rnd());
+          Q[a] += al * (x * (1 - 0.5 * x) - 0.5 * noise * u * x - Q[a]);
+          if (a === g || Q[a] > Q[g]) { let b = 0; for (let k = 1; k < K; k++) if (Q[k] > Q[b]) b = k; g = b; }
+          acc += 0.1 * g; if ((t + 1) % block === 0) { avg[Math.floor(t / block)] += acc / block / runs; acc = 0; }
+        }
+        fin.push(0.1 * g);
+      }
+      return (memo[key] = { pts: avg.map((v, i) => [(i + 1) * block / 1000, v]), fin: fin.reduce((a, b) => a + b, 0) / runs });
+    };
+    W['rl-prune'] = W.__line({
+      prefix: 'rl-prune',
+      title: 'Over-pruning: when noisy profits teach an insider to trade too little',
+      sub: 'One informed trader, facing a price impact of 0.5, earns $x(1 - 0.5x)$ on average from an order of size $x$, which is best at $x = 1$, plus noise proportional to $x$ from noise traders\' orders. It learns the value of 15 order sizes by Q-learning with a constant learning rate and decaying exploration. The curve is its greedy order, averaged over 12 runs.',
+      legend: [['Learned order (mean of 12 runs)', CO], ['Optimal order (dashed)', 'var(--ink2)']],
+      sliders: [{ id: 'rl-prune-a', key: 'a', label: 'Learning rate α', min: 0.01, max: 0.4, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-prune-n', key: 'n', label: 'Noise in profits (sd of noise orders)', min: 0, max: 2, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-prune-b', key: 'b', label: 'Exploration decay β (×10⁻⁵)', min: 0.5, max: 5, step: 0.5, value: 2, fmt: v => v.toFixed(1) }],
+      x: p => [0, 300], xl: 'Period (thousands)', yl: 'Order size', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1.4],
+      series: p => { const r = sim(p.a, p.n, p.b); return [{ pts: [[0, 1], [300, 1]], color: 'var(--ink2)', width: 1.3, dash: '5 4' }, { pts: r.pts, color: CO, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.a, p.n, p.b); return [['Final learned order, mean of 12 runs', fx(r.fin, 2), true], ['Optimal order', '1.00']]; },
+      tip: (p, x) => { const r = sim(p.a, p.n, p.b), i = Math.max(0, Math.min(r.pts.length - 1, Math.round(x / 10) - 1)); return `period <b>${fx(r.pts[i][0], 0)}k</b><br>order ${fx(r.pts[i][1], 2)}`; }
+    });
+  }
+  /* VIII.1.2 Optimal market-making quotes by dynamic programming (Avellaneda-Stoikov as a Markov decision process). */
+  {
+    const CB = 'var(--series1)', CA = 'var(--series2)', memo = {};
+    const solve = (gamma, k, sigma) => {
+      const key = [gamma, k, sigma].join('|'); if (memo[key]) return memo[key];
+      const QM = 10, NQ = 21, d = Array.from({ length: 10 }, (_, i) => 0.2 * (i + 1)), dt = 0.005, A = 140, disc = 0.99;
+      const pf = d.map(x => Math.min(1, A * Math.exp(-k * x) * dt)); let V = new Array(NQ).fill(0), bb = new Array(NQ).fill(0), ba = new Array(NQ).fill(0);
+      for (let it = 0; it < 4000; it++) {
+        const W = new Array(NQ); let diff = 0;
+        for (let s = 0; s < NQ; s++) { const q = s - QM; let best = -1e18;
+          for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+            const pb = q < QM ? pf[i] : 0, pa = q > -QM ? pf[j] : 0, up = pb * (1 - pa), dn = pa * (1 - pb);
+            const val = pb * d[i] + pa * d[j] - 0.5 * gamma * sigma * sigma * q * q * dt + disc * (up * V[Math.min(NQ - 1, s + 1)] + dn * V[Math.max(0, s - 1)] + (1 - up - dn) * V[s]);
+            if (val > best) { best = val; bb[s] = d[i]; ba[s] = d[j]; } }
+          W[s] = best; diff = Math.max(diff, Math.abs(W[s] - V[s])); }
+        V = W; if (diff < 1e-9) break;
+      }
+      return (memo[key] = { bb: bb.slice(), ba: ba.slice() });
+    };
+    W['rl-mm'] = W.__line({
+      prefix: 'rl-mm',
+      title: 'How a market maker should skew its quotes',
+      sub: 'Optimal bid and ask offsets from the mid-price for each inventory, by value iteration. Quotes at offset $d$ are hit with probability $140e^{-kd}\\,dt$ per period; the mid-price has volatility $\\sigma$; inventory carries a running penalty $\\tfrac{\\gamma}{2}\\sigma^2 q^2 dt$. A long market maker lowers both quotes to sell and avoid buying.',
+      legend: [['Bid offset', CB], ['Ask offset', CA]],
+      sliders: [{ id: 'rl-mm-g', key: 'g', label: 'Inventory aversion γ', min: 0, max: 2, step: 0.05, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-mm-k', key: 'k', label: 'Decay of fill probability with distance k', min: 0.5, max: 3, step: 0.1, value: 1.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-mm-s', key: 's', label: 'Volatility σ', min: 0.5, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) }],
+      x: p => [-8, 8], xl: 'Inventory', yl: 'Offset from the mid-price', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 2.2],
+      series: p => { const r = solve(p.g, p.k, p.s), qs = Array.from({ length: 17 }, (_, i) => i - 8);
+        return [{ pts: qs.map(q => [q, r.bb[q + 10]]), color: CB, width: 2.2 }, { pts: qs.map(q => [q, r.ba[q + 10]]), color: CA, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = solve(p.g, p.k, p.s); return [['Spread at zero inventory', fx(r.bb[10] + r.ba[10], 1), true], ['Bid / ask at inventory +5', `${fx(r.bb[15], 1)} / ${fx(r.ba[15], 1)}`], ['Bid / ask at inventory −5', `${fx(r.bb[5], 1)} / ${fx(r.ba[5], 1)}`]]; },
+      tip: (p, x) => { const r = solve(p.g, p.k, p.s), q = Math.max(-8, Math.min(8, Math.round(x))); return `inventory <b>${q}</b><br>bid offset ${fx(r.bb[q + 10], 1)}<br>ask offset ${fx(r.ba[q + 10], 1)}`; }
+    });
+  }
+  /* VIII.1.3 Two Q-learning dealers selling to informed and uninformed clients (after Colliard, Foucault and Lovo). */
+  {
+    const C1 = 'var(--series2)', C2 = 'var(--series1)', M = 21, S = M * M, memo = {}, price = Array.from({ length: M }, (_, k) => 0.1 * k);
+    const expected = (a, b, D) => { const share = a < b ? 1 : a === b ? 0.5 : 0, p = price[a]; return share * (0.7 * (p < 2 ? 1 - p / 2 : 0) * p + 0.15 * (p < D ? p - D : 0)); };
+    const sim = (D, mem, seed) => {
+      const key = [D, mem, seed].join('|'); if (memo[key]) return memo[key];
+      const NS = mem ? S : 1, Q = [new Float64Array(NS * M), new Float64Array(NS * M)], g = [new Int32Array(NS), new Int32Array(NS)], mx = [new Float64Array(NS), new Float64Array(NS)];
+      const am = (i, s) => { let b = 0, o = s * M; for (let k = 1; k < M; k++) if (Q[i][o + k] > Q[i][o + b]) b = k; g[i][s] = b; mx[i][s] = Q[i][o + b]; };
+      for (let a = 0; a < M; a++) { let v = 0; for (let b = 0; b < M; b++) v += expected(a, b, D); for (let s = 0; s < NS; s++) Q[0][s * M + a] = Q[1][s * M + a] = v / M / 0.05; }
+      for (let s = 0; s < NS; s++) { am(0, s); am(1, s); }
+      const rnd = rng(seed * 811 + Math.round(D * 100) + 7 * mem), block = 20000, pts1 = [], pts2 = [];
+      let s = mem ? Math.floor(rnd() * S) : 0, t = 0, stable = 0, sum1 = 0, sum2 = 0, conv = false;
+      while (t < 8e6) {
+        const eps = Math.exp(-4e-6 * t), a = [rnd() < eps ? Math.floor(rnd() * M) : g[0][s], rnd() < eps ? Math.floor(rnd() * M) : g[1][s]];
+        const v = rnd() < 0.5 ? D : -D, val = rnd() < 0.3 ? v : 2 * rnd(), win = a[0] < a[1] ? 0 : a[1] < a[0] ? 1 : (rnd() < 0.5 ? 0 : 1);
+        const p = price[a[win]], r = [0, 0]; if (p < val) r[win] = p - v;
+        const s2 = mem ? a[0] * M + a[1] : 0, o0 = g[0][s], o1 = g[1][s];
+        for (let i = 0; i < 2; i++) { Q[i][s * M + a[i]] += 0.15 * (r[i] + 0.95 * mx[i][s2] - Q[i][s * M + a[i]]); am(i, s); }
+        stable = (g[0][s] !== o0 || g[1][s] !== o1) ? 0 : stable + 1; sum1 += price[a[0]]; sum2 += price[a[1]]; s = s2; t++;
+        if (t % block === 0) { pts1.push([t / 1e6, sum1 / block]); pts2.push([t / 1e6, sum2 / block]); sum1 = sum2 = 0; }
+        if (stable >= 100000) { conv = true; break; }
+      }
+      const seen = new Map(), path = []; let st = s;
+      while (!seen.has(st)) { seen.set(st, path.length); path.push(st); if (!mem) break; st = g[0][st] * M + g[1][st]; }
+      const cyc = mem ? path.slice(seen.get(st)) : path; let ask = 0; for (const z of cyc) ask += price[Math.min(g[0][z], g[1][z])] / cyc.length;
+      return (memo[key] = { pts1, pts2, t, conv, ask });
+    };
+    W['rl-dealers'] = W.__line({
+      prefix: 'rl-dealers',
+      title: 'Algorithmic dealers facing informed clients',
+      sub: 'Two Q-learning dealers post asks between 0 and 2; the lower ask trades. The asset is worth $+D$ or $-D$; 30% of clients know which and buy only when the ask is below the value; the rest buy if the ask is below a private valuation, uniform on [0, 2]. The monopoly ask is 1. The curves show each dealer\'s average ask over blocks of 20,000 periods.',
+      legend: [['Dealer 1', C1], ['Dealer 2', C2]],
+      sliders: [{ id: 'rl-dealers-d', key: 'D', label: 'Information advantage D', min: 0, max: 1, step: 0.25, value: 0.5, fmt: v => v.toFixed(2) },
+                { id: 'rl-dealers-m', key: 'm', label: 'Memory of last asks', min: 0, max: 1, step: 1, value: 0, fmt: v => v ? 'yes' : 'no' },
+                { id: 'rl-dealers-s', key: 's', label: 'Session (random seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.max(0.5, sim(p.D, p.m, p.s).t / 1e6)], xl: 'Period (millions)', yl: 'Average ask', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, 2],
+      series: p => { const r = sim(p.D, p.m, p.s), X = Math.max(0.5, r.t / 1e6); return [{ pts: [[0, 1], [X, 1]], color: 'var(--ink2)', width: 1.2, dash: '3 3' }, { pts: r.pts1, color: C1, width: 1.8 }, { pts: r.pts2, color: C2, width: 1.8 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.D, p.m, p.s); return [['Learned trading ask', fx(r.ask, 2), true], ['Monopoly ask', '1.00'], [r.conv ? 'Converged after' : 'Stopped after', `${fx(r.t / 1e6, 2)} million periods`]]; },
+      tip: (p, x) => { const r = sim(p.D, p.m, p.s), i = Math.max(0, Math.min(r.pts1.length - 1, Math.round(x * 50) - 1)); return r.pts1.length ? `period <b>${fx(r.pts1[i][0], 2)} million</b><br>dealer 1 ${fx(r.pts1[i][1], 2)}<br>dealer 2 ${fx(r.pts2[i][1], 2)}` : ''; }
+    });
+  }
+  /* VIII.1.4 Optimal execution when liquidity switches between a liquid and an illiquid regime. */
+  {
+    const CB = 'var(--series1)', CA = 'var(--series2)', N = 10, X = 10, AM = 5, memo = {};
+    const acts = (k, x) => k === N - 1 ? [x] : Array.from({ length: Math.min(x, AM) + 1 }, (_, a) => a);
+    const dp = (lam, e, P) => { const V = [], pol = [];
+      for (let k = N; k >= 0; k--) { V[k] = []; pol[k] = []; for (let x = 0; x <= X; x++) { V[k][x] = [0, 0]; pol[k][x] = [0, 0]; } }
+      for (let k = N - 1; k >= 0; k--) for (let x = 0; x <= X; x++) for (let r = 0; r < 2; r++) { let best = Infinity, ba = 0;
+        for (const a of acts(k, x)) { const y = x - a, c = e[r] * a * a + lam * y * y + P * V[k + 1][y][r] + (1 - P) * V[k + 1][y][1 - r]; if (c < best - 1e-12) { best = c; ba = a; } }
+        V[k][x][r] = best; pol[k][x][r] = ba; }
+      return pol; };
+    const cost = (pol, lam, e, P) => { const V = []; for (let k = 0; k <= N; k++) V[k] = Array.from({ length: X + 1 }, () => [0, 0]);
+      for (let k = N - 1; k >= 0; k--) for (let x = 0; x <= X; x++) for (let r = 0; r < 2; r++) { const a = pol[k][x][r], y = x - a;
+        V[k][x][r] = e[r] * a * a + lam * y * y + P * V[k + 1][y][r] + (1 - P) * V[k + 1][y][1 - r]; }
+      return 0.5 * (V[0][X][0] + V[0][X][1]); };
+    const path = (pol, P, start) => { let d = Array.from({ length: X + 1 }, () => [0, 0]); if (start < 0) { d[X][0] = d[X][1] = 0.5; } else d[X][start] = 1;
+      const out = [[0, X]];
+      for (let k = 0; k < N; k++) { const n = Array.from({ length: X + 1 }, () => [0, 0]); let m = 0;
+        for (let x = 0; x <= X; x++) for (let r = 0; r < 2; r++) if (d[x][r] > 0) { const y = x - pol[k][x][r]; n[y][r] += P * d[x][r]; n[y][1 - r] += (1 - P) * d[x][r]; }
+        for (let x = 0; x <= X; x++) m += x * (n[x][0] + n[x][1]); out.push([k + 1, m]); d = n; }
+      return out; };
+    const solve = (lam, ratio, P) => { const key = [lam, ratio, P].join('|'); if (memo[key]) return memo[key];
+      const e = [0.1, 0.1 * ratio], m = (e[0] + e[1]) / 2, opt = dp(lam, e, P), avg = dp(lam, [m, m], P), tw = [];
+      for (let k = 0; k < N; k++) { tw[k] = []; for (let x = 0; x <= X; x++) tw[k][x] = k === N - 1 ? [x, x] : [Math.min(x, 1), Math.min(x, 1)]; }
+      const jo = cost(opt, lam, e, P);
+      return (memo[key] = { opt, avg, tw, jo, ja: cost(avg, lam, e, P), jt: cost(tw, lam, e, P), pl: path(opt, P, 0), pi: path(opt, P, 1), pa: path(avg, P, -1), pt: path(tw, P, -1) }); };
+    W['rl-exec'] = W.__line({
+      prefix: 'rl-exec',
+      title: 'Selling 10 lots when liquidity comes and goes',
+      sub: 'Optimal schedules by backward induction. Selling $n$ lots costs $\\eta n^2$, with $\\eta = 0.1$ when the market is liquid and higher when it is illiquid; each regime persists with the chosen probability; each lot held into the next period adds a variance penalty $\\lambda x^2$. At most 5 lots per period; whatever remains is sold in period 10. The curves show the expected number of lots still held.',
+      legend: [['Optimal, starts liquid', CB], ['Optimal, starts illiquid', CA], ['Average-liquidity schedule', 'var(--ink)'], ['TWAP', 'var(--ink2)']],
+      sliders: [{ id: 'rl-exec-l', key: 'lam', label: 'Risk aversion λ', min: 0, max: 0.2, step: 0.01, value: 0.02, fmt: v => v.toFixed(2) },
+                { id: 'rl-exec-r', key: 'ratio', label: 'Illiquid impact ÷ liquid impact', min: 1, max: 8, step: 0.5, value: 4, fmt: v => v.toFixed(1) },
+                { id: 'rl-exec-p', key: 'P', label: 'Persistence of a regime', min: 0.5, max: 0.95, step: 0.05, value: 0.8, fmt: v => v.toFixed(2) }],
+      x: p => [0, 10], xl: 'Period', yl: 'Lots still held', xf: v => (v % 1 ? v.toFixed(1) : v.toFixed(0)), yf: v => (v % 1 ? v.toFixed(1) : v.toFixed(0)), ylim: p => [0, 10.5],
+      series: p => { const r = solve(p.lam, p.ratio, p.P); return [{ pts: r.pt, color: 'var(--ink2)', width: 1.3, dash: '2 3' }, { pts: r.pa, color: 'var(--ink)', width: 1.5, dash: '5 3' },
+        { pts: r.pi, color: CA, width: 2.2 }, { pts: r.pl, color: CB, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = solve(p.lam, p.ratio, p.P), pc = v => `+${fx(100 * (v / r.jo - 1), 1)}%`;
+        return [['First sale, liquid / illiquid', `${r.opt[0][X][0]} / ${r.opt[0][X][1]} lots`, true], ['Optimal risk-adjusted cost', fx(r.jo, 2)],
+                ['Cost vs optimal: average liquidity', pc(r.ja)], ['Cost vs optimal: TWAP', pc(r.jt)]]; },
+      tip: (p, x) => { const r = solve(p.lam, p.ratio, p.P), k = Math.max(0, Math.min(10, Math.round(x)));
+        return `after period <b>${k}</b><br>starts liquid ${fx(r.pl[k][1], 2)}<br>starts illiquid ${fx(r.pi[k][1], 2)}<br>average liquidity ${fx(r.pa[k][1], 2)}<br>TWAP ${fx(r.pt[k][1], 2)}`; }
+    });
+  }
+  /* VIII.1.5 Chartists and fundamentalists who choose their forecasting rule by reinforcement (after Franke and Westerhoff). */
+  {
+    const CR = 'var(--series1)', memo = {};
+    const sim = (lb, eta, sc, seed) => {
+      const key = [lb, eta, sc, seed].join('|'); if (memo[key]) return memo[key];
+      const beta = Math.pow(10, lb), T = 52000, burn = 2000, rnd = rng(seed * 7919 + 3), g = () => { const u = rnd() + 1e-12, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      const x = new Float64Array(T), df = new Float64Array(T), dc = new Float64Array(T), nn = new Float64Array(T); let Af = 0, Ac = 0;
+      for (let t = 2; t < T; t++) {
+        if (t >= 3) { const dx = x[t - 1] - x[t - 2]; Af = eta * Af + (1 - eta) * df[t - 3] * dx; Ac = eta * Ac + (1 - eta) * dc[t - 3] * dx; }
+        const z = beta * (Ac - Af), n = z < -50 ? 0 : 1 / (1 + Math.exp(-z)); nn[t] = n;
+        df[t - 1] = -0.18 * x[t - 1] + 0.79 * g(); dc[t - 1] = 2.35 * (x[t - 1] - x[t - 2]) + sc * g();
+        x[t] = x[t - 1] + 0.01 * ((1 - n) * df[t - 1] + n * dc[t - 1]);
+      }
+      const r = []; for (let t = burn; t < T; t++) r.push(100 * (x[t] - x[t - 1]));
+      const N = r.length; let m = 0; for (const v of r) m += v / N; let m2 = 0, m4 = 0; for (const v of r) { const d = v - m; m2 += d * d / N; m4 += d * d * d * d / N; }
+      const ac = (z, l) => { let mu = 0; for (const v of z) mu += v / z.length; let num = 0, den = 0; for (let i = 0; i < z.length; i++) { const d = z[i] - mu; den += d * d; if (i >= l) num += d * (z[i - l] - mu); } return num / den; };
+      const a = r.map(v => Math.abs(v - m)); let a15 = 0; for (let l = 1; l <= 5; l++) a15 += ac(a, l) / 5;
+      let sm = 0, ss = 0; for (let t = burn; t < T; t++) { sm += nn[t] / (T - burn); ss += nn[t] * nn[t] / (T - burn); }
+      const pts = [], share = []; for (let i = 0; i < 3000; i++) { pts.push([i, r[i]]); share.push([i, 6 + 3 * nn[burn + i]]); }
+      return (memo[key] = { pts, share, kurt: m4 / (m2 * m2) - 3, sd: Math.sqrt(m2), r1: ac(r, 1), a15, sm, ssd: Math.sqrt(Math.max(0, ss - sm * sm)) });
+    };
+    W['rl-switch'] = W.__line({
+      prefix: 'rl-switch',
+      title: 'An artificial market of reinforcement learners',
+      sub: 'Traders choose between a fundamentalist rule (buy below value) and a chartist rule (follow the last price change) by a softmax of each rule\'s exponentially weighted past profits; β is the intensity of choice. Chartist orders are noisier. The blue line shows returns over 3,000 periods and the orange line, drawn above them between 6 and 9, the chartist share; statistics use 50,000 periods.',
+      legend: [['Return (%)', CR], ['Chartist share (6 = none, 9 = all)', 'var(--series2)']],
+      sliders: [{ id: 'rl-switch-b', key: 'lb', label: 'Intensity of choice β', min: 1, max: 4.5, step: 0.25, value: 3, fmt: v => Math.round(Math.pow(10, v)).toLocaleString('en-US') },
+                { id: 'rl-switch-e', key: 'eta', label: 'Memory η (weight on past profits)', min: 0.9, max: 0.995, step: 0.005, value: 0.985, fmt: v => v.toFixed(3) },
+                { id: 'rl-switch-c', key: 'sc', label: 'Noise in chartist orders', min: 0.8, max: 3, step: 0.1, value: 1.9, fmt: v => v.toFixed(1) },
+                { id: 'rl-switch-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 3000], xl: 'Period', yl: 'Return (%)', xf: v => v.toFixed(0), yf: v => v.toFixed(0), ylim: p => [-6, 9.5],
+      series: p => { const r = sim(p.lb, p.eta, p.sc, p.s); return [{ pts: r.pts, color: CR, width: 0.8 }, { pts: r.share, color: 'var(--series2)', width: 1.4 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.lb, p.eta, p.sc, p.s);
+        return [['Excess kurtosis of returns', fx(r.kurt, 2), true], ['Autocorrelation of |return|, lags 1–5', fx(r.a15, 3)], ['Autocorrelation of returns, lag 1', fx(r.r1, 3)],
+                ['Chartist share: mean (sd)', `${fx(r.sm, 2)} (${fx(r.ssd, 2)})`]]; },
+      tip: (p, x) => { const r = sim(p.lb, p.eta, p.sc, p.s), i = Math.max(0, Math.min(2999, Math.round(x))); return `period <b>${i}</b><br>return ${fx(r.pts[i][1], 2)}%<br>chartist share ${fx((r.share[i][1] - 6) / 3, 2)}`; }
+    });
+  }
+  /* VIII.2.1 Optimal stock share with a predictable equity premium, by backward induction. */
+  {
+    const CD = 'var(--series1)', CM = 'var(--series2)', memo = {};
+    const gx = [-4.512746, -3.205429, -2.076848, -1.023256, 0, 1.023256, 2.076848, 3.205429, 4.512746], gw = [2.235e-05, 0.00278914, 0.04991641, 0.2440975, 0.40634921, 0.2440975, 0.04991641, 0.00278914, 2.235e-05];
+    const NZ = 41, Zg = Array.from({ length: NZ }, (_, i) => -3.5 + 7 * i / (NZ - 1)), NA = 101, MU = 0.05, SE = 0.17, RHO = 0.9, RF = 0.02;
+    const interp = (psi, z) => { const u = (Math.min(3.5, Math.max(-3.5, z)) + 3.5) / 7 * (NZ - 1), i = Math.min(NZ - 2, Math.floor(u)), f = u - i; return psi[i] * (1 - f) + psi[i + 1] * f; };
+    const solve = (G, b, c, T) => {
+      const key = [G, b, c, T].join('|'); if (memo[key]) return memo[key];
+      const sz = Math.sqrt(1 - RHO * RHO), cc = Math.sqrt(1 - c * c), nodes = [];
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) nodes.push([gx[i], c * gx[i] + cc * gx[j], gw[i] * gw[j]]);
+      const step = (psi, myopic) => { const nw = new Float64Array(NZ), pol = new Float64Array(NZ);
+        for (let k = 0; k < NZ; k++) { const z = Zg[k]; let best = Infinity, ba = 0;
+          for (let a = 0; a < NA; a++) { const al = a / (NA - 1); let v = 0;
+            for (const [e, u, wt] of nodes) { const R = (1 - al) * Math.exp(RF) + al * Math.exp(RF + MU + b * z + SE * e); v += wt * Math.pow(R, 1 - G) * (myopic ? 1 : interp(psi, RHO * z + sz * u)); }
+            if (v < best) { best = v; ba = al; } }
+          let v = 0; for (const [e, u, wt] of nodes) { const R = (1 - ba) * Math.exp(RF) + ba * Math.exp(RF + MU + b * z + SE * e); v += wt * Math.pow(R, 1 - G) * interp(psi, RHO * z + sz * u); }
+          nw[k] = v; pol[k] = ba; }
+        return { nw, pol }; };
+      let pd = new Float64Array(NZ).fill(1), pm = new Float64Array(NZ).fill(1), first = null, firstM = null;
+      for (let t = 0; t < T; t++) { const d = step(pd, false), m = step(pm, true); pd = d.nw; pm = m.nw; first = d.pol; firstM = m.pol; }
+      const ce = psi => { let v = 0; for (let i = 0; i < 9; i++) v += gw[i] * interp(psi, gx[i]); return 100 * (Math.pow(v, 1 / ((1 - G) * T)) - 1); };
+      return (memo[key] = { dyn: Array.from(first, (a, k) => [Zg[k], a]), myo: Array.from(firstM, (a, k) => [Zg[k], a]), at0: first[(NZ - 1) / 2], at0m: firstM[(NZ - 1) / 2], ced: ce(pd), cem: ce(pm) });
+    };
+    W['rl-merton'] = W.__line({
+      prefix: 'rl-merton',
+      title: 'How much to hold in stocks when returns are predictable',
+      sub: 'The log excess return is $0.05 + b z + \\varepsilon$ with $\\sigma_\\varepsilon = 0.17$; the predictor $z$ has persistence 0.9 and its shocks have correlation $c$ with returns. The investor has CRRA utility over wealth at the horizon and may hold between 0 and 100 percent in stocks. Curves show the share chosen in the first year by the dynamic and the myopic investor.',
+      legend: [['Dynamic (optimal)', CD], ['Myopic', CM]],
+      sliders: [{ id: 'rl-merton-g', key: 'G', label: 'Risk aversion γ', min: 2, max: 10, step: 1, value: 5, fmt: v => v.toFixed(0) },
+                { id: 'rl-merton-b', key: 'b', label: 'Predictability b', min: 0, max: 0.08, step: 0.01, value: 0.04, fmt: v => v.toFixed(2) },
+                { id: 'rl-merton-c', key: 'c', label: 'Correlation of shocks c', min: -0.95, max: 0.5, step: 0.05, value: -0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-merton-t', key: 'T', label: 'Horizon (years)', min: 1, max: 20, step: 1, value: 10, fmt: v => v.toFixed(0) }],
+      x: p => [-3, 3], xl: 'Predictor z (standard deviations)', yl: 'Share in stocks', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.05],
+      series: p => { const r = solve(p.G, p.b, p.c, p.T); const inr = q => q.filter(pt => Math.abs(pt[0]) <= 3.001); return [{ pts: inr(r.myo), color: CM, width: 2, dash: '5 3' }, { pts: inr(r.dyn), color: CD, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = solve(p.G, p.b, p.c, p.T);
+        return [['Share at z = 0: dynamic / myopic', `${fx(r.at0, 2)} / ${fx(r.at0m, 2)}`, true], ['Hedging demand at z = 0', fx(r.at0 - r.at0m, 2)],
+                ['Certainty-equivalent return, dynamic', `${fx(r.ced, 2)}%`], ['Certainty-equivalent return, myopic', `${fx(r.cem, 2)}%`]]; },
+      tip: (p, x) => { const r = solve(p.G, p.b, p.c, p.T), k = Math.max(0, Math.min(40, Math.round((x + 3.5) / 7 * 40))); return `z = <b>${fx(r.dyn[k][0], 2)}</b><br>dynamic ${fx(r.dyn[k][1], 2)}<br>myopic ${fx(r.myo[k][1], 2)}`; }
+    });
+  }
+  /* VIII.2.2 The exploratory (entropy-regularized) mean-variance policy of Wang and Zhou. */
+  {
+    const CM = 'var(--series1)', CB = 'var(--series2)';
+    const calc = p => { const rho = p.mu / p.sig, k = p.mu / (p.sig * p.sig), e = Math.exp(rho * rho), w = (1.4 * e - 1) / (e - 1), vcl = 0.16 / (e - 1);
+      const sd = p.lam > 0 ? Math.sqrt(p.lam / (2 * p.sig * p.sig) * Math.exp(rho * rho * (1 - p.t))) : 0; return { rho, k, w, vcl, sd }; };
+    W['rl-explore'] = W.__line({
+      prefix: 'rl-explore',
+      title: 'The exploratory mean-variance policy',
+      sub: 'An investor with wealth 1 targets expected wealth 1.4 after one year with minimal variance, choosing the dollar amount in a stock with excess drift $\\mu$ and volatility $\\sigma$. With entropy regularization at temperature $\\lambda$, the optimal policy is Gaussian: its mean is the classical rule $-(\\mu/\\sigma^2)(x - w)$ and its standard deviation shrinks as the horizon approaches. The band shows the mean plus and minus two standard deviations at the chosen time.',
+      legend: [['Mean position (classical rule)', CM], ['± 2 standard deviations of exploration', CB]],
+      sliders: [{ id: 'rl-explore-l', key: 'lam', label: 'Temperature λ', min: 0, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+                { id: 'rl-explore-m', key: 'mu', label: 'Excess drift μ', min: 0.02, max: 0.3, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-explore-s', key: 'sig', label: 'Volatility σ', min: 0.1, max: 0.4, step: 0.01, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rl-explore-t', key: 't', label: 'Time t (years)', min: 0, max: 1, step: 0.05, value: 0, fmt: v => v.toFixed(2) }],
+      x: p => [0, 3], xl: 'Wealth x', yl: 'Dollars in the stock', xf: v => v.toFixed(1), yf: v => v.toFixed(0), ylim: p => [-15, 25],
+      series: p => { const r = calc(p), xs = Array.from({ length: 31 }, (_, i) => i * 0.1), m = x => -r.k * (x - r.w);
+        return [{ pts: xs.map(x => [x, m(x) + 2 * r.sd]), color: CB, width: 1.4, dash: '4 3' }, { pts: xs.map(x => [x, m(x) - 2 * r.sd]), color: CB, width: 1.4, dash: '4 3' }, { pts: xs.map(x => [x, m(x)]), color: CM, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = calc(p); return [['Exploration sd at time t', `${fx(r.sd, 2)} dollars`, true], ['Mean position at x = 1', `${fx(-r.k * (1 - r.w), 2)} dollars`],
+        ['Variance of wealth: classical / exploratory', `${fx(r.vcl, 2)} / ${fx(r.vcl + p.lam / 2, 2)}`], ['Exploration cost λT/2 relative to the variance', `${fx(100 * p.lam / 2 / r.vcl, 0)}%`]]; },
+      tip: (p, x) => { const r = calc(p), m = -r.k * (x - r.w); return `wealth <b>${fx(x, 2)}</b><br>mean ${fx(m, 2)}<br>range ${fx(m - 2 * r.sd, 1)} to ${fx(m + 2 * r.sd, 1)}`; }
+    });
+  }
+  /* VIII.2.3 In-sample and out-of-sample Sharpe ratios of a fitted trading rule. */
+  {
+    const CI = 'var(--series2)', CO = 'var(--series1)';
+    const f = (p, k) => { const n = 252 * p.yrs, q = Math.pow(10, k), e = 252 * q / n, ins = Math.sqrt(p.sr * p.sr + e), sel = Math.sqrt(2 * Math.log(Math.max(p.K, 1)) / p.yrs);
+      return { q, ins, insSel: ins + sel, oos: p.sr > 0 ? p.sr / Math.sqrt(1 + e / (p.sr * p.sr)) : 0 }; };
+    W['rl-overfit'] = W.__line({
+      prefix: 'rl-overfit',
+      title: 'How good a backtest looks, and how good it is',
+      sub: 'A trading rule with q free parameters is fitted to daily returns over the training years. The in-sample Sharpe ratio is roughly $\\sqrt{SR^2 + 252q/N}$, where SR is the Sharpe ratio of the true signal and N the number of days; choosing the best of K configurations adds about $\\sqrt{2\\ln K / \\text{years}}$. Out of sample the rule earns roughly $SR/\\sqrt{1 + 252q/(N\\,SR^2)}$.',
+      legend: [['In-sample, best of K configurations', CI], ['Out of sample', CO]],
+      sliders: [{ id: 'rl-overfit-s', key: 'sr', label: 'Sharpe ratio of the true signal', min: 0, max: 2, step: 0.05, value: 0.8, fmt: v => v.toFixed(2) },
+                { id: 'rl-overfit-y', key: 'yrs', label: 'Years of training data', min: 2, max: 50, step: 1, value: 10, fmt: v => v.toFixed(0) },
+                { id: 'rl-overfit-k', key: 'K', label: 'Configurations tried K', min: 1, max: 1000, step: 1, value: 54, fmt: v => v.toFixed(0) },
+                { id: 'rl-overfit-q', key: 'lq', label: 'Parameters q (marked)', min: 0, max: 3.5, step: 0.05, value: 1.43, fmt: v => Math.round(Math.pow(10, v)).toLocaleString('en-US') }],
+      x: p => [0, 3.5], xl: 'Parameters (log10)', yl: 'Annualized Sharpe ratio', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, Math.max(3, f(p, 3.5).insSel * 1.05)],
+      series: p => { const ks = Array.from({ length: 71 }, (_, i) => i * 0.05); return [{ pts: ks.map(k => [k, f(p, k).insSel]), color: CI, width: 2 }, { pts: ks.map(k => [k, f(p, k).oos]), color: CO, width: 2.2 }]; },
+      marks: p => { const r = f(p, p.lq); return [{ x: p.lq, y: r.insSel, color: CI }, { x: p.lq, y: r.oos, color: CO }]; },
+      readout: p => { const r = f(p, p.lq); return [['In-sample Sharpe (best of K)', fx(r.insSel, 2), true], ['Out-of-sample Sharpe', fx(r.oos, 2)], ['Share of the true Sharpe kept', `${fx(100 * (p.sr > 0 ? r.oos / p.sr : 0), 0)}%`], ['Days per parameter', fx(252 * p.yrs / r.q, 0)]]; },
+      tip: (p, x) => { const r = f(p, x); return `<b>${Math.round(r.q).toLocaleString('en-US')}</b> parameters<br>in sample ${fx(r.insSel, 2)}<br>out of sample ${fx(r.oos, 2)}`; }
+    });
+  }
+  /* VIII.2.4 Hedging a short call with proportional costs: Black-Scholes delta against a no-trade band. */
+  {
+    const CB = 'var(--ink2)', CN = 'var(--series1)', memo = {};
+    const Phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - q : q; };
+    const D = 21, dt = 1 / 252, SIG = 0.2, K = 100;
+    const delta = (S, t) => { const tau = (D - t) * dt; return Phi((Math.log(S / K) + 0.5 * SIG * SIG * tau) / (SIG * Math.sqrt(tau))); };
+    const sim = (kappa, w, lam, seed) => {
+      const key = [kappa, w, lam, seed].join('|'); if (memo[key]) return memo[key];
+      const rnd = rng(seed * 104729 + 17), g = () => { const u = rnd() + 1e-12, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      const N = 4000, XB = [], XN = []; let cB = 0, cN = 0, path = null;
+      for (let n = 0; n < N; n++) {
+        let S = 100, hb = 0, hn = 0, xb = 0, xn = 0; const pb = [], pn = [];
+        for (let t = 0; t < D; t++) {
+          const bd = delta(S, t), nb = Math.min(Math.max(hn, bd - w), bd + w);
+          const tb = kappa * S * Math.abs(bd - hb), tn = kappa * S * Math.abs(nb - hn); xb -= tb; xn -= tn; cB += tb / N; cN += tn / N; hb = bd; hn = nb;
+          if (n === 0) { pb.push([t, hb]); pn.push([t, hn]); }
+          const S2 = S * Math.exp(-0.5 * SIG * SIG * dt + SIG * Math.sqrt(dt) * g()); xb += hb * (S2 - S); xn += hn * (S2 - S); S = S2;
+        }
+        const pay = Math.max(S - K, 0); xb -= pay + kappa * S * hb; xn -= pay + kappa * S * hn; cB += kappa * S * hb / N; cN += kappa * S * hn / N; XB.push(xb); XN.push(xn);
+        if (n === 0) path = { pb, pn };
+      }
+      const ent = X => { let m = -Infinity; for (const x of X) m = Math.max(m, -lam * x); let s = 0; for (const x of X) s += Math.exp(-lam * x - m); return (Math.log(s / X.length) + m) / lam; };
+      const sd = X => { let m = 0; for (const x of X) m += x / X.length; let v = 0; for (const x of X) v += (x - m) * (x - m) / X.length; return Math.sqrt(v); };
+      return (memo[key] = { path, eB: ent(XB), eN: ent(XN), cB, cN, sB: sd(XB), sN: sd(XN) });
+    };
+    W['rl-band'] = W.__line({
+      prefix: 'rl-band',
+      title: 'Hedging a short call with transaction costs',
+      sub: 'A one-month at-the-money call on a stock with 20% volatility is sold and hedged daily. The Black-Scholes hedger trades to the delta every day; the band hedger trades only when its holding leaves a band around the delta, and then only to the band\'s edge. Each pays the proportional cost on every trade. The chart shows both holdings on one simulated path; the statistics use 4,000 paths. The indifference price is the entropic risk of the hedged position with the chosen risk aversion.',
+      legend: [['Black-Scholes delta', CB], ['Band hedge', CN]],
+      sliders: [{ id: 'rl-band-k', key: 'kappa', label: 'Proportional cost (basis points)', min: 0, max: 100, step: 5, value: 50, fmt: v => v.toFixed(0) },
+                { id: 'rl-band-w', key: 'w', label: 'Band half-width', min: 0, max: 0.3, step: 0.01, value: 0.08, fmt: v => v.toFixed(2) },
+                { id: 'rl-band-l', key: 'lam', label: 'Risk aversion', min: 0.2, max: 3, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-band-s', key: 's', label: 'Path shown (seed)', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 21], xl: 'Trading day', yl: 'Shares held', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const r = sim(p.kappa / 10000, p.w, p.lam, p.s); return [{ pts: r.path.pb, color: CB, width: 1.6, dash: '4 3' }, { pts: r.path.pn, color: CN, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.kappa / 10000, p.w, p.lam, p.s);
+        return [['Indifference price: delta / band', `${fx(r.eB, 3)} / ${fx(r.eN, 3)}`, true], ['Mean cost: delta / band', `${fx(r.cB, 3)} / ${fx(r.cN, 3)}`], ['Profit sd: delta / band', `${fx(r.sB, 3)} / ${fx(r.sN, 3)}`], ['Black-Scholes price', '2.303']]; },
+      tip: (p, x) => { const r = sim(p.kappa / 10000, p.w, p.lam, p.s), t = Math.max(0, Math.min(20, Math.round(x))); return `day <b>${t}</b><br>delta ${fx(r.path.pb[t][1], 3)}<br>band ${fx(r.path.pn[t][1], 3)}`; }
+    });
+  }
+  /* VIII.2.5 Learning when to exercise a Bermudan put by least-squares Monte Carlo (Longstaff-Schwartz). */
+  {
+    const CT = 'var(--ink)', CL = 'var(--series1)', memo = {}, K = 100, R = 0.05, T = 1;
+    const solve = (A, b) => { const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+      for (let c = 0; c < n; c++) { let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; [M[c], M[p]] = [M[p], M[c]];
+        if (Math.abs(M[c][c]) < 1e-14) continue; for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; } }
+      return M.map((r, i) => Math.abs(r[i]) < 1e-14 ? 0 : r[n] / r[i]); };
+    const run = (n, deg, sig, D) => {
+      const key = [n, deg, sig, D].join('|'); if (memo[key]) return memo[key];
+      const N = D * 20, dt = T / N, u = Math.exp(sig * Math.sqrt(dt)), d = 1 / u, q = (Math.exp(R * dt) - d) / (u - d), disc = Math.exp(-R * dt), tb = new Array(D).fill(NaN);
+      let V = []; for (let j = 0; j <= N; j++) V.push(Math.max(K - 100 * Math.pow(u, N - 2 * j), 0));
+      for (let i = N - 1; i >= 0; i--) { const W = []; for (let j = 0; j <= i; j++) { let v = disc * (q * V[j] + (1 - q) * V[j + 1]); const S = 100 * Math.pow(u, i - 2 * j);
+          if (i % 20 === 0 && i > 0) { if (K - S > v) { if (isNaN(tb[i / 20]) || S > tb[i / 20]) tb[i / 20] = S; v = K - S; } } W.push(v); } V = W; }
+      const tree = V[0], h = T / D, dd = Math.exp(-R * h), rnd = rng(7 + n + 31 * deg + Math.round(sig * 100) + 1000 * D), g = () => { const a = rnd() + 1e-12, b = rnd(); return Math.sqrt(-2 * Math.log(a)) * Math.cos(6.283185307 * b); };
+      const sim = m => { const P = []; for (let i = 0; i < m; i++) { const row = new Float64Array(D); let S = 100; for (let t = 0; t < D; t++) { S *= Math.exp((R - 0.5 * sig * sig) * h + sig * Math.sqrt(h) * g()); row[t] = S; } P.push(row); } return P; };
+      const P = sim(n), cf = P.map(r => Math.max(K - r[D - 1], 0)), coefs = new Array(D).fill(null), bnd = new Array(D).fill(NaN);
+      for (let t = D - 2; t >= 0; t--) {
+        for (let i = 0; i < n; i++) cf[i] *= dd;
+        const A = Array.from({ length: deg + 1 }, () => new Array(deg + 1).fill(0)), b = new Array(deg + 1).fill(0), itm = [];
+        for (let i = 0; i < n; i++) { const S = P[i][t]; if (S < K) { itm.push(i); const x = S / K, f = []; let v = 1; for (let k = 0; k <= deg; k++) { f.push(v); v *= x; }
+            for (let a = 0; a <= deg; a++) { b[a] += f[a] * cf[i]; for (let c = 0; c <= deg; c++) A[a][c] += f[a] * f[c]; } } }
+        if (itm.length < deg + 2) continue; const co = solve(A, b); coefs[t] = co;
+        const cont = x => { let v = 0, pw = 1; for (let k = 0; k <= deg; k++) { v += co[k] * pw; pw *= x; } return v; };
+        for (const i of itm) { const S = P[i][t]; if (K - S > cont(S / K)) cf[i] = K - S; }
+        for (let S = 99.9; S >= 50; S -= 0.1) if (K - S > cont(S / K)) { bnd[t] = S; break; }
+      }
+      let ins = 0; for (const c of cf) ins += dd * c / n;
+      const F = sim(10000); let oos = 0;
+      for (const r of F) { for (let t = 0; t < D; t++) { const Z = K - r[t]; if (Z <= 0) continue; let ex = t === D - 1;
+          if (!ex && coefs[t]) { let v = 0, pw = 1; for (let k = 0; k <= deg; k++) { v += coefs[t][k] * pw; pw *= r[t] / K; } ex = Z > v; }
+          if (ex) { oos += Z * Math.pow(dd, t + 1) / 10000; break; } } }
+      return (memo[key] = { tree, ins, oos, tb: tb.map((v, i) => [i * h, v]).filter(p => p[0] > 0 && !isNaN(p[1])), lb: bnd.map((v, i) => [(i + 1) * h, v]).filter(p => !isNaN(p[1]) && p[0] < T) });
+    };
+    W['rl-stop'] = W.__line({
+      prefix: 'rl-stop',
+      title: 'Learning when to exercise a Bermudan put',
+      sub: 'A one-year put with strike 100 on a stock at 100 (interest 5%) can be exercised on equally spaced dates. Least-squares Monte Carlo learns the continuation value at each date by regressing discounted future cash flows on a polynomial in the stock price over simulated paths, and exercises where the payoff exceeds it. The learned boundary is compared with the exact one from a binomial tree; the out-of-sample price follows the learned rule on 10,000 new paths.',
+      legend: [['Exact boundary (tree)', CT], ['Learned boundary', CL]],
+      sliders: [{ id: 'rl-stop-n', key: 'n', label: 'Training paths', min: 500, max: 20000, step: 500, value: 5000, fmt: v => v.toLocaleString('en-US') },
+                { id: 'rl-stop-d', key: 'deg', label: 'Polynomial degree', min: 1, max: 5, step: 1, value: 3, fmt: v => v.toFixed(0) },
+                { id: 'rl-stop-s', key: 'sig', label: 'Volatility', min: 0.1, max: 0.4, step: 0.05, value: 0.2, fmt: v => v.toFixed(2) },
+                { id: 'rl-stop-m', key: 'D', label: 'Exercise dates', min: 5, max: 50, step: 5, value: 20, fmt: v => v.toFixed(0) }],
+      x: p => [0, 1], xl: 'Time (years)', yl: 'Exercise below this price', xf: v => v.toFixed(2), yf: v => v.toFixed(0), ylim: p => [50, 100],
+      series: p => { const r = run(p.n, p.deg, p.sig, p.D); return [{ pts: r.tb, color: CT, width: 2 }, { pts: r.lb, color: CL, width: 2, dash: '5 3' }]; },
+      marks: p => [],
+      readout: p => { const r = run(p.n, p.deg, p.sig, p.D); return [['Exact Bermudan price (tree)', fx(r.tree, 3), true], ['Learned, in sample', fx(r.ins, 3)], ['Learned rule on new paths', fx(r.oos, 3)], ['Out-of-sample shortfall', fx(r.tree - r.oos, 3)]]; },
+      tip: (p, x) => `time <b>${fx(x, 2)}</b>`
+    });
+  }
+  /* VIII.3.1 A lender learning default rates from the loans it makes (selective labels). */
+  {
+    const CG = 'var(--series2)', CT = 'var(--series1)', memo = {}, M = 0.15, PS = M / 1.15;
+    const P = [0.298, 0.188, 0.139, 0.108, 0.085, 0.068, 0.053, 0.040, 0.028, 0.016], GAIN = P.map(p => (1 - p) * M - p);
+    const gamma = (k, rnd, g) => { if (k < 1) return gamma(k + 1, rnd, g) * Math.pow(rnd(), 1 / k); const d = k - 1 / 3, c = 1 / Math.sqrt(9 * d);
+      for (;;) { let x, v; do { x = g(); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = rnd(); if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; } };
+    const sim = (bias, n0, eps, seed) => {
+      const key = [bias, n0, eps, seed].join('|'); if (memo[key]) return memo[key];
+      const rnd = rng(seed * 7717 + Math.round(bias * 1000) + n0), g = () => { const u = rnd() + 1e-12, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      const out = {};
+      for (const pol of ['greedy', 'thompson']) {
+        const a = [], b = []; for (let k = 0; k < 10; k++) { const m = Math.min(P[k] + bias, 0.95); a.push(m * n0); b.push((1 - m) * n0); }
+        let good = 0, goodAp = 0, reg = 0; const pts = [];
+        for (let t = 1; t <= 20000; t++) {                  // new-segment applicants only
+          const k = Math.floor(rnd() * 10); let ap;
+          if (pol === 'greedy') ap = a[k] / (a[k] + b[k]) < PS || rnd() < eps;
+          else { const x = gamma(a[k], rnd, g), y = gamma(b[k], rnd, g); ap = x / (x + y) < PS; }
+          if (ap) { if (rnd() < P[k]) a[k] += 1; else b[k] += 1; }
+          if (GAIN[k] > 0) { good++; if (ap) goodAp++; }
+          reg += Math.max(GAIN[k], 0) - (ap ? GAIN[k] : 0);
+          if (t % 400 === 0) pts.push([t / 1000, goodAp / good]);
+        }
+        out[pol] = { pts, reg, excl: P.filter((p, k) => GAIN[k] > 0 && a[k] / (a[k] + b[k]) >= PS).length };
+      }
+      return (memo[key] = out);
+    };
+    W['rl-lend'] = W.__line({
+      prefix: 'rl-lend',
+      title: 'A lender that learns only from the loans it makes',
+      sub: 'Applicants from a segment with little history fall in ten score buckets whose true default rates are known only to nature; the lender\'s prior overstates each rate by the chosen bias. A loan pays 15% if repaid and loses the principal on default, so it pays when the default rate is below 13%. The lender observes repayment only on approved loans. Curves show the cumulative share of creditworthy applicants approved by a greedy lender (with an optional random swap set of approvals) and by Thompson sampling.',
+      legend: [['Greedy (+ swap set)', CG], ['Thompson sampling', CT]],
+      sliders: [{ id: 'rl-lend-b', key: 'bias', label: 'Pessimism of the prior', min: 0, max: 0.12, step: 0.01, value: 0.06, fmt: v => `+${(100 * v).toFixed(0)} pts` },
+                { id: 'rl-lend-n', key: 'n0', label: 'Strength of the prior (pseudo-loans)', min: 5, max: 200, step: 5, value: 50, fmt: v => v.toFixed(0) },
+                { id: 'rl-lend-e', key: 'eps', label: 'Swap set (random approvals)', min: 0, max: 0.2, step: 0.01, value: 0, fmt: v => `${(100 * v).toFixed(0)}%` },
+                { id: 'rl-lend-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 20], xl: 'New-segment applicants (thousands)', yl: 'Creditworthy applicants approved', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const r = sim(p.bias, p.n0, p.eps, p.s); return [{ pts: r.greedy.pts, color: CG, width: 2 }, { pts: r.thompson.pts, color: CT, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.bias, p.n0, p.eps, p.s); return [['Approval of creditworthy: greedy / Thompson', `${fx(r.greedy.pts[r.greedy.pts.length - 1][1], 2)} / ${fx(r.thompson.pts[r.thompson.pts.length - 1][1], 2)}`, true],
+        ['Profitable buckets still excluded', `${r.greedy.excl} / ${r.thompson.excl}`], ['Profit lost per 1,000 applicants', `${fx(r.greedy.reg / 20, 1)} / ${fx(r.thompson.reg / 20, 1)}`]]; },
+      tip: (p, x) => `after <b>${fx(x, 1)}</b> thousand applicants`
+    });
+  }
+  /* VIII.3.2 Goals-based wealth management by dynamic programming. */
+  {
+    const CD = 'var(--series1)', CC = 'var(--ink2)', memo = {};
+    const gx = [-4.512746, -3.205429, -2.076848, -1.023256, 0, 1.023256, 2.076848, 3.205429, 4.512746], gw = [2.235e-05, 0.00278914, 0.04991641, 0.2440975, 0.40634921, 0.2440975, 0.04991641, 0.00278914, 2.235e-05];
+    const Phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), q = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - q : q; };
+    const solve = (G, T, top) => {
+      const key = [G, T, top].join('|'); if (memo[key]) return memo[key];
+      const NP = 15, MU = Array.from({ length: NP }, (_, k) => 0.03 + (top - 0.03) * k / (NP - 1)), SG = MU.map(m => 0.02 + 2.5 * (m - 0.03));
+      const NG = 241, lo = Math.log(20), hi = Math.log(1500), LW = Array.from({ length: NG }, (_, i) => lo + (hi - lo) * i / (NG - 1)), lg = Math.log(G);
+      const interp = (V, x) => { if (x <= lo) return 0; if (x >= hi) return 1; const u = (x - lo) / (hi - lo) * (NG - 1), i = Math.floor(u), f = u - i; return V[i] * (1 - f) + V[i + 1] * f; };
+      const run = constK => { let V = null, first = null;
+        for (let t = T - 1; t >= 0; t--) { const N = new Float64Array(NG), P = new Int32Array(NG);
+          for (let i = 0; i < NG; i++) { let best = -1, bk = 0;
+            for (let k = 0; k < NP; k++) { if (constK !== null && k !== constK) continue; let v;
+              if (t === T - 1) v = Phi((LW[i] + MU[k] - 0.5 * SG[k] * SG[k] - lg) / SG[k]);
+              else { v = 0; for (let j = 0; j < 9; j++) v += gw[j] * interp(V, LW[i] + MU[k] - 0.5 * SG[k] * SG[k] + SG[k] * gx[j]); }
+              if (v > best) { best = v; bk = k; } }
+            N[i] = best; P[i] = bk; }
+          V = N; if (t === 0) first = P; }
+        return { V, first }; };
+      const dyn = run(null); let bestC = null, bc = 0; for (let k = 0; k < 15; k++) { const r = run(k), v = interp(r.V, Math.log(100)); if (!bestC || v > bestC.v) { bestC = { v, r }; bc = k; } }
+      const ws = Array.from({ length: 61 }, (_, i) => 40 + 4 * i);
+      return (memo[key] = { dyn: ws.map(w => [w, interp(dyn.V, Math.log(w))]), con: ws.map(w => [w, interp(bestC.r.V, Math.log(w))]), p0: interp(dyn.V, Math.log(100)), pc: bestC.v, muc: MU[bc],
+        mu0: MU[dyn.first[Math.round((Math.log(100) - lo) / (hi - lo) * (NG - 1))]] }); };
+    W['rl-goal'] = W.__line({
+      prefix: 'rl-goal',
+      title: 'Investing to reach a goal',
+      sub: 'Each year the investor chooses one of 15 portfolios on an efficient frontier, from a safe one with a 3% expected return and 2% volatility to a risky one with the chosen expected return; volatility rises 2.5 points per point of expected return. Dynamic programming maximizes the probability of reaching the goal at the horizon. The curves show that probability against starting wealth for the dynamic policy and for the best portfolio held throughout.',
+      legend: [['Dynamic (goal-based)', CD], ['Best constant portfolio', CC]],
+      sliders: [{ id: 'rl-goal-g', key: 'G', label: 'Goal (starting wealth 100)', min: 120, max: 300, step: 10, value: 200, fmt: v => v.toFixed(0) },
+                { id: 'rl-goal-t', key: 'T', label: 'Horizon (years)', min: 2, max: 20, step: 1, value: 10, fmt: v => v.toFixed(0) },
+                { id: 'rl-goal-m', key: 'top', label: 'Expected return of the riskiest portfolio', min: 0.06, max: 0.14, step: 0.01, value: 0.10, fmt: v => `${(100 * v).toFixed(0)}%` }],
+      x: p => [40, 280], xl: 'Starting wealth', yl: 'Probability of reaching the goal', xf: v => v.toFixed(0), yf: v => v.toFixed(2), ylim: p => [0, 1.02],
+      series: p => { const r = solve(p.G, p.T, p.top); return [{ pts: r.con, color: CC, width: 1.8, dash: '5 3' }, { pts: r.dyn, color: CD, width: 2.2 }]; },
+      marks: p => { const r = solve(p.G, p.T, p.top); return [{ x: 100, y: r.p0, color: CD }, { x: 100, y: r.pc, color: CC }]; },
+      readout: p => { const r = solve(p.G, p.T, p.top); return [['Success from 100: dynamic / constant', `${fx(r.p0, 3)} / ${fx(r.pc, 3)}`, true], ['First-year expected return (dynamic)', `${fx(100 * r.mu0, 1)}%`], ['Best constant portfolio, expected return', `${fx(100 * r.muc, 1)}%`]]; },
+      tip: (p, x) => { const r = solve(p.G, p.T, p.top), i = Math.max(0, Math.min(60, Math.round((x - 40) / 4))); return `wealth <b>${r.dyn[i][0]}</b><br>dynamic ${fx(r.dyn[i][1], 3)}<br>constant ${fx(r.con[i][1], 3)}`; }
+    });
+  }
+  /* VIII.3.3 Banks learning when to post liquidity in a payment ring. */
+  {
+    const CC = 'var(--series1)', CO = 'var(--ink2)', memo = {};
+    const sim = (N, R, lsm, seed) => {
+      const key = [N, R, lsm, seed].join('|'); if (memo[key]) return memo[key];
+      const D = 0.3, rnd = rng(seed * 4241 + N * 17 + Math.round(R * 1000) + (lsm ? 7 : 0)), th = Array.from({ length: N }, () => [0, 0, 0, 0]), base = new Array(N).fill(0);
+      const DAYS = 6000, pts = []; let acc = 0, posters = 0, full = 0;
+      for (let day = 0; day < DAYS; day++) {
+        const act = [], prob = [];
+        for (let i = 0; i < N; i++) { const m = Math.max(...th[i]), e = th[i].map(v => Math.exp(v - m)), z = e.reduce((a, b) => a + b, 0), p = e.map(v => v / z); prob.push(p);
+          let u = rnd(), k = 0; while (k < 3 && u > p[k]) { u -= p[k]; k++; } act.push(k); }
+        const post = act.map(k => k >= 2 ? 1 : 0), early = act.map(k => k % 2 === 1), bal = post.slice(), sent = new Array(N).fill(false);
+        if (lsm && early.every(x => x)) sent.fill(true);
+        else { let moved = true; while (moved) { moved = false; for (let i = 0; i < N; i++) if (early[i] && !sent[i] && bal[i] >= 1) { bal[i]--; bal[(i + 1) % N]++; sent[i] = true; moved = true; } } }
+        let tot = 0;
+        for (let i = 0; i < N; i++) { const c = R * post[i] + (sent[i] ? 0 : D); tot += c;
+          for (let k = 0; k < 4; k++) th[i][k] += 0.5 * (c - base[i]) * ((k === act[i] ? -1 : 0) + prob[i][k]); base[i] += 0.05 * (c - base[i]); }
+        acc += tot; if (day % 100 === 99) { pts.push([(day + 1) / 1000, acc / 100]); acc = 0; }
+        if (day >= DAYS - 1000) { posters += post.reduce((a, b) => a + b, 0) / 1000; full += (sent.every(x => x) ? 1 : 0) / 1000; }
+      }
+      return (memo[key] = { pts, posters, full, last: pts[pts.length - 1][1] });
+    };
+    W['rl-pay'] = W.__line({
+      prefix: 'rl-pay',
+      title: 'Banks learning to supply intraday liquidity',
+      sub: 'Banks in a ring each owe the next bank a payment every day. Each bank learns, by a softmax policy gradient on its own costs, whether to post liquidity (at the chosen cost) and whether to pay early; an early payment settles only if the bank has liquidity or has already been paid, and a payment that waits costs 0.3. A liquidity-saving mechanism settles a complete cycle of queued payments without liquidity. The line shows the total daily cost, averaged over blocks of 100 days.',
+      legend: [['Total daily cost', CC]],
+      sliders: [{ id: 'rl-pay-n', key: 'N', label: 'Banks', min: 2, max: 20, step: 1, value: 10, fmt: v => v.toFixed(0) },
+                { id: 'rl-pay-r', key: 'R', label: 'Cost of posting liquidity', min: 0.02, max: 0.29, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-pay-l', key: 'lsm', label: 'Liquidity-saving mechanism', min: 0, max: 1, step: 1, value: 0, fmt: v => v ? 'on' : 'off' },
+                { id: 'rl-pay-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 6], xl: 'Day (thousands)', yl: 'Total daily cost', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, Math.max(1, 0.3 * p.N + 0.2)],
+      series: p => { const r = sim(p.N, p.R, !!p.lsm, p.s); return [{ pts: [[0, p.lsm ? 0 : p.R], [6, p.lsm ? 0 : p.R]], color: CO, width: 1.2, dash: '3 3' }, { pts: r.pts, color: CC, width: 2 }]; },
+      marks: p => [],
+      readout: p => { const r = sim(p.N, p.R, !!p.lsm, p.s), q = 1 - Math.pow(p.R / 0.3, 1 / (p.N - 1));
+        return [['Final daily cost (efficient)', `${fx(r.last, 3)} (${fx(p.lsm ? 0 : p.R, 2)})`, true], ['Banks posting liquidity', fx(r.posters, 2)], ['Days fully settled in the morning', `${fx(100 * r.full, 0)}%`],
+                ['Mixed-equilibrium cost', fx(p.N * p.R, 2)]]; },
+      tip: (p, x) => `day <b>${fx(1000 * x, 0)}</b>`
+    });
+  }
+  /* IX.1.1 The two-step task: model-free and model-based learners. */
+  {
+    const CC = 'var(--series1)', CR = 'var(--series2)', memo = {};
+    const sim = (w, alpha, beta, seed) => {
+      const key = [w, alpha, beta, seed].join('|'); if (memo[key]) return memo[key];
+      const rnd = rng(seed * 7919 + Math.round(w * 100) + Math.round(alpha * 1000)), g = () => { const u = rnd() + 1e-12, v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+      const p = [[0.25 + 0.5 * rnd(), 0.25 + 0.5 * rnd()], [0.25 + 0.5 * rnd(), 0.25 + 0.5 * rnd()]], q1 = [0, 0], q2 = [[0, 0], [0, 0]], st = [[0, 0], [0, 0]], ct = [[0, 0], [0, 0]];
+      const soft = (a, b) => 1 / (1 + Math.exp(-beta * (a - b)));
+      let prev = null;
+      for (let k = 0; k < 40000; k++) {
+        const m0 = Math.max(...q2[0]), m1 = Math.max(...q2[1]), mb = [0.7 * m0 + 0.3 * m1, 0.3 * m0 + 0.7 * m1];
+        const n0 = w * mb[0] + (1 - w) * q1[0], n1 = w * mb[1] + (1 - w) * q1[1], a = rnd() < soft(n0, n1) ? 0 : 1;
+        const common = rnd() < 0.7, s = common ? a : 1 - a, b = rnd() < soft(q2[s][0], q2[s][1]) ? 0 : 1, r = rnd() < p[s][b] ? 1 : 0;
+        if (prev) { const i = prev.r ? 0 : 1, j = prev.c ? 0 : 1; ct[i][j]++; if (a === prev.a) st[i][j]++; }
+        const d1 = q2[s][b] - q1[a]; q1[a] += alpha * d1; const d2 = r - q2[s][b]; q2[s][b] += alpha * d2; q1[a] += alpha * d2;
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) p[i][j] = Math.min(0.75, Math.max(0.25, p[i][j] + 0.025 * g()));
+        prev = { a, r, c: common };
+      }
+      const sp = st.map((row, i) => row.map((v, j) => v / ct[i][j]));
+      return (memo[key] = { sp, rew: 0.5 * (sp[0][0] + sp[0][1] - sp[1][0] - sp[1][1]), inter: 0.5 * (sp[0][0] - sp[0][1] - sp[1][0] + sp[1][1]) });
+    };
+    W['rl-twostep'] = W.__line({
+      prefix: 'rl-twostep',
+      title: 'Habits and plans in the two-step task',
+      sub: 'A first choice leads to one of two second-stage states, commonly (70%) to one and rarely to the other; second-stage options pay off with slowly drifting probabilities. The learner mixes a model-free value, which credits the first choice with the reward that followed, and a model-based value, which plans with the known transitions, with weight w on the latter. Lines show the probability of repeating the first choice after rewarded and unrewarded trials, separately for common and rare transitions (40,000 simulated trials).',
+      legend: [['After a common transition', CC], ['After a rare transition', CR]],
+      sliders: [{ id: 'rl-twostep-w', key: 'w', label: 'Model-based weight w', min: 0, max: 1, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-twostep-a', key: 'alpha', label: 'Learning rate', min: 0.05, max: 0.8, step: 0.05, value: 0.3, fmt: v => v.toFixed(2) },
+                { id: 'rl-twostep-b', key: 'beta', label: 'Inverse temperature', min: 1, max: 10, step: 0.5, value: 5, fmt: v => v.toFixed(1) },
+                { id: 'rl-twostep-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [-0.2, 1.2], xl: 'Outcome of the previous trial', yl: 'Probability of repeating the first choice', xf: v => (Math.abs(v - Math.round(v)) < 1e-9 ? (v < 0.5 ? 'rewarded' : 'unrewarded') : ''), yf: v => v.toFixed(2), ylim: p => [0.3, 0.95],
+      series: p => { const r = sim(p.w, p.alpha, p.beta, p.s); return [{ pts: [[0, r.sp[0][0]], [1, r.sp[1][0]]], color: CC, width: 2.4 }, { pts: [[0, r.sp[0][1]], [1, r.sp[1][1]]], color: CR, width: 2.4 }]; },
+      marks: p => { const r = sim(p.w, p.alpha, p.beta, p.s); return [{ x: 0, y: r.sp[0][0], color: CC }, { x: 1, y: r.sp[1][0], color: CC }, { x: 0, y: r.sp[0][1], color: CR }, { x: 1, y: r.sp[1][1], color: CR }]; },
+      readout: p => { const r = sim(p.w, p.alpha, p.beta, p.s); return [['Reward effect (model-free signature)', fx(r.rew, 3), true], ['Reward × transition (model-based signature)', fx(r.inter, 3)]]; },
+      tip: (p, x) => { const r = sim(p.w, p.alpha, p.beta, p.s), i = x < 0.5 ? 0 : 1; return `${i ? 'unrewarded' : 'rewarded'}<br>common ${fx(r.sp[i][0], 3)}<br>rare ${fx(r.sp[i][1], 3)}`; }
+    });
+  }
+  /* IX.1.2 A committee of exponential discounters. */
+  {
+    const CS = 'var(--series1)', CL = 'var(--series2)';
+    const val = (p, amt, d) => amt * p.a / (p.a + d);              /* E[gamma^d] for gamma ~ Beta(a, 1) */
+    W['rl-hyper'] = W.__line({
+      prefix: 'rl-hyper',
+      title: 'A committee of exponential discounters',
+      sub: 'Each dopamine neuron discounts exponentially with its own factor γ, drawn here from a Beta(a, 1) distribution, and the population values a reward at delay d by the average weight E[γ^d] = a/(a + d), a hyperbola. Lines show the population value of 10 received after the front-end delay and of the larger reward received a few steps later; where they cross, the population reverses its choice, although no single neuron ever does.',
+      legend: [['Sooner: 10 after the front-end delay', CS], ['Later: larger reward after the extra wait', CL]],
+      sliders: [{ id: 'rl-hyper-t', key: 't', label: 'Front-end delay', min: 0, max: 30, step: 1, value: 2, fmt: v => v.toFixed(0) },
+                { id: 'rl-hyper-l', key: 'L', label: 'Larger reward', min: 11, max: 30, step: 1, value: 15, fmt: v => v.toFixed(0) },
+                { id: 'rl-hyper-k', key: 'k', label: 'Extra wait for the larger reward', min: 1, max: 10, step: 1, value: 3, fmt: v => v.toFixed(0) },
+                { id: 'rl-hyper-a', key: 'a', label: 'Patience of the population a', min: 0.2, max: 5, step: 0.1, value: 1, fmt: v => v.toFixed(1) }],
+      x: p => [0, 30], xl: 'Front-end delay (steps)', yl: 'Population value', xf: v => v.toFixed(0), yf: v => v.toFixed(1),
+      series: p => { const s = [], l = []; for (let d = 0; d <= 30; d += 0.25) { s.push([d, val(p, 10, d)]); l.push([d, val(p, p.L, d + p.k)]); } return [{ pts: s, color: CS, width: 2.2 }, { pts: l, color: CL, width: 2.2 }]; },
+      marks: p => [{ x: p.t, y: val(p, 10, p.t), color: CS }, { x: p.t, y: val(p, p.L, p.t + p.k), color: CL }],
+      readout: p => {
+        const later = val(p, p.L, p.t + p.k) > val(p, 10, p.t), tstar = 10 * p.k / (p.L - 10) - p.a, c = Math.pow(10 / p.L, 1 / p.k), share = 1 - Math.pow(c, p.a), gbar = p.a / (p.a + 1);
+        return [['Population chooses', later ? 'later, larger' : 'sooner, smaller', true],
+                ['Choice reverses at front-end delay', tstar > 0 ? fx(tstar, 1) : 'never (always later)'],
+                ['Neurons preferring later, at every delay', fx(100 * share, 0) + '%'],
+                ['Exponential agent with γ = ' + fx(gbar, 2), Math.pow(gbar, p.k) * p.L > 10 ? 'always later' : 'always sooner']];
+      },
+      tip: (p, x) => `delay ${fx(x, 0)}<br>sooner ${fx(val(p, 10, x), 2)}<br>later ${fx(val(p, p.L, x + p.k), 2)}`
+    });
+  }
+  /* IX.1.3 Beliefs formed from experience. */
+  {
+    const CC = 'var(--series1)', CF = 'var(--ink2)', memo = {};
+    const hist = (seed, crash) => {
+      const key = seed + '|' + crash; if (memo[key]) return memo[key];
+      const r = rng(seed * 104729 + 17), x = [];
+      for (let t = 0; t < 200; t++) { const u = r() + 1e-12, v = r(); x.push(0.06 + 0.18 * Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v)); }
+      x[120] = crash; x[121] = crash * 0.25 / 0.35; x[122] = crash * 0.30 / 0.35;   /* -35%, -25%, -30% by default */
+      return (memo[key] = x);
+    };
+    const belief = (x, b, y, lam) => { if (y <= b) return NaN; let sw = 0, s = 0; for (let k = b; k < y; k++) { const w = Math.pow(k - b + 1, lam); sw += w; s += w * x[k]; } return s / sw; };
+    const share = m => Math.min(1, Math.max(0, m / (3 * 0.0324)));
+    const neff = (A, lam) => { let a = 0, b = 0; for (let k = 1; k <= A; k++) { const w = Math.pow(k, lam); a += w; b += w * w; } return a * a / b; };
+    W['rl-experience'] = W.__line({
+      prefix: 'rl-experience',
+      title: 'Beliefs formed from experience',
+      sub: 'Annual excess returns are drawn with mean 6% and volatility 18%, except for a three-year crash starting in year 120. An investor forms her expected return from the returns since her birth, weighting the return experienced at age j by j^λ, and holds the mean–variance equity share for risk aversion 3. The dashed line is the mean of all past years, which a learner using the whole public record would hold.',
+      legend: [['Belief of the chosen cohort', CC], ['Mean of all past years', CF]],
+      sliders: [{ id: 'rl-experience-b', key: 'b', label: 'Birth year of the cohort', min: 60, max: 140, step: 1, value: 95, fmt: v => v.toFixed(0) },
+                { id: 'rl-experience-l', key: 'lam', label: 'Recency weight λ', min: 0, max: 4, step: 0.1, value: 1.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-experience-c', key: 'c', label: 'Worst crash return', min: -0.5, max: 0, step: 0.05, value: -0.35, fmt: v => (100 * v).toFixed(0) + '%' },
+                { id: 'rl-experience-s', key: 's', label: 'Return history', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [100, 180], xl: 'Year', yl: 'Expected excess return', xf: v => v.toFixed(0), yf: v => (100 * v).toFixed(0) + '%', ylim: p => [-0.15, 0.15],
+      series: p => {
+        const x = hist(p.s, p.c), a = [], f = [];
+        for (let y = 100; y <= 180; y++) { const m = belief(x, p.b, y, p.lam); if (y - p.b >= 3 && isFinite(m)) a.push([y, Math.max(-0.15, Math.min(0.15, m))]); let s = 0; for (let k = 0; k < y; k++) s += x[k]; f.push([y, s / y]); }
+        return [{ pts: [[100, 0.06], [180, 0.06]], color: 'var(--ink2)', width: 1, dash: '2 3' }, { pts: f, color: CF, width: 1.6, dash: '6 4' }, { pts: a, color: CC, width: 2.2 }];
+      },
+      marks: p => { const x = hist(p.s, p.c), m = belief(x, p.b, 123, p.lam); return isFinite(m) && 123 - p.b >= 3 ? [{ x: 123, y: Math.max(-0.15, Math.min(0.15, m)), color: CC }] : []; },
+      readout: p => {
+        const x = hist(p.s, p.c), m123 = belief(x, p.b, 123, p.lam), m148 = belief(x, p.b, 148, p.lam), A = 148 - p.b;
+        return [['Belief just after the crash (year 123)', isFinite(m123) ? (100 * m123).toFixed(1) + '%' : 'not yet born', true],
+                ['Equity share then (optimum 62%)', isFinite(m123) ? fx(100 * share(m123), 0) + '%' : '–'],
+                ['Equity share 25 years later', A > 0 ? fx(100 * share(m148), 0) + '%' : '–'],
+                ['Effective sample in year 148 (years)', A > 0 ? fx(neff(A, p.lam), 1) + ' of ' + A : '–']];
+      },
+      tip: (p, xv) => { const x = hist(p.s, p.c), y = Math.round(xv), m = belief(x, p.b, y, p.lam); return `year ${y}<br>return that year ${(100 * x[y]).toFixed(1)}%<br>cohort belief ${isFinite(m) ? (100 * m).toFixed(1) + '%' : '–'}`; }
+    });
+  }
   /* WIDGETS */
 }

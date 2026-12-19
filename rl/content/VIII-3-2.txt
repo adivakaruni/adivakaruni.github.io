@@ -1,0 +1,219 @@
+:::summary
+Robo-advisors manage trillions of dollars of household savings with algorithms that set portfolios from a client's answers to a questionnaire and rebalance them automatically. Two decision problems sit behind the advice: what policy is best for a client with given preferences, and how to learn those preferences. This entry studies both. For a client who wants to double her wealth in ten years, goals-based wealth management, the dynamic programme of Das, Ostrov, Radhakrishnan and Srivastav (2020), chooses each year among 15 efficient portfolios according to wealth and time left, taking risk when behind and locking in gains when ahead. It reaches the goal with probability 0.685, against 0.575 for the best fixed portfolio and 0.464 for a target-date glide path, at the price of lower average wealth. Tabular Q-learning recovers 0.676 after two million simulated decades. Serving the wrong objective is costly: a client with constant relative risk aversion of 5 who is given the goal-based policy loses 29 percent of her certainty-equivalent wealth, and a goal-oriented client given that client's portfolio reaches her goal only a quarter of the time. Learning what a client wants is therefore the advisor's central reinforcement-learning problem, and the literature on robo-advice treats it as a trade-off between asking the client and acting on stale estimates.
+:::
+
+## Motivation {layer=A}
+
+Automated investment advice spread quickly after the financial crisis: platforms ask new clients about their age, horizon, income and attitudes to risk, map the answers to a risk score, assign a portfolio of index funds and rebalance it, at fees far below those of human advisers. The evidence suggests that this helps many investors. D'Acunto, Prabhala and Rossi (2019) found that clients of an Indian robo-advisor who were poorly diversified became better diversified, with lower volatility and better returns, and that adopters showed weaker behavioural biases such as the disposition effect and trend chasing, although investors who were already diversified traded more without better performance.
+
+From the perspective of this book, a robo-advisor is a reinforcement-learning agent with two jobs. The first is control: given the client's objective, choose a sequence of portfolios as wealth and the horizon evolve, a Markov decision problem like the portfolio problems of [[VIII.2.1]]. The second is learning: the client's objective is not observed, and it changes with circumstances and moods, so the advisor must infer it from answers and choices, as the inverse reinforcement learning of [[IX.2.1]] infers rewards from behaviour. This entry solves the first problem for a client with a wealth goal, shows that learning the policy by simulation is straightforward, and shows that getting the objective wrong costs far more than any error in the policy.
+
+## Investing for a goal {layer=A}
+
+Many households save for a specific goal, such as a house, a child's education or a retirement income, and judge success by whether they reach it. Goals-based wealth management makes the goal the objective: maximize the probability that wealth at the horizon reaches a target. Our client has 100 and wants 200 in ten years, an annual return of 7.2 percent. Each year the advisor chooses one of 15 portfolios on an efficient frontier, from a nearly safe one with an expected return of 3 percent and volatility of 2 percent to a risky one with an expected return of 10 percent and volatility of 19.5 percent, and returns are lognormal. The state is the year and the current wealth, the action is the portfolio, and the only reward is 1 at the horizon if wealth is at least 200, so the value function is the probability of success, computed by backward induction [[II.1.2]] on a grid of wealth with quadrature over returns.
+
+```text
+Goals-based wealth management by backward induction
+Input: grid of wealth W; portfolios k with expected log return m_k and volatility s_k; goal G; horizon T
+Last year: V_T−1(W) ← max_k P(W · exp(m_k + s_k Z) ≥ G) = max_k Φ((ln W + m_k − ln G)/s_k)
+For t = T − 2, ..., 0:
+    For each W on the grid: V_t(W) ← max_k Σ_j weight_j · V_t+1(W · exp(m_k + s_k z_j))     (quadrature nodes z_j)
+    π_t(W) ← the maximizing portfolio
+Probability of success: V_0(W_0)
+```
+
+The left panel of @fig:goals shows the optimal policy. When wealth is well below the path to the goal, the advisor chooses the riskiest portfolio, because only a high return can reach the target; when wealth is close to or above what the safe portfolio would turn into 200, it switches to the safe portfolio and locks in the goal; in between, the chosen risk falls gradually as wealth rises. In the first year the policy chooses the riskiest portfolio at a wealth of 100 and the 5.5 percent portfolio at 150, and with one year left it chooses the riskiest portfolio even at 190, since the safe one cannot close a gap of 5 percent, and the safe one at 230. This is the logic of the gambler's problem of [[II.1.2]]: an investor who maximizes the probability of reaching a target takes more risk when behind, the opposite of the rebalancing rules of constant-mix and target-date funds.
+
+:::figure{src="VIII-3-2-goals" #fig:goals}
+Investing 100 to reach 200 in ten years with 15 efficient portfolios (expected returns from 3 to 10 percent, volatilities from 2 to 19.5 percent). Left: the portfolio chosen by the goal-based policy by year and wealth; the dashed line marks the goal. Middle: wealth after ten years over 40,000 simulated paths under the goal-based policy and under the best constant portfolio. Right: the probability of reaching the goal for the dynamic programme, Q-learning after 20,000 to 2 million simulated decades, the best constant portfolio, a target-date glide path, and the constant portfolio that a client with relative risk aversion of 5 would choose.
+:::
+
+The policy reaches the goal with probability 0.685. The best portfolio held throughout, which here is the riskiest, reaches it with probability 0.575, and a target-date glide path that moves linearly from the riskiest portfolio to a conservative one over the decade reaches it with 0.464, because it de-risks whether or not the goal is in sight. The goal-based policy pays for its success in the tails: the middle panel shows that it piles terminal wealth just above 200, with a median of 216, while the constant portfolio leaves a wider distribution, with a median of 224 and a mean of 272 against 197. The probability of ending below the initial 100 is similar, 8.6 against 9.4 percent. Whether the trade is worth it depends entirely on what the client wants, which is the subject of the last section.
+
+## Learning the policy {layer=A}
+
+Dynamic programming is easy here because the state has one continuous dimension. With several goals, cash flows, taxes and many assets, the state space grows, and Das and coauthors later turned to reinforcement learning. We check how much simulated experience a simple learner needs: tabular Q-learning [[III.2.2]] over 40 wealth bins and ten years, with 15 actions, a reward of 1 at the horizon for reaching the goal, $\varepsilon$-greedy exploration decaying from 1 to 0.05, and step sizes that decline with the number of visits. After 20,000 simulated decades its greedy policy reaches the goal with probability 0.589, about as well as the best constant portfolio; after 200,000 with 0.662; and after 2 million with 0.676, close to the optimum of 0.685, choosing a portfolio within two steps of the optimal one at 84 percent of the states between wealth 60 and 250. The remaining gap comes from the coarse wealth bins. A constant step size, which we tried first, left the learner stuck near the constant-portfolio policy because the noisy estimates of 15 action values made the maximization unreliable, the bias of [[III.2.3]].
+
+The required experience, millions of decades, can only come from a simulator, so the learned policy is as good as the model of returns behind it, the lesson of [[VIII.2.1]]. For a robo-advisor this is not a serious limitation, since its return assumptions are a choice it makes and discloses, not something it must learn from one history. What it cannot simulate is the client.
+
+The widget solves the goal problem for any goal, horizon and set of portfolios, and compares the dynamic policy with the best constant portfolio.
+
+:::widget{type=rl-goal}
+:::
+
+## Learning what the client wants {layer=A}
+
+Suppose the advisor serves the client with the wrong objective. A client with constant relative risk aversion of 2 would choose the riskiest portfolio and hold it, by the logic of Samuelson and Merton, since with independent returns a constant mix is optimal for such preferences; served the goal-based policy instead, her certainty-equivalent wealth falls from 186 to 172. A more risk-averse client, with relative risk aversion of 5, would hold the 5.5 percent portfolio throughout; served the goal-based policy, her certainty-equivalent wealth falls from 146 to 104, a loss of 29 percent, because the goal-based policy gambles when behind, which a risk-averse client dislikes intensely. Conversely, a client who truly wants to reach 200 but is given the risk-averse client's portfolio reaches her goal with probability 0.249 instead of 0.685. These losses dwarf the difference between a learned and an optimal policy, and they arise from misreading the client, not from mis-solving the problem.
+
+Robo-advisors read clients through questionnaires, which are cheap but noisy and are answered once, while preferences change with age, wealth, market conditions and emotions. Capponi, Ólafsson and Zariphopoulou (2022) modelled a robo-advisor that interacts with a client whose risk aversion evolves over time and shifts with market conditions, and showed that the optimal frequency of interaction trades off timely information against the client's behavioural biases, which are strongest after market moves; in their model the advisor improves the portfolio's Sharpe ratio by countering the client's tendency to reduce risk in downturns, when expected returns are higher. Alsabah, Capponi, Ruiz Lacedelli and Stern (2021) treated preference learning as reinforcement learning: the advisor either asks the client to choose a portfolio, which reveals her risk aversion at a cost to the client, or acts on its current estimate, and an exploration–exploitation algorithm decides when to ask. Both frameworks share the structure of the bandit problems of Part I: information about the client is valuable only to the extent that it changes the advice, and the advisor should seek it where its uncertainty matters most.
+
+## Environment {layer=B}
+
+The goals problem and the learner are as follows.
+
+:::assumptions
+- **GB1 (Portfolios).** Fifteen portfolios have expected returns $\mu_k = 0.03 + 0.005k$ and volatilities $\sigma_k = 0.02 + 2.5(\mu_k - 0.03)$, $k = 0, \dots, 14$; wealth evolves as $W_{t+1} = W_t \exp(\mu_k - \sigma_k^2/2 + \sigma_k Z_{t+1})$ with independent standard normal $Z$.
+- **GB2 (Objective).** Maximize $P(W_{10} \ge 200)$ from $W_0 = 100$ by choosing a portfolio each year; there are no contributions, withdrawals or costs.
+- **GB3 (Learner).** Q-learning over the year and 40 log-spaced wealth bins between 30 and 600, with initial values 0.5, batches of 256 simulated decades, $\varepsilon$-greedy exploration decaying linearly from 1 to 0.05 over 70 percent of training, and step size $n^{-0.6}$ for the $n$-th visit to a state–action pair.
+:::
+
+The efficient frontier is fixed and known, which is the standard assumption of goals-based advice and the source of its tractability; in practice, estimation error in expected returns, the problem of [[VIII.2.1]] and [[VIII.2.2]], affects all the policies compared here. The comparison with CRRA clients uses constant portfolios, which are optimal for them because returns are independent and identically distributed.
+
+## Derivations and results {layer=B}
+
+The first result explains the shape of the goal-based policy.
+
+:::proposition{#prop:goalshape title="risk when behind, safety when ahead"}
+Under GB1 and GB2, the value function $V_t(W)$ is non-decreasing in $W$, equal to 1 for $W \ge 200\, e^{-(T - t)(\mu_0 - \sigma_0^2/2)}$ approximately when the safe portfolio's volatility is negligible, and the optimal choice in the last year is the portfolio that maximizes $(\ln W + \mu_k - \sigma_k^2/2 - \ln 200)/\sigma_k$. In the last year, if $W$ is below the level that the safest portfolio reaches in expectation, the maximizing portfolio is the one with the highest ratio of expected log return to volatility measured from the gap, which for a wide enough gap is the riskiest; if $W$ is above it, the safest.
+:::
+
+In the last year the probability of success with portfolio $k$ is $\Phi(d_k)$ with $d_k = (\ln W + \mu_k - \sigma_k^2/2 - \ln 200)/\sigma_k$, so the best portfolio maximizes $d_k$. When the numerator is positive for the safe portfolio, the investor is ahead, and a small volatility makes $d_k$ large: the safe portfolio wins. When the numerator is negative for every portfolio, the investor is behind, and a larger volatility shrinks the magnitude of a negative $d_k$, so risk helps; the riskiest portfolio wins when the gap is large relative to the differences in expected returns. In earlier years the same logic applies to the continuation value, which is a smoothed version of the success indicator, so the policy moves from risky to safe as wealth rises past the level from which the safe portfolio is nearly sure to reach the goal. Monotonicity follows because more wealth with the same policy can only raise the probability of success.
+
+The second result explains why misreading the client is costly.
+
+:::proposition{#prop:objectives title="the cost of a misspecified objective"}
+For a client with constant relative risk aversion $\gamma > 1$ and independent lognormal returns, the optimal policy holds the portfolio that maximizes $\mu_k - \gamma\sigma_k^2/2$ throughout, and her certainty-equivalent wealth under any policy is $\left(\mathbb{E}[W_T^{1-\gamma}]\right)^{1/(1-\gamma)}$. A policy that increases risk after losses, as the goal-based policy does, lowers her certainty equivalent below that of her own constant mix, by an amount that rises with $\gamma$.
+:::
+
+With CRRA preferences and independent returns, the value function is $W^{1-\gamma}$ times a constant that depends only on the time left, so the optimal portfolio does not depend on wealth or time (Samuelson 1969, Merton 1969), and for lognormal returns maximizing $\mathbb{E}[W^{1-\gamma}]^{1/(1-\gamma)}$ over constant portfolios means maximizing $\mu_k - \gamma\sigma_k^2/2$ per period. A policy that takes more risk after losses concentrates risk in states where wealth is low, which is where a CRRA client's marginal utility is highest, so it lowers her expected utility relative to the constant mix with the same average risk, and the penalty grows with the curvature $\gamma$. In our simulation the goal-based policy costs a client with $\gamma = 2$ about 8 percent of certainty-equivalent wealth and one with $\gamma = 5$ about 29 percent.
+
+The third result describes the learner's target.
+
+:::proposition{#prop:qgoal title="Q-learning for a probability objective"}
+Define $Q_t(W, k)$ as the probability of reaching the goal when choosing portfolio $k$ in year $t$ with wealth $W$ and acting optimally afterwards. Then $Q_{T-1}(W, k) = P(W e^{\mu_k - \sigma_k^2/2 + \sigma_k Z} \ge 200)$ and $Q_t(W, k) = \mathbb{E}[\max_{k'} Q_{t+1}(W e^{\mu_k - \sigma_k^2/2 + \sigma_k Z}, k')]$, a finite-horizon Bellman equation with no discounting and a terminal reward, so tabular Q-learning with step sizes satisfying the Robbins–Monro conditions and every pair visited infinitely often converges to the optimal action values on any fixed discretization of wealth.
+:::
+
+The Bellman equation follows from the principle of optimality, with the indicator of success as the terminal reward. With wealth discretized into bins, the problem becomes a finite MDP whose transition probabilities between bins are averages over the bins' contents, and the convergence theorem for Q-learning of [[III.2.4]] applies to it. The optimal policy of the discretized problem differs from that of the continuous problem only through the bin width, which is the gap of 0.009 we observe after two million decades.
+
+:::keyresult
+A robo-advisor's control problem is easy to solve and to learn by simulation: for a client who wants to reach a wealth goal, dynamic programming gives a policy that takes risk when behind and locks in gains when ahead, raising the probability of success from 0.575 for the best fixed portfolio to 0.685, and Q-learning recovers it with enough simulated experience. Its learning problem is hard and consequential: the same policy costs a risk-averse client 29 percent of her certainty-equivalent wealth, so the value of robo-advice rests on learning what each client wants, a problem of exploration that asks when to query the client rather than how to trade.
+:::
+
+## Computation {layer=B}
+
+The Python code solves the goals problem by backward induction on 600 log-wealth points with 41 quadrature nodes and an exact last step, evaluates alternative policies by the same recursion, simulates terminal wealth, trains Q-learning for 20,000, 200,000 and 2 million simulated decades with five seeds each, and compares the goal-based and CRRA policies. It runs in about half a minute.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+# Goals-based wealth management (Das, Ostrov, Radhakrishnan and Srivastav 2020): an investor with wealth 100 wants at least
+# 200 after ten years. Each year the advisor picks one of 15 portfolios on an efficient frontier, with expected returns from
+# 3% to 10% and volatilities from 2% to 19.5%; gross returns are lognormal. The objective is the probability of reaching the goal.
+W0, GOAL, T, NP = 100.0, 200.0, 10, 15
+MU = 0.03 + 0.005 * np.arange(NP); SG = 0.02 + 2.5 * (MU - 0.03)
+gz, gw = np.polynomial.hermite_e.hermegauss(41); gw = gw / gw.sum()
+LW = np.linspace(np.log(20), np.log(1000), 600)                       # grid of log wealth
+def growth(k): return (MU[k] - 0.5 * SG[k] ** 2) + SG[k] * gz          # log gross returns at the quadrature nodes
+def dp():
+    V = (LW >= np.log(GOAL)).astype(float); pol = np.zeros((T, len(LW)), int); Vs = [V]
+    for t in range(T - 1, -1, -1):
+        if t == T - 1:                                                   # last year: exact probability of ending above the goal
+            cand = np.array([norm.cdf((LW + MU[k] - 0.5 * SG[k] ** 2 - np.log(GOAL)) / SG[k]) for k in range(NP)])
+        else:
+            cand = np.array([np.interp(LW[:, None] + growth(k)[None, :], LW, V, left=0.0, right=1.0) @ gw for k in range(NP)])
+        pol[t] = cand.argmax(0); V = cand.max(0); Vs.append(V)
+    return pol, Vs[::-1]
+def evaluate(policy_fn):
+    """Exact success probability of a policy that maps (t, log wealth) to a portfolio index."""
+    V = (LW >= np.log(GOAL)).astype(float)
+    for t in range(T - 1, -1, -1):
+        k = policy_fn(t, LW)
+        if t == T - 1: V = norm.cdf((LW + MU[k] - 0.5 * SG[k] ** 2 - np.log(GOAL)) / SG[k]); continue
+        nxt = LW[:, None] + (MU[k] - 0.5 * SG[k] ** 2)[:, None] + SG[k][:, None] * gz[None, :]
+        V = np.interp(nxt, LW, V, left=0.0, right=1.0) @ gw
+    return np.interp(np.log(W0), LW, V)
+pol, Vs = dp(); p_opt = np.interp(np.log(W0), LW, Vs[0])
+best_const = max(range(NP), key=lambda k: evaluate(lambda t, lw: np.full(len(lw), k)))
+p_const = evaluate(lambda t, lw: np.full(len(lw), best_const))
+glide = lambda t, lw: np.full(len(lw), int(round(14 - 10 * t / (T - 1))))               # target-date: from the riskiest to a conservative mix
+p_glide = evaluate(glide); p_safe = evaluate(lambda t, lw: np.full(len(lw), 0)); p_risky = evaluate(lambda t, lw: np.full(len(lw), NP - 1))
+print(f"probability of reaching {GOAL:.0f} from {W0:.0f} in {T} years: dynamic {p_opt:.3f}; best constant portfolio (expected return {100 * MU[best_const]:.1f}%) {p_const:.3f};"
+      f" target-date glide path {p_glide:.3f}; safest {p_safe:.3f}; riskiest {p_risky:.3f}")
+for t in (0, 5, 9):
+    for w in (60, 100, 150, 190, 230):
+        i = int(np.argmin(abs(LW - np.log(w)))); print(f"  year {t}, wealth {w}: expected return of chosen portfolio {100 * MU[pol[t, i]]:.1f}%, success probability {Vs[t][i]:.3f}")
+# simulate wealth paths under the dynamic policy and the best constant portfolio
+def simulate(policy_fn, n=100000, seed=1):
+    rng = np.random.default_rng(seed); lw = np.full(n, np.log(W0)); risk = np.zeros((n, T))
+    for t in range(T):
+        k = policy_fn(t, lw); risk[:, t] = SG[k]; lw = lw + (MU[k] - 0.5 * SG[k] ** 2) + SG[k] * rng.standard_normal(n)
+    return np.exp(lw), risk
+dyn_fn = lambda t, lw: pol[t][np.clip(np.rint((lw - LW[0]) / (LW[1] - LW[0])).astype(int), 0, len(LW) - 1)]
+Wd, Rd = simulate(dyn_fn); Wc, Rc = simulate(lambda t, lw: np.full(len(lw), best_const))
+for name, W in (('dynamic', Wd), ('constant', Wc)):
+    print(f"  {name}: P(W >= 200) {np.mean(W >= GOAL):.3f}, median {np.median(W):.0f}, 10th percentile {np.quantile(W, 0.1):.0f}, mean {W.mean():.0f}, P(W < 100) {np.mean(W < W0):.3f}")
+
+# Learning the policy by Q-learning from simulated decades: state = (year, wealth bin of 40 log-spaced bins), 15 actions,
+# reward 1 at the horizon if the goal is met; epsilon-greedy with epsilon decaying from 1 to 0.05 over 70% of training;
+# batches of 256 episodes; each visited cell moves toward its batch-average target with step size n^-0.6 per visit.
+BINS = np.linspace(np.log(30), np.log(600), 41)
+def qlearn(episodes, seed=0, batch=256, power=0.6):
+    rng = np.random.default_rng(seed); Q = np.full((T, len(BINS) + 1, NP), 0.5); N = np.zeros_like(Q); nb = episodes // batch
+    for b in range(nb):
+        eps = max(0.05, 1 - b / (0.7 * nb)); lw = np.full(batch, np.log(W0)); traj = []
+        for t in range(T):
+            s = np.searchsorted(BINS, lw); a = np.where(rng.random(batch) < eps, rng.integers(NP, size=batch), Q[t, s].argmax(1))
+            traj.append((s, a)); lw = lw + (MU[a] - 0.5 * SG[a] ** 2) + SG[a] * rng.standard_normal(batch)
+        reward = (lw >= np.log(GOAL)).astype(float)
+        for t in range(T - 1, -1, -1):                                   # one-step targets: terminal reward, else max_a Q at the next state
+            s, a = traj[t]; target = reward if t == T - 1 else Q[t + 1, traj[t + 1][0]].max(1)
+            cell = s * NP + a; cnt = np.bincount(cell, minlength=Q[t].size); tot = np.bincount(cell, target, minlength=Q[t].size)
+            seen = cnt > 0; q = Q[t].reshape(-1); n = N[t].reshape(-1)
+            w = np.minimum(1.0, cnt[seen] * (n[seen] + 0.5 * cnt[seen] + 1) ** (-power))   # about cnt steps of size n^-0.6
+            q[seen] += w * (tot[seen] / cnt[seen] - q[seen]); n[seen] += cnt[seen]
+    return Q, [(episodes, evaluate(lambda tt, l: Q[tt, np.searchsorted(BINS, l)].argmax(1)))]
+runs = {E: [qlearn(E, seed=s_) for s_ in range(5)] for E in (20000, 200000, 2000000)}
+for E, rr in runs.items():
+    print(f"Q-learning with {E:>9,} simulated decades: success probability of the greedy policy {np.mean([r[1][-1][1] for r in rr]):.3f} (runs {min(r[1][-1][1] for r in rr):.3f}-{max(r[1][-1][1] for r in rr):.3f}); dynamic programming {p_opt:.3f}")
+Qbig = runs[2000000][0][0]; agree = []
+for t in range(T):
+    for w in np.exp(np.linspace(np.log(60), np.log(250), 30)):
+        i = int(np.argmin(abs(LW - np.log(w)))); agree.append(abs(MU[Qbig[t, np.searchsorted(BINS, np.log(w))].argmax()] - MU[pol[t, i]]) <= 0.0101)
+print(f"learned policy within two portfolios of the DP choice at {np.mean(agree):.0%} of (year, wealth) points between 60 and 250")
+# The cost of serving the wrong objective: a CRRA client's best constant portfolio maximizes mu - gamma sigma^2 / 2 (with
+# independent lognormal returns a constant mix is optimal); compare goal probabilities and certainty-equivalent wealth.
+for gam in (2.0, 5.0):
+    k = int(np.argmax(MU - gam * SG ** 2 / 2)); Wk, _ = simulate(lambda t, lw: np.full(len(lw), k), seed=3)
+    ce = lambda W: np.mean(W ** (1 - gam)) ** (1 / (1 - gam))
+    print(f"CRRA {gam:.0f}: best constant portfolio has expected return {100 * MU[k]:.1f}%; its goal probability {evaluate(lambda t, lw: np.full(len(lw), k)):.3f};"
+          f" certainty-equivalent wealth: own policy {ce(Wk):.1f}, goal-based policy {ce(Wd):.1f}")
+```
+
+Two details matter. The last year's success probability is computed exactly with the normal distribution, since interpolating the discontinuous success indicator on a grid overstates the probability near the goal; with interpolation, the computed value was 0.690 while simulation of the same policy gave 0.673. And Q-learning updates within a batch must be averaged by state–action pair: all episodes start from the same state, so adding 256 separate updates computed from the same old value overshoots, a bug that made our first learner perform worse with more data.
+
+## Evidence and applications {layer=B}
+
+Das, Ostrov, Radhakrishnan and Srivastav (2020) showed that the goal-based dynamic programme outperforms target-date funds in attaining investors' goals across a range of goals and horizons, and extended it to multiple competing goals, such as a house purchase, education and retirement income, with goal priorities set by the client; their later work used reinforcement learning when the state space made dynamic programming infeasible. D'Acunto, Prabhala and Rossi (2019) documented the effects of a robo-advisor on real investors, and D'Acunto and Rossi have surveyed the growing evidence, which finds that robo-advice reduces costs and some behavioural biases but that its benefits depend on how well it is matched to each client. Capponi, Ólafsson and Zariphopoulou (2022) and Alsabah, Capponi, Ruiz Lacedelli and Stern (2021) provide the theory of the client-learning problem.
+
+Two policy questions follow. Regulators require advisers to act in clients' best interest and to assess suitability, which for a robo-advisor means that the objective it optimizes and the way it learns the client's preferences are as much part of its advice as its portfolios; the large costs of a misspecified objective in this entry suggest that suitability rules should look at objectives as well as risk scores. And goal-based policies that take more risk after losses can look like gambling for resurrection when they go wrong, which makes transparent communication of the policy's logic, and its tails, part of the advisor's duty.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The last year"}
+With one year left, wealth of 190 and the goal of 200, compute the success probability of the safest portfolio (expected return 3 percent, volatility 2 percent) and of the riskiest (10 percent, 19.5 percent), using @prop:goalshape. Which does the policy choose, and what changes at a wealth of 230?
+
+:::solution
+For the safe portfolio, $d = (\ln 190 + 0.03 - 0.0002 - \ln 200)/0.02 = (-0.0513 + 0.0298)/0.02 = -1.07$, so $\Phi(-1.07) = 0.14$. For the riskiest, $d = (-0.0513 + 0.10 - 0.019)/0.195 = 0.153$, so $\Phi(0.153) = 0.56$. The policy chooses the riskiest portfolio, with a success probability of 0.56, as in our computation. At 230, the safe portfolio has $d = (0.140 + 0.0298)/0.02 = 8.5$, success with near certainty, and the policy switches to it.
+:::
+::::
+
+::::exercise{level=2 title="Choosing a CRRA client's portfolio"}
+Using @prop:objectives, find the portfolio a client with relative risk aversion 5 would hold among the 15 of GB1, and show that a client with risk aversion 2 would hold the riskiest.
+
+:::solution
+The client maximizes $\mu - \gamma\sigma^2/2$ with $\sigma = 0.02 + 2.5(\mu - 0.03)$. With $\gamma = 5$: at $\mu = 0.05$, $\sigma = 0.07$ and the objective is $0.05 - 2.5 \times 0.0049 = 0.0378$; at $\mu = 0.055$, $\sigma = 0.0825$ and $0.055 - 2.5 \times 0.0068 = 0.0380$; at $\mu = 0.06$, $\sigma = 0.095$ and $0.06 - 2.5 \times 0.0090 = 0.0374$; so the 5.5 percent portfolio is best. With $\gamma = 2$ the objective is $\mu - \sigma^2$, whose derivative along the frontier, $1 - 2 \times 2.5\sigma$, is positive while $\sigma < 0.2$, so the client wants the riskiest portfolio available, with $\sigma = 0.195$.
+:::
+::::
+
+::::exercise{level=3 title="When to ask the client"}
+A robo-advisor serves clients whose objective is either a wealth goal or CRRA with risk aversion 5, with equal prior probability, and can ask a question that reveals the objective at a cost equivalent to 1 unit of terminal wealth. Using the numbers of this entry, should it ask? How would the answer change if the client's objective could change after a market fall?
+
+:::solution
+If the advisor does not ask, it must choose one policy. The goal-based policy gives the goal client success probability 0.685 and the CRRA client a certainty equivalent of 104 instead of 146; the CRRA policy gives the goal client 0.249 instead of 0.685 and the CRRA client 146. Whichever policy it picks, one type of client loses heavily, a 42-point fall in certainty-equivalent wealth or a 44-point fall in success probability, so the expected loss of not asking far exceeds a cost of 1 and the advisor should ask. If objectives can change after market falls, a single question becomes stale, and the advisor faces the trade-off of Capponi, Ólafsson and Zariphopoulou: asking after a fall gives timely information but captures the client's temporary fear, so the advisor should ask when its uncertainty about the objective is large enough to change the policy, and discount answers given in moments of stress.
+:::
+::::
+
+## History {layer=A}
+
+Samuelson (1969) and Merton (1969) solved lifetime portfolio choice for CRRA investors, and the probability-of-reaching-a-goal objective goes back to the safety-first criteria of Roy (1952). Das, Ostrov, Radhakrishnan and Srivastav (2020) developed goals-based wealth management by dynamic programming, D'Acunto, Prabhala and Rossi (2019) evaluated robo-advice empirically, and Capponi, Ólafsson and Zariphopoulou (2022) and Alsabah, Capponi, Ruiz Lacedelli and Stern (2021) modelled how a robo-advisor learns a client's preferences.
