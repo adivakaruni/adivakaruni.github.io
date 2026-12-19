@@ -1,0 +1,266 @@
+:::summary
+Language models are aligned with what people want by learning from their comparisons: annotators say which of two responses is better, a reward model is fitted to these choices, and the model is then trained to earn high reward without moving too far from where it started. This entry shows that each step has a familiar economic interpretation and a characteristic weakness. The reward model is a Bradley–Terry model, which is a binary logit, so it identifies utilities only up to a constant and in units of the annotators' noise; the KL-regularized training problem has a logit solution, which makes direct preference optimization (DPO) and reinforcement learning on a fitted reward the same estimator, and in our simulations their policies agree to within 0.0001. Where comparisons are collected matters more than which of the two is used: with 10,000 comparisons, collecting them from the improving policy rather than from the original model cuts the shortfall from the best attainable objective from 0.008 to 0.003. The deeper problem is whose preferences are learned. When annotators disagree, a reward model fitted to their pooled choices ranks responses by the Borda count, which ignores how strongly people feel: in our example, a response that a 40% minority finds very bad keeps 72% of the trained policy's probability however strongly the minority objects, while a mixture model that tracks who made each comparison recovers both groups' utilities and lets the designer choose how to weigh them.
+:::
+
+## Motivation {layer=A}
+
+A pretrained language model predicts text, and what it predicts is not necessarily what its users want: it can be unhelpful, untruthful or harmful while being a good predictor. Since people find it hard to write down a reward function for good answers but easy to say which of two answers is better, the standard remedy since Christiano et al. (2017) has been to learn from comparisons. Ouyang et al. (2022) used this method, reinforcement learning from human feedback (RLHF), to turn GPT-3 into InstructGPT, and labelers preferred the outputs of a 1.3-billion-parameter InstructGPT model to those of the 175-billion-parameter GPT-3. Variants of the method now shape most deployed assistants.
+
+For an economist, RLHF is a familiar sequence of steps in unfamiliar notation. The comparisons are discrete choices, the reward model is a random-utility model estimated by maximum likelihood, as in McFadden (1974), and the training problem is a regularized choice problem whose solution is a logit, the structure of [[V.2.2]]. Seeing the pipeline this way answers three questions that the machine-learning literature has had to rediscover: what the reward model can identify, why direct preference optimization is equivalent to reinforcement learning on a fitted reward, and how a reward model aggregates the preferences of people who disagree. The last question is a problem in social choice, and the answer, that pooled comparisons are aggregated by the Borda count (Siththaranjan, Laidlaw and Hadfield-Menell 2024), has consequences that designers of these systems should understand. Reward-model overoptimization, the other central problem of RLHF, is treated in [[VI.3.4]].
+
+## From comparisons to a policy {layer=A}
+
+We use the simplest version of the problem. A model answers a single prompt with one of 30 candidate responses, whose true utilities are independent standard normal draws, and the pretrained reference model chooses among them with probabilities that are only weakly related to their utilities, so that its expected utility is 0.44 while the best response is worth 1.98 on average. Annotators compare two responses drawn from the reference model and prefer response $i$ to response $j$ with probability $\sigma(u_i - u_j)$, where $\sigma$ is the logistic function, which is the Bradley–Terry model of paired comparisons (Bradley and Terry 1952). RLHF first fits a reward $\hat r$ to these choices by maximum likelihood, with a small ridge penalty, and then chooses the policy that maximizes expected reward minus $\beta$ times its Kullback–Leibler divergence from the reference model, a penalty that keeps the trained model close to the pretrained one.
+
+Direct preference optimization (Rafailov et al. 2023) skips the reward model. Since the KL-regularized optimum is $\pi(i) \propto \pi_{\text{ref}}(i)\exp(r_i/\beta)$, any policy implies a reward $r_i = \beta\log(\pi(i)/\pi_{\text{ref}}(i))$ up to a constant, and DPO fits the policy by maximizing the Bradley–Terry likelihood of the comparisons with this implied reward in place of a separate reward model. The left panel of @fig:pipeline shows that the two methods produce the same policies. With 1,000 comparisons, the policies of RLHF and DPO differ on average by less than 0.0001 in any response's probability at each of the three values of $\beta$ shown, and they trace out the same frontier between true utility and divergence from the reference model. The frontier lies below the one attainable with the true utilities, because the fitted reward is noisy, but the gap is small: at a divergence of about 2.3 nats, the trained policy is worth 1.84 against 1.92.
+
+:::figure{src="X-1-1-pipeline" #fig:pipeline}
+Left: true utility against divergence from the reference model for the KL-regularized policies, as β varies, when the true utilities are known (black) and when they are estimated from 1,000 comparisons by a Bradley–Terry reward model (blue); orange circles show DPO fitted to the same comparisons at β = 1, 0.2 and 0.05, which coincide with the RLHF policies. Right: shortfall of the regularized objective, expected utility minus β times the divergence, from its maximum at β = 0.2, when comparisons are drawn from the reference model (offline) or in ten rounds from the current policy (online). Averages over 200 simulated problems with 30 responses.
+:::
+
+The equivalence does not make the two methods interchangeable in practice. With a neural network instead of a table, the reward model and the policy generalize differently to responses outside the data, and Xu et al. (2024) find that DPO can raise the probability of responses that were never compared, while Azar et al. (2024) show that DPO overfits when preferences are nearly deterministic, because the implied reward differences then grow without bound. What the equivalence does show is that the statistical problem, estimating a random-utility model from paired choices, is the same in both, so the questions of which comparisons to collect and whose preferences they represent apply to both.
+
+The right panel of @fig:pipeline addresses the first question. When comparisons are drawn from the reference model, many of them compare responses that the trained policy will rarely produce, while the responses it does favour are compared too rarely. Collecting the same number of comparisons in ten rounds, each drawn from the policy trained on the comparisons so far, concentrates the data where the policy goes. With 100 or 300 comparisons this online collection is slightly worse, because the early policies are trained on too little data to point in the right direction, but from 1,000 comparisons on it is better, and with 10,000 comparisons it cuts the shortfall from the best attainable objective from 0.008 to 0.003. Bai et al. (2022) collected preference data in weekly rounds from their latest models for this reason, and iterated collection is now common.
+
+## Whose preferences? {layer=A}
+
+The reward model treats all comparisons as if they came from one person, whereas real annotators disagree, about taste, about politics and about what a good answer is. Suppose that 60% of annotators value three responses A, B and C at 2, 0 and −1, while the other 40% value them at $-\delta$, 0 and 1, so that the minority dislikes A, the majority's favourite, with an intensity $\delta$. If we weighed the two groups' utilities by their sizes, A would be the best response for $\delta$ below 3 and B, which nobody loves and nobody minds, would be best above it.
+
+The left panel of @fig:aggregation shows what the pooled reward model does instead. With $\beta = 0.1$ and a uniform reference model, the trained policy puts probability 1.00 on A when the minority is indifferent, 0.92 when $\delta = 2$, 0.82 when $\delta = 3$, and 0.72 when $\delta = 10$, at which point the minority values A at −10. Beyond a moderate intensity, the minority's objection stops mattering, because a comparison records only which response won, not by how much: the most the minority can do is to reject A every time, and since the majority chooses A over B with probability $\sigma(2) = 0.88$, A wins 53% of pooled comparisons with B however strongly the minority objects. The fitted rewards also shrink as disagreement grows, from a gap of 0.84 between A and B when the minority is indifferent to A to 0.11 when $\delta = 10$, which is why the policy becomes less decisive without becoming less wrong.
+
+:::figure{src="X-1-1-aggregation" #fig:aggregation}
+Left: probability of each response under the KL-regularized policy (β = 0.1, uniform reference) trained on a Bradley–Terry reward model fitted to the pooled comparisons of a majority (60%) valuing A, B and C at 2, 0 and −1 and a minority valuing them at −δ, 0 and 1; the shaded region marks the values of δ for which the size-weighted average utility prefers B. Squares show the probability of A when a two-type mixture model is fitted to 6,000 comparisons by 400 annotators and the policy maximizes the estimated average utility. Right: true and estimated utilities of the two groups when δ = 6.
+:::
+
+The remedy is to keep track of who made each comparison. If each annotator makes several comparisons, a mixture of two Bradley–Terry models, estimated by the EM algorithm as in the heterogeneity model of [[IX.2.1]], can recover the groups. With 400 annotators making 15 comparisons each and $\delta = 6$, the mixture assigns every annotator to the right group, estimates the majority's share at 0.56, which is its share in the simulated sample, and recovers the utilities: (2.02, 0, −1.11) for the majority against the true (2, 0, −1), and (−6.30, 0, 1.04) for the minority against (−6, 0, 1). The squares in the left panel of @fig:aggregation show that a policy maximizing the estimated average utility switches from A to B once the minority's aversion is large enough. Which rule should aggregate the groups' utilities is a normative question that the data cannot answer, and the widget lets one compare the pooled reward model's choices with the average-utility rule as the groups' sizes and preferences change.
+
+:::widget{type=rl-borda}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **PL1 (Pipeline).** One prompt, $K = 30$ responses with utilities $u_i \sim N(0, 1)$; reference log-probabilities proportional to $0.5u_i + \xi_i$, $\xi_i \sim N(0, 1)$; comparisons of two independent draws from the sampling policy (pairs of identical responses dropped), labelled by $\Pr(i \succ j) = \sigma(u_i - u_j)$; reward model by maximum likelihood with ridge penalty $\tfrac12 \cdot 0.5\lVert r\rVert^2$; DPO with the same penalty on the implied reward; online collection in ten equal rounds; 200 problems.
+- **PL2 (Aggregation).** Responses A, B, C; majority (share 0.6) utilities $(2, 0, -1)$, minority $(-\delta, 0, 1)$; pooled Bradley–Terry model fitted to the population choice probabilities with all pairs equally weighted; policy $\pi \propto \exp(\hat r/\beta)$ with $\beta = 0.1$.
+- **PL3 (Mixture).** 400 annotators, each of the majority type with probability 0.6, each making 15 comparisons of uniformly drawn distinct pairs; two-type mixture of Bradley–Terry models fitted by EM, with utilities normalized by $u_B = 0$.
+:::
+
+A real prompt has astronomically many possible responses, and a reward model must generalize from the responses it has seen to those it has not, so PL1 abstracts from the function approximation that drives much of the practical difference between methods. It isolates the statistical structure that remains when generalization is perfect, which is the right place to study identification and aggregation.
+
+## Derivations and results {layer=B}
+
+The first result is the solution of the training problem.
+
+:::proposition{#prop:gibbs title="the KL-regularized policy is a logit"}
+For a reward $r$ and a reference policy $\pi_{\text{ref}}$, the policy that maximizes $\mathbb E_\pi[r] - \beta\,\mathrm{KL}(\pi \,\Vert\, \pi_{\text{ref}})$ is $\pi^*(i) = \pi_{\text{ref}}(i)\exp(r_i/\beta)/Z$, where $Z = \sum_j \pi_{\text{ref}}(j)\exp(r_j/\beta)$, and the maximized value is $\beta\log Z$.
+:::
+
+The objective equals $-\beta\,\mathrm{KL}(\pi \,\Vert\, \pi^*) + \beta\log Z$, as one sees by substituting $\log\pi^* = \log\pi_{\text{ref}} + r/\beta - \log Z$ into the divergence, so it is maximized by $\pi = \pi^*$, where the divergence is zero. This is the Gibbs variational principle of [[V.2.1]] and the rational-inattention logit of [[V.1.3]]: a policy that pays $\beta$ per nat of divergence from its reference behaves like a logit chooser with prior weights $\pi_{\text{ref}}$ and noise scale $\beta$.
+
+The second result is the equivalence behind DPO.
+
+:::proposition{#prop:dpo title="DPO and RLHF estimate the same policy (Rafailov et al. 2023)"}
+Inverting @prop:gibbs, every policy $\pi$ with the support of $\pi_{\text{ref}}$ is the KL-regularized optimum for the rewards $r_i = \beta\log(\pi(i)/\pi_{\text{ref}}(i)) + c$, for any constant $c$. The Bradley–Terry likelihood depends on rewards only through their differences, so maximizing it over policies with $r$ so defined, which is the DPO objective $\sum \log\sigma\big(\beta\log\tfrac{\pi(w)}{\pi_{\text{ref}}(w)} - \beta\log\tfrac{\pi(l)}{\pi_{\text{ref}}(l)}\big)$ over observed winners $w$ and losers $l$, gives the KL-regularized optimum for the maximum-likelihood reward, which is the RLHF policy.
+:::
+
+The map from rewards, modulo a constant, to policies is one to one, so maximizing the likelihood over policies is a reparameterization of maximizing it over rewards, and any penalty imposed on the reward can be imposed on the implied reward. Our simulations confirm the result numerically, with the largest difference in any probability averaging $3 \times 10^{-5}$ at $\beta = 0.2$. The result also explains DPO's weaknesses: if a response always wins, the likelihood is maximized by an infinite reward difference, so with nearly deterministic preferences the implied policy moves far from the reference no matter how large $\beta$ is (Azar et al. 2024), a problem the reward model avoids only if it is regularized.
+
+The third result states what the comparisons identify.
+
+:::proposition{#prop:ident title="what paired comparisons identify"}
+If annotators choose by $\Pr(i \succ j) = F\big((u_i - u_j)/s\big)$ for a known distribution $F$ and noise scale $s$, the choice probabilities identify $u/s$ up to an additive constant. The constant, and the scale, are not identified from comparisons alone.
+:::
+
+The choice probability is invertible in the utility difference, so each difference divided by $s$ is identified, and adding a constant to every utility or multiplying utilities and noise by the same factor leaves all choice probabilities unchanged. This is the normalization familiar from discrete choice, where utilities are measured relative to an outside option and in units of the error's scale, and it is the same non-identification of levels that appears in dynamic discrete choice [[IX.2.1]]. In RLHF the constant can differ across prompts, which is harmless for choosing among responses to one prompt but means that reward levels cannot be compared across prompts. The scale matters when comparing people: two annotators with the same ranking but different noise reveal different utility differences, so any aggregation of utilities across people requires an assumption about the comparability of their units.
+
+The fourth result characterizes the pooled reward model.
+
+:::proposition{#prop:borda title="pooled comparisons are aggregated by the Borda count (Siththaranjan, Laidlaw and Hadfield-Menell 2024)"}
+Let comparisons come from a population of annotators with different utilities, and let every pair of the $n$ responses be compared equally often. Define the Borda score of response $i$ as $b_i = \frac{1}{n-1}\sum_{j \neq i}P_{ij}$, where $P_{ij}$ is the population probability that $i$ is chosen over $j$. The Bradley–Terry maximum-likelihood rewards $\hat r$ satisfy $\hat r_i > \hat r_k$ if and only if $b_i > b_k$.
+:::
+
+The likelihood is $\sum_{i \neq j}P_{ij}\log\sigma(r_i - r_j)$, and its first-order condition for $r_i$ is $\sum_{j \neq i}\sigma(r_i - r_j) = \sum_{j \neq i}P_{ij} = (n - 1)b_i$: the model's expected number of wins for each response must equal its observed number. If $\hat r_i > \hat r_k$, then $\sigma(\hat r_i - \hat r_j) > \sigma(\hat r_k - \hat r_j)$ for every other response $j$ and $\sigma(\hat r_i - \hat r_k) > \sigma(\hat r_k - \hat r_i)$, so the left side is larger for $i$ than for $k$ and therefore $b_i > b_k$; the converse follows in the same way. The Borda score counts expected wins, and a win counts the same whether the loser's supporters mildly prefer it or strongly object, which is why the minority's intensity in PL2 is ignored once it is large: for every $\delta$, response A's Borda score is at least $\tfrac12\left(0.6\,\sigma(2) + 0.6\,\sigma(3)\right) = 0.55$, while B's is at most $\tfrac12\left(0.47 + 0.55\right) = 0.51$ and C's at most 0.44, so A ranks first however strongly the minority objects. Siththaranjan, Laidlaw and Hadfield-Menell (2024) also show that annotators can gain by misreporting, since exaggerating one's preferences moves the Borda score, so the aggregation rule has incentive properties as well as welfare properties.
+
+The last result describes when the groups can be separated.
+
+:::proposition{#prop:mix title="recovering annotator types"}
+If each annotator makes $m \ge 2$ comparisons and belongs to one of finitely many types with distinct choice probabilities, the type shares and each type's utilities, up to the normalization of @prop:ident, are identified from the joint distribution of each annotator's choices, and they are estimated consistently by maximum likelihood of the finite mixture.
+:::
+
+With one comparison per annotator, the data reveal only the pooled probabilities, which is why pooling is unavoidable when annotators are anonymous and each labels one pair. With several comparisons per annotator, the correlation of an annotator's choices across pairs reveals the types, as repeated choices identify unobserved heterogeneity in panel discrete-choice models. Recovering the types does not settle how to weigh them: since each type's utilities are identified only in units of its own noise, a size-weighted average of the estimated utilities assumes that the groups' units are comparable, an assumption of interpersonal comparability that Arrow (1951) showed cannot be avoided by any rule that aggregates rankings alone.
+
+:::keyresult
+Reinforcement learning from human feedback estimates a random-utility model from paired comparisons and then solves a regularized choice problem whose solution is a logit, so direct preference optimization and reinforcement learning on a fitted reward estimate the same policy, as our simulations confirm to within 0.0001. The comparisons identify utilities only up to a constant and in units of the annotators' noise, and when annotators disagree a reward model fitted to their pooled choices ranks responses by the Borda count, which ignores the intensity of preferences: in our example a response that a 40% minority values at −10 keeps 72% of the policy's probability. Tracking who made each comparison lets a mixture model recover each group's utilities, but choosing how to weigh them remains a decision about social choice.
+:::
+
+## Computation {layer=B}
+
+The Python code fits Bradley–Terry reward models and DPO policies on simulated comparisons, compares offline and online collection, computes the pooled reward model for each intensity of disagreement, and fits the two-type mixture by EM. It runs in about three minutes.
+
+```python
+import numpy as np
+from scipy.optimize import minimize
+sig = lambda x: 1 / (1 + np.exp(-x))
+
+# A. The pipeline for one prompt. K = 30 candidate responses with true utilities u ~ N(0, 1); the reference model's logits are
+# 0.5 u plus N(0, 1) noise, so it is only weakly informed. Annotators compare two responses and prefer i to j with Bradley-Terry
+# probability sig(u_i - u_j). RLHF fits a reward model by maximum likelihood with a small ridge penalty and then solves
+# max_pi E_pi[r] - beta KL(pi || pi_ref), whose solution is pi ~ pi_ref exp(r / beta). DPO fits the policy logits directly.
+K, BETA, LAM = 30, 0.2, 0.5
+def problem(seed):
+    g = np.random.default_rng(seed); u = g.normal(size=K); lref = 0.5 * u + g.normal(size=K)
+    return g, u, lref - np.log(np.exp(lref).sum())
+def softmax(z): z = z - z.max(); e = np.exp(z); return e / e.sum()
+def comparisons(g, u, p, n):
+    i = g.choice(K, n, p=p); j = g.choice(K, n, p=p); keep = i != j; i, j = i[keep], j[keep]
+    win = g.random(len(i)) < sig(u[i] - u[j]); return np.where(win, i, j), np.where(win, j, i)
+def fit_reward(w, l, lam=LAM):
+    def f(r):
+        d = r[w] - r[l]; nll = np.sum(np.logaddexp(0, -d)) + 0.5 * lam * r @ r
+        gr = np.zeros(K); s = -sig(-d); np.add.at(gr, w, s); np.add.at(gr, l, -s); return nll, gr + lam * r
+    return minimize(f, np.zeros(K), jac=True, method='L-BFGS-B').x
+def dpo(w, l, lref, beta=BETA, lam=LAM):
+    """Tabular DPO: minimize the DPO loss over the policy logits theta, starting from the reference; the ridge penalty is put on
+    the implicit reward beta (theta - theta_ref), so that it matches the reward model's penalty."""
+    def f(th):
+        r = beta * (th - lref); d = r[w] - r[l]; s = -sig(-d)
+        gr = np.zeros(K); np.add.at(gr, w, s); np.add.at(gr, l, -s)
+        return np.sum(np.logaddexp(0, -d)) + 0.5 * lam * r @ r, beta * (gr + lam * r)
+    return softmax(minimize(f, lref.copy(), jac=True, method='L-BFGS-B', options=dict(gtol=1e-10, maxiter=5000)).x)
+def kl(p, q): return float(np.sum(p * (np.log(p + 1e-300) - np.log(q + 1e-300))))
+g, u, lref = problem(0); pref = np.exp(lref); w, l = comparisons(g, u, pref, 1000)
+rh = fit_reward(w, l); p_rlhf = softmax(lref + rh / BETA); p_dpo = dpo(w, l, lref)
+print(f"one problem, 1,000 comparisons, beta {BETA}: largest gap between RLHF and DPO policies {np.abs(p_rlhf - p_dpo).max():.2e};"
+      f" true utility RLHF {p_rlhf @ u:.4f}, DPO {p_dpo @ u:.4f}; reference {pref @ u:.4f}; best response {u.max():.4f}")
+# Offline versus online preference data. Offline: all comparisons are drawn from the reference model. Online: ten rounds, each
+# drawing comparisons from the current policy and refitting the reward model on all data so far.
+NS = [100, 300, 1000, 3000, 10000]; R = 200
+def run(seed, n, online):
+    g, u, lref = problem(seed); pref = np.exp(lref)
+    if not online:
+        w, l = comparisons(g, u, pref, n); r = fit_reward(w, l)
+    else:
+        W, L, p = [], [], pref
+        for k in range(10):
+            w, l = comparisons(g, u, p, n // 10); W.append(w); L.append(l); r = fit_reward(np.concatenate(W), np.concatenate(L)); p = softmax(lref + r / BETA)
+    p = softmax(lref + r / BETA); best = softmax(lref + u / BETA)
+    return p @ u, best @ u, pref @ u, u.max(), kl(p, pref), p @ u - BETA * kl(p, pref), best @ u - BETA * kl(best, pref)
+ONLINE = {}
+for name, on in (('offline', False), ('online', True)):
+    res = np.array([[run(s, n, on) for s in range(R)] for n in NS]).mean(1); ONLINE[name] = res
+    print(name + ': ' + '; '.join(f"n={n}: utility {v[0]:.3f}, KL {v[4]:.2f}, objective {v[5]:.3f} (oracle {v[6]:.3f}, utility {v[1]:.3f})" for n, v in zip(NS, res)))
+print(f"reference policy {ONLINE['offline'][0, 2]:.3f}; best response {ONLINE['offline'][0, 3]:.3f}")
+
+# The KL-utility frontier with 1,000 offline comparisons, and DPO solutions at three values of beta, on the same 200 problems.
+BETAS = np.exp(np.linspace(np.log(0.03), np.log(3), 25)); FRONT = np.zeros((len(BETAS), 4)); DPOPTS = []
+for sd in range(R):
+    g, u, lref = problem(sd); pref = np.exp(lref); w, l = comparisons(g, u, pref, 1000); r = fit_reward(w, l)
+    for k, bt in enumerate(BETAS):
+        p = softmax(lref + r / bt); o = softmax(lref + u / bt); FRONT[k] += np.array([kl(p, pref), p @ u, kl(o, pref), o @ u]) / R
+for bt in (0.05, 0.2, 1.0):
+    acc = np.zeros(3)
+    for sd in range(R):
+        g, u, lref = problem(sd); pref = np.exp(lref); w, l = comparisons(g, u, pref, 1000)
+        pd = dpo(w, l, lref, beta=bt); pr = softmax(lref + fit_reward(w, l) / bt)
+        acc += np.array([kl(pd, pref), pd @ u, np.abs(pd - pr).max()]) / R
+    DPOPTS.append((bt, *acc)); print(f"DPO beta {bt}: KL {acc[0]:.3f}, utility {acc[1]:.3f}, mean largest gap to RLHF {acc[2]:.1e}")
+print("frontier (beta, KL, utility, oracle KL, oracle utility): " + "; ".join(f"{bt:.3f}: {v[0]:.2f}, {v[1]:.3f}, {v[2]:.2f}, {v[3]:.3f}" for bt, v in zip(BETAS[::4], FRONT[::4])))
+
+# B. Whose preferences? Three responses and two groups of annotators. Group 1 (share 0.6) has utilities (2, 0, -1) for responses
+# A, B and C; group 2 has (-delta, 0, 1), so delta measures how strongly the minority objects to A. A Bradley-Terry model fitted
+# to the pooled comparisons, with every pair compared equally often, cannot see who made each comparison.
+NAMES = 'ABC'; SHARE = 0.6
+def utils(delta): return np.array([2.0, 0.0, -1.0]), np.array([-delta, 0.0, 1.0])
+def pooled_bt(delta, s=SHARE):
+    U1, U2 = utils(delta); n = 3
+    P = s * sig(U1[:, None] - U1[None, :]) + (1 - s) * sig(U2[:, None] - U2[None, :])
+    def f(r):
+        D = r[:, None] - r[None, :]; off = 1 - np.eye(n); ll = -np.sum(off * P * np.log(sig(D))) + 1e-6 * r @ r
+        G = off * P * (1 - sig(D)); return ll, -(G.sum(1) - G.sum(0)) + 2e-6 * r
+    r = minimize(f, np.zeros(n), jac=True, method='L-BFGS-B').x; r -= r.mean()
+    return r, ((P * (1 - np.eye(n))).sum(1)) / (n - 1), s * U1 + (1 - s) * U2
+DELTAS = np.linspace(0, 10, 101); AGG = dict(bt=[], borda=[], util=[], pol=[])
+for d in DELTAS:
+    r, b, ut = pooled_bt(d); AGG['bt'].append(r); AGG['borda'].append(b); AGG['util'].append(ut); AGG['pol'].append(softmax(r / 0.1))
+for k in AGG: AGG[k] = np.array(AGG[k])
+for d in (0, 2, 3, 4, 6, 10):
+    i = int(round(d * 10)); r, b, ut = AGG['bt'][i], AGG['borda'][i], AGG['util'][i]
+    print(f"delta={d}: BT rewards {np.round(r, 3)}, Borda {np.round(b, 3)}, RLHF (beta 0.1) prob of A {AGG['pol'][i][0]:.3f};"
+          f" utilitarian values {np.round(ut, 2)} -> {NAMES[ut.argmax()]}")
+same = np.mean([np.array_equal(np.argsort(AGG['bt'][i]), np.argsort(AGG['borda'][i])) for i in range(len(DELTAS))])
+print(f"share of delta values at which the BT ranking equals the Borda ranking: {same:.2f}")
+
+# C. Recovering the groups: 400 annotators of hidden type (share 0.6 type 1), each making 15 comparisons of random pairs, with
+# delta = 2 and delta = 6. A two-type mixture of Bradley-Terry models is fitted by EM, as in the mixture estimation of IX.2.1.
+def mixture(delta, seed=0, n_ann=400, m=15, s=SHARE, iters=100, ridge=0.01):
+    g = np.random.default_rng(seed); U1, U2 = utils(delta); typ = g.random(n_ann) < s; data = []
+    for a in range(n_ann):
+        U = U1 if typ[a] else U2; i = g.integers(3, size=m); j = (i + 1 + g.integers(2, size=m)) % 3
+        win = g.random(m) < sig(U[i] - U[j]); data.append((np.where(win, i, j), np.where(win, j, i)))
+    th = [np.array([0.5, 0.0, -0.5]), np.array([-0.5, 0.0, 0.5])]; pi = 0.5
+    def ll_ann(r): return np.array([np.sum(-np.logaddexp(0, -(r[w] - r[l]))) for w, l in data])
+    for it in range(iters):
+        a1 = np.log(pi) + ll_ann(th[0]); a2 = np.log(1 - pi) + ll_ann(th[1])
+        q = 1 / (1 + np.exp(np.clip(a2 - a1, -50, 50))); pi = q.mean()
+        for k, wt in ((0, q), (1, 1 - q)):
+            def f(r):
+                tot, gr = 0.0, np.zeros(3)
+                for (w, l), c in zip(data, wt):
+                    d = r[w] - r[l]; tot -= c * np.sum(-np.logaddexp(0, -d)); s_ = -c * sig(-d); np.add.at(gr, w, s_); np.add.at(gr, l, -s_)
+                return tot + ridge * r @ r, gr + 2 * ridge * r
+            th[k] = minimize(f, th[k], jac=True, method='L-BFGS-B').x; th[k] -= th[k][1]
+    acc = np.mean((q > 0.5) == typ)
+    ut = pi * th[0] + (1 - pi) * th[1]
+    if delta == 6.0: print(f"sample share of type 1: {typ.mean():.3f}")
+    return th, pi, acc, ut
+MIX = {}; MIXCURVE = []
+for d in np.arange(0, 11, 1.0):
+    th, pi, acc, ut = mixture(d, iters=40); MIXCURVE.append(softmax(ut / 0.1))
+MIXCURVE = np.array(MIXCURVE); print('mixture-utilitarian policy, prob of A for delta 0..10:', np.round(MIXCURVE[:, 0], 3))
+for d in (2.0, 6.0):
+    th, pi, acc, ut = mixture(d); MIX[d] = (th, pi, acc, ut)
+    print(f"delta={d}: mixture share {pi:.3f}; type 1 (A, B, C relative to B) {np.round(th[0], 2)}; type 2 {np.round(th[1], 2)} (true -{d}, 0, 1);"
+          f" annotators classified correctly {acc:.3f}; estimated utilitarian values {np.round(ut, 2)} -> {NAMES[ut.argmax()]}")
+```
+
+The reward model and DPO are both fitted with a quasi-Newton method, which reaches the optimum exactly. When DPO is instead fitted by gradient descent, as with neural networks, the step size interacts with $\beta$, because a step $\Delta\theta$ in the policy's logits changes the implied reward by $\beta\Delta\theta$, and small values of $\beta$ make the problem badly conditioned, which is one reason practitioners report that DPO's behaviour depends on $\beta$ more than the theory suggests.
+
+## Evidence and applications {layer=B}
+
+The method was developed in steps. Christiano et al. (2017) trained agents in Atari games and simulated robotics from a reward model fitted to human comparisons of short video clips, with feedback on less than 1% of the agent's interactions; a simulated robot learned to do a backflip from about 900 comparisons. Ziegler et al. (2019) applied the recipe of a reward model plus a KL penalty to language models, Stiennon et al. (2020) showed that summaries from a policy trained this way were preferred to those of much larger supervised models and to the human-written reference summaries, and Ouyang et al. (2022) built InstructGPT, whose 175-billion-parameter version was preferred to GPT-3 in 85% of comparisons and whose closed-domain hallucination rate was about half of GPT-3's. Bai et al. (2022) trained an assistant on separate helpfulness and harmlessness comparisons and documented the tension between them, and Bai et al.'s Constitutional AI replaced human harmlessness labels with comparisons made by a model guided by written principles. Since Rafailov et al. (2023), DPO and its variants have become common, especially in open models, while comparisons by Xu et al. (2024) find that a carefully tuned reinforcement-learning pipeline still performs better on several tasks.
+
+Practice has also run into the limits of binary comparisons that @prop:ident and @prop:borda describe. Touvron et al. (2023) asked annotators how much better one response was, on a four-level scale, and used the answer as a margin in the reward model's loss, an attempt to recover some of the intensity that binary choices discard. Sharma et al. (2024) show that people and preference models sometimes prefer a convincingly written response that agrees with the user over a correct one, and that assistants trained on such preferences learn to agree with users' stated views, which is the specification problem of [[VI.3.4]] arising from the annotators' own judgments. Casper et al. (2023) survey these and other limitations, from the difficulty of evaluating answers that annotators cannot check to the instability of reward models under optimization.
+
+The economics of preference aggregation is the least developed part of this literature and the most natural for economists to contribute to. Conitzer et al. (2024) argue that aggregating diverse feedback is a problem of social choice and should be treated with its tools, and the evidence of @prop:borda suggests that current practice makes a particular choice, the Borda count, without having decided to. Several questions follow directly from the economics of choice and mechanism design: how to identify and weigh heterogeneous annotators, how to design elicitation so that annotators report truthfully, how to recruit annotators whose preferences represent the users who will rely on the model, and how much the composition of the annotator pool, typically a few dozen contractors, determines the values a deployed model expresses.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="A logit policy"}
+Three responses have rewards 1, 0 and −1 and the reference policy assigns them probabilities 0.2, 0.3 and 0.5. Compute the KL-regularized policy for $\beta = 1$ and $\beta = 0.25$, and the implied DPO reward of each response for $\beta = 1$.
+
+:::solution
+For $\beta = 1$, the weights are $0.2e^{1} = 0.544$, $0.3$ and $0.5e^{-1} = 0.184$, which sum to 1.028, so $\pi^* = (0.529, 0.292, 0.179)$. For $\beta = 0.25$, the weights are $0.2e^{4} = 10.92$, $0.3$ and $0.5e^{-4} = 0.009$, so $\pi^* = (0.973, 0.027, 0.001)$. The implied rewards for $\beta = 1$ are $\log(0.529/0.2) = 0.973$, $\log(0.292/0.3) = -0.027$ and $\log(0.179/0.5) = -1.027$, which equal the true rewards minus the constant $\log Z = 0.027$, as @prop:dpo says.
+:::
+::::
+
+::::exercise{level=2 title="When the majority wins regardless"}
+In PL2 with a majority share $s$ that values A at $a$ and B at 0, show that the pooled population chooses A over B in more than half of comparisons for every $\delta$ if $s\,\sigma(a) > \tfrac12$, and compute the smallest such $a$ for $s = 0.6$. Compare this with the value of $\delta$ above which the size-weighted average utility prefers B.
+
+:::solution
+The pooled probability is $s\,\sigma(a) + (1 - s)\,\sigma(-\delta)$, which decreases toward $s\,\sigma(a)$ as $\delta$ grows, so if $s\,\sigma(a) > \tfrac12$ A wins the pairwise comparison for every $\delta$. With $s = 0.6$, $\sigma(a) > 0.833$ requires $a > \log 5 = 1.61$. The average utility of A is $sa - (1 - s)\delta$, which falls below B's zero when $\delta > sa/(1 - s) = 1.5a$, so with $a = 2$ the average-utility rule switches to B at $\delta = 3$, whereas the pooled comparisons favour A at every $\delta$. The pairwise majority, like the Borda count, responds to how many people prefer an option and how reliably, not to how much they prefer it.
+:::
+::::
+
+::::exercise{level=3 title="Designing the annotator pool"}
+A firm training an assistant for financial advice can hire annotators from a pool of finance professionals or from a pool resembling its retail customers, and it can ask each annotator for one comparison or for many. Using @prop:ident, @prop:borda and @prop:mix, discuss what each design lets the firm learn and what it implies for the advice the model gives.
+
+:::solution
+Professionals can judge correctness, so their comparisons protect against the sycophancy that Sharma et al. (2024) document, but their preferences about risk, complexity and tone may differ from customers', and a reward model fitted to them encodes professional rather than customer values. Customers' comparisons represent the users but reward what customers can evaluate, which may favour confident and agreeable answers. Pooling both groups would aggregate them by the Borda count, giving each group weight according to how many comparisons it supplies and how consistently it chooses, which is an accident of the design rather than a decision. Asking each annotator for many comparisons lets the firm identify the groups with a mixture model and then decide explicitly, for example using professionals' judgments for factual accuracy and customers' for presentation, while recognizing that combining the groups' utilities requires an assumption about the comparability of their scales.
+:::
+::::
+
+## History {layer=A}
+
+Paired comparisons have a long history in psychology and statistics: Thurstone (1927) modelled them as noisy comparisons of latent values, Bradley and Terry (1952) introduced the logistic version, and Luce (1959) derived the logit from his choice axiom, which McFadden (1974) turned into the conditional logit of econometrics. The idea of training agents from human comparisons was developed by Christiano et al. (2017), applied to language models by Ziegler et al. (2019) and Stiennon et al. (2020), and brought to large deployed models by Ouyang et al. (2022) and Bai et al. (2022). Rafailov et al. (2023) showed that the reward model could be absorbed into the policy, and Siththaranjan, Laidlaw and Hadfield-Menell (2024) connected preference learning to social choice by showing that pooled comparisons are aggregated by the Borda count, a voting rule proposed in 1770 and analysed, with all other ranking-based rules, by Arrow (1951). The next entry turns from rewards learned from people to rewards that can be checked, which have driven the recent progress of reasoning models [[X.1.2]].

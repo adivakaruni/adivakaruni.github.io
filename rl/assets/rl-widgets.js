@@ -2724,5 +2724,40 @@
       tip: (p, x) => { const q = sim(p), t = Math.max(0, Math.min(TS, Math.round(x))); return `session ${t}<br>patient ${fx(q.f.surv[t][1], 3)}<br>myopic ${fx(q.m.surv[t][1], 3)}`; }
     });
   }
+  /* X.1.1 Whose preferences does a reward model learn? */
+  {
+    const CA = 'var(--series2)', CB = 'var(--series1)', CC = 'var(--series3)', NX = 51, memo = {};
+    const sg = x => 1 / (1 + Math.exp(-x));
+    const soft = (v, b) => { const m = Math.max(...v), e = v.map(z => Math.exp((z - m) / b)), t = e.reduce((a, c) => a + c, 0); return e.map(z => z / t); };
+    const fit = (s, a, d) => {
+      const U1 = [a, 0, -1], U2 = [-d, 0, 1], P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== j) P[i][j] = s * sg(U1[i] - U1[j]) + (1 - s) * sg(U2[i] - U2[j]);
+      const r = [0, 0, 0];
+      for (let it = 0; it < 800; it++) { const g = [0, 0, 0];
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (i !== j) { const q = P[i][j] * (1 - sg(r[i] - r[j])); g[i] += q; g[j] -= q; }
+        for (let k = 0; k < 3; k++) r[k] += 0.8 * g[k]; }
+      const m = (r[0] + r[1] + r[2]) / 3; return { r: r.map(v => v - m), ut: [0, 1, 2].map(k => s * U1[k] + (1 - s) * U2[k]) };
+    };
+    const sim = p => { const key = [p.s, p.a, p.b].join('|'); if (memo[key]) return memo[key];
+      const xs = [], pol = [[], [], []], ut = [];
+      for (let k = 0; k < NX; k++) { const d = 10 * k / (NX - 1), q = fit(p.s, p.a, d), pp = soft(q.r, p.b), pu = soft(q.ut, p.b);
+        xs.push(d); for (let j = 0; j < 3; j++) pol[j].push([d, pp[j]]); ut.push([d, pu[0]]); }
+      return (memo[key] = { pol, ut, last: fit(p.s, p.a, 10) }); };
+    W['rl-borda'] = W.__line({
+      prefix: 'rl-borda',
+      title: 'Whose preferences does the reward model learn?',
+      sub: 'Three responses. A majority (share s) values A at a, B at 0 and C at −1; a minority values A at −δ, B at 0 and C at 1. A Bradley–Terry reward model is fitted to their pooled comparisons, and the policy is the KL-regularized optimum against a uniform reference, π ∝ exp(r/β). Solid lines show the policy’s probabilities as the minority’s aversion δ grows; the dashed line shows the probability of A if the policy maximized the groups’ average utility instead.',
+      legend: [['A (majority’s favourite)', CA], ['B (neutral)', CB], ['C (minority’s favourite)', CC], ['A under average utility', 'var(--ink2)']],
+      sliders: [{ id: 'rl-borda-s', key: 's', label: 'Majority share s', min: 0.5, max: 0.95, step: 0.01, value: 0.6, fmt: v => v.toFixed(2) },
+                { id: 'rl-borda-a', key: 'a', label: 'Majority’s value of A, a', min: 0.5, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+                { id: 'rl-borda-b', key: 'b', label: 'Regularization β', min: 0.05, max: 1, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [0, 10], xl: 'Minority’s aversion to A, δ', yl: 'Probability under the policy', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [{ pts: q.ut, color: 'var(--ink2)', width: 1.4, dash: '5 4' }, { pts: q.pol[2], color: CC, width: 2 }, { pts: q.pol[1], color: CB, width: 2 }, { pts: q.pol[0], color: CA, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p), ds = p.s * p.a / (1 - p.s), pa = q.pol[0][NX - 1][1];
+        return [['Probability of A at δ = 10', fx(pa, 2), true], ['Average utility prefers B once δ exceeds', fx(ds, 2)], ['Reward-model gap between A and B at δ = 10', fx(q.last.r[0] - q.last.r[1], 3)]]; },
+      tip: (p, x) => { const q = sim(p), k = Math.max(0, Math.min(NX - 1, Math.round(x / 10 * (NX - 1)))); return `δ ${fx(q.pol[0][k][0], 1)}<br>A ${fx(q.pol[0][k][1], 3)}<br>B ${fx(q.pol[1][k][1], 3)}<br>C ${fx(q.pol[2][k][1], 3)}<br>A, average utility ${fx(q.ut[k][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
