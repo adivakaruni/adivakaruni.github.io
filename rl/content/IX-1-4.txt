@@ -1,0 +1,226 @@
+:::summary
+Macroeconomists replaced rational expectations with learning long before reinforcement learning reached economics, and the algorithms they used, recursive least squares with decreasing or constant gains, are the stochastic approximation methods of [[III.2.4]] applied to a self-referential environment in which beliefs shape the data that update them. This entry presents the theory of when such learning converges to rational expectations, E-stability, and two of its most influential applications. In Sargent's model of American inflation, a central bank that keeps re-estimating a Phillips curve settles at the high inflation of the self-confirming equilibrium, which is E-stable, but with a constant gain it escapes to near-zero inflation again and again: with a gain of 0.01, escapes come every 821 periods on average, and with a gain of 0.004 every 3,456, as large-deviation theory predicts. In a stock market where investors learn about price growth, as in Adam, Marcet and Nicolini (2016), learning with a gain of 0.02 raises return volatility from 10% to 16%, makes the price–dividend ratio predict five-year returns with an R² of 0.26, and reproduces the survey finding that expected price growth is highest exactly when subsequent price growth is lowest. The linearized belief dynamics show why: they are stable only if the gain times the rational price–dividend ratio is below one, and at a gain of 0.02 they produce slowly damped cycles of about 45 years.
+:::
+
+## Motivation {layer=A}
+
+Rational expectations assume that agents know the model they live in, including the equilibrium law of motion that their own beliefs help to create. Bray (1982) and Marcet and Sargent (1989) asked whether agents who did not know it could learn it by running regressions on the data, as an econometrician would, and found that they often could, and that when they could not, rational expectations were unlikely to describe behaviour. Evans and Honkapohja (2001) organized this literature around a single stability concept, expectational stability or E-stability, which turned the question of whether an equilibrium is learnable into a question about the stability of an ordinary differential equation, the same object that governs the convergence of temporal-difference learning and Q-learning in [[III.2.4]].
+
+Learning has since become a standard tool in macroeconomics and asset pricing, for two reasons. As a selection device, it rules out equilibria that no reasonable learning process would reach, and it gave a learning foundation to the Taylor principle of monetary policy (Bullard and Mitra 2002). As a source of dynamics, learning with a constant gain, which keeps adapting because the world may change, generates persistence, recurrent escapes and boom–bust cycles that rational expectations models struggle to produce. This entry develops both roles and connects them to the reinforcement learning methods of this book.
+
+## Learning in a self-referential world {layer=A}
+
+In the problems of the earlier parts of the book, the environment does not depend on the learner's estimates: a bandit pays what it pays whatever the learner believes. In a market or an economy, it does. If firms expect a high price, they produce more and the price falls, as in the cobweb model of [[III.2.4]]; if investors expect prices to rise, they bid prices up. Write $\phi$ for the parameters of the agents' perceived law of motion, their forecasting model, and $T(\phi)$ for the parameters of the actual law of motion that results when everyone forecasts with $\phi$. A rational expectations equilibrium is a fixed point $\phi^* = T(\phi^*)$, and least-squares learning updates $\phi$ toward the regression coefficients the data produce, which on average are $T(\phi)$. The learning algorithm is therefore a stochastic approximation of the differential equation $\dot\phi = T(\phi) - \phi$, and it converges to $\phi^*$ with decreasing gains when this equation is stable at $\phi^*$, the condition of E-stability, @prop:estab.
+
+```text
+Recursive least squares learning (decreasing gain g_t = 1/t, or constant gain g)
+Perceived law of motion: y_t = φᵀ X_t + error
+For each period t:
+    Agents forecast with the current φ; their actions produce y_t (which depends on φ)
+    R ← R + g_t (X_t X_tᵀ − R)
+    φ ← φ + g_t R⁻¹ X_t (y_t − φᵀ X_t)
+```
+
+The constant-gain version discounts old data geometrically, with an effective memory of about $1/g$ periods, and is the natural choice when agents suspect that the economy changes over time; it is the exponential smoothing of Muth (1960) and the constant-step-size TD learning of [[III.2.1]]. With a constant gain, beliefs never settle: they fluctuate around an E-stable equilibrium, and occasionally a run of shocks pushes them far from it.
+
+## Escaping Nash inflation {layer=A}
+
+Sargent (1999) used this mechanism to explain the rise and fall of American inflation. The true economy has an expectations-augmented Phillips curve, $U_t = u - \theta(\pi_t - x_t) + \sigma_1 w_{1t}$, in which unemployment falls below its natural rate $u$ only when inflation exceeds the public's expectation, which equals the central bank's target $x_t$; actual inflation is $\pi_t = x_t + \sigma_2 w_{2t}$. The central bank does not know this. It fits a static Phillips curve $U_t = \gamma_1 \pi_t + \gamma_0$ by recursive least squares and sets the target that minimizes $\mathbb{E}[U^2 + \pi^2]$ under its fitted model, $x = -\gamma_1\gamma_0/(1 + \gamma_1^2)$. In the self-confirming equilibrium, the regression the bank runs on data generated by its own constant target returns a slope of $-\theta$ and an intercept that makes the bank choose $x = \theta u$, the Nash inflation of the Kydland–Prescott game, 5 in our calibration with $u = 5$ and $\theta = 1$; the bank's beliefs are confirmed by the data it sees, yet the optimal policy, which accounts for expectations, is zero inflation, the Ramsey outcome. The equilibrium is E-stable, with eigenvalues of −0.5 and −1 for the mean dynamics, so a bank that learned with a decreasing gain would stay there.
+
+With a constant gain, it does not. The left panel of @fig:escape shows the target over 6,000 periods with a gain of 0.01 and shocks of standard deviation 0.3. Inflation sits near the Nash level for long stretches, then collapses within a few dozen periods to near zero, from where it climbs back over thousands of periods as the bank's estimate of the Phillips curve drifts back. Cho, Williams and Sargent (2002) showed that these escapes follow a predictable path: a sequence of shocks that makes the fitted Phillips curve look vertical persuades the bank that inflation buys no unemployment, so it disinflates, and because the public's expectations follow the target, unemployment does not rise, which confirms the new view for a while. Over two million periods, the escapes come on average every 81 periods with a gain of 0.04, every 821 with 0.01 and every 3,456 with 0.004, and the right panel shows that the mean time between them rises steeply as the gain falls, as the large-deviation theory of Williams (2019) predicts. The share of time spent below an inflation target of 2 is between 22% and 39% for all these gains: the escapes are rare, but the slow return makes their effects long-lasting.
+
+:::figure{src="IX-1-4-escape" #fig:escape}
+Left: the inflation target set by a central bank that fits a static Phillips curve by constant-gain recursive least squares (gain 0.01, shocks with standard deviation 0.3), when the true curve is vertical in expectations. The target stays near the self-confirming Nash level of 5 and occasionally escapes to near the Ramsey level of 0. Right: mean number of periods between escapes, from a return above 4 to the next fall below 1, over 2,000,000 periods, against the inverse of the gain (log scale).
+:::
+
+## Learning about stock prices {layer=A}
+
+Adam, Marcet and Nicolini (2016) applied constant-gain learning to stock prices, with investors who are rational in every respect except that they do not know how prices are determined, and so learn about price growth from its history. Dividends grow by a factor $a\varepsilon_t$ with mean growth 2% and volatility 10%, and risk-neutral investors with discount factor 0.96 value the stock at $P_t = \delta \mathbb{E}_t[P_{t+1} + D_{t+1}]$. If they believe that prices grow at the rate $\beta_t$, the price–dividend ratio is $\delta a/(1 - \delta\beta_t)$, and they update $\beta_t$ with a constant gain on the latest observed price growth. Under rational expectations $\beta = a$, the price–dividend ratio stays at 47.1, returns are as volatile as dividends and nothing predicts them. Under learning, the system feeds on itself: a positive dividend surprise raises prices, which raises expected price growth, which raises prices further, until the boom runs out of momentum and reverses. Following Adam and coauthors, a projection facility caps beliefs so that the price–dividend ratio never exceeds twice its rational value.
+
+The left panel of @fig:prices shows 300 years with a gain of 0.02. The price–dividend ratio swings between about 20 and the cap of 94 in long cycles, its autocorrelation is 0.94, and returns have a volatility of 16.2% against 10% for dividends. Because booms are followed by busts, the price–dividend ratio predicts returns: regressing five-year log returns on the log price–dividend ratio gives a slope of −0.66 and an R² of 0.26, against −0.26 and 0.06 with a gain of 0.01 and −1.14 and 0.56 with a gain of 0.04. The right panel sorts years by price–dividend decile and compares investors' expected price growth with the price growth realized over the next five years. Expectations rise steadily with the price level, from −0.9% a year in the lowest decile to 3.1% in the highest, while realized growth is 3.4% to 4.8% in the lower deciles and −11.5% in the highest; the correlation between expected price growth and the subsequent five-year return is −0.45. This is the pattern that Greenwood and Shleifer (2014) and Adam, Marcet and Beutel (2017) found in survey data: investors expect high returns when prices are high, which is exactly when returns turn out to be low.
+
+:::figure{src="IX-1-4-prices" #fig:prices}
+Left: the price–dividend ratio over 300 years when investors learn about price growth with a gain of 0.02, against its constant rational-expectations value of 47.1; flat tops are periods in which the cap on beliefs binds (7.8% of years). Right: by price–dividend decile over 200,000 simulated years, investors' expected price growth and the price growth realized over the next five years, both in percent a year; under rational expectations both would equal 2%.
+:::
+
+The widget runs the market for any gain, cap and dividend volatility.
+
+:::widget{type=rl-amn}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **ML1 (Phillips curve).** $u = 5$, $\theta = 1$, $\sigma_1 = \sigma_2 = 0.3$; the bank fits $U_t = \gamma_1\pi_t + \gamma_0$ by constant-gain recursive least squares starting from the self-confirming equilibrium; an escape is a fall of the target below 1 after it was last above 4.
+- **ML2 (Stock market).** Annual dividend growth $a\varepsilon_t$ with $a = 1.02$ and $\log\varepsilon_t \sim N(-\frac12 s^2, s^2)$, $s = 0.10$; $\delta = 0.96$; beliefs updated by $\beta_t = \beta_{t-1} + g(P_{t-1}/P_{t-2} - \beta_{t-1})$, capped so that $P/D \le 2 \times 47.1$; statistics over 200,000 years after 1,000 years of burn-in.
+:::
+
+The investors of ML2 use the lagged price growth to avoid a simultaneity in which today's price depends on a belief that depends on today's price; Adam and coauthors use the same timing. Both models are deliberately minimal: the Phillips curve model has no dynamics in the economy itself, and the stock market model has no risk aversion, so that all their dynamics come from learning.
+
+## Derivations and results {layer=B}
+
+The first result is the convergence theory.
+
+:::proposition{#prop:estab title="E-stability governs least-squares learning (Marcet and Sargent 1989; Evans and Honkapohja 2001)"}
+Let $T$ map perceived to actual law-of-motion parameters in a linear self-referential model, with a fixed point $\phi^*$. Under regularity conditions, recursive least squares learning with gains $g_t$ satisfying $\sum g_t = \infty$ and $\sum g_t^2 < \infty$ converges to $\phi^*$ with positive probability, and with probability one under a projection facility that keeps beliefs in a neighbourhood of $\phi^*$, if all eigenvalues of $DT(\phi^*)$ have real parts below 1, and converges to $\phi^*$ with probability zero if some eigenvalue has real part above 1.
+:::
+
+The learning recursion has the form $\phi_t = \phi_{t-1} + g_t R_t^{-1} X_t(y_t - X_t^\top\phi_{t-1})$, and the expected update, given the beliefs and the stationary distribution of the data they induce, is $R^{-1} M(\phi)(T(\phi) - \phi)$, where $M(\phi)$ is the second-moment matrix of the regressors, which converges to $R$. By the ODE method of [[III.2.4]], the algorithm tracks $\dot\phi = T(\phi) - \phi$, whose rest point is locally stable exactly when the eigenvalues of $DT(\phi^*) - I$ have negative real parts. In the Phillips curve model, the regression of unemployment on inflation always returns the slope $-\theta$, and the intercept $u + \theta x(\gamma)$; at the equilibrium $\gamma = (-1, 10)$, the target responds to the intercept with derivative $-\gamma_1/(1 + \gamma_1^2) = 0.5$ and not at all to the slope, so $DT - I$ has eigenvalues −1 and −0.5, and the equilibrium is E-stable.
+
+The second result explains the escapes.
+
+:::proposition{#prop:escape title="escapes under a constant gain (Cho, Williams and Sargent 2002; Williams 2019)"}
+With a small constant gain $g$, beliefs stay close to the mean dynamics of @prop:estab for long periods but are not absorbed. The probability of an escape from a neighbourhood of a stable self-confirming equilibrium within any fixed time interval is of order $e^{-\bar S/g}$, where $\bar S$ is the minimum over escape paths of a rate function that measures how unlikely the shocks needed to follow the path are, so the mean time between escapes grows like $e^{\bar S/g}$ as $g \to 0$, and escapes follow the minimizing path with probability close to one.
+:::
+
+The beliefs are an average of about $1/g$ recent observations, so their fluctuations around the mean dynamics are of order $\sqrt g$ and Gaussian for moderate deviations; an escape requires a deviation of order one, which needs the shocks to conspire over many periods, and the cost of the cheapest such conspiracy, measured by the rate function, gives the exponential rate. The dominant escape path in the Phillips curve model is the one that makes the fitted curve look vertical, because that requires only that unemployment stop responding to inflation surprises for a while, which the shocks $w_1$ can produce cheaply. In our simulation, the mean time between escapes grows by a factor of 43 as the gain falls tenfold from 0.04 to 0.004; the growth of its logarithm with $1/g$ is still slowing at these gains, so the exponential rate is reached only for smaller gains.
+
+The third result explains the cycles in the stock market.
+
+:::proposition{#prop:feedback title="feedback stability of learning about price growth"}
+Write $b_t = \beta_t - a$ and $\kappa = \delta a/(1 - \delta a)$ for the rational price–dividend ratio. To first order, observed price growth is $a + \kappa(b_t - b_{t-1})$ plus a dividend shock, and beliefs follow $b_{t+1} = (1 - g + g\kappa)\,b_t - g\kappa\,b_{t-1} + g\,\eta_t$. The rational equilibrium is stable under constant-gain learning if and only if $g\kappa < 1$; when $(1 - g + g\kappa)^2 < 4g\kappa$, beliefs oscillate with modulus $\sqrt{g\kappa}$ and period $2\pi/\arccos\left((1 - g + g\kappa)/(2\sqrt{g\kappa})\right)$.
+:::
+
+Since $\ln(P_t/D_t) = \ln(\delta a) - \ln(1 - \delta\beta_t)$, its derivative with respect to $\beta$ at $a$ is $\delta/(1 - \delta a) = \kappa/a$, so price growth $(P_t/D_t)/(P_{t-1}/D_{t-1}) \cdot a\varepsilon_t$ is approximately $a + \kappa(b_t - b_{t-1}) + a(\varepsilon_t - 1)$; substituting into the update gives the second-order difference equation. Its characteristic polynomial $z^2 - (1 - g + g\kappa)z + g\kappa$ has roots whose product is $g\kappa$, and the Jury conditions for both roots to lie inside the unit circle reduce to $g\kappa < 1$, since the other two conditions, $g > 0$ and $2 + 2g\kappa - g > 0$, always hold. With $\kappa = 47.1$, stability requires $g < 0.021$: at $g = 0.02$, $g\kappa = 0.94$ and the roots are complex with modulus 0.970 and a period of 44.7 years; at $g = 0.03$ and 0.04 the linear dynamics are explosive, and only the cap and the nonlinearity of the pricing formula keep prices bounded. The equilibrium is E-stable, since $T(\beta) = a$ for every belief when beliefs are held constant, so learning with a gain that falls to zero converges; it is the constant gain, through the feedback from changing beliefs to price growth, that destabilizes it, much as a fixed step size can destabilize temporal-difference learning that would converge with decreasing steps.
+
+:::keyresult
+Least-squares and constant-gain learning, which macroeconomists use to model expectations, are stochastic approximation algorithms in a self-referential environment, and they converge to rational expectations with decreasing gains exactly when the equilibrium is E-stable, the stability of the ODE $\dot\phi = T(\phi) - \phi$. With a constant gain, learning becomes a source of dynamics: a central bank learning a Phillips curve escapes repeatedly from high self-confirming inflation, with escapes exponentially rarer as the gain falls, and investors learning about price growth generate booms, busts, excess volatility, return predictability and survey expectations that are highest when future returns are lowest, with stability requiring the gain times the price–dividend ratio to stay below one.
+:::
+
+## Computation {layer=B}
+
+The Python code computes the E-stability eigenvalues, runs the escape simulation through a C program, and simulates the stock market for several gains. It runs in about 15 seconds.
+
+```python
+import numpy as np, os, subprocess
+
+# A. Escaping Nash inflation (Sargent 1999; Cho, Williams and Sargent 2002). The true Phillips curve is vertical in expectations:
+# U = u - theta (pi - x) + s1 w1 with the public expecting the target x. The government fits U = g1 pi + g0 by constant-gain
+# recursive least squares and sets x = -g1 g0 / (1 + g1^2), the target that minimizes E[U^2 + pi^2] under its fitted model.
+u, th = 5.0, 1.0
+# Self-confirming equilibrium: regressing U on pi when x is constant gives g1 = -theta, g0 = u + theta x, and x = theta u.
+x_sce = th * u; g_sce = np.array([-th, u + th * x_sce])
+xf = lambda g: -g[0] * g[1] / (1 + g[0] ** 2)
+J = np.zeros((2, 2)); h = 1e-6                                   # Jacobian of the T-map T(g) = (-theta, u + theta x(g))
+for i in range(2):
+    e = np.zeros(2); e[i] = h; J[:, i] = (np.array([-th, u + th * xf(g_sce + e)]) - np.array([-th, u + th * xf(g_sce - e)])) / (2 * h)
+print(f"self-confirming inflation {x_sce:.1f} (Ramsey 0); eigenvalues of DT - I: " + ', '.join(f'{v:.2f}' for v in np.linalg.eigvals(J - np.eye(2)).real) + " (negative: E-stable)")
+here = os.path.dirname(os.path.abspath('code/IX-1-4.py')); exe = '/tmp/IX-1-4-escape'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'IX-1-4-escape.c'), '-lm'], check=True)
+gains = [0.004, 0.005, 0.0075, 0.01, 0.015, 0.02, 0.03, 0.04]; ESC = {}
+for gn in gains:
+    f = subprocess.run([exe, str(gn), '2000000', '1'], capture_output=True, text=True).stdout.split()
+    ESC[gn] = dict(n=int(f[1]), mean_x=float(f[2]), low=float(f[3]), wait=float(f[5]))
+    print(f"gain {gn}: {ESC[gn]['n']} escapes in 2,000,000 periods, mean wait in the Nash regime {ESC[gn]['wait']:.0f},"
+          f" mean inflation target {ESC[gn]['mean_x']:.2f}, share of time below 2 {ESC[gn]['low']:.3f}")
+PATH = np.array([list(map(float, l.split())) for l in subprocess.run([exe, '0.01', '6000', '3', '5'], capture_output=True, text=True).stdout.splitlines()])
+
+# B. Learning about price growth (Adam, Marcet and Nicolini 2016). Dividends grow by a factor a eps with log eps ~ N(-s^2/2, s^2).
+# Investors price P_t = delta E_t[P_{t+1} + D_{t+1}] believing that prices grow at rate beta_t, so P_t / D_t = delta a / (1 - delta beta_t),
+# and update beta_t with constant gain on last period's observed price growth. Under rational expectations beta = a and P/D is constant.
+A_, S_, DL = 1.02, 0.10, 0.96
+PDRE = DL * A_ / (1 - DL * A_)
+def market(gain, T=200000, seed=0, full=False):
+    g = np.random.default_rng(seed); eps = np.exp(g.normal(-S_ ** 2 / 2, S_, T)); bU = (1 - DL * A_ / (2 * PDRE)) / DL   # P/D at most twice RE
+    b = A_; PD = np.empty(T); B = np.empty(T); pg = 1.0; LPG = np.zeros(T)
+    for t in range(T):
+        if t >= 2: b = min(bU, b + gain * (pg - b))
+        PD[t] = DL * A_ / (1 - DL * b); B[t] = b
+        if t: pg = PD[t] / PD[t - 1] * A_ * eps[t]; LPG[t] = np.log(pg)
+    R = (PD[1:] + 1) / PD[:-1] * A_ * eps[1:]
+    if full: return PD[1000:-1], B[1000:-1], np.log(R[1000:]), LPG[1001:]
+    return PD[1000:-1], B[1000:-1], np.log(R[1000:]), np.mean(B[1000:] >= bU - 1e-12)
+def stats(PD, B, r):
+    R5 = np.convolve(r, np.ones(5), 'valid')[1:]; n = len(R5); x = np.log(PD[:n]); c = np.polyfit(x, R5, 1); er = B[:n]                       # expected capital gain, the survey measure (expected return is 1/delta)
+    return dict(pd_mean=PD.mean(), pd_sd=PD.std(), acf=np.corrcoef(PD[1:], PD[:-1])[0, 1], ret_mean=r.mean(), ret_sd=r.std(), slope=c[0],
+                r2=np.corrcoef(x, R5)[0, 1] ** 2, c_er_pd=np.corrcoef(er, x)[0, 1], c_er_fut=np.corrcoef(er, R5)[0, 1])
+print(f"rational expectations: P/D {PDRE:.1f} always, log return sd {S_:.3f} (dividend growth), no predictability")
+MK = {}
+for gn in (0.005, 0.01, 0.015, 0.02, 0.03, 0.04):
+    PD, B, r, capped = market(gn); st = stats(PD, B, r); MK[gn] = st
+    zz = np.roots([1, -(1 - gn + gn * PDRE), gn * PDRE])
+    print(f"gain {gn}: g x PD* = {gn * PDRE:.2f}, root moduli " + ', '.join(f'{abs(z):.3f}' for z in zz) + f"; P/D mean {st['pd_mean']:.1f} sd {st['pd_sd']:.1f} autocorrelation {st['acf']:.3f};"
+          f" log return mean {st['ret_mean']:.3f} sd {st['ret_sd']:.3f}; 5-year return on log P/D slope {st['slope']:.2f} R2 {st['r2']:.2f};"
+          f" corr(expected price growth, log P/D) {st['c_er_pd']:.2f}, with next 5-year return {st['c_er_fut']:.2f}; belief capped {capped:.3f}")
+zz = np.roots([1, -(1 - 0.02 + 0.02 * PDRE), 0.02 * PDRE]); print(f"gain 0.02: cycle period of the linearized belief dynamics {2 * np.pi / abs(np.angle(zz[0])):.1f} years")
+PDp, Bp, rp, _ = market(0.02, T=1302, seed=5)
+# Expectations and outcomes by P/D decile (gain 0.02): expected price growth against realized price growth over the next 5 years.
+PDb, Bb, rb, lpg = market(0.02, full=True); G5 = np.convolve(lpg, np.ones(5), 'valid') / 5; n = len(G5); q = np.quantile(PDb[:n], np.linspace(0, 1, 11))
+dec = np.clip(np.searchsorted(q, PDb[:n], 'right') - 1, 0, 9)
+BIN = np.array([[PDb[:n][dec == d].mean(), 100 * (Bb[:n][dec == d].mean() - 1), 100 * G5[dec == d].mean()] for d in range(10)])
+print("by P/D decile (gain 0.02): mean P/D " + ', '.join(f'{v:.0f}' for v in BIN[:, 0]))
+print("  expected price growth, % a year: " + ', '.join(f'{v:.1f}' for v in BIN[:, 1]))
+print("  realized price growth over the next 5 years, % a year: " + ', '.join(f'{v:.1f}' for v in BIN[:, 2]))
+```
+
+The C program implements the bank's recursive least squares in closed form for two parameters.
+
+```c
+/* Escape dynamics in Sargent's (1999) Phillips-curve model (Cho, Williams and Sargent 2002).
+   Truth: U = u - theta (pi - x) + s1 w1, pi = x + s2 w2, where x is the government's target and the public expects x.
+   The government fits U = g1 pi + g0 by constant-gain recursive least squares and sets x = -g1 g0 / (1 + g1^2).
+   Usage: escape gain T seed [path_every]  -> prints summary; with path_every > 0 also prints x every path_every periods. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+static unsigned long long s;
+static double unif(void) { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return ((s >> 11) + 0.5) * (1.0 / 9007199254740992.0); }
+static double gauss(void) { return sqrt(-2 * log(unif())) * cos(6.283185307179586 * unif()); }
+int main(int argc, char **argv) {
+  double gain = atof(argv[1]); long T = atol(argv[2]); s = 88172645463325252ULL + 7919ULL * atol(argv[3]); long every = argc > 4 ? atol(argv[4]) : 0;
+  double u = 5, th = 1, s1 = 0.3, s2 = 0.3;
+  double g1 = -th, g0 = u + th * u, R11 = 25 + s2 * s2, R12 = 5, R22 = 1;
+  int regime = 1; long n_esc = 0, n_ret = 0, t_last = 0; double sum_wait = 0, sum_x = 0; long low = 0;
+  for (long t = 0; t < T; t++) {
+    double x = -g1 * g0 / (1 + g1 * g1), pi = x + s2 * gauss(), U = u - th * (pi - x) + s1 * gauss();
+    R11 += gain * (pi * pi - R11); R12 += gain * (pi - R12); R22 += gain * (1 - R22);
+    double det = R11 * R22 - R12 * R12, e = U - g1 * pi - g0;
+    double k1 = (R22 * pi - R12) / det, k0 = (-R12 * pi + R11) / det;
+    g1 += gain * k1 * e; g0 += gain * k0 * e;
+    sum_x += x; if (x < 2) low++;
+    if (regime == 1 && x < 1) { regime = 0; n_esc++; sum_wait += t - t_last; }
+    else if (regime == 0 && x > 4) { regime = 1; n_ret++; t_last = t; }
+    if (every > 0 && t % every == 0) printf("%ld %.4f\n", t, x);
+  }
+  if (every == 0) printf("%.5f %ld %.4f %.4f %ld %.1f\n", gain, n_esc, sum_x / T, (double)low / T, n_ret, n_esc ? sum_wait / n_esc : -1.0);
+  return 0;
+}
+```
+
+## Evidence and applications {layer=B}
+
+Learning models are now part of the toolkit of central banks. Bullard and Mitra (2002) showed that interest-rate rules satisfying the Taylor principle make the New Keynesian equilibrium E-stable, giving the principle a justification that does not rely on equilibrium selection by assumption; Orphanides and Williams (2007) showed that when the public learns with a constant gain, monetary policy should respond more strongly to inflation to keep expectations anchored; Milani (2007) found that an estimated New Keynesian model with learning needs little of the habit formation and indexation that rational expectations models add to fit inflation persistence; and Eusepi and Preston (2011) found that learning amplifies business cycles. Malmendier and Nagel (2016), discussed in [[IX.1.3]], showed that experience-based learning by cohorts aggregates to approximately constant-gain learning, which supplies a microfoundation for the gain and an estimate of it.
+
+In asset pricing, Adam, Marcet and Nicolini (2016) matched the volatility and predictability of US stock returns with a small constant gain on quarterly data, and Adam, Marcet and Beutel (2017) matched survey expectations of capital gains; Barberis, Greenwood, Jin and Shleifer (2015) obtained similar results with extrapolative investors trading against rational ones, and Nagel and Xu (2022) with fading memory of dividend growth. Laboratory evidence supports the mechanism: in the learning-to-forecast experiments of Hommes, Sonnemans, Tuinstra and van de Velden (2005), in which subjects forecast prices that depend on their own forecasts, markets with positive feedback, like asset markets, produce coordinated trend-following and oscillations, whereas markets with negative feedback, like the cobweb, converge quickly to the rational equilibrium, as E-stability predicts.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="E-stability of the cobweb"}
+In the cobweb model, the price is $p_t = \mu + \alpha p^e_t + \eta_t$, and agents forecast $p^e_t = \phi$, a constant they learn by averaging past prices. Find the T-map, the rational equilibrium, and the condition for E-stability.
+
+:::solution
+If agents forecast $\phi$, the mean price is $\mu + \alpha\phi$, so $T(\phi) = \mu + \alpha\phi$. The fixed point is $\phi^* = \mu/(1 - \alpha)$, and the ODE $\dot\phi = \mu + (\alpha - 1)\phi$ is stable when $\alpha < 1$. In the cobweb, $\alpha < 0$ (high expected prices raise supply and lower prices), so the equilibrium is always E-stable, however large $|\alpha|$ is, although naive forecasting $p^e_t = p_{t-1}$ diverges when $\alpha < -1$.
+:::
+::::
+
+::::exercise{level=2 title="The stability threshold"}
+In the stock market model, what is the largest stable gain if dividends grow at 1% and investors discount at 5%? How does the threshold change with the price–dividend ratio, and what does that imply for learning in markets with high valuations?
+
+:::solution
+The rational price–dividend ratio is $\kappa = 0.95 \cdot 1.01/(1 - 0.95 \cdot 1.01) = 0.9595/0.0405 = 23.7$, so the threshold gain is $1/23.7 = 0.042$. The threshold is the inverse of the price–dividend ratio, so markets with high valuations, where prices are most sensitive to beliefs about growth, are destabilized by smaller gains: the same learning rule that is harmless for a low-valuation asset can generate booms and busts in a high-valuation one.
+:::
+::::
+
+::::exercise{level=3 title="Learning and monetary policy"}
+Suppose the central bank of the Phillips curve model is replaced by a bank that knows the true model and commits to zero inflation, while the public forms inflation expectations by constant-gain learning about inflation. Describe the equilibrium and its stability, and what happens to unemployment after an inflation shock compared with rational expectations.
+
+:::solution
+With a committed target of zero, actual inflation is $\pi_t = \sigma_2 w_{2t}$ plus whatever the bank allows, and the public's expectation $\pi^e_t$ is a constant-gain average of past inflation. Unemployment is $u - \theta(\pi_t - \pi^e_t)$. If the bank holds inflation at zero on average, the public's expectation converges to zero with fluctuations of order $\sqrt g$, an E-stable outcome. After an inflation shock, learning raises expectations above zero for about $1/g$ periods, during which keeping actual inflation at zero raises unemployment above $u$, whereas under rational expectations a credible zero target leaves expectations unchanged. This is why Orphanides and Williams find that, with learning, the bank should respond more strongly to inflation surprises to prevent expectations from drifting.
+:::
+::::
+
+## History {layer=A}
+
+Muth (1960) derived exponential smoothing as an optimal forecast, Bray (1982) and Marcet and Sargent (1989) proved convergence of least-squares learning in self-referential models, and Evans and Honkapohja (2001) systematized the theory around E-stability. Sargent (1999) and Cho, Williams and Sargent (2002) introduced escape dynamics, Williams (2019) gave their large-deviation theory, Bullard and Mitra (2002) linked E-stability to the Taylor principle, and Adam, Marcet and Nicolini (2016) brought constant-gain learning to stock prices.

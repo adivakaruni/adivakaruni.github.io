@@ -2262,5 +2262,41 @@
       tip: (p, xv) => { const x = hist(p.s, p.c), y = Math.round(xv), m = belief(x, p.b, y, p.lam); return `year ${y}<br>return that year ${(100 * x[y]).toFixed(1)}%<br>cohort belief ${isFinite(m) ? (100 * m).toFixed(1) + '%' : '–'}`; }
     });
   }
+  /* IX.1.4 Learning about price growth (Adam, Marcet and Nicolini 2016). */
+  {
+    const CP = 'var(--series1)', A = 1.02, DL = 0.96, PDRE = DL * A / (1 - DL * A), memo = {};
+    const sim = (gain, cap, sd, seed, T) => {
+      const key = [gain, cap, sd, seed, T].join('|'); if (memo[key]) return memo[key];
+      const r = rng(seed * 7727 + 3), bU = (1 - DL * A / (cap * PDRE)) / DL, pd = [], lr = [];
+      let b = A, pg = 1, prev = 0;
+      for (let t = 0; t < T; t++) {
+        const u = r() + 1e-12, v = r(), e = Math.exp(-sd * sd / 2 + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v));
+        if (t >= 2) b = Math.min(bU, b + gain * (pg - b));
+        const PD = DL * A / (1 - DL * b); if (t) { pg = PD / prev * A * e; lr.push(Math.log((PD + 1) / prev * A * e)); } pd.push(PD); prev = PD;
+      }
+      return (memo[key] = { pd, lr });
+    };
+    const sdv = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) * (y - m), 0) / a.length); };
+    W['rl-amn'] = W.__line({
+      prefix: 'rl-amn',
+      title: 'Learning about price growth',
+      sub: 'Dividends grow 2% a year with volatility set below; risk-neutral investors discount at 4% and price the stock believing that its price grows at the rate β, which they update with a constant gain on the latest observed price growth. Under rational expectations the price–dividend ratio stays at 47; with learning, rising prices raise expected growth, which raises prices further, until the belief reaches the cap or the boom reverses.',
+      legend: [['Price–dividend ratio with learning', CP], ['Rational expectations', 'var(--ink2)']],
+      sliders: [{ id: 'rl-amn-g', key: 'g', label: 'Gain', min: 0.002, max: 0.05, step: 0.002, value: 0.02, fmt: v => v.toFixed(3) },
+                { id: 'rl-amn-c', key: 'cap', label: 'Cap on P/D (multiple of rational)', min: 1.2, max: 4, step: 0.1, value: 2, fmt: v => v.toFixed(1) + '×' },
+                { id: 'rl-amn-v', key: 'sd', label: 'Dividend volatility', min: 0.02, max: 0.2, step: 0.01, value: 0.1, fmt: v => (100 * v).toFixed(0) + '%' },
+                { id: 'rl-amn-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, 300], xl: 'Year', yl: 'Price–dividend ratio', xf: v => v.toFixed(0), yf: v => v.toFixed(0), ylim: p => [0, Math.max(60, p.cap * PDRE * 1.05)],
+      series: p => { const q = sim(p.g, p.cap, p.sd, p.s, 301); return [{ pts: [[0, PDRE], [300, PDRE]], color: 'var(--ink2)', width: 1.5, dash: '6 4' }, { pts: q.pd.map((v, i) => [i, v]), color: CP, width: 1.6 }]; },
+      marks: p => [],
+      readout: p => {
+        const q = sim(p.g, p.cap, p.sd, p.s + 100, 20000), gk = p.g * PDRE;
+        return [['Gain × rational P/D', fx(gk, 2) + (gk < 1 ? ' (stable)' : ' (unstable)'), true],
+                ['Return volatility (rational: ' + (100 * p.sd).toFixed(0) + '%)', fx(100 * sdv(q.lr.slice(500)), 1) + '%'],
+                ['P/D standard deviation (rational: 0)', fx(sdv(q.pd.slice(500)), 1)]];
+      },
+      tip: (p, x) => { const q = sim(p.g, p.cap, p.sd, p.s, 301), i = Math.max(0, Math.min(300, Math.round(x))); return `year ${i}<br>P/D ${fx(q.pd[i], 1)}`; }
+    });
+  }
   /* WIDGETS */
 }
