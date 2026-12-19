@@ -105,8 +105,8 @@ books:
       Reinforcement learning from the ground up, with Sutton and Barto as the guide: bandits,
       dynamic programming, Monte Carlo and temporal-difference learning, function approximation,
       policy gradients and learning in games, applied to trading, market making, algorithmic
-      pricing, macroeconomics and structural estimation. In progress: the first entries are
-      written, and new ones are added every few days.
+      pricing, macroeconomics, structural estimation and policy design, and to the language
+      models now trained with it, with simulations, code and the papers to read.
   - id: jepa
     shelf: Machine learning
     private: true
