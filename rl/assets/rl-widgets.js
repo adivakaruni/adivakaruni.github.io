@@ -2583,5 +2583,38 @@
       tip: (p, x) => { const q = irf(p.fp, p.fy, p.a, 0.5), i = Math.max(0, Math.min(20, Math.round(x))); return `quarter ${i}<br>inflation ${fx(q.P[i][1], 3)}<br>output gap ${fx(q.Y[i][1], 3)}`; }
     });
   }
+  /* IX.3.5 Budget pacing in repeated second-price auctions. */
+  {
+    const CP = 'var(--series1)', CN = 'var(--series2)', T = 20000, memo = {};
+    const draw = (seed, sh) => { const r = rng(seed * 4099 + 5), v = new Float64Array(T), d = new Float64Array(T); for (let t = 0; t < T; t++) { v[t] = r(); d[t] = r() * (t >= T / 2 ? sh : 1); } return { v, d }; };
+    const sim = p => {
+      const key = [p.rho, p.eta, p.sh, p.s].join('|'); if (memo[key]) return memo[key];
+      const { v, d } = draw(p.s, p.sh), B = p.rho * T; let mu = 0, sp = 0, val = 0, spn = 0, valn = 0; const P = [], Nv = [];
+      for (let t = 0; t < T; t++) {
+        let pay = 0; if (v[t] / (1 + mu) > d[t] && sp + d[t] <= B) { pay = d[t]; sp += pay; val += v[t] - d[t]; }
+        mu = Math.max(0, mu - p.eta * (p.rho - pay));
+        if (v[t] > d[t] && spn + d[t] <= B) { spn += d[t]; valn += v[t] - d[t]; }
+        if (t % 100 === 99) { P.push([t + 1, sp / B]); Nv.push([t + 1, spn / B]); }
+      }
+      let lo = 0, hi = 20; for (let it = 0; it < 50; it++) { const m = (lo + hi) / 2; let s2 = 0; for (let t = 0; t < T; t++) if (v[t] / (1 + m) > d[t]) s2 += d[t]; if (s2 > B) lo = m; else hi = m; }
+      let vh = 0; for (let t = 0; t < T; t++) if (v[t] / (1 + hi) > d[t]) vh += v[t] - d[t];
+      return (memo[key] = { P, Nv, val: val / T, valn: valn / T, vh: vh / T, mu });
+    };
+    W['rl-pacing'] = W.__line({
+      prefix: 'rl-pacing',
+      title: 'Budget pacing in repeated auctions',
+      sub: 'An advertiser with a budget joins 20,000 second-price auctions with values and highest competing bids drawn uniformly (competing bids are scaled after the halfway point). The pacing bidder bids v/(1 + μ) and raises μ when it spends faster than its budget allows; the naive bidder bids its value until the money is gone. Lines show the share of the budget spent.',
+      legend: [['Pacing', CP], ['Naive', CN], ['Even spending', 'var(--ink2)']],
+      sliders: [{ id: 'rl-pacing-r', key: 'rho', label: 'Budget per auction', min: 0.02, max: 0.2, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) },
+                { id: 'rl-pacing-e', key: 'eta', label: 'Pacing step size', min: 0.001, max: 0.1, step: 0.001, value: 0.01, fmt: v => v.toFixed(3) },
+                { id: 'rl-pacing-h', key: 'sh', label: 'Competing bids after halfway (×)', min: 0.5, max: 2, step: 0.1, value: 1, fmt: v => v.toFixed(1) },
+                { id: 'rl-pacing-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, T], xl: 'Auction', yl: 'Share of the budget spent', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1.05],
+      series: p => { const q = sim(p); return [{ pts: [[0, 0], [T, 1]], color: 'var(--ink2)', width: 1, dash: '3 3' }, { pts: q.Nv, color: CN, width: 2 }, { pts: q.P, color: CP, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Value per auction: pacing', fx(q.val, 4), true], ['Naive', fx(q.valn, 4)], ['Best fixed multiplier in hindsight', fx(q.vh, 4)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(q.P.length - 1, Math.round(x / 100) - 1)); return `auction ${q.P[i][0]}<br>pacing ${fx(q.P[i][1], 3)}<br>naive ${fx(q.Nv[i][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

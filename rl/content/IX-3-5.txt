@@ -1,0 +1,237 @@
+:::summary
+Most auctions on the internet are now bid by algorithms: advertisers delegate bidding to autobidders that learn how much to bid from the outcomes of millions of auctions. This entry studies two questions that this raises. The first is whether learning bidders compete. In a repeated first-price auction, two Q-learning bidders who both value the item at 1 and discount future rewards settle on bids that give the seller an average revenue of 0.28 across 40 runs, against 0.90 to 1 in the auction's Nash equilibria; the low bids survive because each bidder's estimate of a slightly higher bid is stale. Telling each bidder the winning bid after every auction, so that it can update the value of every bid, raises revenue to 0.91, and myopic learners that do not discount reach 0.95. These are the findings of Banchio and Skrzypacz (2022). The second question is how to bid under a budget. An advertiser who bids its value until the money runs out spends it in 59% of the auctions and earns 63% of the value an optimal plan would. An autobidder that shades bids by a multiplier it learns online, raising it whenever it spends too fast (Balseiro and Gur 2019), earns 99.6% of that value and adjusts when competition changes.
+:::
+
+## Motivation {layer=A}
+
+Auction theory was built for bidders who reason about each other: Vickrey (1961) showed that a second-price auction makes bidding one's value a dominant strategy, and Myerson (1981) characterized the revenue-maximizing auction for bidders who know the distribution of rivals' values. The auctions that allocate online advertising, the largest auction market in the world, are bid by learning algorithms instead, which observe outcomes and adjust, often without any model of the other bidders. When the industry moved from second-price to first-price auctions around 2019, a move that Paes Leme, Pal and Vassilvitskii (2020) explained by competition among ad exchanges, the change raised a question the theory had not needed to answer: in which auction formats do learning bidders behave like the rational bidders of theory?
+
+Banchio and Skrzypacz (2022) gave a striking answer in the spirit of the algorithmic collusion results of Part VII: Q-learning bidders in repeated first-price auctions often settle on low bids, while in second-price auctions they do not, and revealing the winning bid after each auction restores competition. The second set of questions concerns the bidders' own problem. Advertisers have budgets and spending targets, and autobidders that pace spending over many auctions are reinforcement learners with a resource constraint. Balseiro and Gur (2019) showed that a simple learning rule, adjusting a dual multiplier on the budget, is nearly optimal, and that markets of such bidders converge to an equilibrium. This entry reproduces both results and explains them.
+
+## Learning bidders in first-price auctions {layer=A}
+
+Two bidders who both value the item at 1 meet in two million first-price auctions, each choosing a bid on a grid of 0.05. On this grid, the symmetric Nash equilibria have both bidders bid 0.90, 0.95 or 1, so the seller earns at least 0.90. Each bidder is a stateless Q-learner: it keeps an estimated value for each bid, chooses the best estimate except when exploring, with an exploration probability that decays from one to nearly zero over the run, and after each auction moves the estimate of the bid it played toward its payoff plus the discounted value of its best estimate, with discount factor 0.95, as in Banchio and Skrzypacz.
+
+The left panel of @fig:auctions shows the seller's revenue over the last 100,000 auctions of 40 runs. With discounting and updates only for the bid played, revenue averages 0.28, ranges from 0.15 to 0.41 between the 10th and 90th percentiles, and falls below 0.5 in 93% of runs. If each bidder learns the rival's bid after every auction and updates the estimate of every bid with the payoff it would have earned, revenue averages 0.91, the weak equilibrium at 0.90. Learners that do not discount, updating each bid's estimate toward its average payoff, reach 0.95 in every run.
+
+:::figure{src="IX-3-5-auctions" #fig:auctions}
+Left: average seller revenue over the last 100,000 of two million repeated first-price auctions between two Q-learning bidders with common value 1, in 40 runs per design; the bars mark the means and the dotted line the Nash revenue of 0.95. Right: bidder 1's estimated values of every bid at the end of one run in which both bid 0.15; the estimate for bidding 0.20 is 4.7, although switching to 0.20 for good, given the rival's bid, would be worth 16.0, nearly twice the 8.5 of sharing the auctions at 0.15.
+:::
+
+The right panel shows why low bids persist. At the end of one run, both bidders bid 0.15 and split the auctions, each earning 0.425 per auction, a discounted value of 8.5, close to the estimated 8.13. Raising the bid to 0.20 would win every auction at a margin of 0.80, worth 16.0 in discounted terms, yet the bidder's estimate for 0.20 is 4.71, formed when the rival was bidding differently and never revised once exploration had faded. Every bid other than the current one has a stale estimate of about 4 to 6, the hot-stove pattern of [[IX.1.3]] and the self-confirming equilibrium of [[IX.1.5]], @prop:stale. Discounting makes the problem severe because the estimates of all bids share the continuation term, so whichever bid happens to be greedy when exploration ends is supported by a continuation value that the others, rarely played, never catch up with; Banchio and Mantegazza (2022) analyse this statistical linkage between independent learners in detail. Bid feedback removes the staleness by updating every bid every period, which is the counterfactual updating that eliminated collusion in [[VII.2.2]].
+
+```text
+Q-learning bidder (stateless), with or without bid feedback
+Estimates Q(b) for each bid b on the grid
+Each auction:
+    Bid argmax_b Q(b), or a random bid with probability ε_t
+    Observe own payoff r (and, with feedback, the rival's bid)
+    Without feedback: Q(b_played) ← Q(b_played) + α (r + γ max Q − Q(b_played))
+    With feedback:    for every b, Q(b) ← Q(b) + α (r(b, rival's bid) + γ max Q − Q(b))
+```
+
+The design lesson is that auction rules affect not only how rational bidders behave but how learning bidders learn. Revealing the winning bid, as many advertising exchanges now do in first-price auctions, gives bidders the counterfactual information that keeps their estimates honest.
+
+## Budgets and pacing {layer=A}
+
+An advertiser's problem across many auctions is rarely to win every profitable impression; it is to spend a budget well. Consider an advertiser with a budget of 0.1 per auction on average who joins 100,000 second-price auctions, with its value for each impression and the highest competing bid drawn uniformly between 0 and 1. Bidding its value in every auction would spend 0.167 per auction, so the budget binds. The optimal plan, in a large market, shades every bid by the same factor, bidding $v/(1 + \mu^*)$ with $\mu^* = 0.291$ chosen so that expected spending equals the budget, and earns a value of 0.158 per auction, @prop:pacing. The multiplier $\mu^*$ is the shadow price of the budget: an extra unit of budget would raise the advertiser's value by $\mu^*$.
+
+An autobidder does not know the distribution of values and competing bids, but it can learn $\mu^*$ by adjusting a multiplier online: after each auction, raise $\mu$ if it spent more than its per-auction budget and lower it otherwise, a subgradient step on the dual of its budget-constrained problem (Balseiro and Gur 2019). @fig:pacing shows the result. With a step of 0.01, the multiplier hovers around 0.27 to 0.35 from the first thousand auctions on, the budget lasts until the 99,602nd auction, and the advertiser earns 0.1575 per auction, 99.6% of the optimal plan's value and essentially the same as the best fixed multiplier chosen in hindsight, 0.1579. Steps of 0.001 and 0.1 earn 97.3% and 99.4%. An advertiser that bids its value until the money runs out spends the budget by auction 59,400 and earns 0.100, 63%: it wins too many expensive auctions early and none of the cheap ones late. When competing bids rise by 60% halfway through, the pacing multiplier falls from 0.35 to about 0.04, because winning now costs more and the budget no longer binds as tightly, and the pacing bidder earns 0.131 against 0.133 for the best fixed multiplier in hindsight and 0.100 for the naive bidder.
+
+:::figure{src="IX-3-5-pacing" #fig:pacing}
+Left: the share of the budget spent over 100,000 second-price auctions by a pacing bidder, which bids v/(1 + μ) and adjusts μ by subgradient steps of 0.01, and by a bidder that bids its value until the budget is exhausted; the dotted line is even spending. Right: the pacing multiplier in the same run and in a run in which competing bids rise by 60% after 50,000 auctions; the dashed line is the optimal multiplier 0.291 for the original competition.
+:::
+
+```text
+Adaptive pacing (Balseiro and Gur 2019)
+Per-auction budget ρ; multiplier μ ← 0
+Each auction t:
+    Observe value v_t; bid v_t / (1 + μ) (if budget remains)
+    Observe payment p_t (zero if lost)
+    μ ← max(0, μ − η (ρ − p_t))
+```
+
+The widget runs the pacing bidder against the naive one for any budget, step size and change in competition.
+
+:::widget{type=rl-pacing}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **AU1 (First-price auctions).** Two bidders, value 1, bids $0.05k$ for $k = 0, \ldots, 20$; ties split at random; two million auctions; Q-values initialized uniformly on $[0, 0.01]$; learning rate 0.05; exploration $\varepsilon_t = e^{-5 \times 10^{-6} t}$; discount 0.95 or 0; 40 runs per design.
+- **AU2 (Pacing).** 100,000 second-price auctions; value and highest competing bid independent and uniform on $[0, 1]$; budget 0.1 per auction; the bidder may not exceed the total budget; multiplier steps 0.001, 0.01 or 0.1; 20 runs; in the shift design, competing bids are multiplied by 1.6 after 50,000 auctions.
+:::
+
+The first-price design gives both bidders the same value to isolate the learning dynamics, as in Banchio and Skrzypacz's baseline; with private values that vary across auctions, bidders must also learn how to shade bids as a function of their values, and the same staleness arises for each value.
+
+## Derivations and results {layer=B}
+
+The first result states why low bids are not an equilibrium and why they persist.
+
+:::proposition{#prop:stale title="low bids are self-confirming, not Nash"}
+In AU1, a symmetric bid profile $(b, b)$ with $b \le 0.85$ is not a Nash equilibrium of the stage game, since raising the bid by one step wins outright and earns $1 - b - 0.05 > (1 - b)/2$. With updates only for the bid played and exploration that has effectively ended, the profile persists if each bidder's estimate of every alternative bid is below its estimate of $b$, whatever the alternative's true value against the rival's current bid; with bid feedback, every estimate tracks its true value, so persistence requires $(b, b)$ to be a Nash equilibrium.
+:::
+
+The stage-game claim is arithmetic: for $b \le 0.85$, $1 - b - 0.05 \ge (1 - b)/2$ is equivalent to $b \le 0.9$, with strict inequality below 0.9. Without exploration, a greedy bidder plays only its current bid, and only that bid's estimate changes; the estimates of other bids, set when the rival behaved differently, stay where they were, so the profile is a self-confirming outcome in the sense of [[IX.1.5]]: each bidder's beliefs are correct about what it plays and wrong about what it does not. With feedback, every bid's estimate moves toward the payoff it would earn against the rival's actual bid, so a profitable deviation is eventually recognized as such, which leaves only Nash profiles as rest points.
+
+The second result characterizes the pacing benchmark and the learning rule.
+
+:::proposition{#prop:pacing title="optimal pacing and its dual (Balseiro and Gur 2019)"}
+In a large market of second-price auctions with i.i.d. values and competing bids, the advertiser's problem of maximizing expected value subject to expected spending of $\rho$ per auction is solved by bidding $v/(1 + \mu^*)$, where $\mu^* \ge 0$ makes expected spending equal $\rho$ (or is zero if the budget does not bind). For values and competing bids uniform on $[0, 1]$, expected spending is $1/(6(1 + \mu)^2)$, so $\mu^* = \sqrt{1/(6\rho)} - 1$, which is 0.291 for $\rho = 0.1$. The update $\mu \leftarrow \max(0, \mu - \eta(\rho - p_t))$ is a stochastic subgradient step on the dual function, and with step sizes of order $T^{-1/2}$ its regret relative to the best fixed multiplier in hindsight grows as $O(\sqrt T)$.
+:::
+
+The Lagrangian of the problem is $\mathbb{E}[(v - d)\mathbf{1}\{\text{win}\}] - \mu(\mathbb{E}[d\,\mathbf{1}\{\text{win}\}] - \rho)$, and maximizing it auction by auction means winning exactly when $v - d - \mu d > 0$, that is, when $d < v/(1 + \mu)$, which a bid of $v/(1 + \mu)$ achieves in a second-price auction. With uniform values and bids, a bid of $b = v/(1 + \mu)$ pays $\int_0^b d\,\mathrm{d}d = b^2/2$ in expectation, and averaging over $v$ gives $1/(6(1 + \mu)^2)$. The dual function's subgradient at $\mu$ is $\rho - \mathbb{E}[p]$, which the realized $\rho - p_t$ estimates without bias, so the update is stochastic subgradient descent on a convex function, and standard online convex optimization gives the regret bound. Because every advertiser in the market can run the same rule, Balseiro and Gur show that the resulting dynamics converge to an equilibrium of the budget-constrained game.
+
+:::keyresult
+Learning bidders do not necessarily bid like the rational bidders of auction theory. Q-learners that discount and update only the bid they played settle on first-price bids far below equilibrium, giving the seller about 0.28 instead of at least 0.90, because their estimates of higher bids go stale once exploration ends; revealing the winning bid lets them update every bid and restores competitive revenue of 0.91, and myopic learners reach 0.95. Budget-constrained bidders do best by shading every bid by a multiplier that prices the budget, and they can learn it online by raising it whenever they spend too fast, which earned 99.6% of the optimal value against 63% for bidding the value until the budget ran out.
+:::
+
+## Computation {layer=B}
+
+The Python code runs the first-price learners through a C program and simulates the pacing bidders. It runs in about 20 seconds.
+
+```python
+import numpy as np, os, subprocess
+
+# A. Q-learning bidders in repeated first-price auctions (Banchio and Skrzypacz 2022): two bidders who both value the item at 1
+# choose bids on a grid of 0.05 for two million auctions, with learning rate 0.05 and exploration exp(-5e-6 t).
+here = os.path.dirname(os.path.abspath('code/IX-3-5.py')); exe = '/tmp/IX-3-5-auction'
+subprocess.run(['gcc', '-O3', '-march=native', '-o', exe, os.path.join(here, 'IX-3-5-auction.c'), '-lm'], check=True)
+def runs(mode, fb, gamma, n=40, T=2000000):
+    out = subprocess.run([exe, str(mode), str(fb), str(T), '0.05', str(gamma), '0.000005', str(n)], capture_output=True, text=True).stdout.split('\n')
+    return np.array([list(map(float, l.split())) for l in out if l.strip()])
+AUC = {}
+for name, (fb, gamma) in {'discounted Q-learning, own bid only': (0, 0.95), 'discounted Q-learning with bid feedback': (1, 0.95), 'myopic Q-learning, own bid only': (0, 0.0)}.items():
+    r = runs(0, fb, gamma); AUC[name] = r
+    print(f"first-price, {name}: revenue over the last 100,000 auctions mean {r[:, 2].mean():.3f} (10th-90th percentile {np.quantile(r[:, 2], 0.1):.2f}-{np.quantile(r[:, 2], 0.9):.2f});"
+          f" final greedy bids mean {0.05 * r[:, :2].mean():.3f}; share of runs with revenue below 0.5: {np.mean(r[:, 2] < 0.5):.2f}")
+q = subprocess.run([exe, '0', '0', '2000000', '0.05', '0.95', '0.000005', '1'], capture_output=True, text=True, env=dict(os.environ, QS='1')).stdout.split('\n')
+g0 = int(q[0].split()[0]); Qv = np.array(list(map(float, q[1].split())))
+print(f"one collusive run: both bid {0.05 * g0:.2f}; bidder 1's value of that bid {Qv[g0]:.2f}, of bidding {0.05 * (g0 + 1):.2f} {Qv[g0 + 1]:.2f};"
+      f" value of switching to {0.05 * (g0 + 1):.2f} for good, given the rival's bid: {(1 - 0.05 * (g0 + 1)) / (1 - 0.95):.2f} (current bid shared: {(1 - 0.05 * g0) / 2 / (1 - 0.95):.2f})")
+print("symmetric Nash equilibria on this grid: both bid 0.90 (weakly: raising to 0.95 earns the same 0.05), 0.95 or 1")
+
+# B. Budget pacing (Balseiro and Gur 2019). An advertiser with budget rho T joins T = 100,000 second-price auctions; its value
+# v ~ U(0,1) and the highest competing bid d ~ U(0,1) each round. It bids v / (1 + mu) and updates the multiplier by
+# mu <- max(0, mu - eta (rho - spend)), a dual subgradient step. Benchmarks: the fluid optimum, which bids v / (1 + mu*) with
+# expected spend rho, and truthful bidding until the budget runs out.
+RHO, T = 0.1, 100000
+MU_STAR = np.sqrt(1 / (6 * RHO)) - 1                                     # spend(mu) = 1 / (6 (1 + mu)^2) for uniform v and d
+V_STAR = (1 / (1 + MU_STAR) - 1 / (2 * (1 + MU_STAR) ** 2)) / 3
+print(f"fluid optimum: multiplier {MU_STAR:.3f}, value per auction {V_STAR:.4f}; unconstrained truthful spend per auction {1 / 6:.4f} > budget {RHO}")
+def pace(eta, seed, shift=None, T=T):
+    g = np.random.default_rng(seed); v = g.random(T); d = g.random(T)
+    if shift is not None: d[T // 2:] = d[T // 2:] * shift                    # competition changes halfway
+    mu, budget, val, spent = 0.0, RHO * T, 0.0, 0.0; MU, SP = np.zeros(T), np.zeros(T)
+    for t in range(T):
+        b = v[t] / (1 + mu); pay = d[t] if (b > d[t] and spent + d[t] <= budget) else 0.0
+        if pay > 0: val += v[t] - d[t]; spent += pay
+        mu = max(0.0, mu - eta * (RHO - pay)); MU[t] = mu; SP[t] = spent
+    return val / T, MU, SP / budget
+def naive(seed, shift=None, T=T):
+    g = np.random.default_rng(seed); v = g.random(T); d = g.random(T)
+    if shift is not None: d[T // 2:] = d[T // 2:] * shift
+    win = v > d; cum = np.cumsum(np.where(win, d, 0)); ok = win & (cum <= RHO * T)
+    return np.sum(np.where(ok, v - d, 0)) / T, np.minimum(cum, RHO * T) / (RHO * T)
+def hindsight(seed, shift=None, T=T):
+    """Best fixed multiplier in hindsight for the realized values and bids (bisection on spend = budget)."""
+    g = np.random.default_rng(seed); v = g.random(T); d = g.random(T)
+    if shift is not None: d[T // 2:] = d[T // 2:] * shift
+    lo, hi = 0.0, 10.0
+    for _ in range(60):
+        m = (lo + hi) / 2; sp = np.sum(np.where(v / (1 + m) > d, d, 0))
+        lo, hi = (m, hi) if sp > RHO * T else (lo, m)
+    return np.sum(np.where(v / (1 + hi) > d, v - d, 0)) / T
+PACE = {}
+for eta in (0.001, 0.01, 0.1):
+    vals = [pace(eta, s)[0] for s in range(20)]; PACE[eta] = np.mean(vals)
+    print(f"pacing with step {eta}: value per auction {np.mean(vals):.4f} ({100 * np.mean(vals) / V_STAR:.1f}% of the fluid optimum)")
+nv = np.mean([naive(s)[0] for s in range(20)]); hs = np.mean([hindsight(s) for s in range(20)])
+print(f"truthful until the budget runs out: {nv:.4f} ({100 * nv / V_STAR:.1f}%); best fixed multiplier in hindsight: {hs:.4f}")
+_, MU_PATH, SP_PATH = pace(0.01, 0); _, SP_NAIVE = naive(0)
+print(f"step 0.01, one run: multiplier after 1,000/10,000/50,000/90,000 auctions {MU_PATH[999]:.3f}/{MU_PATH[9999]:.3f}/{MU_PATH[49999]:.3f}/{MU_PATH[89999]:.3f};"
+      f" budget fully spent after {np.argmax(SP_PATH >= 0.999)} auctions (pacing) and {np.argmax(SP_NAIVE >= 1)} (naive)")
+# Competition intensifies halfway: competing bids double (capped at 1 for the comparison of spend).
+SH = 1.6
+v_sh = np.mean([pace(0.01, s, SH)[0] for s in range(20)]); n_sh = np.mean([naive(s, SH)[0] for s in range(20)]); h_sh = np.mean([hindsight(s, SH) for s in range(20)])
+_, MU_SHIFT, SP_SHIFT = pace(0.01, 0, SH)
+print(f"competing bids scaled by {SH} after 50,000 auctions: pacing {v_sh:.4f}, naive {n_sh:.4f}, best fixed multiplier in hindsight {h_sh:.4f};"
+      f" multiplier just before the shift {MU_SHIFT[49999]:.3f}, 40,000 auctions after it {MU_SHIFT[89999]:.3f}")
+```
+
+The C program implements the two stateless Q-learners with and without bid feedback.
+
+```c
+/* Two Q-learning bidders with common value 1 bid k*0.05 (k = 0..20) in repeated auctions (Banchio and Skrzypacz 2022).
+   mode 0: first price, 1: second price. fb 0: each bidder updates only the bid it played; fb 1: it updates every bid with the
+   payoff that bid would have earned against the rival's bid (bid feedback). Stateless Q-learning with discount gamma,
+   epsilon-greedy exploration with epsilon = exp(-decay t). Usage: auction mode fb T alpha gamma decay runs
+   Prints, per run, the two final greedy bids (grid indices) and the average revenue over the last 100,000 auctions;
+   with QS set, also bidder 1's final Q-values. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+static unsigned long long s;
+static double U(void){ s ^= s << 13; s ^= s >> 7; s ^= s << 17; return ((s >> 11) + 0.5) * (1.0 / 9007199254740992.0); }
+#define NA 21
+double pay(int mode, int a, int b, double tie) { double ba = a * 0.05, bb = b * 0.05;
+  if (a > b) return 1 - (mode == 0 ? ba : bb); if (a < b) return 0; return tie * (1 - ba); }
+int main(int argc, char **argv) {
+  int mode = atoi(argv[1]), fb = atoi(argv[2]); long T = atol(argv[3]); double alpha = atof(argv[4]), gamma = atof(argv[5]), decay = atof(argv[6]); int runs = atoi(argv[7]);
+  for (int r = 0; r < runs; r++) {
+    s = 88172645463325252ULL + 1000003ULL * r; double Q[2][NA]; for (int i = 0; i < 2; i++) for (int k = 0; k < NA; k++) Q[i][k] = U() * 0.01;
+    double rev = 0; long cnt = 0;
+    for (long t = 0; t < T; t++) {
+      double eps = exp(-decay * t); int a[2];
+      for (int i = 0; i < 2; i++) { if (U() < eps) a[i] = (int)(U() * NA); else { int bk = 0; for (int k = 1; k < NA; k++) if (Q[i][k] > Q[i][bk]) bk = k; a[i] = bk; } }
+      int tieWinner = U() < 0.5 ? 0 : 1;
+      for (int i = 0; i < 2; i++) { int o = a[1 - i]; double mx = Q[i][0]; for (int k = 1; k < NA; k++) if (Q[i][k] > mx) mx = Q[i][k];
+        if (fb) { for (int k = 0; k < NA; k++) { double tie = (k == o) ? 0.5 : 0; double rr = pay(mode, k, o, tie); Q[i][k] += alpha * (rr + gamma * mx - Q[i][k]); } }
+        else { double rr; if (a[i] == o) rr = (tieWinner == i) ? 1 - (a[i] * 0.05) : 0; else rr = pay(mode, a[i], o, 0); Q[i][a[i]] += alpha * (rr + gamma * mx - Q[i][a[i]]); } }
+      if (t >= T - 100000) { double hi = (a[0] > a[1] ? a[0] : a[1]) * 0.05, lo = (a[0] < a[1] ? a[0] : a[1]) * 0.05; rev += mode == 0 ? hi : lo; cnt++; }
+    }
+    int g[2]; for (int i = 0; i < 2; i++) { int bk = 0; for (int k = 1; k < NA; k++) if (Q[i][k] > Q[i][bk]) bk = k; g[i] = bk; }
+    printf("%d %d %.4f\n", g[0], g[1], rev / cnt); if (getenv("QS")) { for (int k = 0; k < NA; k++) printf("%.2f ", Q[0][k]); printf("\n"); }
+  }
+  return 0;
+}
+```
+
+## Evidence and applications {layer=B}
+
+Whether real autobidders collude is hard to observe, since auction platforms do not publish bidding algorithms, but the mechanisms studied here are part of how platforms design markets. Advertising exchanges that moved to first-price auctions began reporting the minimum bid needed to win, partly to help bidders shade bids correctly, which is the feedback that restored competition in our simulation. Autobidding with budgets and return-on-spend constraints is now the dominant way advertisers buy search and display ads, and Aggarwal, Badanidiyuru and Mehta (2019) showed that the optimal policy under such constraints is a uniform scaling of values, which pacing algorithms learn. When all bidders pace, the auction's outcomes depend on the interaction of their learning rules, a market of learning agents of the kind studied in [[IX.3.2]].
+
+On the designer's side, Dütting, Feng, Narasimhan, Parkes and Ravindranath (2019) trained neural networks to design revenue-maximizing auctions, recovering Myerson's optimal auction in settings where it is known and finding new designs for selling several items, where theory offers little guidance. Combining such learned designs with learning bidders, whose behaviour may differ from the equilibrium bidding the designs assume, is an open problem, and the next entries turn to two related settings in which a designer learns about participants through its own choices: adaptive experiments [[IX.3.6]] and dynamic pricing [[IX.3.7]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Equilibria on the grid"}
+In AU1, verify that both bidders bidding 0.95 is a Nash equilibrium of the stage game and that both bidding 0.85 is not. What is each bidder's payoff in each profile?
+
+:::solution
+At (0.95, 0.95), each wins half the time and earns $0.5 \times 0.05 = 0.025$; bidding 1 wins outright and earns 0, and bidding lower loses and earns 0, so no deviation pays. At (0.85, 0.85), each earns $0.5 \times 0.15 = 0.075$; bidding 0.90 wins outright and earns 0.10, a profitable deviation.
+:::
+::::
+
+::::exercise{level=2 title="Pacing with different competition"}
+If competing bids are uniform on $[0, 2]$ instead of $[0, 1]$ and values uniform on $[0, 1]$, find the expected spending of a bid $v/(1 + \mu)$ and the optimal multiplier for a budget of 0.05 per auction.
+
+:::solution
+A bid $b \le 1$ wins with probability $b/2$ and pays $\int_0^b d/2\,\mathrm{d}d = b^2/4$ in expectation, so expected spending is $\mathbb{E}[v^2]/(4(1 + \mu)^2) = 1/(12(1 + \mu)^2)$. Setting this equal to 0.05 gives $(1 + \mu)^2 = 5/3$, so $\mu^* = 0.291$, the same as before: doubling the competing bids halves spending at any multiplier, and halving the budget compensates exactly. With the original budget of 0.1, unconstrained spending is $1/12 < 0.1$, so the budget no longer binds and $\mu^* = 0$, which is why the multiplier fell toward zero in the shift experiment.
+:::
+::::
+
+::::exercise{level=3 title="Designing feedback"}
+A platform running first-price auctions can reveal to each bidder, after each auction, nothing, the winning bid, or the full distribution of bids. Discuss the effects of each policy on learning bidders' competitiveness and on the risk of explicit coordination, drawing on the results for pricing algorithms in [[VII.2.5]].
+
+:::solution
+Revealing nothing leaves learning bidders with bandit feedback, under which, as in AU1, estimates of untried bids go stale and low bids can persist. Revealing the winning bid lets each bidder compute what any bid would have earned, which corrects stale estimates and pushes play toward equilibrium; it also helps rational bidders shade bids accurately. Revealing all bids gives bidders more information than they need for best responses and makes it easier to monitor rivals, which supports the punishment strategies that sustain collusion among bidders with memory, the concern of antitrust authorities with information-sharing in [[VII.2.5]]. A platform that wants competitive learning without facilitating coordination would reveal the minimum winning bid, which is sufficient for counterfactual updating, and withhold rivals' identities and individual bids.
+:::
+::::
+
+## History {layer=A}
+
+Vickrey (1961) and Myerson (1981) founded auction theory and optimal auction design. Balseiro and Gur (2019) analysed adaptive pacing in repeated auctions with budgets, Aggarwal, Badanidiyuru and Mehta (2019) characterized autobidding with constraints, Dütting and coauthors (2019) designed auctions with deep learning, Paes Leme, Pal and Vassilvitskii (2020) explained the move to first-price auctions, and Banchio and Skrzypacz (2022) showed that Q-learning bidders collude in first-price but not second-price auctions, with Banchio and Mantegazza (2022) analysing the underlying dynamics.
