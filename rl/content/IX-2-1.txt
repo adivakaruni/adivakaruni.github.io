@@ -1,0 +1,254 @@
+:::summary
+Inverse reinforcement learning and the structural estimation of dynamic discrete choice models solve the same problem, recovering the rewards that explain observed decisions, and they share its central difficulty: decisions identify rewards only up to a transformation that leaves every choice probability unchanged. This entry shows the transformation, the potential-based shaping of [[VI.3.4]], at work in the bus-engine model of [[V.2.2]], and shows which predictions survive it. Normalizing the utility of keeping an engine to zero, a common convention, fits the data to 15 decimal places but implies a utility of replacing that rises steeply with mileage instead of a constant cost. The two models agree exactly on the effect of a replacement subsidy, raising the replacement rate from 0.053 to 0.068, but if replacement installed a used engine they would disagree completely, predicting 0.056 under the true utilities and 0.98 under the normalized ones, and they also disagree about a more patient manager. A second ambiguity is unobserved heterogeneity. When half the buses have a replacement cost of 6 and half of 10, a model that assumes all buses are alike estimates the maintenance cost at 0.042 instead of 0.06 and overstates the effect of the subsidy, predicting a 54% increase against a true 37%. A two-type mixture recovers the parameters and the persistent differences across buses that the homogeneous model misses.
+:::
+
+## Motivation {layer=A}
+
+Economists have estimated preferences from dynamic decisions since Rust (1987) recovered the costs that explained when a bus superintendent replaced engines, and computer scientists have done the same since Ng and Russell (2000) asked how to infer a reward function from an expert's demonstrations. The two literatures reached the same model by different routes: the logit dynamic discrete choice model of econometrics, with extreme-value shocks, is the maximum-entropy inverse reinforcement learning of Ziebart and coauthors (2008), as [[V.2.2]] showed, and its estimators, nested fixed point, conditional choice probabilities and their variants, are inverse reinforcement learning algorithms. The purpose differs, however. An engineer who learns a reward from demonstrations usually wants a policy that performs as well as the expert in the same environment; an economist wants preferences that predict behaviour under policies not yet tried, such as a tax, a subsidy or a new technology.
+
+That difference makes identification central. If two reward functions produce the same behaviour in the data, an engineer can use either, but an economist must know whether they also produce the same behaviour after the policy change, and if not, which one is right. This entry states what observed choices reveal about rewards, which counterfactual questions they can answer without further assumptions, and how persistent unobserved differences across decision makers, a second source of ambiguity, distort both estimates and predictions.
+
+## What choices reveal {layer=A}
+
+In the logit model, a decision maker in state $x$ chooses action $a$ with probability proportional to $\exp v(x, a)$, where $v(x, a) = u(x, a) + \beta\,\mathbb{E}[V(x') \mid x, a]$ and $V$ is the log-sum-exp of the choice-specific values. Hotz and Miller (1993) observed that the choice probabilities can be inverted: the difference between the values of two actions equals the log ratio of their probabilities. Magnac and Thesmar (2002) drew the consequence. Given the choice probabilities, the transitions, the discount factor and the distribution of the shocks, fixing the flow utility of one action in every state determines the flow utility of every other action, and every such choice fits the data perfectly. Equivalently, for any function $c(x)$, the utilities $u'(x, a) = u(x, a) + c(x) - \beta\,\mathbb{E}[c(x') \mid x, a]$ produce exactly the same choices as $u$, @prop:equiv. This is the potential-based shaping that Ng, Harada and Russell (1999) showed leaves optimal policies unchanged, and that [[VI.3.4]] used to speed up learning; here it is the reason rewards cannot be read off behaviour.
+
+The left panel of @fig:identification applies the inversion to the bus-engine model, in which keeping an engine costs 0.06 per mileage bin and replacing it costs 8. If we normalize the utility of replacement to zero, the recovered utility of keeping is the true one plus 8, and the difference between the actions is exactly right, because replacement resets the state, so normalizing its utility to a constant amounts to adding a constant to every utility. If instead we normalize the utility of keeping to zero, as many applications normalize an outside option, the recovered utility of replacing rises from −8 at zero mileage to 15.9 at bin 20 and 39.6 at bin 40, a shaping by a function that equals the discounted cost of keeping the engine forever and ranges from 15.9 to 106.8. Both models reproduce the true replacement probabilities to within $10^{-14}$.
+
+:::figure{src="IX-2-1-identification" #fig:identification}
+Left: the flow utility of replacing an engine minus that of keeping it, by mileage, in the true model and in two models recovered from the same choice probabilities by normalizing one action's utility to zero; all three fit the data exactly. Right: the long-run number of replacements per bus-period predicted by the three models at baseline, with a replacement subsidy of 2, when replacement installs a used engine with 10 bins of mileage, and with a discount factor of 0.98. The keep-normalized model predicts 0.98 replacements per period with used engines (bar capped).
+:::
+
+The right panel shows the predictions of the three models for three policy changes. A subsidy of 2 per replacement, which adds a known amount to the utility of one action, raises the long-run replacement rate from 0.0528 to 0.0678 in all three models. A change in technology that makes replacement install a used engine with 10 bins of mileage changes the transitions: the true and the replace-normalized models predict that the replacement rate rises slightly, to 0.0564, while the keep-normalized model predicts that buses are replaced almost every period, at a rate of 0.98, and that a bus at bin 30 is replaced with probability 0.994 instead of 0.383. A more patient manager, with a discount factor of 0.98, raises the replacement rate to 0.0579 in the true model and lowers it to 0.0372 in the keep-normalized one. Kalouptsidi, Scott and Souza-Rodrigues (2021) characterized exactly which counterfactuals are identified in general: those that change flow utilities by known amounts are, and those that change transitions or the discount factor usually are not, @prop:cf.
+
+The widget shows the equivalence and its limits for any shaping and policy.
+
+:::widget{type=rl-shape}
+:::
+
+## Inverse reinforcement learning {layer=A}
+
+Inverse reinforcement learning met the same ambiguity in its own terms. Ng and Russell (2000) noted that many rewards, including the reward that is zero everywhere, make an observed policy optimal, and proposed to choose among them by maximizing the margin by which the expert's actions beat the alternatives. Abbeel and Ng (2004) sidestepped identification: if the reward is linear in known features, a learner whose discounted feature expectations match the expert's performs as well as the expert under the true reward, whatever it is, so imitation is possible without knowing the reward. Ziebart and coauthors (2008) resolved the scale ambiguity by maximum entropy, which yields the logit model, and Fu, Luo and Levine (2018) showed that a reward restricted to depend on the state alone, rather than on the state and action, transfers better to environments with different dynamics, because restricting the form of the reward rules out the shaping terms that depend on the transitions. Cao, Cohen and Szpruch (2021) proved that with entropy regularization rewards are identified exactly up to shaping, and that observing behaviour under two discount factors or two transition laws removes the ambiguity, the counterpart of the exclusion restrictions with which Magnac and Thesmar (2002) and Abbring and Daljord (2020) identified utilities and discount factors in econometrics.
+
+The two literatures thus agree on the remedy. Identification comes from restrictions that an economist or engineer must defend on other grounds: that some action's utility is known, as when a firm's exit yields its scrap value; that the reward depends only on the state; or that behaviour is observed in environments that differ in transitions or patience but share preferences. Without such restrictions, the data support imitation and predictions for policies that shift utilities by known amounts, and nothing more.
+
+## Unobserved heterogeneity {layer=A}
+
+A second ambiguity arises when decision makers differ in ways the econometrician does not observe. Heckman (1981) showed that persistent differences across people can masquerade as dependence on the state: if some buses are cheap to replace and others expensive, the cheap ones are replaced early, so the buses that reach high mileage are mostly the expensive ones, and the population's replacement probability rises with mileage more slowly than any single bus's. We simulate 400 buses over 120 periods, half with a replacement cost of 6 and half with 10, and estimate two models by maximum likelihood. A model that treats all buses alike estimates the maintenance cost at 0.042 instead of 0.06 and the replacement cost at 5.96. A mixture with two types, estimated as Arcidiacono and Miller (2011) recommend for such models, recovers a maintenance cost of 0.064, replacement costs of 6.09 and 10.41 and a share of 0.54 for the first type, and improves the log-likelihood by 349 points.
+
+:::figure{src="IX-2-1-heterogeneity" #fig:heterogeneity}
+Left: the replacement probability by mileage in the simulated panel of 400 buses over 120 periods, half with replacement cost 6 and half with 10, against the predictions of a homogeneous model and a two-type model fitted by maximum likelihood, and the two types' true probabilities (dotted). Right: the distribution of the number of replacements per bus over 120 periods in the data and in panels simulated from the two fitted models; the homogeneous model misses the dispersion that persistent differences create.
+:::
+
+The left panel of @fig:heterogeneity shows why the homogeneous model can mislead without looking wrong: both models fit the replacement probability by mileage, pooled across buses, about equally well. What the homogeneous model misses is visible bus by bus. In the data, the number of replacements per bus has a standard deviation of 1.76 and the lives of successive engines in the same bus have a correlation of 0.32, because a cheap-to-replace bus is replaced often throughout; the homogeneous model implies a standard deviation of 1.10 and a correlation of zero, while the two-type model implies 1.74 and 0.29. The difference matters for policy. A replacement subsidy of 2 raises replacements by 37.0% in the true population, by 36.4% according to the two-type model and by 53.7% according to the homogeneous model, which interprets all buses as close to the margin, @prop:hetero.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **ID1 (Bus engines).** The model of [[V.2.2]]: 90 mileage bins rising by 0, 1 or 2 with probabilities 0.35, 0.60 and 0.05; keep costs 0.06 per bin; replacement costs 8 and resets mileage before the increment; extreme-value shocks with scale 1; discount factor 0.95.
+- **ID2 (Counterfactuals).** A subsidy of 2 added to the utility of replacing; a used engine, with replacement resetting mileage to bin 10 before the increment; a discount factor of 0.98. Replacement rates are long-run averages under the stationary distribution.
+- **ID3 (Heterogeneity).** 400 buses starting at zero mileage, 120 periods each, replacement cost 6 or 10 with equal probability, fixed for each bus; maximum likelihood by Nelder–Mead with the value function solved at every trial parameter.
+:::
+
+The heterogeneity design gives the econometrician the right functional form and the right number of types, which is generous; in practice, the number of types and the parameters that vary across them must also be chosen, and Arcidiacono and Miller's expectation–maximization algorithm with conditional choice probabilities makes such models feasible when the state space is large.
+
+## Derivations and results {layer=B}
+
+The first result is the identification theorem in its shaping form.
+
+:::proposition{#prop:equiv title="observational equivalence up to shaping (Magnac and Thesmar 2002)"}
+In the logit dynamic discrete choice model with known transitions $F_a$ and discount factor $\beta$, the utilities $u$ and $u'(x, a) = u(x, a) + c(x) - \beta\,(F_a c)(x)$ produce the same choice probabilities for every function $c$. Conversely, given the choice probabilities $P$ and the utility $u_0$ of one action in every state, the utilities of all other actions are uniquely determined: $V = (I - \beta F_0)^{-1}(u_0 - \ln P_0)$ and $u_a = V + \ln P_a - \beta F_a V$.
+:::
+
+Under $u'$, the guess $V' = V + c$ satisfies the Bellman equation: $v'(x, a) = u(x, a) + c(x) - \beta (F_a c)(x) + \beta (F_a V)(x) + \beta (F_a c)(x) = v(x, a) + c(x)$, and the log-sum-exp of $v + c$ is $V + c$. Since every choice-specific value shifts by the same $c(x)$ in state $x$, the choice probabilities, which depend only on differences between actions, are unchanged. For the converse, the logit formula gives $v(x, a) = V(x) + \ln P(a \mid x)$; substituting $v(x, 0) = u_0(x) + \beta (F_0 V)(x)$ gives a linear equation for $V$ with a unique solution since $\beta < 1$, and then each $u_a$ follows. The shaping function that maps the true model to the keep-normalized one is $c = -(I - \beta F_0)^{-1} u_0$, the value of keeping the engine forever, which reproduces the recovered utilities to $6 \times 10^{-14}$.
+
+The second result states which counterfactuals the data answer.
+
+:::proposition{#prop:cf title="identified and unidentified counterfactuals"}
+Let $u$ and $u'$ be equivalent as in @prop:equiv. For any known change $\Delta(x, a)$ to flow utilities, $u + \Delta$ and $u' + \Delta$ produce the same counterfactual choice probabilities. For a change of transitions to $F'_a$, they produce the same choice probabilities if $\beta(F'_a - F_a)c$ is the same function of $x$ for every action, and in general they do not; for a change of the discount factor to $\beta'$, they produce the same choice probabilities only if $(\beta' - \beta)F_a c$ is the same function of $x$ for every action.
+:::
+
+Since $u' + \Delta = (u + \Delta) + c - \beta F_a c$, the two counterfactual models are again related by shaping with the same $c$, $F_a$ and $\beta$, so @prop:equiv applies. Under new transitions, $u'$ is the shaping of $u$ with respect to the old transitions; rewriting it relative to the new ones leaves a residual $\beta(F'_a - F_a)c$, which adds to each action's utility, and choice probabilities are unchanged only if this residual does not depend on the action. In the used-engine counterfactual, $F'_1$ moves the post-replacement state up by 10 bins while $F_0$ is unchanged, so the residual is $\beta$ times the increase of the steeply rising $c$ over 10 bins for replacement and zero for keeping, which makes replacement look 11.4 utils more attractive than it is and explains the predicted replacement rate of 0.98. The same argument with $\beta' \neq \beta$ gives the condition for the discount factor. Kalouptsidi, Scott and Souza-Rodrigues (2021) derive necessary and sufficient conditions for general counterfactuals and models.
+
+The third result explains the bias from ignoring heterogeneity.
+
+:::proposition{#prop:hetero title="dynamic selection and renewal (Heckman 1981)"}
+In a population with types $k$ that have replacement hazards $h_k(x)$ and shares $\pi_k$, the population hazard at mileage $x$ is $\sum_k \pi_k(x) h_k(x)$, where $\pi_k(x)$, the share of type $k$ among engines that reach $x$, is proportional to $\pi_k \Pr_k(\text{reach } x)$ and shifts toward types with low hazards as $x$ rises. A homogeneous model implies that engine lives are independent and identically distributed across replacements of the same bus, so successive lives are uncorrelated, while a model with persistent types implies a positive correlation.
+:::
+
+The share of type $k$ among engines alive at $x$ follows from Bayes' rule, and the probability of reaching $x$ is a product of survival probabilities that is smaller for types with higher hazards, which proves the first claim. Since a replacement resets the state, a homogeneous model makes the sequence of engine lives a renewal process with independent lives; with persistent types, lives share the type and are positively correlated. A homogeneous model fitted to pooled data averages the types' hazards with weights that shift along the mileage profile, which makes the population hazard rise more slowly than any type's, so it understates the effect of mileage, our estimate of 0.042 against 0.06, and, because it treats every bus as having the average cost, it places more buses near the margin where a subsidy changes the decision, which overstates the subsidy's effect.
+
+:::keyresult
+Observed decisions identify rewards only up to potential-based shaping, the same transformation that leaves optimal policies unchanged in reinforcement learning, so any normalization fits the data equally well. Predictions for policies that shift rewards by known amounts are identified regardless, but predictions for changes in technology, transitions or patience depend on the normalization and can be wildly wrong: in the bus-engine model, the keep-normalized utilities predict replacement every period after a change that the true utilities predict would barely matter. Unobserved heterogeneity is a second, independent threat: a homogeneous model fits pooled choice probabilities well yet understates state dependence and overstates policy effects, and only bus-level patterns, such as the correlation of successive engine lives, reveal it.
+:::
+
+## Computation {layer=B}
+
+The Python code inverts the choice probabilities under two normalizations, computes the counterfactuals, and estimates the homogeneous and two-type models by maximum likelihood. It runs in about 40 seconds.
+
+```python
+import numpy as np
+from scipy.special import logsumexp, expit
+from scipy.optimize import minimize
+
+# The bus-engine model of V.2.2: 90 mileage bins rising by 0, 1 or 2 bins; keep (cost theta per bin) or replace (cost RC);
+# type-I extreme value shocks with scale 1; discount factor 0.95.
+N, BETA = 90, 0.95; x = np.arange(N)
+def trans(step_p):
+    P = np.zeros((2, N, N))
+    for s in x:
+        for k, p in enumerate(step_p): P[0, s, min(s + k, N - 1)] += p; P[1, s, min(k, N - 1)] += p
+    return P
+P0 = trans([0.35, 0.60, 0.05])
+def solve_u(u, P=P0, beta=BETA, V=None):
+    """Choice probabilities for flow utilities u[a, x] (a = 0 keep, 1 replace)."""
+    V = np.zeros(N) if V is None else V.copy()
+    for _ in range(50000):
+        Vn = logsumexp(u + beta * P @ V, axis=0)
+        if np.abs(Vn - V).max() < 1e-12: V = Vn; break
+        V = Vn
+    return expit((u[1] + beta * P[1] @ V) - (u[0] + beta * P[0] @ V)), V
+def stationary(pr, P=P0):
+    Pp = pr[:, None] * P[1] + (1 - pr)[:, None] * P[0]; w = np.ones(N) / N
+    for _ in range(20000): w = w @ Pp
+    return w
+util = lambda theta, RC: np.stack([-theta * x, -RC + 0.0 * x])
+U_true = util(0.06, 8.0); pr_true, _ = solve_u(U_true)
+
+# A. Identification (Magnac and Thesmar 2002). Given choice probabilities, transitions and beta, fix the flow utility of one action
+# arbitrarily and recover the other by the Hotz-Miller inversion: v(x,a) = V(x) + ln P(a|x), with V = (I - beta F_0)^{-1}(u_0 - ln P_0).
+def recover(pr, u_ref, ref):
+    lp = np.log(np.stack([1 - pr, pr])); other = 1 - ref
+    V = np.linalg.solve(np.eye(N) - BETA * P0[ref], u_ref - lp[ref])
+    u = np.zeros((2, N)); u[ref] = u_ref; u[other] = V + lp[other] - BETA * P0[other] @ V
+    return u
+U_keep0 = recover(pr_true, np.zeros(N), 0)          # normalize keeping to zero in every state
+U_repl0 = recover(pr_true, np.zeros(N), 1)          # normalize replacing to zero in every state
+MODELS = {'true': U_true, 'keep = 0': U_keep0, 'replace = 0': U_repl0}
+for name, U in MODELS.items():
+    pr, _ = solve_u(U)
+    print(f"{name}: utility of replacing minus keeping at bins 0, 20, 40: " + ', '.join(f'{U[1, b] - U[0, b]:.2f}' for b in (0, 20, 40)) +
+          f"; largest difference from the true choice probabilities {np.abs(pr - pr_true).max():.1e}")
+# Equivalence class: u'(x,a) = u(x,a) + c(x) - beta sum_x' F_a(x,x') c(x') for any c, a potential-based shaping of the flow utility.
+def shaped(U, c, P=P0): return U + c[None, :] - BETA * np.stack([P[0] @ c, P[1] @ c])
+c_keep = -np.linalg.solve(np.eye(N) - BETA * P0[0], U_true[0])           # the c that sets the shaped keep utility to zero
+print(f"the keep = 0 model is the true model shaped by c(x) = -[(I - beta F_keep)^-1 u_keep](x), up to {np.abs(shaped(U_true, c_keep) - U_keep0).max():.1e};"
+      f" c ranges from {c_keep.min():.1f} to {c_keep.max():.1f}")
+# Counterfactuals: (i) replacement subsidy of 2; (ii) replacement installs a used engine with 10 bins of mileage; (iii) beta 0.98.
+Pused = P0.copy(); Pused[1] = 0.0
+for s_ in x:
+    for k, p in enumerate([0.35, 0.60, 0.05]): Pused[1, s_, 10 + k] += p
+CF = {}
+for name, U in MODELS.items():
+    base = solve_u(U)[0]; sub = solve_u(U + np.stack([0 * x, 2.0 + 0 * x]))[0]; fast = solve_u(U, P=Pused)[0]; pat = solve_u(U, beta=0.98)[0]
+    CF[name] = dict(base=stationary(base) @ base, subsidy=stationary(sub) @ sub, fast=stationary(fast, Pused) @ fast, patient=stationary(pat) @ pat,
+                    p20_fast=fast[30])
+    print(f"{name}: replacement rate baseline {CF[name]['base']:.4f}, with a subsidy of 2 {CF[name]['subsidy']:.4f}, with used engines {CF[name]['fast']:.4f},"
+          f" with beta 0.98 {CF[name]['patient']:.4f}; P(replace | bin 30) with used engines {CF[name]['p20_fast']:.3f}")
+
+# B. Unobserved heterogeneity (Heckman 1981; Arcidiacono and Miller 2011). Half the buses have RC = 6 and half RC = 10.
+RC_TYPES, SHARE = (6.0, 10.0), 0.5
+def simulate_panel(n_bus=400, T=120, seed=0):
+    g = np.random.default_rng(seed); prs = [solve_u(util(0.06, rc))[0] for rc in RC_TYPES]; data = []
+    types = (g.random(n_bus) < SHARE).astype(int)
+    for b in range(n_bus):
+        s, pr = 0, prs[types[b]]; xs, ds = [], []
+        for t in range(T):
+            d = int(g.random() < pr[s]); xs.append(s); ds.append(d)
+            s = min((0 if d else s) + g.choice(3, p=[0.35, 0.60, 0.05]), N - 1)
+        data.append((np.array(xs), np.array(ds)))
+    return data, types
+DATA, TYPES = simulate_panel()
+def loglik_bus(pr, xs, ds): return np.sum(np.where(ds == 1, np.log(pr[xs]), np.log(1 - pr[xs])))
+def nll_homog(par):
+    pr = np.clip(solve_u(util(par[0], par[1]))[0], 1e-12, 1 - 1e-12); return -sum(loglik_bus(pr, xs, ds) for xs, ds in DATA)
+def nll_mix(par):
+    th, r1, r2, q = par[0], par[1], par[2], expit(par[3])
+    p1 = np.clip(solve_u(util(th, r1))[0], 1e-12, 1 - 1e-12); p2 = np.clip(solve_u(util(th, r2))[0], 1e-12, 1 - 1e-12)
+    l1 = np.array([loglik_bus(p1, xs, ds) for xs, ds in DATA]); l2 = np.array([loglik_bus(p2, xs, ds) for xs, ds in DATA])
+    return -np.sum(np.logaddexp(np.log(q) + l1, np.log(1 - q) + l2))
+H = minimize(nll_homog, [0.05, 7.0], method='Nelder-Mead', options=dict(xatol=1e-4, fatol=1e-4, maxiter=400))
+Mx = minimize(nll_mix, [0.05, 5.0, 11.0, 0.0], method='Nelder-Mead', options=dict(xatol=1e-4, fatol=1e-4, maxiter=1500))
+th_h, rc_h = H.x; th_m, r1_m, r2_m, q_m = Mx.x[0], Mx.x[1], Mx.x[2], expit(Mx.x[3])
+print(f"homogeneous model: theta {th_h:.4f}, RC {rc_h:.2f}, log-likelihood {-H.fun:.1f}")
+print(f"two-type mixture: theta {th_m:.4f}, RC {r1_m:.2f} and {r2_m:.2f}, share of the first type {q_m:.3f}, log-likelihood {-Mx.fun:.1f}"
+      f" (likelihood-ratio statistic {2 * (H.fun - Mx.fun):.1f}); truth theta 0.06, RC 6 and 10, share 0.5")
+# Replacement hazard by mileage: dynamic selection makes survivors to high mileage mostly high-cost buses.
+def hazard(xs_list, ds_list, top=36):
+    num, den = np.zeros(top), np.zeros(top)
+    for xs, ds in zip(xs_list, ds_list):
+        m = xs < top; np.add.at(den, xs[m], 1); np.add.at(num, xs[m], ds[m])
+    return num / np.maximum(den, 1), den
+def sim_panel(prs, shares, n_bus=4000, T=120, seed=3):
+    g = np.random.default_rng(seed); X, D = [], []
+    for b in range(n_bus):
+        pr = prs[g.choice(len(prs), p=shares)]; s, xs, ds = 0, [], []
+        inc = g.choice(3, size=T, p=[0.35, 0.60, 0.05]); u_ = g.random(T)
+        for t in range(T):
+            d = int(u_[t] < pr[s]); xs.append(s); ds.append(d); s = min((0 if d else s) + inc[t], N - 1)
+        X.append(np.array(xs)); D.append(np.array(ds))
+    return X, D
+pr_h = solve_u(util(th_h, rc_h))[0]; pr_m = [solve_u(util(th_m, r))[0] for r in (r1_m, r2_m)]
+HZ_data, DEN = hazard([d[0] for d in DATA], [d[1] for d in DATA])
+SP_h, SP_m = sim_panel([pr_h], [1.0]), sim_panel(pr_m, [q_m, 1 - q_m])
+HZ_h, _ = hazard(*SP_h); HZ_m, _ = hazard(*SP_m)
+CNT = {'data': np.array([d[1].sum() for d in DATA]), 'homogeneous fit': np.array([d.sum() for d in SP_h[1]]), 'mixture fit': np.array([d.sum() for d in SP_m[1]])}
+def life_corr(D):
+    a, b_ = [], []
+    for ds in D:
+        idx = np.where(ds == 1)[0]; L = np.diff(np.r_[-1, idx])
+        if len(L) >= 2: a += list(L[:-1]); b_ += list(L[1:])
+    return np.corrcoef(a, b_)[0, 1]
+for k_, v in CNT.items():
+    D_ = [d[1] for d in DATA] if k_ == 'data' else (SP_h[1] if k_ == 'homogeneous fit' else SP_m[1])
+    print(f"replacements per bus in 120 periods, {k_}: mean {v.mean():.2f}, standard deviation {v.std():.2f}; correlation of successive engine lives {life_corr(D_):.3f}")
+for b in (10, 20, 25, 30):
+    print(f"replacement hazard at bin {b}: data {HZ_data[b]:.3f} ({DEN[b]:.0f} obs), homogeneous fit {HZ_h[b]:.3f}, mixture fit {HZ_m[b]:.3f}; type-specific truth {solve_u(util(0.06, 6))[0][b]:.3f} and {solve_u(util(0.06, 10))[0][b]:.3f}")
+def rate(prs, shares, sub=0.0, th=0.06, rcs=None):
+    out = 0.0
+    for rc, s in zip(rcs, shares):
+        pr = solve_u(util(th, rc - sub))[0]; out += s * (stationary(pr) @ pr)
+    return out
+for name, (th, rcs, sh) in (('truth', (0.06, RC_TYPES, [0.5, 0.5])), ('homogeneous fit', (th_h, [rc_h], [1.0])), ('mixture fit', (th_m, [r1_m, r2_m], [q_m, 1 - q_m]))):
+    b0, b1 = rate(None, sh, 0.0, th, rcs), rate(None, sh, 2.0, th, rcs)
+    print(f"replacements per bus-period, {name}: baseline {b0:.4f}, with a subsidy of 2 {b1:.4f}, increase {100 * (b1 / b0 - 1):.1f}%")
+```
+
+The mixture likelihood is maximized directly with Nelder–Mead, solving the value function for both types at every trial parameter; with many types or states, the expectation–maximization algorithm of Arcidiacono and Miller (2011), which alternates between the posterior probabilities of types and weighted conditional-choice-probability estimates, is much faster.
+
+## Evidence and applications {layer=B}
+
+The practical importance of these results has been recognized only gradually. Normalizing the utility of an outside option to zero, such as the utility of not working, not entering or not buying, is standard in dynamic models of labour supply, entry and durable goods, and Kalouptsidi, Scott and Souza-Rodrigues (2021) showed that common counterfactuals in these literatures, such as changes in the transition of a state variable or in entry costs that are not known in levels, are affected by the normalization; Aguirregabiria and Suzuki (2014) made the same point for counterfactuals in dynamic games. Unobserved heterogeneity is equally pervasive: Keane and Wolpin (1997) found that differences in skills at age 16 account for most of the variance in lifetime utility in their model of career decisions, and Arcidiacono and Miller (2011) made finite-mixture estimation practical for large models.
+
+In machine learning, reward identifiability has become a practical concern for learning from human behaviour, including the reward models used to fine-tune language models [[X.1.1]]: a reward that explains preferences in one setting may not transfer to another, and adversarial inverse reinforcement learning (Fu, Luo and Levine 2018) and identifiability results (Cao, Cohen and Szpruch 2021) are attempts to restrict rewards so that they do. The econometric literature offers a long list of restrictions and counterfactual-robustness results that have not yet been used much in that setting, and the next entry turns to methods that learn from demonstrations by imitation and adversarial matching, and to the view of structural estimation itself as a learning problem [[IX.2.2]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="Normalizing a reset action"}
+In a model in which one action resets the state to a fixed distribution, so that $F_1$ has identical rows, show that normalizing that action's utility to any constant changes the utilities of all actions by the same constant.
+
+:::solution
+If $F_1$ has identical rows, $F_1 c$ is the same number $\bar c$ in every state for any $c$. Shaping with a constant $c(x) = k$ changes every utility by $k(1 - \beta)$, a constant common to all actions, and among shapings, one that sets $u'_1 = u_1 + c - \beta F_1 c$ to a constant requires $c(x) - \beta\bar c$ to be constant, so $c$ itself is constant. Hence the normalization adds the same constant to every action's utility and leaves all differences, and all counterfactuals that the model can answer, unchanged.
+:::
+::::
+
+::::exercise{level=2 title="Which subsidy is identified?"}
+A policy subsidizes replacement by an amount proportional to mileage, $\Delta(x, 1) = 0.02x$. Is its effect identified under the keep-normalization? What about a policy that subsidizes keeping by 10% of its true cost?
+
+:::solution
+The first policy adds a known function of the state to one action's utility, so by @prop:cf its effect is identified under any normalization. The second policy changes utilities by an amount that depends on the true level of the keeping cost, $0.1 \times 0.06x$, which the keep-normalized model sets to zero; a policy defined relative to an unidentified level is not a known change, and the two models predict different effects unless the analyst knows the true cost from outside the choice data.
+:::
+::::
+
+::::exercise{level=3 title="Identifying the discount factor"}
+Explain why the discount factor is not identified from choice probabilities alone in the bus-engine model, and describe data that would identify it.
+
+:::solution
+For any discount factor $\beta'$, the inversion of @prop:equiv with $\beta'$ in place of $\beta$ produces utilities that fit the choice probabilities exactly, so the data cannot distinguish $\beta$ from $\beta'$ without restrictions on utilities. Identification requires a variable that affects future payoffs but not current ones, an exclusion restriction as in Abbring and Daljord (2020): for example, an announced change in the cost of future replacements, or a difference across buses in the expected future mileage increments that does not affect this period's costs. A patient manager responds to such a variable more than an impatient one, so the strength of the response reveals the discount factor. Observing behaviour in two environments that differ only in their transitions serves the same purpose, as in Cao, Cohen and Szpruch (2021).
+:::
+::::
+
+## History {layer=A}
+
+Rust (1987) estimated the first dynamic discrete choice model, Hotz and Miller (1993) introduced the inversion of choice probabilities, Rust (1994) and Magnac and Thesmar (2002) established the nonidentification of utilities and discount factors, and Kalouptsidi, Scott and Souza-Rodrigues (2021) characterized identified counterfactuals. Heckman (1981) distinguished heterogeneity from state dependence and Arcidiacono and Miller (2011) made mixtures practical. In computer science, Ng, Harada and Russell (1999) introduced potential-based shaping, Ng and Russell (2000) posed inverse reinforcement learning, Abbeel and Ng (2004) introduced apprenticeship learning, Ziebart and coauthors (2008) maximum-entropy inverse reinforcement learning, and Cao, Cohen and Szpruch (2021) proved identifiability up to shaping.

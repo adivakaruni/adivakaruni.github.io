@@ -2336,5 +2336,51 @@
       tip: (p, x) => { const q = sim(p.d, p.phi, p.sd, p.s); let best = q.pts[0]; for (const pt of q.pts) if (Math.abs(pt[0] - x) < Math.abs(best[0] - x)) best = pt; return `period ${Math.round(Math.pow(10, best[0]))}<br>action ${fx(best[1], 3)}`; }
     });
   }
+  /* IX.2.1 Observationally equivalent utilities and counterfactuals. */
+  {
+    const CT = 'var(--series1)', CS = 'var(--series2)', N = 90, B = 0.95, PR = [0.35, 0.6, 0.05], memo = {};
+    const nxt = (a, xx, reset) => a === 0 ? [xx, xx + 1, xx + 2].map(v => Math.min(v, N - 1)) : [reset, reset + 1, reset + 2].map(v => Math.min(v, N - 1));
+    const Ec = (c, a, xx, reset) => { const n = nxt(a, xx, reset); return PR[0] * c[n[0]] + PR[1] * c[n[1]] + PR[2] * c[n[2]]; };
+    const solve = (u0, u1, reset) => {
+      let V = new Array(N).fill(0);
+      for (let it = 0; it < 3000; it++) {
+        let d = 0; const Vn = new Array(N);
+        for (let xx = 0; xx < N; xx++) { const v0 = u0[xx] + B * Ec(V, 0, xx, reset), v1 = u1[xx] + B * Ec(V, 1, xx, reset), m = Math.max(v0, v1); Vn[xx] = m + Math.log(Math.exp(v0 - m) + Math.exp(v1 - m)); d = Math.max(d, Math.abs(Vn[xx] - V[xx])); }
+        V = Vn; if (d < 1e-9) break;
+      }
+      const pr = []; for (let xx = 0; xx < N; xx++) pr.push(1 / (1 + Math.exp(-((u1[xx] + B * Ec(V, 1, xx, reset)) - (u0[xx] + B * Ec(V, 0, xx, reset))))));
+      return pr;
+    };
+    const rate = (pr, reset) => { let w = new Array(N).fill(1 / N);
+      for (let it = 0; it < 1500; it++) { const wn = new Array(N).fill(0); for (let xx = 0; xx < N; xx++) { for (const a of [0, 1]) { const pa = a ? pr[xx] : 1 - pr[xx], n = nxt(a, xx, reset); for (let k = 0; k < 3; k++) wn[n[k]] += w[xx] * pa * PR[k]; } } w = wn; }
+      let r = 0; for (let xx = 0; xx < N; xx++) r += w[xx] * pr[xx]; return r; };
+    const model = p => {
+      const key = [p.k, p.r, p.sub].join('|'); if (memo[key]) return memo[key];
+      const c = [], u0 = [], u1 = [], s0 = [], s1 = [];
+      for (let xx = 0; xx < N; xx++) c.push(p.k * xx);
+      for (let xx = 0; xx < N; xx++) { u0.push(-0.06 * xx); u1.push(-8); }
+      for (let xx = 0; xx < N; xx++) { s0.push(u0[xx] + c[xx] - B * Ec(c, 0, xx, 0)); s1.push(u1[xx] + c[xx] - B * Ec(c, 1, xx, 0)); }   /* shaped with the baseline transitions */
+      const base_t = solve(u0, u1, 0), base_s = solve(s0, s1, 0);
+      const cu1 = u1.map(v => v + p.sub), cs1 = s1.map(v => v + p.sub);
+      const cf_t = solve(u0, cu1, p.r), cf_s = solve(s0, cs1, p.r);
+      let gap = 0; for (let xx = 0; xx < N; xx++) gap = Math.max(gap, Math.abs(base_t[xx] - base_s[xx]));
+      return (memo[key] = { cf_t, cf_s, gap, rt: rate(cf_t, p.r), rs: rate(cf_s, p.r) });
+    };
+    W['rl-shape'] = W.__line({
+      prefix: 'rl-shape',
+      title: 'Same choices, different counterfactuals',
+      sub: 'The bus-engine model of V.2.2 and an alternative whose flow utilities are shaped by c(x) = κ·x: u′(x,a) = u(x,a) + c(x) − β E[c(x′) | x, a]. Both produce identical replacement probabilities in the data. The lines show their predictions after a policy change: a replacement subsidy, which both models predict alike, or replacement with a used engine of given mileage, which they do not.',
+      legend: [['True model', CT], ['Shaped model (fits the data equally well)', CS]],
+      sliders: [{ id: 'rl-shape-k', key: 'k', label: 'Shaping slope κ', min: -1, max: 1, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-shape-r', key: 'r', label: 'Mileage of the engine installed (bins)', min: 0, max: 15, step: 1, value: 0, fmt: v => v.toFixed(0) },
+                { id: 'rl-shape-s', key: 'sub', label: 'Replacement subsidy', min: 0, max: 4, step: 0.5, value: 2, fmt: v => v.toFixed(1) }],
+      x: p => [0, 40], xl: 'Mileage bin', yl: 'Probability of replacement', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const m = model(p), a = [], b = []; for (let xx = 0; xx <= 40; xx++) { a.push([xx, m.cf_t[xx]]); b.push([xx, m.cf_s[xx]]); } return [{ pts: a, color: CT, width: 2.4 }, { pts: b, color: CS, width: 2, dash: '6 4' }]; },
+      marks: p => [],
+      readout: p => { const m = model(p); return [['Largest gap in the data (no policy change)', m.gap.toExponential(1), true],
+        ['Replacements per bus-period, true model', fx(m.rt, 4)], ['Replacements per bus-period, shaped model', fx(m.rs, 4)]]; },
+      tip: (p, xv) => { const m = model(p), i = Math.max(0, Math.min(40, Math.round(xv))); return `bin ${i}<br>true ${fx(m.cf_t[i], 3)}<br>shaped ${fx(m.cf_s[i], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
