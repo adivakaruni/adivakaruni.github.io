@@ -2866,5 +2866,37 @@
       tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(q.ts.length - 1, Math.round(x) - 7)); return `day ${q.ts[i][0]}<br>Thompson ${fx(q.ts[i][1], 1)}%<br>public ${fx(q.pub[i][1], 1)}%<br>greedy ${fx(q.greedy[i][1], 1)}%<br>random ${fx(q.random[i][1], 1)}%`; }
     });
   }
+  /* X.1.5 How many seeds? */
+  {
+    const CB = 'var(--series1)', CO = 'var(--series3)', NMAX = 60, memo = {};
+    const lfact = []; { let a = 0; lfact.push(0); for (let i = 1; i <= NMAX + 2; i++) { a += Math.log(i); lfact.push(a); } }
+    const pmf = (n, q) => { const o = []; for (let k = 0; k <= n; k++) o.push(q <= 0 ? (k === 0 ? 1 : 0) : q >= 1 ? (k === n ? 1 : 0) : Math.exp(lfact[n] - lfact[k] - lfact[n - k] + k * Math.log(q) + (n - k) * Math.log(1 - q))); return o; };
+    const cdf = p_ => { const o = []; let c = 0; for (const v of p_) { c += v; o.push(Math.min(1, c)); } return o; };
+    const comb = (n, k) => Math.exp(lfact[n] - lfact[k] - lfact[n - k]);
+    const evalN = (n, K, q0, qb) => { const pb = pmf(n, qb), po = pmf(n, q0), Fo = cdf(po), Fb = cdf(pb); let pick = 0;
+      for (let s_ = 0; s_ <= n; s_++) { if (pb[s_] < 1e-15) continue; const below = s_ > 0 ? Fo[s_ - 1] : 0; let t = 0;
+        for (let j = 0; j <= K - 1; j++) t += comb(K - 1, j) * Math.pow(po[s_], j) * Math.pow(below, K - 1 - j) / (1 + j);
+        pick += pb[s_] * t; }
+      let emax = 0; for (let s_ = 0; s_ <= n; s_++) { const F = Fb[s_] * Math.pow(Fo[s_], K - 1), Fm = s_ > 0 ? Fb[s_ - 1] * Math.pow(Fo[s_ - 1], K - 1) : 0; emax += s_ * (F - Fm); }
+      return { pick, over: emax / n - (qb * pick + q0 * (1 - pick)) }; };
+    const sim = p => { const key = [p.K, p.q0, p.gap].join('|'); if (memo[key]) return memo[key]; const qb = Math.min(1, p.q0 + p.gap), a = [], b = [];
+      for (let n = 2; n <= 50; n++) { const r = evalN(n, p.K, p.q0, qb); a.push([n, r.pick]); b.push([n, r.over]); }
+      let n80 = null; for (const [n, v] of a) if (v >= 0.8) { n80 = n; break; }
+      return (memo[key] = { a, b, n80 }); };
+    W['rl-seeds'] = W.__line({
+      prefix: 'rl-seeds',
+      title: 'How many seeds does a comparison need?',
+      sub: 'Each of K algorithm settings is run with n random seeds, and each run either succeeds (score 1) or fails (score 0), as runs of a hard exploration problem often do. One setting succeeds with probability q + gap, the others with probability q. The researcher reports the setting with the highest average. Lines show the probability that the truly best setting is reported and how much its reported average overstates the true success rate of the setting chosen.',
+      legend: [['Best setting chosen', CB], ['Overstatement of the reported score', CO]],
+      sliders: [{ id: 'rl-seeds-k', key: 'K', label: 'Settings compared, K', min: 2, max: 20, step: 1, value: 5, fmt: v => v.toFixed(0) },
+                { id: 'rl-seeds-q', key: 'q0', label: 'Success rate of the other settings, q', min: 0.05, max: 0.9, step: 0.05, value: 0.3, fmt: v => v.toFixed(2) },
+                { id: 'rl-seeds-g', key: 'gap', label: 'Advantage of the best setting', min: 0, max: 0.4, step: 0.01, value: 0.1, fmt: v => v.toFixed(2) }],
+      x: p => [2, 50], xl: 'Seeds per setting, n', yl: 'Probability, or overstatement', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [{ pts: q.b, color: CO, width: 2 }, { pts: q.a, color: CB, width: 2.2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p), r5 = q.a[3][1], o5 = q.b[3][1]; return [['Best chosen with 5 seeds', fx(r5, 2), true], ['Overstatement with 5 seeds', fx(o5, 3)], ['Seeds for an 80% chance of choosing the best', q.n80 === null ? 'more than 50' : String(q.n80)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(48, Math.round(x) - 2)); return `${q.a[i][0]} seeds<br>best chosen ${fx(q.a[i][1], 3)}<br>overstatement ${fx(q.b[i][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
