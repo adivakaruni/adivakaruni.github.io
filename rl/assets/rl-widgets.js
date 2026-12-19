@@ -2298,5 +2298,43 @@
       tip: (p, x) => { const q = sim(p.g, p.cap, p.sd, p.s, 301), i = Math.max(0, Math.min(300, Math.round(x))); return `year ${i}<br>P/D ${fx(q.pd[i], 1)}`; }
     });
   }
+  /* IX.1.5 Overconfidence and self-defeating learning (Heidhues, Koszegi and Strack 2018). */
+  {
+    const CA = 'var(--series1)', memo = {};
+    const sim = (d, phi, sd, seed) => {
+      const key = [d, phi, sd, seed].join('|'); if (memo[key]) return memo[key];
+      const r = rng(seed * 5003 + 11), pts = []; let e = phi, sxy = 0, sxx = 0;
+      for (let t = 1; t <= 3000; t++) {
+        const u = r() + 1e-12, v = r(), q = phi * e - e * e / 2 + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v);
+        sxy += e * (q - d + e * e / 2); sxx += e * e; e = Math.min(5, Math.max(0.05, sxy / sxx));
+        if (t <= 20 || t % 10 === 0) pts.push([Math.log10(t), e]);
+      }
+      return (memo[key] = { pts, last: e });
+    };
+    const fixed = (d, phi) => phi * phi >= 4 * d ? (phi + Math.sqrt(phi * phi - 4 * d)) / 2 : NaN;
+    W['rl-overconf'] = W.__line({
+      prefix: 'rl-overconf',
+      title: 'Overconfidence and self-defeating learning',
+      sub: 'Output is A + Φe − e²/2 plus noise, so the best action is e = Φ. The agent believes her ability is Δ above its true value A, estimates Φ by least squares within that belief, and chooses her estimate as her action. Her model always fits her own output on average, yet her estimate falls below Φ, which lowers her action, which makes the same shortfall look larger. Beyond Δ = Φ²/4 there is no resting point and her action collapses.',
+      legend: [['Action, which equals the estimate of Φ', CA], ['Optimal action Φ', 'var(--ink2)']],
+      sliders: [{ id: 'rl-overconf-d', key: 'd', label: 'Overconfidence Δ', min: 0, max: 2, step: 0.05, value: 0.9, fmt: v => v.toFixed(2) },
+                { id: 'rl-overconf-p', key: 'phi', label: 'Fundamental Φ', min: 1, max: 3, step: 0.1, value: 2, fmt: v => v.toFixed(1) },
+                { id: 'rl-overconf-n', key: 'sd', label: 'Output noise', min: 0.1, max: 1.5, step: 0.1, value: 0.5, fmt: v => v.toFixed(1) },
+                { id: 'rl-overconf-s', key: 's', label: 'Random seed', min: 1, max: 20, step: 1, value: 1, fmt: v => v.toFixed(0) }],
+      x: p => [0, Math.log10(3000)], xl: 'Period (log scale)', yl: 'Action', xf: v => { const t = Math.pow(10, v); return Math.abs(v - Math.round(v)) < 1e-9 ? t.toFixed(0) : ''; }, yf: v => v.toFixed(1),
+      ylim: p => [0, 3.2],
+      series: p => { const q = sim(p.d, p.phi, p.sd, p.s), out = [{ pts: [[0, p.phi], [Math.log10(3000), p.phi]], color: 'var(--ink2)', width: 1.4, dash: '6 4' }], f = fixed(p.d, p.phi);
+        if (isFinite(f)) out.push({ pts: [[0, f], [Math.log10(3000), f]], color: CA, width: 1, dash: '2 3' });
+        out.push({ pts: q.pts, color: CA, width: 2 }); return out; },
+      marks: p => [],
+      readout: p => {
+        const q = sim(p.d, p.phi, p.sd, p.s), f = fixed(p.d, p.phi), pay = e => p.phi * e - e * e / 2;
+        return [['Steady action in theory', isFinite(f) ? fx(f, 3) : 'none: collapses', true],
+                ['Action after 3,000 periods', fx(q.last, 3)],
+                ['Payoff loss (optimum ' + fx(pay(p.phi), 2) + ')', fx(pay(p.phi) - pay(q.last), 3)]];
+      },
+      tip: (p, x) => { const q = sim(p.d, p.phi, p.sd, p.s); let best = q.pts[0]; for (const pt of q.pts) if (Math.abs(pt[0] - x) < Math.abs(best[0] - x)) best = pt; return `period ${Math.round(Math.pow(10, best[0]))}<br>action ${fx(best[1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
