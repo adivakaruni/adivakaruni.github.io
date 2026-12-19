@@ -2616,5 +2616,45 @@
       tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(q.P.length - 1, Math.round(x / 100) - 1)); return `auction ${q.P[i][0]}<br>pacing ${fx(q.P[i][1], 3)}<br>naive ${fx(q.Nv[i][1], 3)}`; }
     });
   }
+  /* IX.3.6 Adaptive experiments: who gets assigned where. */
+  {
+    const C1 = 'var(--series2)', C2 = 'var(--ink2)', C3 = 'var(--series1)', memo = {};
+    const gamma = (r, a) => { if (a < 1) return gamma(r, a + 1) * Math.pow(r(), 1 / a); const d = a - 1 / 3, c = 1 / Math.sqrt(9 * d);
+      for (;;) { let x, v; do { const u1 = r() + 1e-12, u2 = r(); x = Math.sqrt(-2 * Math.log(u1)) * Math.cos(6.283185307 * u2); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = r(); if (u < 1 - 0.0331 * x * x * x * x || Math.log(u) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v; } };
+    const beta = (r, a, b) => { const x = gamma(r, a), y = gamma(r, b); return x / (x + y); };
+    const sim = p => {
+      const key = [p.gap, p.design, p.floor].join('|'); if (memo[key]) return memo[key];
+      const P = [0.10, 0.10 + p.gap / 2, 0.10 + p.gap], R = 60, NB = 20, BS = 100, share = Array.from({ length: 3 }, () => new Array(NB).fill(0));
+      let succ = 0, best = 0, bias0 = 0, nb0 = 0;
+      for (let rep = 0; rep < R; rep++) {
+        const r = rng(1000 + rep), sN = [0, 0, 0], fN = [0, 0, 0];
+        for (let b = 0; b < NB; b++) {
+          let e = [1 / 3, 1 / 3, 1 / 3];
+          if (p.design > 0) { const cnt = [0, 0, 0]; for (let dr = 0; dr < 400; dr++) { let bi = 0, bv = -1; for (let k = 0; k < 3; k++) { const v = beta(r, 1 + sN[k], 1 + fN[k]); if (v > bv) { bv = v; bi = k; } } cnt[bi]++; }
+            e = cnt.map(c => c / 400); if (p.design === 2) { e = e.map(x => x * (1 - x) + 1e-9); const t = e.reduce((a, c) => a + c, 0); e = e.map(x => x / t); }
+            e = e.map(x => Math.max(x, p.floor)); const t = e.reduce((a, c) => a + c, 0); e = e.map(x => x / t); }
+          for (let k = 0; k < 3; k++) share[k][b] += e[k] / R;
+          for (let i = 0; i < BS; i++) { const u = r(); const a = u < e[0] ? 0 : u < e[0] + e[1] ? 1 : 2; const y = r() < P[a] ? 1 : 0; succ += y; if (y) sN[a]++; else fN[a]++; }
+        }
+        let bi = 0; for (let k = 1; k < 3; k++) if ((1 + sN[k]) / (2 + sN[k] + fN[k]) > (1 + sN[bi]) / (2 + sN[bi] + fN[bi])) bi = k; if (bi === 2) best++;
+        if (sN[0] + fN[0] > 0) { bias0 += sN[0] / (sN[0] + fN[0]) - P[0]; nb0++; }
+      }
+      return (memo[key] = { share, succ: succ / (R * NB * BS), best: best / R, bias0: bias0 / Math.max(1, nb0) });
+    };
+    W['rl-adaptive'] = W.__line({
+      prefix: 'rl-adaptive',
+      title: 'Adaptive experiments: who is assigned where',
+      sub: 'Three programmes with success rates 0.10, 0.10 + gap/2 and 0.10 + gap are tested on 2,000 participants in 20 batches. The design is equal allocation (0), Thompson sampling (1), which assigns by the posterior probability of being best, or exploration sampling (2), which shifts weight from the likely winner to its closest rivals; every arm keeps at least the floor. Lines show the average share assigned to each programme in each batch (60 simulated experiments).',
+      legend: [['Weakest programme', C1], ['Middle', C2], ['Best', C3]],
+      sliders: [{ id: 'rl-adaptive-g', key: 'gap', label: 'Gap between best and weakest', min: 0.01, max: 0.15, step: 0.01, value: 0.05, fmt: v => v.toFixed(2) },
+                { id: 'rl-adaptive-d', key: 'design', label: 'Design: equal, Thompson or exploration', min: 0, max: 2, step: 1, value: 1, fmt: v => ['equal', 'TS', 'ES'][v] },
+                { id: 'rl-adaptive-f', key: 'floor', label: 'Minimum share per programme', min: 0, max: 0.3, step: 0.01, value: 0.05, fmt: v => v.toFixed(2) }],
+      x: p => [1, 20], xl: 'Batch', yl: 'Share assigned', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [C1, C2, C3].map((c, k) => ({ pts: q.share[k].map((v, b) => [b + 1, v]), color: c, width: 2.2 })); },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Successes per 1,000 participants', fx(1000 * q.succ, 1), true], ['Best programme chosen at the end', fx(100 * q.best, 0) + '%'], ['Bias of the weakest programme’s sample mean', fx(q.bias0, 4)]]; },
+      tip: (p, x) => { const q = sim(p), b = Math.max(1, Math.min(20, Math.round(x))) - 1; return `batch ${b + 1}<br>weakest ${fx(q.share[0][b], 3)}<br>middle ${fx(q.share[1][b], 3)}<br>best ${fx(q.share[2][b], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

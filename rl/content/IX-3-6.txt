@@ -1,0 +1,192 @@
+:::summary
+Experiments in economics are increasingly adaptive: instead of fixing the share of participants in each treatment, the experimenter updates assignment as results arrive, as a bandit algorithm would. This entry asks what adaptivity buys and what it costs, in a simulated test of three job-search programmes with success rates of 0.10, 0.12 and 0.15 on 2,000 participants arriving in 20 batches. Thompson sampling, which assigns each batch in proportion to the posterior probability that each programme is best, gives participants 138 successes per 1,000, against 124 under equal allocation, and picks the best programme 94% of the time, as often as equal allocation. But it estimates the abandoned programmes with a downward bias, and its test that the best programme beats the worst has a power of only 0.66 against 0.78. Exploration sampling (Kasy and Sautmann 2021) picks the best programme 96% of the time and keeps a power of 0.80, while still giving participants 130 successes per 1,000. Adaptively weighted augmented inverse-propensity estimates (Hadad, Hirshberg, Zhan, Wager and Athey 2021) halve the bias of the abandoned programmes' estimates and bring the coverage of their confidence intervals close to the nominal 95%. When the three programmes are in fact identical, their sample means under Thompson sampling are biased downward by 0.007, the negative bias explained by Nie, Tian, Taylor and Zou (2018).
+:::
+
+## Motivation {layer=A}
+
+The randomized controlled trial assigns treatments with fixed probabilities, which makes estimation simple and inference exact but ignores what the experimenter learns along the way: if one treatment is clearly worse after a few hundred participants, continuing to assign a third of the remaining participants to it costs them outcomes and buys little information. Bandit algorithms [[I.2.2]] [[I.2.3]] were designed for exactly this situation, and they are now used in medical trials, online platforms and, increasingly, in economic field experiments. Caria, Gordon, Kasy, Quinn, Shami and Teytelboym (2024) ran an adaptive experiment to find which job-search assistance helped refugees in Jordan, shifting participants toward the more effective treatments as evidence accumulated.
+
+Adaptivity changes three things at once. It changes the welfare of participants, who are more likely to receive good treatments. It changes what the experimenter learns, and the goal matters: a design that maximizes participants' outcomes is not the one that best identifies the best treatment, which is not the one that best estimates every treatment's effect. And it changes inference, because the number of participants in each arm now depends on the outcomes themselves, which biases the usual estimates and invalidates the usual confidence intervals. This entry measures all three in one simulation and presents the methods that address them.
+
+## Three designs {layer=A}
+
+We simulate an experiment with three programmes whose success probabilities are 0.10, 0.12 and 0.15, tested on 2,000 participants who arrive in 20 batches of 100. Equal allocation assigns a third of each batch to each programme. Thompson sampling computes, from the results so far, the posterior probability that each programme is the best and assigns the next batch in those proportions, with a minimum of 5% per programme so that every programme keeps being observed. Exploration sampling, proposed by Kasy and Sautmann (2021) for experiments whose goal is to choose a policy, assigns in proportion to $p_k(1 - p_k)$, where $p_k$ is the posterior probability that programme $k$ is best, which moves weight from the likely winner to its closest rivals, @prop:tradeoff. At the end, each design recommends the programme with the highest posterior mean.
+
+```text
+Batched adaptive assignment (Thompson sampling or exploration sampling)
+Beta(1, 1) prior on each programme's success rate
+For each batch:
+    p_k ← posterior probability that programme k is best (by simulation from the posteriors)
+    Thompson sampling: e_k ← p_k;   exploration sampling: e_k ← p_k (1 − p_k) / Σ_j p_j (1 − p_j)
+    Impose a floor: e_k ← max(e_k, 0.05), renormalized
+    Assign the batch with probabilities e_k; observe outcomes; update the posteriors
+Recommend the programme with the highest posterior mean
+```
+
+Across 2,000 simulated experiments, Thompson sampling assigns 67% of participants to the best programme and 12% to the worst, and gives participants 137.9 successes per 1,000, against 123.5 under equal allocation; it recommends the best programme 94.2% of the time, the same as equal allocation's 94.3%. Exploration sampling assigns 45%, 35% and 20%, gives 129.9 successes per 1,000, and recommends the best programme 96.2% of the time. The right panel of @fig:design shows the trade-off, together with the power of a standard test that the best programme outperforms the worst: 0.78 under equal allocation, 0.66 under Thompson sampling, which starves the worst arm of observations, and 0.80 under exploration sampling.
+
+:::figure{src="IX-3-6-design" #fig:design}
+Left: distribution of the estimation error for the weakest programme (true success rate 0.10) over 2,000 simulated experiments, for its sample mean under equal allocation, its sample mean under Thompson sampling, and the adaptively weighted AIPW estimate under Thompson sampling. Right: successes per 1,000 participants against the probability of recommending the best programme, for three designs, with the power of a 5% test that the best programme beats the weakest.
+:::
+
+## Inference after adaptive assignment {layer=A}
+
+Adaptive designs bias the sample means of the treatments they abandon. Under Thompson sampling, the weakest programme's sample mean is biased by $-0.0062$, and the middle programme's by $-0.0068$, about 5% of their true values, while their 95% confidence intervals cover the truth 93.9% and 94.0% of the time; the estimated difference between the best and the worst programme is 0.054 on average against a true 0.05, and its interval covers 92.9% of the time. The left panel of @fig:design shows the shift and the wider spread of the weakest programme's estimate. The bias has a simple source: a programme that does badly early is assigned fewer participants afterward, so its early bad luck is never diluted, whereas a programme that does well early is assigned more participants, whose outcomes pull its estimate back toward the truth, @prop:negbias. When all three programmes have the same success rate of 0.12, their sample means under Thompson sampling are biased by $-0.0067$ on average, while the programme that the experiment recommends overstates its success rate by 0.0070, the winner's curse of [[III.2.3]].
+
+Hadad, Hirshberg, Zhan, Wager and Athey (2021) restored valid inference by combining two ideas. Each participant contributes an augmented inverse-propensity score, a prediction of the programme's success rate from earlier batches corrected by the participant's outcome weighted by the inverse of the known assignment probability; these scores are unbiased given the past whatever the design. The scores are then averaged with weights that grow with the square root of the assignment probability, which stabilizes their variances so that a martingale central limit theorem applies, @prop:aipw. In our simulation, these estimates halve the bias, to $-0.0031$ and $-0.0029$ for the weakest and middle programmes, with coverage of 93.2% and 94.9%, and they leave equal allocation's results unchanged, with coverage of 95.0% to 95.1%. The remaining distortion for the weakest programme comes from the small number of its participants, about 240 per experiment, which is where asymptotic arguments are least reliable.
+
+The widget shows how the designs allocate participants over the course of the experiment for different gaps between the programmes and different floors.
+
+:::widget{type=rl-adaptive}
+:::
+
+## Environment {layer=B}
+
+The simulations use the following design.
+
+:::assumptions
+- **AE1 (Experiment).** Success probabilities 0.10, 0.12, 0.15; 20 batches of 100 participants; Beta(1, 1) priors; posterior probabilities of being best estimated from 4,000 posterior draws per batch; floor 0.05 per arm; 2,000 replications per design.
+- **AE2 (Estimators).** Sample means with binomial standard errors; adaptively weighted AIPW with the outcome model equal to the arm's mean in earlier batches (with half a pseudo-success), scores $\Gamma_t = \hat\mu_{t-1} + \mathbf{1}\{A_t = a\}(Y_t - \hat\mu_{t-1})/e_t(a)$, weights $\sqrt{e_t(a)}$, and the variance estimator $\sum_t h_t^2(\Gamma_t - \hat Q)^2/(\sum_t h_t)^2$.
+:::
+
+The floor of 5% is essential for the inverse-propensity estimates, whose variance grows without bound as assignment probabilities approach zero; it also guarantees that every programme keeps being observed, the infinite exploration that [[IX.1.5]] showed to be necessary for correct beliefs.
+
+## Derivations and results {layer=B}
+
+The first result explains the negative bias.
+
+:::proposition{#prop:negbias title="adaptively collected data have negative bias (Nie, Tian, Taylor and Zou 2018)"}
+Suppose an arm is sampled more after high observed outcomes than after low ones, as under Thompson sampling or upper confidence bounds. Then its sample mean is biased downward. In the simplest case, an arm with success probability $p$ is sampled once and sampled a second time only after a success; its sample mean has expectation $p(1 + p)/2 < p$.
+:::
+
+In the example, with probability $1 - p$ the first draw fails and the mean is 0; with probability $p$ it succeeds and the mean of two draws is $(1 + Y_2)/2$, with expectation $(1 + p)/2$. Hence the expected mean is $p(1 + p)/2$, which falls short of $p$ by $p(1 - p)/2$. The general argument of Nie and coauthors shows that, for algorithms that sample an arm more when its current estimate is higher, the sample mean of each arm is biased downward; the bias is largest for arms that are abandoned early, since their estimates are frozen at unluckily low values.
+
+The second result explains the corrected estimator.
+
+:::proposition{#prop:aipw title="adaptively weighted AIPW (Hadad, Hirshberg, Zhan, Wager and Athey 2021)"}
+Let $e_t(a)$ be the known probability that participant $t$ receives arm $a$ given the past, bounded below by a floor, and let $\hat\mu_{t-1}(a)$ be any prediction built from earlier data. The score $\Gamma_t(a) = \hat\mu_{t-1}(a) + \mathbf{1}\{A_t = a\}(Y_t - \hat\mu_{t-1}(a))/e_t(a)$ has conditional mean $Q(a)$, the arm's true mean, given the past. With weights $h_t = \sqrt{e_t(a)}$, the estimator $\sum_t h_t\Gamma_t/\sum_t h_t$ is consistent and, under regularity conditions, asymptotically normal with the variance estimated in AE2.
+:::
+
+Given the past, $\mathbb{E}[\mathbf{1}\{A_t = a\}(Y_t - \hat\mu_{t-1}(a))] = e_t(a)(Q(a) - \hat\mu_{t-1}(a))$, so dividing by $e_t(a)$ and adding $\hat\mu_{t-1}(a)$ gives $Q(a)$: the scores form a martingale difference sequence around $Q(a)$ whatever the assignment rule, which is why the propensities must be known, as they are in an experiment. Their conditional variances are of order $1/e_t(a)$, which varies wildly as the design shifts, so an unweighted average does not obey a central limit theorem; weighting by $\sqrt{e_t(a)}$ makes each weighted score's variance of the same order, which is the condition of the martingale central limit theorem. The same scores underlie the off-policy estimators of [[VI.2.1]], where the logging policy plays the role of the design.
+
+The third result states what each design optimizes.
+
+:::proposition{#prop:tradeoff title="welfare, learning and inference"}
+Thompson sampling's share of participants assigned to suboptimal arms vanishes as the experiment grows, so it asymptotically maximizes participants' total outcomes, but for the same reason the probability that it recommends a suboptimal arm does not fall at the best attainable rate. Exploration sampling, which assigns in proportion to $p_k(1 - p_k)$, keeps assigning the best arm's closest rivals and attains the optimal rate at which the probability of recommending a suboptimal arm falls (Kasy and Sautmann 2021; Russo 2020 for the related top-two Thompson sampling). Equal allocation maximizes the precision of comparisons between the best and the worst arm when their variances are similar, which is why its power exceeds Thompson sampling's.
+:::
+
+As the posterior concentrates, $p_k \to 1$ for the best arm and $p_k \to 0$ for the others, so Thompson sampling's assignment to the others vanishes, which minimizes regret [[I.2.3]] but also starves the comparisons that determine whether the recommendation is right. Under exploration sampling, the weight $p_k(1 - p_k)$ of the leading arm falls as its posterior probability approaches one, while the weights of contenders stay comparable, so the design balances evidence about the leader and its closest rivals, which is what minimizes the probability of a wrong recommendation in large experiments. In our simulation, exploration sampling raises the probability of a correct recommendation from 94.2% to 96.2% at a cost of 8 successes per 1,000 participants relative to Thompson sampling.
+
+:::keyresult
+Adaptive experiments trade off three goals. Thompson sampling served participants best, with 138 successes per 1,000 against 124 for equal allocation, without lowering the chance of finding the best programme, but it biased the estimates of the programmes it abandoned and weakened the comparison between the best and the worst. Exploration sampling found the best programme most often. Valid inference after adaptive assignment requires estimators that use the known assignment probabilities, such as adaptively weighted AIPW, which reduced the bias and restored coverage close to the nominal level, and a floor on assignment probabilities that keeps every arm observed.
+:::
+
+## Computation {layer=B}
+
+The Python code runs 2,000 experiments under each design and computes the sample-mean and adaptively weighted estimates with their intervals. It runs in about 90 seconds.
+
+```python
+import numpy as np
+
+# An adaptive experiment: three job-search programmes with success probabilities 0.10, 0.12 and 0.15 are tested on 2,000
+# participants who arrive in 20 batches of 100. Thompson sampling assigns each batch with the posterior probability that each
+# programme is best (Beta(1,1) priors), with a floor of 0.05 per arm; a fixed design assigns a third to each arm.
+P_TRUE = np.array([0.10, 0.12, 0.15]); K, NBATCH, BSIZE, FLOOR = 3, 20, 100, 0.05
+def ts_probs(s, f, g, draws=4000, exploration=False):
+    th = g.beta(1 + s[:, None], 1 + f[:, None], size=(K, draws)); p = np.bincount(np.argmax(th, 0), minlength=K) / draws
+    if exploration: p = p * (1 - p) + 1e-12; p = p / p.sum()          # exploration sampling (Kasy and Sautmann 2021)
+    p = np.maximum(p, FLOOR); return p / p.sum()
+def experiment(g, design):
+    s, f = np.zeros(K), np.zeros(K); A, Y, E = [], [], []
+    for b in range(NBATCH):
+        e = np.full(K, 1 / K) if design == 'fixed' else ts_probs(s, f, g, exploration=(design == 'exploration'))
+        a = g.choice(K, size=BSIZE, p=e); y = (g.random(BSIZE) < P_TRUE[a]).astype(float)
+        A.append(a); Y.append(y); E.append(np.tile(e, (BSIZE, 1)))
+        s += np.bincount(a, weights=y, minlength=K); f += np.bincount(a, weights=1 - y, minlength=K)
+    return np.concatenate(A), np.concatenate(Y), np.concatenate(E), s, f
+def naive(A, Y):
+    m = np.array([Y[A == k].mean() if np.any(A == k) else np.nan for k in range(K)]); n = np.bincount(A, minlength=K)
+    se = np.sqrt(m * (1 - m) / np.maximum(n, 1)); return m, se
+def aw_aipw(A, Y, E):
+    """Adaptively weighted AIPW (Hadad, Hirshberg, Zhan, Wager and Athey 2021) with variance-stabilizing weights sqrt(e)."""
+    est, se = np.zeros(K), np.zeros(K); n = len(A); batch = np.repeat(np.arange(NBATCH), BSIZE)
+    for k in range(K):
+        mu_prev = np.zeros(n)
+        for b in range(1, NBATCH):                                 # outcome model: arm mean from earlier batches (0.5 prior)
+            m = (A[:b * BSIZE] == k); mu_prev[batch == b] = (Y[:b * BSIZE][m].sum() + 0.5) / (m.sum() + 1)
+        mu_prev[batch == 0] = 0.5
+        e = E[:, k]; G = mu_prev + (A == k) / e * (Y - mu_prev); h = np.sqrt(e)
+        q = np.sum(h * G) / np.sum(h); est[k] = q; se[k] = np.sqrt(np.sum(h ** 2 * (G - q) ** 2)) / np.sum(h)
+    return est, se
+DESIGNS = ('fixed', 'adaptive', 'exploration')
+R = 2000; res = {d: dict(nv=[], nse=[], aw=[], ase=[], succ=[], best=[], share=[]) for d in DESIGNS}
+for r in range(R):
+    for j, d in enumerate(DESIGNS):
+        g = np.random.default_rng(10 * r + j); A, Y, E, s, f = experiment(g, d)
+        m, se = naive(A, Y); q, qse = aw_aipw(A, Y, E)
+        res[d]['nv'].append(m); res[d]['nse'].append(se); res[d]['aw'].append(q); res[d]['ase'].append(qse)
+        res[d]['succ'].append(Y.mean()); res[d]['best'].append(np.argmax((1 + s) / (2 + s + f)) == 2); res[d]['share'].append(np.bincount(A, minlength=K) / len(A))
+for d in res:
+    for k in res[d]: res[d][k] = np.array(res[d][k])
+OUT = {}
+for d in DESIGNS:
+    z = res[d]; cov_n = np.mean(np.abs(z['nv'] - P_TRUE) <= 1.96 * z['nse'], 0); cov_a = np.mean(np.abs(z['aw'] - P_TRUE) <= 1.96 * z['ase'], 0)
+    OUT[d] = dict(bias_n=np.nanmean(z['nv'] - P_TRUE, 0), bias_a=np.mean(z['aw'] - P_TRUE, 0), cov_n=cov_n, cov_a=cov_a, sd_n=np.nanstd(z['nv'], 0), sd_a=np.std(z['aw'], 0))
+    print(f"{d} design over {R} experiments: success rate among participants {z['succ'].mean():.4f}; share assigned to each arm " + ', '.join(f'{v:.3f}' for v in z['share'].mean(0)) +
+          f"; best arm chosen at the end {z['best'].mean():.3f}")
+    print("   sample means: bias " + ', '.join(f'{v:+.4f}' for v in OUT[d]['bias_n']) + "; coverage of 95% intervals " + ', '.join(f'{v:.3f}' for v in cov_n) +
+          "; sd " + ', '.join(f'{v:.4f}' for v in OUT[d]['sd_n']))
+    print("   adaptively weighted AIPW: bias " + ', '.join(f'{v:+.4f}' for v in OUT[d]['bias_a']) + "; coverage " + ', '.join(f'{v:.3f}' for v in cov_a) +
+          "; sd " + ', '.join(f'{v:.4f}' for v in OUT[d]['sd_a']))
+# Difference between the best and the worst programme.
+for d in DESIGNS:
+    z = res[d]; dn = z['nv'][:, 2] - z['nv'][:, 0]; sn = np.sqrt(z['nse'][:, 2] ** 2 + z['nse'][:, 0] ** 2)
+    print(f"{d}: difference best - worst, sample means: mean {dn.mean():.4f} (true 0.05), coverage {np.mean(np.abs(dn - 0.05) <= 1.96 * sn):.3f}, rejects zero in {np.mean(dn / sn > 1.96):.3f}")
+# Bias under the null: three identical arms with success 0.12 (Nie, Tian, Taylor and Zou 2018).
+P_NULL = np.array([0.12, 0.12, 0.12]); bias0 = []
+for r in range(R):
+    g = np.random.default_rng(100000 + r); P_TRUE_SAVE = P_TRUE.copy(); P_TRUE[:] = P_NULL
+    A, Y, E, s, f = experiment(g, 'adaptive'); P_TRUE[:] = P_TRUE_SAVE
+    m, _ = naive(A, Y); q, _ = aw_aipw(A, Y, E); bias0.append(np.r_[m - 0.12, q - 0.12, np.max(m) - 0.12])
+bias0 = np.array(bias0)
+print(f"three identical arms (0.12) under Thompson sampling: mean bias of sample means {bias0[:, :3].mean():+.4f}, of AIPW {bias0[:, 3:6].mean():+.4f};"
+      f" the arm reported best overstates its success rate by {bias0[:, 6].mean():+.4f} (winner's curse)")
+```
+
+The posterior probabilities of being best are estimated by simulation, which adds a little noise to the assignment probabilities; what matters for inference is that the probabilities actually used are recorded, since they enter the inverse-propensity scores.
+
+## Evidence and applications {layer=B}
+
+Adaptive designs are spreading in economics and policy evaluation. Caria and coauthors (2024) combined adaptivity with targeting, learning which assistance worked for which refugees; Kasy and Sautmann (2021) applied exploration sampling to an agricultural extension experiment in India; and Offer-Westort, Coppock and Green (2021) reviewed applications in political science, emphasizing the inference problems studied here. On online platforms, bandit-based testing is routine, and the negative bias of adaptively collected data is one reason why platforms often run a final fixed-allocation test before launching a winner. Zhang, Janson and Murphy (2020) showed that in batched bandits even estimators that look standard can fail to be normal when the arms are close, and proposed batched estimators that remain valid.
+
+Adaptive experiments are the economic counterpart of the exploration problems that run through this book, with the added requirement that the data be usable for inference afterward, which is the concern of off-policy evaluation [[VI.2.1]]. When assignment is also personalized, the experimenter faces a contextual bandit, and the learned assignment rule is itself a policy whose value must be estimated, the problem of policy learning (Athey and Wager 2021). Pricing experiments, in which a seller learns demand by varying prices, are the subject of the next entry [[IX.3.7]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="The two-draw example"}
+In the example of @prop:negbias with $p = 0.5$, compute the expected sample mean and the bias. What happens if the arm is sampled a second time after a failure instead of after a success?
+
+:::solution
+The expected mean is $p(1 + p)/2 = 0.375$, a bias of $-0.125$. If the second draw follows a failure instead, the mean is 1 after a success and $Y_2/2$ after a failure, with expectation $p + (1 - p)p/2 = 0.5 + 0.125 = 0.625$, a positive bias: the direction depends on whether the algorithm samples more after good or after bad outcomes, and optimistic algorithms sample more after good ones.
+:::
+::::
+
+::::exercise{level=2 title="Exploration sampling weights"}
+After some batches, the posterior probabilities that three programmes are best are 0.8, 0.15 and 0.05. Compute the assignment shares under Thompson sampling and exploration sampling, before applying a floor.
+
+:::solution
+Thompson sampling assigns 0.80, 0.15 and 0.05. Exploration sampling uses $p(1 - p)$: 0.16, 0.1275 and 0.0475, which sum to 0.335, giving shares of 0.478, 0.381 and 0.142. The leader's share falls from 80% to 48% and its closest rival's rises from 15% to 38%, which concentrates evidence on the comparison that decides the recommendation.
+:::
+::::
+
+::::exercise{level=3 title="Choosing a design"}
+A government agency will run an experiment with three training programmes and then adopt one for the whole country. Participants in the experiment are a small fraction of those who will eventually be affected, and the agency must also report the programmes' effects to parliament. Which design would you recommend, and how would you report the results?
+
+:::solution
+Since the experiment's participants are few relative to those affected by the decision, the agency's main goal is to choose the best programme, which favours exploration sampling over Thompson sampling, and its reporting goal favours keeping every programme observed with a substantial floor, which also protects inference. The results should be reported with estimators that use the recorded assignment probabilities, such as adaptively weighted AIPW, with confidence intervals for each programme and for the differences that matter, and with a note that the recommended programme's estimated effect is subject to a winner's curse, which a short confirmatory phase with fixed allocation, or a shrinkage correction, can address.
+:::
+::::
+
+## History {layer=A}
+
+Thompson (1933) proposed assigning treatments by the probability of being best, the idea that bandit theory later formalized. Nie, Tian, Taylor and Zou (2018) explained the negative bias of adaptively collected data, Zhang, Janson and Murphy (2020) and Hadad, Hirshberg, Zhan, Wager and Athey (2021) developed valid inference for adaptive designs, and Kasy and Sautmann (2021) introduced exploration sampling for policy choice. Caria and coauthors (2024) ran an adaptive targeted field experiment, and Offer-Westort, Coppock and Green (2021) brought adaptive designs to political science.
