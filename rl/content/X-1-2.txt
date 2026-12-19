@@ -1,0 +1,247 @@
+:::summary
+Since 2024, the largest gains in what language models can do have come from reinforcement learning on problems whose answers can be checked: a mathematics answer either matches the solution or it does not, and a program either passes its tests or it fails. This entry studies the method that made this practical, group relative policy optimization (GRPO), which answers each problem several times and rewards each answer relative to the others, and it uses a small simulated reasoning model to show what such training does and does not do. GRPO's comparison within a group is an old idea from the economics of incentives: like relative performance evaluation, it removes the common shock, here the problem's difficulty, from each answer's reward. Its learning signal comes only from problems the model sometimes solves and sometimes fails, so that in our simulation the share of problems that teach nothing rises from 22% to 38% as training proceeds. Training raises the share of test problems solved at the first attempt from 0.25 to 0.36, but it does so by concentrating the model on the strategies that work most often, so that the base model, allowed several attempts, solves more problems than the trained model from four attempts on: with 64 attempts the base model solves 99% and the trained model 92%. Reinforcement learning with verifiable rewards sharpens what the model can already do more than it broadens it, the pattern Yue et al. (2025) document in large models.
+:::
+
+## Motivation {layer=A}
+
+Rewards learned from human preferences [[X.1.1]] are noisy, costly and open to exploitation, because the reward model is only an estimate of what people want [[VI.3.4]]. For some tasks a better reward is available. In mathematics with a known answer and in programming with tests, a program can verify the output, so the reward is cheap, exact and hard to fool, and reinforcement learning can run on millions of problems without a human in the loop. Lambert et al. (2024) named the approach reinforcement learning with verifiable rewards (RLVR), and it underlies the reasoning models released since OpenAI's o1 (Jaech et al. 2024) and DeepSeek-R1 (DeepSeek-AI 2025). In DeepSeek-R1-Zero, applying it directly to a pretrained model raised the share of 2024 American Invitational Mathematics Examination problems solved at the first attempt from 15.6% to 71.0%, while the model learned, without being told, to write longer chains of reasoning and to check its own work.
+
+The algorithm behind DeepSeek-R1, GRPO (Shao et al. 2024), is a policy-gradient method of the kind studied in [[V.1.1]] and [[V.1.2]] with one change: instead of training a critic to predict each answer's value, it answers each question several times and uses the group's average reward as the baseline. This entry explains why the change works, what it implies for which problems the model learns from, and why the gains it produces are mostly gains in reliability rather than in the range of problems the model can solve. The economics is closer than it looks. Comparing answers to the same question is relative performance evaluation (Holmström 1982), the reason firms compare a manager with peers facing the same market, and the fact that only verifiable outcomes are rewarded is the multitask problem of Holmström and Milgrom (1991), in which incentives on measurable outputs draw effort away from unmeasured ones.
+
+## Learning from checked answers {layer=A}
+
+We study a small model of reasoning that keeps the features that matter. There are 20 types of problem with 50 problems each, half for training and half for testing, and for each type the model chooses among 10 solution strategies, with probabilities given by a softmax over its logits. Strategy $k$ solves a particular problem with a probability that combines the strategy's general quality for the problem type and a problem-specific fit, so that different strategies solve different problems, and the base model's logits, standing in for pretraining, are only weakly related to the strategies' quality. A verifier gives reward 1 for a correct answer and 0 otherwise. The base model solves 25% of test problems at the first attempt; the best single strategy for each type would solve 36%, and if the model could choose the best strategy for each individual problem it would solve 71%.
+
+GRPO trains the model as follows. It draws a batch of problems, samples $G$ answers to each, checks them, and gives each answer the advantage $A_i = (r_i - \bar r)/s_r$, its reward minus the group's mean divided by the group's standard deviation; the policy-gradient step then raises the probability of answers with positive advantage and lowers that of answers with negative advantage. The algorithm, in the form used by DeepSeek-R1, is below; in our tabular model the clipping and the KL penalty play no role unless stated, since we take one gradient step per batch.
+
+```text
+Group relative policy optimization (GRPO)
+Input: policy π_θ, reference policy π_ref, group size G, clip ε, KL weight β, step size α
+repeat
+    draw a batch of questions q
+    for each q: sample answers o_1, ..., o_G from π_θ_old(· | q) and compute verified rewards r_1, ..., r_G
+        A_i ← (r_i − mean(r)) / std(r)                  # zero for every answer if all rewards are equal
+    L(θ) ← mean over q, i, tokens t of
+           min( ρ_{i,t} A_i , clip(ρ_{i,t}, 1−ε, 1+ε) A_i ) − β KL(π_θ ‖ π_ref),
+           where ρ_{i,t} = π_θ(o_{i,t} | q, o_{i,<t}) / π_θ_old(o_{i,t} | q, o_{i,<t})
+    θ ← θ + α ∇_θ L(θ)    (several gradient steps on the same batch)
+    θ_old ← θ
+```
+
+The left panel of @fig:training shows that training works. With 64 problems and 8 answers per step, GRPO raises test accuracy from 0.25 to 0.33 within 100 steps and to 0.36 after 1,500, where it matches the best single strategy for each type. Three alternatives with step sizes tuned in the same way reach the same level: REINFORCE with the raw reward as advantage reaches 0.361, the group mean without the division by the standard deviation 0.360, and a baseline that learns each problem's success rate from past groups, a simple critic, 0.365, and gets there fastest. In this problem most answers fail and earn zero, so the choice of baseline matters little; its role is clearer in the theory below.
+
+:::figure{src="X-1-2-training" #fig:training}
+Left: share of test problems solved at the first attempt during training, averaged over three runs, for REINFORCE without a baseline, with the group mean as baseline, with GRPO's mean and standard deviation, and with a learned per-problem value as baseline; dotted lines show the base model and the best single strategy per problem type. Right: share of GRPO's groups of eight answers in which all answers are right or all are wrong, so that every advantage is zero, as a 25-step moving average.
+:::
+
+The right panel shows a cost specific to group comparisons. If all eight answers to a problem are correct, or all are wrong, every advantage is zero and the problem contributes nothing to the update. At the start, 22% of groups are uninformative in this sense, mostly problems the model never solves; as training makes the model reliable on the problems it can solve, the share rises to 38%, so more than a third of the computation spent generating answers teaches nothing. Yu et al. (2025) address this by dynamic sampling, discarding such problems and drawing more until the batch is full of informative ones, and the widget shows how the size of the group changes the share of problems that can teach.
+
+:::widget{type=rl-grpo}
+:::
+
+## Sharper, not broader {layer=A}
+
+The left panel of @fig:signal compares the base and trained models when each may try a problem $k$ times and succeeds if any attempt is correct, the pass@$k$ measure. At one attempt the trained model is clearly better, 0.36 against 0.25, and at two attempts still better, 0.49 against 0.41, but at four attempts the two are equal at 0.60, and beyond that the base model wins: at 8 attempts it solves 79% against 70%, and at 64 attempts 99% against 92%. Training raised the probability of the strategies that work on most problems of a type and almost eliminated the others, reducing the entropy of the strategy choice from 1.78 nats to 0.12, and the problems that only the abandoned strategies could solve became harder to solve however many attempts are allowed. The trained model does better than the base model on only 60% of the test problems.
+
+:::figure{src="X-1-2-signal" #fig:signal}
+Left: pass@k, the share of test problems solved in at least one of k independent attempts, for the base model, the model after 1,500 steps of GRPO, and a model trained by GRPO with a KL penalty of 0.1 toward the base model. Right: for a problem solved with probability p by one answer and groups of eight answers, the expected advantage-weighted share of correct answers per answer under the group-mean baseline and under GRPO's division by the group's standard deviation, and the probability that all eight answers agree so that the update is zero.
+:::
+
+This is the pattern Yue et al. (2025) found in large language models across model families, algorithms and benchmarks: models trained with verifiable rewards beat their base models at pass@1 but are beaten at large $k$, because training makes the model more likely to produce reasoning paths it could already produce rather than teaching it new ones. The KL penalty toward the base model softens the trade-off: with a penalty of 0.1, the trained model solves 35% of problems at the first attempt, slightly fewer than without the penalty, but it keeps an entropy of 0.73 nats and comes close to the base model at large $k$, solving 97% of problems in 64 attempts against the base model's 99%. Whether reinforcement learning can teach a model genuinely new abilities, rather than select among those it has, is one of the central open questions about reasoning models [[X.1.5]].
+
+## Environment {layer=B}
+
+The simulations use the following design.
+
+:::assumptions
+- **RV1 (Toy reasoning model).** 20 problem types, 50 problems each (25 training, 25 test); 10 strategies per type with softmax probabilities over logits $\theta_t$; strategy $k$ solves problem $q$ of type $t$ with probability $\sigma(b_{tk} + e_{qk})$, $b_{tk} \sim N(-3, 1.5^2)$, $e_{qk} \sim N(0, 2.5^2)$; base logits $0.5b_{tk} + N(0, 1)$; reward 1 if correct.
+- **RV2 (Training).** Batches of 64 training problems with $G = 8$ answers each; one on-policy gradient step per batch; 1,500 steps; advantages $r$, $r - \bar r$, $(r - \bar r)/(s_r + 10^{-6})$ or $r - \hat V(q)$ with $\hat V$ updated toward each group's mean with weight 0.3; step sizes chosen from 0.1, 0.3, 1 and 3 by final test accuracy; three runs each. The KL variant subtracts $0.1\nabla_\theta\mathrm{KL}(\pi_\theta \,\Vert\, \pi_{\text{base}})$.
+- **RV3 (Evaluation).** Pass@1 computed exactly from the strategy probabilities; pass@$k = 1 - (1 - \text{pass@1})^k$ per problem, averaged over test problems.
+:::
+
+RV1 abstracts from everything that makes reasoning long: an answer here is a single choice rather than a sequence of thousands of tokens, so the credit-assignment problems of long chains, and the length biases that Liu et al. (2025) identify in GRPO's per-token averaging, do not arise. It keeps the features that drive the results: a policy shared across problems, a reward that only checks the final answer, and strategies whose usefulness differs across problems.
+
+## Derivations and results {layer=B}
+
+The first result shows that the group baseline leaves the gradient's direction unchanged.
+
+:::proposition{#prop:group title="group baselines"}
+Let $p(\theta) = \mathbb E_{o \sim \pi_\theta}[r(o)]$ be a problem's success probability and let $o_1, \dots, o_G$ be independent answers. The leave-one-out estimator $\frac1G\sum_i \big(r_i - \frac{1}{G-1}\sum_{j \neq i} r_j\big)\nabla\log\pi_\theta(o_i)$ is unbiased for $\nabla p$, and the estimator with the full group mean $\bar r$ has expectation $\frac{G-1}{G}\nabla p$.
+:::
+
+For the leave-one-out version, the baseline is independent of $o_i$, so $\mathbb E[b\,\nabla\log\pi_\theta(o_i)] = \mathbb E[b]\,\mathbb E[\nabla\log\pi_\theta(o_i)] = 0$, and the expectation is $\mathbb E[r_i\nabla\log\pi_\theta(o_i)] = \nabla p$ by the likelihood-ratio identity of [[V.1.1]]. The full mean contains $r_i/G$, so $r_i - \bar r = \frac{G-1}{G}\big(r_i - \frac{1}{G-1}\sum_{j \neq i}r_j\big)$, which scales the leave-one-out estimator by $(G - 1)/G$. Ahmadian et al. (2024) use the leave-one-out form, and the simulations confirm that the average batch gradient of each estimator points in the direction of the true gradient, with cosines of 0.997 to 0.999.
+
+The second result explains why the baseline should depend on the problem.
+
+:::proposition{#prop:rpe title="the group as relative performance evaluation"}
+Among baselines $b(q)$ that depend only on the problem, the variance of $(r - b(q))\nabla\log\pi_\theta(o \mid q)$ is minimized, when $\lVert\nabla\log\pi_\theta\rVert^2$ is roughly uncorrelated with the reward, by $b(q) \approx p(q)$, the problem's success probability. A baseline that does not depend on the problem leaves the variation of $p(q)$ across problems in the estimator.
+:::
+
+Conditioning on the problem, the variance contributed by the baseline is $\mathbb E[(r - b)^2\lVert\nabla\log\pi\rVert^2 \mid q]$, which under the stated approximation is minimized by $b = \mathbb E[r \mid q] = p(q)$, the optimal-baseline result of [[V.1.2]] applied problem by problem. Problem difficulty is a common shock to all answers to the same problem, so comparing each answer with others to the same problem removes it, as relative performance evaluation removes shocks common to agents in the same market (Holmström 1982) and rank-order tournaments base pay on comparisons rather than levels (Lazear and Rosen 1981). The group mean estimates $p(q)$ without a critic, which is what made GRPO attractive for models with hundreds of billions of parameters, where PPO's critic is a second model of similar size. In RV1 most rewards are zero, and a zero reward without a baseline contributes nothing, so the baseline's benefit is modest: a single batch gradient's cosine with the true gradient is 0.48 without a baseline, 0.49 with the group mean and 0.51 with a learned value.
+
+The third result describes where the learning signal comes from.
+
+:::proposition{#prop:signal title="the learning signal of a group"}
+With binary rewards and $G$ answers to a problem solved with probability $p$, the update is zero with probability $p^G + (1 - p)^G$. With the group-mean baseline, the expected advantage-weighted number of correct answers, per answer, is $\frac{G-1}{G}p(1 - p)$; dividing advantages by the group's standard deviation replaces it by $\mathbb E\big[\sqrt{f(1 - f)}\,\big]$ over groups, where $f$ is the share of correct answers in the group, which is proportional to $\sqrt{p(1 - p)}$ for large $G$.
+:::
+
+If $m$ of the $G$ answers are correct, the correct answers' advantages under the group mean sum to $m(1 - m/G)$, whose expectation under the binomial distribution is $Gp - p(1-p) - Gp^2 = (G - 1)p(1 - p)$. Dividing by the group's standard deviation $\sqrt{f(1 - f)}$ with $f = m/G$ turns $m(1 - f) = Gf(1 - f)$ into $G\sqrt{f(1 - f)}$. Both signals vanish for problems the model always or never solves and peak at $p = 1/2$, so learning concentrates on problems of intermediate difficulty, which motivates curricula that select such problems. The division by the standard deviation flattens the profile: with $G = 8$, a problem solved 10% of the time gets 36% of the signal of a problem solved half the time under the mean baseline but 45% under GRPO, which is the difficulty bias that Liu et al. (2025) remove in their variant, Dr. GRPO, because it lets nearly solved and nearly hopeless problems weigh more than their contribution to expected accuracy.
+
+The last result explains the pass@$k$ crossing.
+
+:::proposition{#prop:sharpen title="pass@1 and pass@k disagree"}
+For a policy $\pi$ shared across the problems of a type, average pass@1, $\sum_k\pi_k\bar s_k$ with $\bar s_k$ the strategy's average success rate, is linear in $\pi$ and maximized by putting all probability on the best strategy. Average pass@$k$, $\frac1Q\sum_q\big[1 - (1 - \sum_j\pi_j s_{qj})^k\big]$, is concave in $\pi$, and as $k$ grows it approaches the share of problems with $\sum_j\pi_j s_{qj} > 0$, which is largest when every strategy keeps positive probability.
+:::
+
+Linearity follows from the definition, and concavity from the concavity of $x \mapsto 1 - (1 - x)^k$. For small $k$ the objectives agree, since pass@$k$ is close to $k$ times pass@1; for large $k$ they disagree, because pass@$k$ rewards coverage, the number of problems the policy can solve at all, while pass@1 rewards the average rate. A policy gradient on pass@1 therefore moves toward a vertex of the simplex and gives up coverage, and the KL penalty, whose solution is $\pi \propto \pi_{\text{base}}\exp(\cdot/\beta)$ by the logic of [[X.1.1]], keeps every strategy in play at a small cost in pass@1.
+
+:::keyresult
+Reinforcement learning with verifiable rewards is a policy-gradient method whose baseline is the average reward of a group of answers to the same problem, which removes problem difficulty as relative performance evaluation removes common shocks, and whose learning signal is zero for problems the model always or never solves, so that the share of uninformative groups rose from 22% to 38% during our training. Training on first-attempt accuracy concentrates the model on the strategies that work most often: in our simulation it raised pass@1 from 0.25 to 0.36 but lowered pass@64 from 0.99 to 0.92, the sharpening that Yue et al. (2025) document in large models, and a KL penalty toward the base model preserved the breadth at a small cost in first-attempt accuracy.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the toy reasoning model, trains it with the four advantage estimators, computes the cosines of batch gradients with the true gradient at the base model, evaluates pass@$k$, and computes the learning signal of @prop:signal exactly. It runs in about ten seconds.
+
+```python
+import numpy as np
+sig = lambda x: 1 / (1 + np.exp(-x))
+
+# A toy reasoning model. Problems come in 20 types, with 50 problems per type, half for training and half for testing. For each
+# type the model chooses one of 10 solution strategies with softmax probabilities over logits theta[type]; strategy k solves
+# problem q of type t with probability sigma(b[t, k] + e[q, k]), where b is the strategy's general quality for the type and e a
+# problem-specific fit, so that different strategies solve different problems. The pretrained ("base") logits are only weakly
+# related to quality. The reward is 1 if the answer is verified correct and 0 otherwise.
+T, K, NQ = 20, 10, 50
+g0 = np.random.default_rng(1)
+B = g0.normal(-3.0, 1.5, (T, K)); E = g0.normal(0, 2.5, (T, NQ, K)); S = sig(B[:, None, :] + E)      # success probabilities
+TH0 = 0.5 * B + g0.normal(0, 1, (T, K))
+TRAIN, TEST = np.arange(25), np.arange(25, 50)
+def softmax(z): z = z - z.max(-1, keepdims=True); e = np.exp(z); return e / e.sum(-1, keepdims=True)
+def pass1(th, idx): return np.einsum('tk,tqk->tq', softmax(th), S[:, idx, :])                       # exact pass@1 per problem
+def passk(th, idx, ks): p = pass1(th, idx).ravel(); return np.array([np.mean(1 - (1 - p) ** k) for k in ks])
+
+def train(method, lr, steps=1500, batch=64, G=8, seed=0, beta_kl=0.0):
+    """method: 'reinforce' (A = r), 'mean' (A = r - group mean), 'grpo' (A = (r - mean) / std), 'critic' (A = r - V(q) with
+    a per-problem value learned by a running average). One gradient step per batch, on-policy."""
+    g = np.random.default_rng(seed); th = TH0.copy(); V = np.full((T, NQ), 0.0); curve = []; zero = []
+    for it in range(steps):
+        t = g.integers(T, size=batch); q = g.choice(TRAIN, size=batch); P = softmax(th[t])             # (batch, K)
+        k = (P.cumsum(1)[:, None, :] < g.random((batch, G, 1))).sum(-1).clip(0, K - 1)                # (batch, G) strategies
+        r = (g.random((batch, G)) < S[t[:, None], q[:, None], k]).astype(float)
+        m = r.mean(1, keepdims=True); sd = r.std(1, keepdims=True)
+        if method == 'reinforce': A = r
+        elif method == 'mean': A = r - m
+        elif method == 'grpo': A = (r - m) / (sd + 1e-6)
+        else: A = r - V[t, q][:, None]; V[t, q] += 0.3 * (m[:, 0] - V[t, q])
+        zero.append(np.mean(sd[:, 0] == 0))
+        onehot = np.zeros((batch, G, K)); np.put_along_axis(onehot, k[..., None], 1.0, axis=-1)
+        grad = ((onehot - P[:, None, :]) * A[..., None]).sum(1) / G                                    # (batch, K)
+        if beta_kl: grad -= beta_kl * (P * (np.log(P) - np.log(softmax(TH0[t])))) - beta_kl * P * (P * (np.log(P) - np.log(softmax(TH0[t])))).sum(1, keepdims=True)
+        np.add.at(th, t, lr * grad / batch * T)
+        if it % 25 == 0 or it == steps - 1: curve.append((it, pass1(th, TEST).mean(), pass1(th, TRAIN).mean()))
+    return th, np.array(curve), np.array(zero)
+print(f"base model: pass@1 train {pass1(TH0, TRAIN).mean():.3f}, test {pass1(TH0, TEST).mean():.3f};"
+      f" best single strategy per type (test) {np.mean([S[t][TEST][:, S[t][TRAIN].mean(0).argmax()].mean() for t in range(T)]):.3f};"
+      f" best strategy per problem (test oracle) {S[:, TEST, :].max(-1).mean():.3f}")
+RUNS = {}
+for method in ('reinforce', 'mean', 'grpo', 'critic'):
+    best = None
+    for lr in (0.1, 0.3, 1.0, 3.0):
+        res = [train(method, lr, seed=s) for s in range(3)]; fin = np.mean([c[-1, 1] for _, c, _ in res])
+        if best is None or fin > best[0]: best = (fin, lr, res)
+    RUNS[method] = best
+    curves = np.mean([c for _, c, _ in best[2]], 0)
+    at = {int(c[0]): c[1] for c in curves}
+    print(f"{method}: best lr {best[1]}; test pass@1 after 100/300/1500 steps {at[100]:.3f}/{at[300]:.3f}/{curves[-1, 1]:.3f} (train {curves[-1, 2]:.3f})")
+z = np.mean([zz for _, _, zz in RUNS['grpo'][2]], 0)
+print(f"GRPO: share of groups with identical rewards (no learning signal) in steps 1-50 {z[:50].mean():.3f}, 700-750 {z[700:750].mean():.3f}, last 50 {z[-50:].mean():.3f}")
+# How well a single batch gradient points in the direction of the true gradient of average training pass@1, at the base model:
+# the group baseline compares each answer with others to the same problem, removing problem difficulty, a common shock.
+def true_grad(th):
+    P = softmax(th); s = S[:, TRAIN, :]; p = np.einsum('tk,tqk->tq', P, s)
+    return (P[:, None, :] * (s - p[..., None])).mean(1)                                                   # (T, K)
+def batch_grad(method, th, g, batch=64, G=8, V=None):
+    t = g.integers(T, size=batch); qi = g.integers(len(TRAIN), size=batch); q = TRAIN[qi]; P = softmax(th[t])
+    k = (P.cumsum(1)[:, None, :] < g.random((batch, G, 1))).sum(-1).clip(0, K - 1)
+    r = (g.random((batch, G)) < S[t[:, None], q[:, None], k]).astype(float); m = r.mean(1, keepdims=True); sd = r.std(1, keepdims=True)
+    A = {'reinforce': r, 'mean': r - m, 'grpo': (r - m) / (sd + 1e-6), 'critic': r - (V[t, qi][:, None] if V is not None else 0)}[method]
+    onehot = np.zeros((batch, G, K)); np.put_along_axis(onehot, k[..., None], 1.0, axis=-1)
+    out = np.zeros((T, K)); np.add.at(out, t, ((onehot - P[:, None, :]) * A[..., None]).sum(1) / G); return out
+TG = true_grad(TH0).ravel(); VTRUE = np.einsum('tk,tqk->tq', softmax(TH0), S[:, TRAIN, :])
+COS = {}
+for method in ('reinforce', 'mean', 'grpo', 'critic'):
+    g = np.random.default_rng(7); Gs = np.array([batch_grad(method, TH0, g, V=VTRUE).ravel() for _ in range(2000)]); mg = Gs.mean(0)
+    cs = Gs @ TG / (np.linalg.norm(Gs, axis=1) * np.linalg.norm(TG) + 1e-12); COS[method] = (cs.mean(), mg @ TG / (np.linalg.norm(mg) * np.linalg.norm(TG)))
+    print(f"{method}: mean cosine of one batch gradient with the true gradient {cs.mean():.3f}; cosine of the average gradient {COS[method][1]:.3f}")
+
+# pass@k of the base model and the GRPO-trained model on the test problems.
+KS = np.array([1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 4096]); THG = RUNS['grpo'][2][0][0]
+PK_BASE = passk(TH0, TEST, KS); PK_RL = passk(THG, TEST, KS)
+print("pass@k base: " + ", ".join(f"{k}: {v:.3f}" for k, v in zip(KS, PK_BASE)))
+print("pass@k GRPO: " + ", ".join(f"{k}: {v:.3f}" for k, v in zip(KS, PK_RL)))
+cross = KS[np.argmax(PK_BASE > PK_RL)] if np.any(PK_BASE > PK_RL) else None; print("smallest k at which the base model beats the trained model:", cross)
+pb, pr = pass1(TH0, TEST).ravel(), pass1(THG, TEST).ravel()
+print(f"test problems: trained model better on {np.mean(pr > pb):.3f}; problems with base pass@1 > 0.01 whose trained pass@1 falls below 0.001: {np.mean((pb > 0.01) & (pr < 0.001)):.3f};"
+      f" entropy of strategy choice base {np.mean(-(softmax(TH0) * np.log(softmax(TH0))).sum(1)):.2f} nats, trained {np.mean(-(softmax(THG) * np.log(softmax(THG))).sum(1)):.2f}")
+# A KL penalty toward the base model preserves some diversity.
+THK, CK, _ = train('grpo', RUNS['grpo'][1], beta_kl=0.1)
+print(f"GRPO with KL penalty 0.1: test pass@1 {CK[-1, 1]:.3f}; pass@1024 {passk(THK, TEST, [1024])[0]:.3f} (base {PK_BASE[-1]:.3f}, no penalty {PK_RL[-1]:.3f})")
+PK_KL = passk(THK, TEST, KS)
+print('pass@k GRPO with KL penalty: ' + ', '.join(f'{k}: {v:.3f}' for k, v in zip(KS, PK_KL)) + f'; entropy {np.mean(-(softmax(THK) * np.log(softmax(THK))).sum(1)):.2f} nats')
+
+# Signal per prompt: with binary rewards and a group of G answers, the expected advantage-weighted count of correct answers,
+# per answer, as a function of the prompt's success probability p.
+from math import comb
+def signal(p, G, norm):
+    tot = 0.0
+    for m in range(G + 1):
+        pm = comb(G, m) * p ** m * (1 - p) ** (G - m); f = m / G
+        if m in (0, G): continue
+        tot += pm * (m * (1 - f) / (np.sqrt(f * (1 - f)) if norm else 1.0))
+    return tot / G
+PP = np.linspace(0.005, 0.995, 199); SIG = {(G, nm): np.array([signal(p, G, nm) for p in PP]) for G in (4, 8, 16) for nm in (False, True)}
+for G in (8,):
+    for p in (0.02, 0.1, 0.5, 0.9):
+        print(f"G={G}, p={p}: P(no signal) {p ** G + (1 - p) ** G:.3f}; mean-baseline signal {signal(p, G, False):.4f} (= (G-1)/G p(1-p) = {(G - 1) / G * p * (1 - p):.4f}); std-normalized {signal(p, G, True):.4f}")
+```
+
+Large-scale implementations differ from this sketch in ways that matter for practice: they sample whole sequences, average the loss over tokens, reuse each batch for several clipped gradient steps as in PPO [[V.1.3]], and filter problems by difficulty. The choice of how to average over tokens, by answer or over the whole batch, changes how much long answers weigh, and both Liu et al. (2025) and Yu et al. (2025) trace the growth of answer length during training partly to this choice.
+
+## Evidence and applications {layer=B}
+
+Shao et al. (2024) introduced GRPO in DeepSeekMath, and DeepSeek-AI (2025) used it to train DeepSeek-R1-Zero directly from a pretrained model with rewards only for correct answers and correct formatting: its pass@1 on the 2024 American Invitational Mathematics Examination rose from 15.6% to 71.0%, and to 86.7% with majority voting over 64 samples, while the length of its reasoning grew and behaviours such as re-checking earlier steps appeared without being taught. The released DeepSeek-R1 added supervised data before and after reinforcement learning to make its reasoning readable. OpenAI's o1 (Jaech et al. 2024) had shown months earlier that performance rises with both the computation spent on reinforcement learning and the computation spent thinking at test time, and RLVR has since become a standard stage of post-training (Lambert et al. 2024).
+
+The subsequent literature has refined the algorithm and questioned what it achieves. Yu et al. (2025), in DAPO, filter out problems with uniform outcomes, clip probability increases less tightly than decreases to preserve exploration, and average the loss over tokens, reaching 50 points on the 2024 examination with a 32-billion-parameter base model. Liu et al. (2025) argue that GRPO's normalizations bias it toward long incorrect answers and toward problems of extreme difficulty, and that some apparently emergent behaviours are already present in base models. Yue et al. (2025) show across model families that base models overtake RL-trained models at large $k$, and that the set of problems a model can solve tends to narrow during training, which our simulation reproduces in miniature. The verifiers themselves can be gamed: a program that special-cases its tests passes them, which is the specification problem of [[VI.3.4]] in a new setting.
+
+For economics and finance, the interest of RLVR is twofold. As a tool, it trains models on tasks with checkable answers, such as computing an option price, solving a model's equilibrium or reproducing a regression, and the economics of the method, which problems to train on, how many attempts to sample, and how to allocate a fixed computation budget between training and testing, is a problem of experimental design [[IX.3.6]]. As an object of study, a model trained only on verifiable outcomes is an agent with a performance measure that covers part of what its principal values, and Holmström and Milgrom's (1991) multitask analysis predicts what follows: effort moves toward the measured tasks and away from unmeasured ones, such as clarity, honesty about uncertainty and the quality of reasoning that is not checked. How such agents behave in markets is the subject of [[X.1.3]].
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="An uninformative group"}
+A problem is solved by one answer with probability 0.25 and the group size is 4. Compute the probability that the group gives no learning signal and the expected signal per answer under the group-mean baseline. How do both change if the group size is raised to 16?
+
+:::solution
+The probability of no signal is $0.25^4 + 0.75^4 = 0.004 + 0.316 = 0.320$, and the expected signal is $\frac34 \times 0.25 \times 0.75 = 0.141$. With $G = 16$, the probability of no signal falls to $0.25^{16} + 0.75^{16} = 0.010$ and the signal rises to $\frac{15}{16} \times 0.1875 = 0.176$. Larger groups waste fewer problems, but the signal per answer generated rises only from 0.141 to 0.176, so four times as many answers buy about five times the signal per problem; for hard problems, where most small groups are uninformative, the gain from larger groups is greater.
+:::
+::::
+
+::::exercise{level=2 title="The leave-one-out baseline"}
+Show that with the full group mean as baseline, the estimator of @prop:group can be written as $\frac{G-1}{G}$ times the leave-one-out estimator, and explain why GRPO's division by the group's standard deviation makes the estimator biased for $\nabla p$ even with the leave-one-out mean.
+
+:::solution
+Since $\bar r = \frac1G r_i + \frac{G-1}{G}\bar r_{-i}$, where $\bar r_{-i}$ is the mean of the others, $r_i - \bar r = \frac{G-1}{G}(r_i - \bar r_{-i})$, which gives the result. The standard deviation depends on all answers in the group, including $o_i$, so dividing by it correlates the weight with the answer: given a correct answer, the group's standard deviation is on average different from its value given an incorrect one, and $\mathbb E[A_i\nabla\log\pi(o_i)]$ is no longer proportional to $\nabla p$. Across problems, the division also reweights the gradient by the inverse of each problem's standard deviation, so the method follows the gradient of a reweighted objective rather than of average accuracy.
+:::
+::::
+
+::::exercise{level=3 title="Verifiable rewards as a multitask contract"}
+A bank trains a model to answer analysts' questions, rewarding it only when its numerical answer matches a verified value. Using Holmström and Milgrom (1991) and @prop:sharpen, discuss what the model is likely to learn, what it is likely to neglect, and how the bank could design the training to limit the problem.
+
+:::solution
+The model will learn to produce correct numbers on questions with checkable answers, and it will allocate its behaviour toward whatever raises the verified success rate, for example by preferring standard methods that work on most questions over unusual ones that are right for some. It will neglect what is not verified: explaining assumptions, flagging when a question is ambiguous, and admitting uncertainty, since an answer that says "it depends" earns no reward, and as in the multitask model, incentives on the measured output make unmeasured effort less attractive. @prop:sharpen adds that it may lose the ability to handle unusual questions that only less common methods solve. The bank can mix verified rewards with rewards from human or model judgments of explanation quality, add a KL penalty or explicit diversity rewards to preserve breadth, include questions whose correct answer is to decline or to ask for clarification, and evaluate the model at large $k$ and on unusual questions as well as on first-attempt accuracy.
+:::
+::::
+
+## History {layer=A}
+
+Policy-gradient methods with baselines go back to Williams (1992), and comparing an agent with others facing the same conditions to Holmström (1982) and Lazear and Rosen (1981) in economics. Reinforcement learning on outcomes that can be checked became central to language models in 2024, when OpenAI's o1 (Jaech et al. 2024) showed the benefits of large-scale training on reasoning and Shao et al. (2024) introduced GRPO; DeepSeek-AI (2025) showed with DeepSeek-R1 that the method could elicit long reasoning from a base model, and Lambert et al. (2024) named it reinforcement learning with verifiable rewards. Ahmadian et al. (2024), Liu et al. (2025) and Yu et al. (2025) refined the estimators, and Yue et al. (2025) asked whether the method teaches new abilities or sharpens existing ones. The next entry turns from training language models to using them as agents in economic settings [[X.1.3]].

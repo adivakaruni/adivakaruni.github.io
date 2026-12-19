@@ -2759,5 +2759,28 @@
       tip: (p, x) => { const q = sim(p), k = Math.max(0, Math.min(NX - 1, Math.round(x / 10 * (NX - 1)))); return `δ ${fx(q.pol[0][k][0], 1)}<br>A ${fx(q.pol[0][k][1], 3)}<br>B ${fx(q.pol[1][k][1], 3)}<br>C ${fx(q.pol[2][k][1], 3)}<br>A, average utility ${fx(q.ut[k][1], 3)}`; }
     });
   }
+  /* X.1.2 Where GRPO's learning signal comes from. */
+  {
+    const CM = 'var(--series3)', CG = 'var(--series2)', NP = 99, memo = {};
+    const lch = (n, k) => { let s = 0; for (let i = 1; i <= k; i++) s += Math.log(n - k + i) - Math.log(i); return s; };
+    const sig = (p, G, norm) => { let t = 0; for (let m = 1; m < G; m++) { const pm = Math.exp(lch(G, m) + m * Math.log(p) + (G - m) * Math.log(1 - p)), f = m / G;
+      t += pm * m * (1 - f) / (norm ? Math.sqrt(f * (1 - f)) : 1); } return t / G; };
+    const sim = p => { const key = p.G; if (memo[key]) return memo[key]; const a = [], b = [], z = [];
+      for (let i = 1; i <= NP; i++) { const x = i / (NP + 1); a.push([x, sig(x, p.G, false)]); b.push([x, sig(x, p.G, true)]); z.push([x, Math.pow(x, p.G) + Math.pow(1 - x, p.G)]); }
+      return (memo[key] = { a, b, z }); };
+    W['rl-grpo'] = W.__line({
+      prefix: 'rl-grpo',
+      title: 'Where the learning signal comes from',
+      sub: 'A problem is answered G times and each answer is checked: reward 1 if correct, 0 if not. With a group-mean baseline, each answer’s advantage is its reward minus the group’s average; GRPO also divides by the group’s standard deviation. Lines show the expected advantage-weighted share of correct answers, per answer, which measures how hard the update pushes toward correct answers, and the probability that all G answers agree, when the update is zero.',
+      legend: [['Group-mean baseline', CM], ['GRPO (divided by std)', CG], ['Probability of no signal', 'var(--ink2)']],
+      sliders: [{ id: 'rl-grpo-g', key: 'G', label: 'Answers per problem, G', min: 2, max: 64, step: 1, value: 8, fmt: v => v.toFixed(0) }],
+      x: p => [0, 1], xl: 'Probability that one answer is correct, p', yl: 'Signal per answer, or probability', xf: v => v.toFixed(1), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [{ pts: q.z, color: 'var(--ink2)', width: 1.3, dash: '5 4' }, { pts: q.a, color: CM, width: 2 }, { pts: q.b, color: CG, width: 2 }]; },
+      marks: p => [],
+      readout: p => { const r0 = sig(0.05, p.G, false) / sig(0.5, p.G, false), r1 = sig(0.05, p.G, true) / sig(0.5, p.G, true);
+        return [['Probability of no signal at p = 0.05', fx(Math.pow(0.95, p.G) + Math.pow(0.05, p.G), 3), true], ['Signal at p = 0.05 relative to p = 0.5: mean baseline', fx(r0, 3)], ['GRPO', fx(r1, 3)]]; },
+      tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(NP - 1, Math.round(x * (NP + 1)) - 1)); return `p ${fx(q.a[i][0], 2)}<br>mean baseline ${fx(q.a[i][1], 3)}<br>GRPO ${fx(q.b[i][1], 3)}<br>no signal ${fx(q.z[i][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }
