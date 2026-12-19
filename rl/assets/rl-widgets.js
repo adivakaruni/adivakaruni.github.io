@@ -2782,5 +2782,39 @@
       tip: (p, x) => { const q = sim(p), i = Math.max(0, Math.min(NP - 1, Math.round(x * (NP + 1)) - 1)); return `p ${fx(q.a[i][0], 2)}<br>mean baseline ${fx(q.a[i][1], 3)}<br>GRPO ${fx(q.b[i][1], 3)}<br>no signal ${fx(q.z[i][1], 3)}`; }
     });
   }
+  /* X.1.3 Synthetic respondents and prediction-powered inference. */
+  {
+    const CT = 'var(--ink)', CL = 'var(--series2)', CP = 'var(--series1)', M = 20000, NPR = 35, n = 200, NN = 10000;
+    const r = rng(20261219), gs = () => { const u = r() + 1e-12, v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); };
+    const Z1 = [], Z2 = [], EP = [], ET = []; for (let i = 0; i < M; i++) { Z1.push(gs()); Z2.push(gs()); EP.push(gs()); ET.push(gs()); }
+    const memo = {};
+    const sim = p => { const key = [p.b, p.bias, p.sd].join('|'); if (memo[key]) return memo[key];
+      const Y = new Float64Array(M), F = new Float64Array(M);
+      for (let i = 0; i < M; i++) { const idx = 10 * Z1[i] + 5 * Z2[i]; Y[i] = 50 + idx + 12 * EP[i]; F[i] = 50 + p.bias + p.b * idx + p.sd * ET[i]; }
+      const stats = thr => { let sy = 0, sf = 0, syy = 0, sff = 0, syf = 0;
+        for (let i = 0; i < M; i++) { const a = thr === null ? Y[i] : (Y[i] > thr ? 1 : 0), c = thr === null ? F[i] : (F[i] > thr ? 1 : 0); sy += a; sf += c; syy += a * a; sff += c * c; syf += a * c; }
+        const my = sy / M, mf = sf / M, vy = syy / M - my * my, vf = sff / M - mf * mf, cv = syf / M - my * mf, rho2 = vf > 1e-12 && vy > 1e-12 ? cv * cv / (vy * vf) : 0;
+        return { my, mf, vy, rho2 }; };
+      const tru = [], mod = [], up = [], lo = [], hu = [], hl = [];
+      for (let k = 0; k < NPR; k++) { const pr = 10 + 85 * k / (NPR - 1), s = stats(pr), seH = Math.sqrt(s.vy / n), seP = Math.sqrt(s.vy * (1 - s.rho2 * NN / (NN + n)) / n);
+        tru.push([pr, s.my]); mod.push([pr, s.mf]); up.push([pr, Math.min(1, s.my + 1.96 * seP)]); lo.push([pr, Math.max(0, s.my - 1.96 * seP)]); hu.push([pr, Math.min(1, s.my + 1.96 * seH)]); hl.push([pr, Math.max(0, s.my - 1.96 * seH)]); }
+      const sm = stats(null), s70 = stats(70);
+      return (memo[key] = { tru, mod, up, lo, hu, hl, gm: 1 / (1 - sm.rho2 * NN / (NN + n)), g70: 1 / (1 - s70.rho2 * NN / (NN + n)), m70: s70.mf, t70: s70.my, bias: sm.mf - sm.my }); };
+    W['rl-silicon'] = W.__line({
+      prefix: 'rl-silicon',
+      title: 'Synthetic respondents and what they are worth',
+      sub: 'Customers’ willingness to pay is 50 + 10x₁ + 5x₂ plus idiosyncratic noise with sd 12. A language model given a customer’s traits answers 50 + bias + b(10x₁ + 5x₂) plus noise. Lines show the true demand curve, the curve from model answers alone, and pointwise 95% intervals from 200 people alone (dashed) and from the 200 people combined with 10,000 model answers by prediction-powered inference (blue), which stays centred on the truth whatever the model’s errors.',
+      legend: [['True demand', CT], ['Model answers alone', CL], ['People + model, 95% interval', CP], ['200 people alone, 95% interval', 'var(--ink2)']],
+      sliders: [{ id: 'rl-silicon-b', key: 'b', label: 'Model’s response to traits, b', min: 0, max: 1.5, step: 0.05, value: 0.6, fmt: v => v.toFixed(2) },
+                { id: 'rl-silicon-m', key: 'bias', label: 'Model’s bias', min: -10, max: 10, step: 0.5, value: 3, fmt: v => v.toFixed(1) },
+                { id: 'rl-silicon-s', key: 'sd', label: 'Model’s own noise (sd)', min: 0, max: 15, step: 0.5, value: 4, fmt: v => v.toFixed(1) }],
+      x: p => [10, 95], xl: 'Price', yl: 'Share willing to pay', xf: v => v.toFixed(0), yf: v => v.toFixed(1), ylim: p => [0, 1],
+      series: p => { const q = sim(p); return [{ pts: q.hu, color: 'var(--ink2)', width: 1, dash: '4 3' }, { pts: q.hl, color: 'var(--ink2)', width: 1, dash: '4 3' },
+        { pts: q.up, color: CP, width: 1.4 }, { pts: q.lo, color: CP, width: 1.4 }, { pts: q.mod, color: CL, width: 2, dash: '6 4' }, { pts: q.tru, color: CT, width: 2 }]; },
+      marks: p => [],
+      readout: p => { const q = sim(p); return [['Effective sample, mean (of 200)', fx(200 * q.gm, 0), true], ['Effective sample, share paying 70', fx(200 * q.g70, 0)], ['Model’s share paying 70 (truth)', fx(q.m70, 3) + ' (' + fx(q.t70, 3) + ')']]; },
+      tip: (p, x) => { const q = sim(p), k = Math.max(0, Math.min(NPR - 1, Math.round((x - 10) / 85 * (NPR - 1)))); return `price ${fx(q.tru[k][0], 0)}<br>true ${fx(q.tru[k][1], 3)}<br>model ${fx(q.mod[k][1], 3)}<br>interval ${fx(q.lo[k][1], 3)}–${fx(q.up[k][1], 3)}`; }
+    });
+  }
   /* WIDGETS */
 }

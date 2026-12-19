@@ -1,0 +1,222 @@
+:::summary
+Language models trained on human text, and then by reinforcement learning on human preferences, can answer surveys, play games and make choices, and economists have begun to use them as stand-ins for people and to deploy them as decision makers. This entry examines both uses. As respondents, models reproduce average answers well but compress the variation across people, so their answers alone give confident and wrong estimates: in our simulation of a willingness-to-pay survey, 10,000 model answers put the mean 3 units too high with an interval that never covers the truth, and they estimate that 1.5% of customers would pay a price that 11% would pay. Combined with a small human sample by prediction-powered inference, the same answers give valid intervals and are worth an extra 50% of human respondents for the mean, though almost nothing for the tail of the demand curve, and no model that sees only customers' traits can be worth more than the share of variation those traits explain. As decision makers, models placed in learning problems often fail to explore, behaving like the greedy learners of [[I.2.1]]: in a five-armed bandit, a greedy rule abandons the best arm for good in 45% of runs, while Thompson sampling almost never does. Using language models in economics therefore requires the tools of this book, valid inference from imperfect predictions and deliberate exploration, rather than taking the models' outputs at face value.
+:::
+
+## Motivation {layer=A}
+
+A language model is trained on an enormous record of human writing and then fine-tuned by reinforcement learning to answer as people prefer [[X.1.1]], so it is natural to ask whether it can stand in for people. Horton (2023) proposed treating such models as "homo silicus", simulated economic agents that can be endowed with preferences and information and placed in scenarios, and showed that GPT-3 reproduced the qualitative patterns of classic experiments on social preferences, fairness and status quo bias, for about 50 dollars in total. Since then, models have been asked to answer surveys in the voice of particular respondents (Argyle et al. 2023), to replicate behavioural experiments (Aher, Arriaga and Kalai 2023), to predict the results of survey experiments (Ashokkumar et al. 2026) and to simulate specific individuals from interviews (Park et al. 2024). At the same time, firms and researchers deploy language models as agents that set prices, bid, negotiate and trade, and these agents must learn from the outcomes of their own decisions.
+
+The two uses raise different questions, and both are questions this book has prepared us to answer. When a model stands in for people, the question is statistical: how to draw valid conclusions about people from predictions that are cheap, plentiful and biased in unknown ways, which is the problem Ludwig, Mullainathan and Rambachan (2025) frame for economists and that prediction-powered inference (Angelopoulos et al. 2023) solves. When a model acts, the question is whether it learns well, and in particular whether it explores, since an agent that never tries alternatives can settle on a mistake that its own data confirm [[IX.1.5]]. This entry studies one simulation for each question and then reviews the evidence on how language models behave in games and markets.
+
+## Synthetic respondents {layer=A}
+
+Consider a firm that wants to learn customers' willingness to pay for a product, and with it the demand curve, the share of customers who would buy at each price. Customers differ in two observed traits, and willingness to pay is 50 plus 10 times the first trait plus 5 times the second, plus an idiosyncratic component with standard deviation 12 that the traits do not explain. Surveying a person is expensive, while a language model given a persona with the same traits answers instantly, and we suppose that its answers share three flaws documented for synthetic survey data: they are on average a little too high, by 3, they respond only 0.6 as strongly as people do to the traits, and they lack most of the idiosyncratic variation, so that they vary less than people's answers (Bisbee et al. 2024) and correlate with them at 0.58. The firm has 200 human answers, together with the model's answers for the same 200 personas, and 10,000 further model answers.
+
+The left panel of @fig:silicon shows what each source says about demand. The 10,000 model answers trace a demand curve that is too high in the middle and far too steep: because the model's answers vary half as much as people's, it predicts that almost everyone pays 40 and almost no one pays 70, whereas 11% of customers would in fact pay 70 and the model says 1.5%. The model-only interval for mean willingness to pay is narrow, 0.31 wide, and it never covers the true mean, since the model's bias is nearly 40 times its sampling error. The 200 human answers alone give valid intervals, but wide ones.
+
+:::figure{src="X-1-3-silicon" #fig:silicon}
+Left: share of customers willing to pay each price: the truth (black), the curve implied by 10,000 language-model answers alone (orange, dashed), and pointwise 95% intervals from 200 survey respondents alone (grey) and from the same respondents combined with the model answers by prediction-powered inference (blue). Right: the number of human respondents that 200 respondents plus 10,000 model answers are worth, divided by 200, for estimating mean willingness to pay and the share willing to pay 70, as the model's response to customers' traits varies; the dotted line marks the limit for any model that sees only the traits.
+:::
+
+Prediction-powered inference uses both sources. It estimates the mean from the 10,000 model answers and then corrects it by the average difference between people's answers and the model's answers for the 200 surveyed personas, so the model's bias is measured on the people for whom both answers are available and removed. The corrected estimate is unbiased whatever the model's errors, and across 2,000 simulated surveys its 95% intervals covered the true mean 95.1% of the time while being narrower than the human-only intervals, 3.70 against 4.54 wide: the 10,000 model answers are worth 101 additional respondents. For the share willing to pay 70, however, they are worth only 6, because the model so rarely places anyone above 70 that its answers carry little information about who does.
+
+The right panel shows how the value of model answers depends on their quality. As the model's response to customers' traits improves from 0.1 to the truth, the effective sample for the mean rises from 1.03 to 1.68 times the human sample, but it cannot exceed 1.84 times, because a model that sees only customers' traits cannot predict the 46% of the variation in willingness to pay that the traits do not explain. For the share willing to pay 70, the gain stays below 15% even with a model that responds correctly to the traits, because the tails of the distribution are where a compressed model is least informative. The widget lets one vary the model's bias, its response to traits and its noise.
+
+:::widget{type=rl-silicon}
+:::
+
+## Language models as learners {layer=A}
+
+When a language model acts rather than answers, it must learn from experience, and Krishnamurthy et al. (2024) asked whether it explores. They placed GPT-3.5, GPT-4 and Llama 2 in multi-armed bandit problems described entirely in the prompt, with the history of past choices and rewards, and found that only one of many configurations explored satisfactorily: GPT-4 with step-by-step reasoning and a history summarized for it as averages and counts. The others typically either stopped choosing the best arm early, which the authors call a suffix failure, or chose nearly uniformly at random.
+
+The suffix failure is the signature of greedy learning, and @fig:explore shows how common it is. In a bandit with five arms, the best paying 1 with probability 0.6 and the others with probability 0.4, a learner that always chooses the arm with the highest average so far, after trying each once, never chooses the best arm in the second half of a 100-round run in 46% of runs, and in 45% of 500-round runs, so longer experience does not cure it. An ε-greedy learner that explores 10% of the time fails in 13% of 100-round runs and almost never over 500 rounds, and Thompson sampling, which explores in proportion to its uncertainty [[I.2.3]], fails in 0.5% and then not at all. Over 500 rounds, Thompson sampling chooses the best arm 87% of the time in the second half against 55% for the greedy learner.
+
+:::figure{src="X-1-3-explore" #fig:explore}
+Left: probability of choosing the best of five arms (success probability 0.6 against 0.4) in each round, averaged over 1,500 runs of 500 rounds, for greedy, ε-greedy, UCB1 and Thompson sampling, smoothed over ten rounds. Right: share of runs in which the best arm is never chosen in the second half, over 100 and 500 rounds.
+:::
+
+A model that fails to explore is not merely inefficient. In the pricing problem of [[IX.3.7]] and the lending problem of [[VIII.3.1]], a learner that stops experimenting settles on a self-confirming outcome, a price or a credit policy whose consequences it has observed and whose alternatives it never tests, and a language-model agent deployed to set prices or approve loans inherits the same risk. The remedy Krishnamurthy et al. found, summarizing the history as sufficient statistics and asking the model to reason, amounts to supplying the model with the structure of a proper learning algorithm; a more reliable one is to let a bandit algorithm choose and use the model for what it is good at, such as interpreting context.
+
+## Environment {layer=B}
+
+The simulations use the following designs.
+
+:::assumptions
+- **LA1 (Survey).** Traits $x_1, x_2 \sim N(0, 1)$; willingness to pay $y = 50 + 10x_1 + 5x_2 + \varepsilon$, $\varepsilon \sim N(0, 12^2)$; model answer $f = 50 + \text{bias} + b(10x_1 + 5x_2) + \eta$, $\eta \sim N(0, s^2)$ with bias 3, $b = 0.6$ and $s = 4$ unless varied; $n = 200$ people with both $y$ and $f$, $N = 10{,}000$ model answers; targets $\mathbb E[y]$ and $D(p) = \Pr(y > p)$; 2,000 replications; intervals from normal approximations.
+- **LA2 (Bandit).** Five Bernoulli arms with means $(0.6, 0.4, 0.4, 0.4, 0.4)$; greedy and ε-greedy ($\varepsilon = 0.1$) pull each arm once and then choose by sample means with random tie-breaking; UCB1 with bonus $\sqrt{2\ln t/n_a}$; Thompson sampling with Beta(1, 1) priors; 4,000 runs of 100 rounds and 1,500 runs of 500 rounds.
+:::
+
+LA1 abstracts from how the model's answers are produced, which in practice depends on the prompt, the model version and the sampling temperature, all of which Bisbee et al. (2024) find shift the answers. Treating the model's answers as an arbitrary function of the persona plus independent noise is the right abstraction for inference, because the methods below are valid without any assumption about the form of the model's errors.
+
+## Derivations and results {layer=B}
+
+The first result gives prediction-powered inference and its precision.
+
+:::proposition{#prop:ppi title="prediction-powered inference (Angelopoulos et al. 2023)"}
+Let $(y_i, f_i)$, $i = 1, \dots, n$, be a random sample with both the outcome and the model's prediction, and $\tilde f_j$, $j = 1, \dots, N$, an independent sample of predictions alone. For any $\lambda$, the estimator $\hat\theta_\lambda = \bar y + \lambda(\bar{\tilde f} - \bar f)$ is unbiased for $\mathbb E[y]$, with variance $\frac{1}{n}\left(\sigma_y^2 - 2\lambda\sigma_{yf} + \lambda^2\sigma_f^2\right) + \frac{\lambda^2\sigma_f^2}{N}$. The variance is minimized by $\lambda^* = \sigma_{yf}/\big(\sigma_f^2(1 + n/N)\big)$, at $\frac{\sigma_y^2}{n}\left(1 - \rho^2\frac{N}{N + n}\right)$, where $\rho$ is the correlation of $y$ and $f$. The original estimator is $\lambda = 1$.
+:::
+
+Unbiasedness holds because $\bar{\tilde f}$ and $\bar f$ have the same expectation whatever the model's bias, so the correction term has mean zero. The variance follows from the independence of the two samples, and minimizing it over $\lambda$ gives $\lambda^*$ and the stated minimum. The precision of the combined estimator equals that of a human sample of size $n/(1 - \rho^2N/(N + n))$, so with $N$ much larger than $n$ the model's answers multiply the effective sample by $1/(1 - \rho^2)$: a correlation of 0.58 gives 1.5, and a correlation of 0.9 gives 5.3. The method never does worse than the human sample alone, since $\lambda = 0$ is allowed, and it requires that the people surveyed be a random sample of the population and that the model's answers for them be produced in the same way as for the others, which is why Ludwig, Mullainathan and Rambachan (2025) insist on a validation sample collected by design.
+
+The second result bounds what a model that sees only respondents' traits can contribute.
+
+:::proposition{#prop:ceiling title="the value of a model is bounded by what it can see"}
+If the model's answer is $f = g(x) + \eta$, where $x$ are the traits in the prompt and $\eta$ is independent of $y$ given $x$, then $\rho^2 \le R^2 = \mathrm{Var}(\mathbb E[y \mid x])/\mathrm{Var}(y)$, and the effective sample is at most $n/(1 - R^2N/(N + n))$.
+:::
+
+Since $\eta$ is independent of $y$ given $x$, $\mathrm{Cov}(y, f) = \mathrm{Cov}(\mathbb E[y \mid x], g(x))$, and by the Cauchy–Schwarz inequality its square is at most $\mathrm{Var}(\mathbb E[y \mid x])\,\mathrm{Var}(f)$, which gives the bound. In LA1, $R^2 = 125/269 = 0.46$, so the effective sample is at most 1.84 times the human sample however good the model is. Richer prompts raise the bound by raising $R^2$, which is one reading of why Park et al. (2024) find that agents built from two-hour interviews reproduce individuals' survey answers far better than agents built from demographics, and the bound also says what synthetic respondents cannot do: they cannot reveal the variation in behaviour that nothing in the prompt predicts.
+
+The third result explains the distorted demand curve.
+
+:::proposition{#prop:steep title="compressed answers overstate price sensitivity"}
+If $y \sim N(\mu, \sigma_y^2)$ and the model's answers are $f \sim N(\mu + \beta, \sigma_f^2)$ with $\sigma_f < \sigma_y$, the model's demand curve $D_f(p) = \Phi\big((\mu + \beta - p)/\sigma_f\big)$ is steeper than the true curve at its centre by the factor $\sigma_y/\sigma_f$, understates demand at prices above $\mu + \beta\,\sigma_y/(\sigma_y - \sigma_f)$ and overstates it below.
+:::
+
+The slopes at the centres are $-\phi(0)/\sigma_f$ and $-\phi(0)/\sigma_y$, and the curves cross where $(\mu + \beta - p)/\sigma_f = (\mu - p)/\sigma_y$, which gives the crossing price. In LA1, $\sigma_y = 16.4$ and $\sigma_f = 7.8$, so the model's demand curve is 2.1 times as steep at its centre and crosses the true curve at a price of 55.7, above which it understates demand. A firm that set its price from synthetic respondents would believe its customers twice as price-sensitive as they are near the median and would underestimate how many would pay a premium, which is a concrete form of the finding of Chen et al. (2023) that GPT's estimated preferences are more homogeneous than people's.
+
+The last result explains the persistence of the greedy learner's failures.
+
+:::proposition{#prop:suffix title="greedy learners abandon the best arm with positive probability"}
+In LA2, if the best arm's first pull fails and some other arm's first pull succeeds, the greedy learner never chooses the best arm again. This event has probability $0.4 \times (1 - 0.6^4) = 0.35$, a lower bound on the probability of a suffix failure at any horizon.
+:::
+
+After the first round, the best arm's average is 0, and an arm whose first pull succeeded has an average of at least $1/n$ after $n$ pulls, which is positive, so the best arm is never the strict maximum and, with ties broken only among arms with the maximal average, never chosen; its average therefore stays at 0 forever. The bound of 0.35 accounts for most of the simulated failure rate of 0.45, the rest coming from histories in which the best arm falls behind later. The argument is the bandit version of the self-confirming equilibria of [[IX.1.5]]: the abandoned arm's estimate is wrong, but the learner never collects the evidence that would correct it.
+
+:::keyresult
+Language-model answers can make human samples go further, but not by replacing them: model answers alone gave confident intervals that never covered the truth and a demand curve twice as steep as the true one, while prediction-powered inference, which corrects the model's answers with a small human sample, gave valid intervals and made 200 respondents worth 301 for the mean, with a ceiling set by what the prompt reveals and almost no gain for the tail of the distribution. Language models acting as learners inherit the failures of greedy learning unless exploration is built in: a greedy rule abandoned the best of five arms in 45% of long runs, and Thompson sampling almost never did.
+:::
+
+## Computation {layer=B}
+
+The Python code simulates the survey, computes the human-only, model-only and prediction-powered estimators for the mean and the demand curve with their coverage, computes the effective sample as the model improves, and simulates the four bandit rules. It runs in about 30 seconds.
+
+```python
+import numpy as np
+from scipy.stats import norm
+
+# A. Language models as survey respondents. A firm wants to know customers' willingness to pay (WTP) for a product and the
+# demand curve D(p) = Pr(WTP > p). Customers have two observed traits x1, x2 ~ N(0, 1) and WTP y = 50 + 10 x1 + 5 x2 + eps,
+# eps ~ N(0, 12^2). A language model prompted with a persona's traits answers f = 53 + 0.6 (10 x1 + 5 x2) + eta, eta ~ N(0, 4^2):
+# its answers are a little too high, respond too weakly to the traits, and miss most idiosyncratic variation, as synthetic
+# survey responses tend to (Bisbee et al. 2024). Surveying a person costs far more than prompting the model, so the firm has
+# n = 200 human answers, for which it also has the model's answer to the same persona, and N = 10,000 model answers.
+def draw(g, m, bias=3.0, slope=0.6, noise=4.0):
+    x1, x2 = g.normal(size=m), g.normal(size=m); idx = 10 * x1 + 5 * x2
+    return 50 + idx + g.normal(0, 12, m), 50 + bias + slope * idx + g.normal(0, noise, m)
+SDY = np.sqrt(100 + 25 + 144)
+def truth_D(p): return 1 - norm.cdf((p - 50) / SDY)
+def estimators(yh, fh, fu):
+    """Human only, model only, prediction-powered (PPI: model mean plus the mean of human-minus-model errors), and power-tuned
+    PPI (PPI++). Each returns (estimate, standard error)."""
+    n, N = len(yh), len(fu)
+    h = (yh.mean(), yh.std(ddof=1) / np.sqrt(n)); l = (fu.mean(), fu.std(ddof=1) / np.sqrt(N))
+    d = yh - fh; ppi = (fu.mean() + d.mean(), np.sqrt(fu.var(ddof=1) / N + d.var(ddof=1) / n))
+    c = np.cov(yh, fh)[0, 1]; lam = c / ((1 + n / N) * fu.var(ddof=1)) if fu.var() > 0 else 0.0
+    th = yh.mean() + lam * (fu.mean() - fh.mean()); se = np.sqrt(np.var(yh - lam * fh, ddof=1) / n + lam ** 2 * fu.var(ddof=1) / N)
+    return dict(human=h, model=l, ppi=ppi, ppipp=(th, se))
+def experiment(n=200, N=10000, R=2000, seed=0, **kw):
+    g = np.random.default_rng(seed); out = {k: [] for k in ('human', 'model', 'ppi', 'ppipp')}; outD = {k: [] for k in out}
+    for r in range(R):
+        yh, fh = draw(g, n, **kw); _, fu = draw(g, N, **kw)
+        for k, v in estimators(yh, fh, fu).items(): out[k].append(v)
+        for k, v in estimators((yh > 70).astype(float), (fh > 70).astype(float), (fu > 70).astype(float)).items(): outD[k].append(v)
+    res = {}
+    for tgt, o, tv in (('mean', out, 50.0), ('D70', outD, truth_D(70))):
+        for k, v in o.items():
+            v = np.array(v); est, se = v[:, 0], v[:, 1]
+            res[(tgt, k)] = dict(bias=est.mean() - tv, sd=est.std(), cover=np.mean(np.abs(est - tv) <= 1.96 * se), width=2 * 1.96 * se.mean())
+    return res
+RES = experiment()
+for tgt in ('mean', 'D70'):
+    for k in ('human', 'model', 'ppi', 'ppipp'):
+        r = RES[(tgt, k)]
+        print(f"{tgt:5s} {k:6s}: bias {r['bias']:+.4f}, sd {r['sd']:.4f}, 95% CI coverage {r['cover']:.3f}, mean width {r['width']:.4f}")
+    print(f"  -> human sample needed to match PPI++ precision: {200 * (RES[(tgt, 'human')]['sd'] / RES[(tgt, 'ppipp')]['sd']) ** 2:.0f} (from 200)")
+print(f"true mean 50; true share willing to pay 70: {truth_D(70):.4f}; model's share: {np.mean(draw(np.random.default_rng(9), 200000)[1] > 70):.4f}")
+g = np.random.default_rng(5); yy, ff = draw(g, 200000); print(f"corr(y, f) = {np.corrcoef(yy, ff)[0, 1]:.3f}; sd(y) {yy.std():.2f}, sd(f) {ff.std():.2f}")
+# Demand curves from one survey: truth, model only, and PPI with pointwise 95% intervals; human-only intervals for comparison.
+PR = np.arange(10, 96, 2.5); g = np.random.default_rng(11); yh, fh = draw(g, 200); _, fu = draw(g, 10000)
+CURVE = dict(truth=truth_D(PR), model=np.array([np.mean(fu > p) for p in PR]))
+for k in ('human', 'ppipp'):
+    est = np.array([estimators((yh > p).astype(float), (fh > p).astype(float), (fu > p).astype(float))[k] for p in PR]); CURVE[k] = est
+# Interval width against the number of human answers.
+NH = [50, 100, 200, 400, 800]; WID = {k: [] for k in ('human', 'ppipp')}; COVN = {k: [] for k in ('human', 'ppipp', 'model')}
+for n in NH:
+    r = experiment(n=n, R=600, seed=3)
+    for k in WID: WID[k].append(r[('D70', k)]['width'])
+    for k in COVN: COVN[k].append(r[('D70', k)]['cover'])
+print('D(70) CI width by n: ' + '; '.join(f"n={n}: human {a:.4f}, PPI++ {b:.4f}" for n, a, b in zip(NH, WID['human'], WID['ppipp'])))
+print('D(70) coverage by n: ' + '; '.join(f"n={n}: human {a:.3f}, PPI++ {b:.3f}, model {c:.3f}" for n, a, b, c in zip(NH, COVN['human'], COVN['ppipp'], COVN['model'])))
+
+# How much a model's answers are worth: the effective number of human answers from n = 200 people plus N = 10,000 model answers,
+# 1 / (1 - rho^2 N / (N + n)) times n, where rho is the correlation of the human and model answers for the target.
+SLOPES = np.round(np.arange(0.1, 1.21, 0.1), 2); GAIN = {'mean': [], 'D70': []}
+g = np.random.default_rng(21)
+for b in SLOPES:
+    yy, ff = draw(g, 200000, slope=b); r1 = np.corrcoef(yy, ff)[0, 1]; r2 = np.corrcoef(yy > 70, ff > 70)[0, 1]
+    GAIN['mean'].append(1 / (1 - r1 ** 2 * 10000 / 10200)); GAIN['D70'].append(1 / (1 - r2 ** 2 * 10000 / 10200))
+print('effective-sample multiplier by model slope: ' + '; '.join(f"{b:.1f}: mean {a:.2f}, D(70) {c:.2f}" for b, a, c in zip(SLOPES, GAIN['mean'], GAIN['D70'])))
+
+# B. Language models as decision makers: in-context exploration. Krishnamurthy et al. (2024) found that most configurations of
+# LLM agents in bandit problems either stop choosing the best arm early ("suffix failure") or keep choosing almost uniformly.
+# We simulate the benchmark rules on a hard instance: five arms, the best paying 1 with probability 0.6 and the others 0.4.
+K, MU = 5, np.array([0.6, 0.4, 0.4, 0.4, 0.4])
+def bandit(rule, T, R=4000, seed=0):
+    g = np.random.default_rng(seed); suffix = 0; regret = 0.0; best_late = 0.0; pbest = np.zeros(T)
+    for r in range(R):
+        n = np.zeros(K); s = np.zeros(K); arms = np.empty(T, int)
+        for t in range(T):
+            if t < K and rule != 'ts': a = t
+            elif rule == 'greedy': a = int(np.argmax(s / np.maximum(n, 1) + 1e-9 * g.random(K)))
+            elif rule == 'egreedy': a = int(g.integers(K)) if g.random() < 0.1 else int(np.argmax(s / np.maximum(n, 1) + 1e-9 * g.random(K)))
+            elif rule == 'ucb': a = int(np.argmax(s / n + np.sqrt(2 * np.log(t + 1) / n)))
+            elif rule == 'ts': a = int(np.argmax(g.beta(1 + s, 1 + n - s)))
+            else: a = int(g.integers(K))
+            rwd = float(g.random() < MU[a]); n[a] += 1; s[a] += rwd; arms[t] = a
+        suffix += np.all(arms[T // 2:] != 0); regret += T * MU.max() - (MU[arms]).sum(); best_late += np.mean(arms[T // 2:] == 0); pbest += arms == 0
+    return suffix / R, regret / R, best_late / R, pbest / R
+BAND = {}
+for T in (100, 500):
+    for rule in ('greedy', 'egreedy', 'ucb', 'ts', 'uniform'):
+        BAND[(rule, T)] = bandit(rule, T, R=4000 if T == 100 else 1500)
+        sf, rg, bl, _ = BAND[(rule, T)]
+        print(f"T={T} {rule:8s}: suffix failure (best arm never chosen in second half) {sf:.3f}; regret {rg:.1f}; share of second half on best arm {bl:.3f}")
+```
+
+The intervals for the share willing to pay 70 under-cover slightly with 50 or 100 respondents, at 0.90 to 0.92 for both the human-only and the prediction-powered estimators, because the normal approximation is poor for rare binary outcomes in small samples; with rare outcomes, exact or bootstrap intervals for the human-sample term are safer.
+
+## Evidence and applications {layer=B}
+
+The evidence on language models as respondents is encouraging about averages and discouraging about variation. Horton (2023) found qualitative agreement with classic experiments, Argyle et al. (2023) found that answers conditioned on respondents' backgrounds tracked the opinions of the corresponding groups, and Ashokkumar et al. (2026), using 70 preregistered survey experiments with about 119,000 participants, found that GPT-4's simulated responses predicted the actual treatment effects well, including for studies published after its training data were collected, while overstating their size. Park et al. (2024) report that agents built from two-hour interviews reproduce individuals' answers to the General Social Survey 85% as accurately as the individuals reproduce their own answers two weeks later. Against this, Bisbee et al. (2024) show that synthetic survey responses vary too little, produce regression coefficients that differ from those in the real survey and change with the prompt and over time, and Chen et al. (2023) find that GPT's choices in budget experiments are more consistent with utility maximization than people's and less heterogeneous. Ludwig, Mullainathan and Rambachan (2025) draw the methodological conclusion that for measurement a validation sample is indispensable, and that for prediction the researcher must rule out that the outcomes appear in the model's training data; Egami et al. (2023) give a design-based correction for model-labelled data closely related to prediction-powered inference.
+
+The evidence on language models as agents shows behaviour that is sensible in simple settings and brittle in learning and strategic ones. Akata et al. (2023) let models play repeated two-by-two games and found that GPT-4 did well in games rewarding self-interest, such as the prisoner's dilemma, but was unforgiving, defecting for good after a single defection by its opponent, and failed to coordinate in the battle of the sexes, where a simple convention of alternating does better. Fish, Gonczarowski and Shorrer (2024) found that GPT-4 pricing agents in an oligopoly reached supracompetitive prices without being told to collude, with outcomes sensitive to small changes in the prompt [[VII.2.3]]. Krishnamurthy et al. (2024) found that models rarely explore in bandit problems without help. These results suggest that a language model is best thought of not as a rational agent or as a representative human but as a policy with particular biases, whose behaviour in a market depends on prompts, histories and the other agents, and which must be evaluated by the methods used for any learning algorithm.
+
+## Exercises {layer=B}
+
+::::exercise{level=1 title="What model answers are worth"}
+A researcher has 200 survey responses and the model's answers for the same personas, plus 10,000 model answers. Compute the effective sample size of the power-tuned prediction-powered estimator if the correlation between human and model answers is 0.6, and if it is 0.9.
+
+:::solution
+By @prop:ppi the effective sample is $200/(1 - \rho^2 \times 10{,}000/10{,}200)$. With $\rho = 0.6$ this is $200/(1 - 0.36 \times 0.980) = 200/0.647 = 309$, and with $\rho = 0.9$ it is $200/(1 - 0.81 \times 0.980) = 200/0.206 = 971$. The value of model answers rises steeply with their correlation with people's answers, and with $\rho = 0.9$ they make the 200 responses worth almost five times as many.
+:::
+::::
+
+::::exercise{level=2 title="Optimistic initial values"}
+Show that the event in @prop:suffix cannot cause a permanent failure if the greedy learner starts every arm's average at 1 and counts the initial value as one observation. Does the learner then explore forever?
+
+:::solution
+With an initial value of 1 counted as one observation, an arm's average after $n$ real pulls with $s$ successes is $(1 + s)/(n + 1)$. A failed first pull leaves the best arm at 0.5, while every other arm's average falls below 1 as it is pulled, and since all arms' averages approach their true means, the best arm's average of 0.5 exceeds that of any arm whose average has fallen toward 0.4, so it is chosen again. The optimism is temporary, as in [[I.2.1]]: once every arm has been pulled enough for its average to approach its mean, the learner is greedy again and can still settle on a wrong arm if the best arm has a bad run, but much less often than without optimism. It does not explore forever, which is why methods with exploration that responds to uncertainty, such as UCB or Thompson sampling, have stronger guarantees.
+:::
+::::
+
+::::exercise{level=3 title="Synthetic households for a central bank"}
+A central bank considers replacing part of its survey of household inflation expectations with answers from a language model prompted with household characteristics. Using @prop:ppi, @prop:ceiling and @prop:steep, discuss what the model's answers could and could not contribute, and design a procedure that uses them without compromising the survey's validity.
+
+:::solution
+The model's answers could sharpen estimates of average expectations if they correlate with households' answers, but they cannot replace the survey: their bias is unknown and may change when inflation changes, which is exactly when the survey matters most, and if they compress the variation across households, as @prop:steep describes, they would understate the share of households with very high expectations, a tail the bank cares about. Prompts with only demographic characteristics bound the gain by the share of variation those characteristics explain, which for expectations is modest. A valid procedure keeps a random human sample every period, obtains the model's answers for the same households, combines the two by prediction-powered inference so that the estimate remains unbiased, reports the effective sample gain, and checks over time whether the correlation between model and human answers holds up in periods after the model's training data were collected, so that the model is never trusted on outcomes it may have memorized.
+:::
+::::
+
+## History {layer=A}
+
+Simulating economic agents is as old as computational economics, and agent-based models with learning agents [[VIII.1.5]] have a long history, but agents that can be instructed in natural language are new. Horton (2023) proposed using language models as simulated economic agents, Argyle et al. (2023) and Aher, Arriaga and Kalai (2023) as simulated survey respondents and experimental subjects, and Park et al. (2024) as simulations of specific people. Bisbee et al. (2024) documented the limits of synthetic survey data, and Angelopoulos et al. (2023) and Ludwig, Mullainathan and Rambachan (2025) supplied the statistical framework for combining model predictions with human data. On the side of behaviour, Chen et al. (2023) tested language models' consistency with revealed preference, Akata et al. (2023) their play in repeated games, Fish, Gonczarowski and Shorrer (2024) their pricing in oligopoly, and Krishnamurthy et al. (2024) their exploration in bandit problems. The next entry turns from language models to case studies of reinforcement learning deployed beyond games [[X.1.4]].
