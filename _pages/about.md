@@ -46,9 +46,9 @@ tools:
     subtitle: AI and your job
     url: /ai-exposure/
     text: >-
-      Type your job to see which of its skills generative AI can do, which it can help with and
-      which stay out of its reach, next to the eight closest occupations. Based on my paper on
-      AI and the value of work.
+      Enter your job title to see how much of the work AI can do on its own, how much it can
+      help you with, and how your job compares with similar ones. Based on my paper on AI and
+      the value of work.
     examples:
       - label: accountants
         url: /ai-exposure/?job=13-2011
