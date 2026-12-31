@@ -41,6 +41,19 @@ lede: >-
 
 # Tool widgets (right-hand column)
 tools:
+  exposure:
+    title: Will AI do your work, or help you do it?
+    subtitle: AI and your job
+    url: /ai-exposure/
+    text: >-
+      Type your job to see which of its skills generative AI can do, which it can help with and
+      which stay out of its reach, next to the eight closest occupations. Based on my paper on
+      AI and the value of work.
+    examples:
+      - label: accountants
+        url: /ai-exposure/?job=13-2011
+      - label: economics professors
+        url: /ai-exposure/?job=25-1063
   dissector:
     title: SEC Filings Dissector
     subtitle: IPOs and company reports
